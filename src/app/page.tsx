@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Logo from "@/components/Logo";
+import Greeting from "@/components/home/Greeting";
 import { PRODUCT } from "@/config/product";
 
 /** Page d'accueil. Les fonctions pas encore développées sont marquées « Bientôt ». */
@@ -46,15 +47,17 @@ export default function Home() {
       </header>
 
       <section className="mx-auto max-w-6xl px-6 pb-20 pt-14 md:pt-24">
+        <Greeting />
         <h1 className="max-w-4xl font-display text-5xl font-extrabold leading-[1.02] tracking-tight md:text-7xl">
           Une vidéo longue.
           <br />
           <span className="text-accent">Des clips courts</span> prêts à publier.
         </h1>
         <p className="mt-8 max-w-2xl text-lg leading-relaxed text-ink-soft">
-          {PRODUCT.name} découpe, recadre et exporte vos vidéos pour TikTok, Reels et Shorts.
-          Tout le traitement se fait dans votre navigateur : votre fichier n&apos;est envoyé
-          sur aucun serveur.
+          Votre vidéo n&apos;est jamais téléversée : {PRODUCT.name} la découpe, la recadre et
+          l&apos;exporte pour TikTok, Reels et Shorts directement dans votre navigateur. Pas
+          d&apos;attente d&apos;envoi, pas de filigrane, même en gratuit, et des clips qui restent
+          sur votre ordinateur, sans date d&apos;expiration.
         </p>
       </section>
 

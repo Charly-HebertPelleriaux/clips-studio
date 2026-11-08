@@ -34,6 +34,7 @@ import {
 import type { LanguageChoice } from "@/lib/languages";
 import type { VideoInfo } from "@/lib/video/probe";
 import { ExportError, exportClip } from "@/lib/video/export-clip";
+import { recordClipExported } from "@/lib/visit-history";
 
 /** Durée proposée par défaut pour un nouvel extrait, en secondes. */
 export const DEFAULT_CLIP_SECONDS = 30;
@@ -279,6 +280,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         onProgress: (progress) =>
           dispatch({ type: "setExport", id, state: { status: "running", progress } }),
       });
+      recordClipExported();
       result = {
         status: "done",
         url: URL.createObjectURL(r.blob),
