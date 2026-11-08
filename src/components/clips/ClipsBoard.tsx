@@ -31,6 +31,8 @@ export default function ClipsBoard() {
     checkCapabilities().then(setCaps).catch(() => setCaps(null));
   }, []);
   const no1080 = caps !== null && caps.h264720 && !caps.h2641080;
+  // Export impossible dans ce navigateur (le bandeau du haut l'explique) : boutons désactivés.
+  const exportBlocked = !supported || (caps !== null && !caps.h264720);
   useEffect(() => {
     if (no1080 && resolution === "1080p" && !busy) setResolution("720p");
   }, [no1080, resolution, busy, setResolution]);
@@ -87,7 +89,7 @@ export default function ClipsBoard() {
             />
           </div>
           {!allDone && (
-            <button type="button" disabled={busy || !supported} onClick={exportAll} className={button("primary")}>
+            <button type="button" disabled={busy || exportBlocked} onClick={exportAll} className={button("primary")}>
               <IconDownload />
               {t.clips.exportAll(clips.length - doneCount)}
             </button>
@@ -95,12 +97,6 @@ export default function ClipsBoard() {
         </div>
       </div>
 
-      {!supported && (
-        <p className="mt-5 flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">
-          <IconAlert className="mt-0.5 shrink-0" />
-          Ce navigateur ne permet pas l&apos;export vidéo. Utilisez une version récente de Chrome ou Edge.
-        </p>
-      )}
       {no1080 && (
         <p className="mt-4 flex items-start gap-2 text-[13px] text-warning">
           <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -139,7 +135,7 @@ export default function ClipsBoard() {
             clip={clip}
             number={i + 1}
             exportState={exports[clip.id]}
-            canExport={!busy && supported}
+            canExport={!busy && !exportBlocked}
             onExport={() => exportAndDownload(clip.id)}
             onCancel={() => cancelExport(clip.id)}
             onEdit={() => {

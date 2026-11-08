@@ -9,6 +9,7 @@ import { APP_STEPS, type StepKey } from "@/config/navigation";
 import { t } from "@/i18n";
 import { formatTime } from "@/lib/time";
 import { useProject } from "@/state/project";
+import BrowserNotice from "./BrowserNotice";
 import SidebarFrame, { MenuButton } from "./SidebarFrame";
 
 /**
@@ -16,7 +17,18 @@ import SidebarFrame, { MenuButton } from "./SidebarFrame";
  * barre latérale + en-tête avec les étapes du parcours.
  */
 export default function AppShell({ children }: { children: ReactNode }) {
-  return <SidebarFrame header={<WorkHeader />}>{children}</SidebarFrame>;
+  return (
+    <SidebarFrame
+      header={
+        <>
+          <WorkHeader />
+          <BrowserNotice />
+        </>
+      }
+    >
+      {children}
+    </SidebarFrame>
+  );
 }
 
 function WorkHeader() {
