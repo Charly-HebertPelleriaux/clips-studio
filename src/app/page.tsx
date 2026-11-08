@@ -1,30 +1,10 @@
 import Link from "next/link";
 import Logo from "@/components/Logo";
+import FeatureShowcase from "@/components/home/FeatureShowcase";
 import Greeting from "@/components/home/Greeting";
 import { PRODUCT } from "@/config/product";
 
 /** Page d'accueil. Les fonctions pas encore développées sont marquées « Bientôt ». */
-
-const steps = [
-  {
-    n: "01",
-    title: "Extraction",
-    text: "Importez une vidéo longue. Choisissez vos passages sur la timeline ; bientôt, l'IA vous proposera les meilleurs moments avec un score.",
-    status: "Sélection manuelle disponible",
-  },
-  {
-    n: "02",
-    title: "Montage",
-    text: "Recadrage 9:16, 1:1 ou 16:9, cadrage réglable à la souris. Sous-titres mot à mot, hooks et suivi des visages arrivent ensuite.",
-    status: "Recadrage disponible",
-  },
-  {
-    n: "03",
-    title: "Exportation",
-    text: "Export MP4 en 720p ou 1080p, prêt pour TikTok, Instagram Reels et YouTube Shorts. La vidéo ne quitte jamais votre ordinateur.",
-    status: "Disponible",
-  },
-];
 
 const comingSoon = [
   "Transcription et sous-titres synchronisés",
@@ -61,20 +41,7 @@ export default function Home() {
         </p>
       </section>
 
-      <section className="border-y border-line bg-white/50">
-        <div className="mx-auto grid max-w-6xl gap-px bg-line md:grid-cols-3">
-          {steps.map((s) => (
-            <article key={s.n} className="bg-paper p-8 md:p-10">
-              <span className="font-display text-sm font-bold text-accent">{s.n}</span>
-              <h2 className="mt-3 font-display text-2xl font-bold">{s.title}</h2>
-              <p className="mt-3 leading-relaxed text-ink-soft">{s.text}</p>
-              <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-ink">
-                {s.status}
-              </p>
-            </article>
-          ))}
-        </div>
-      </section>
+      <FeatureShowcase />
 
       <section className="mx-auto max-w-6xl px-6 py-20">
         <h2 className="font-display text-3xl font-bold">Bientôt dans {PRODUCT.name}</h2>
