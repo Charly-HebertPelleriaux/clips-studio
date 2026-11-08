@@ -1,16 +1,21 @@
 "use client";
 
-import { useRef, type RefObject } from "react";
-import { clamp, type AspectRatio, type Framing } from "@/lib/edit-plan";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { clamp, type Clip } from "@/lib/edit-plan";
 import { computeCrop, cropFractions } from "@/lib/video/crop";
+import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
 import type { VideoInfo } from "@/lib/video/probe";
+
+type Position = { x: number; y: number };
 
 interface Props {
   url: string;
   info: VideoInfo;
-  aspect: AspectRatio;
-  framing: Framing;
-  onFramingChange: (framing: Framing) => void;
+  clip: Clip;
+  /** Position du cadre à l'instant affiché (cadrage animé compris). */
+  position: Position;
+  onPositionChange: (position: Position) => void;
+  time: number;
   videoRef: RefObject<HTMLVideoElement | null>;
   onPlayingChange: (playing: boolean) => void;
 }
@@ -18,23 +23,26 @@ interface Props {
 /**
  * Lecteur vidéo + zone de recadrage.
  * La partie claire est ce qui sera gardé ; on la déplace à la souris.
+ * L'accroche et les sous-titres y sont dessinés comme à l'export.
  */
 export default function PreviewStage({
   url,
   info,
-  aspect,
-  framing,
-  onFramingChange,
+  clip,
+  position,
+  onPositionChange,
+  time,
   videoRef,
   onPlayingChange,
 }: Props) {
+  const aspect = clip.aspect;
   const stageRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number; start: Framing } | null>(null);
+  const drag = useRef<{ x: number; y: number; start: Position } | null>(null);
 
   const crop = cropFractions(
     info.width,
     info.height,
-    computeCrop(info.width, info.height, aspect, framing.x, framing.y),
+    computeCrop(info.width, info.height, aspect, position.x, position.y),
   );
   const freeX = 1 - crop.width;
   const freeY = 1 - crop.height;
@@ -74,7 +82,7 @@ export default function PreviewStage({
         onPointerDown={(e) => {
           if (!movable) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = { x: e.clientX, y: e.clientY, start: framing };
+          drag.current = { x: e.clientX, y: e.clientY, start: position };
         }}
         onPointerMove={(e) => {
           const d = drag.current;
@@ -83,8 +91,7 @@ export default function PreviewStage({
           const rect = stage.getBoundingClientRect();
           const dx = (e.clientX - d.x) / rect.width;
           const dy = (e.clientY - d.y) / rect.height;
-          onFramingChange({
-            ...d.start,
+          onPositionChange({
             x: freeX > 0.001 ? clamp(d.start.x + dx / freeX, 0, 1) : d.start.x,
             y: freeY > 0.001 ? clamp(d.start.y + dy / freeY, 0, 1) : d.start.y,
           });
@@ -99,10 +106,51 @@ export default function PreviewStage({
           <span className="absolute inset-x-0 top-1/3 h-px bg-white/15" />
           <span className="absolute inset-x-0 top-2/3 h-px bg-white/15" />
         </span>
+        <OverlayCanvas clip={clip} time={time} />
         <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
           {aspect}
         </span>
       </div>
     </div>
   );
+}
+
+/** Calque de l'aperçu : accroche et sous-titres, dessinés par la même fonction que l'export. */
+function OverlayCanvas({ clip, time }: { clip: Clip; time: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [family, setFamily] = useState<string | null>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+
+  useEffect(() => {
+    loadOverlayFont().then(setFamily);
+  }, []);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      const dpr = window.devicePixelRatio || 1;
+      setSize({
+        w: Math.round(entry.contentRect.width * dpr),
+        h: Math.round(entry.contentRect.height * dpr),
+      });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !family || !size.w || !size.h) return;
+    if (el.width !== size.w) el.width = size.w;
+    if (el.height !== size.h) el.height = size.h;
+    const ctx = el.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, size.w, size.h);
+    // Hors de l'extrait, rien à afficher.
+    if (time < clip.start - 0.05 || time > clip.end + 0.05) return;
+    drawOverlays(ctx, size.w, size.h, clip, Math.max(time, clip.start), family);
+  }, [clip, time, family, size]);
+
+  return <canvas ref={ref} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />;
 }

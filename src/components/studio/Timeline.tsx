@@ -22,6 +22,8 @@ export default function Timeline({ duration, time, clips, draft, activeId, onSee
   const trackRef = useRef<HTMLDivElement>(null);
   const seeking = useRef(false);
   const pct = (t: number) => `${clamp(t / duration, 0, 1) * 100}%`;
+  const active = activeId ? clips.find((c) => c.id === activeId) : draft;
+  const keyframes = active?.framing.keyframes ?? [];
 
   const seekFromEvent = (clientX: number) => {
     const rect = trackRef.current?.getBoundingClientRect();
@@ -88,6 +90,16 @@ export default function Timeline({ duration, time, clips, draft, activeId, onSee
             style={{ left: pct(draft.start), width: pct(draft.end - draft.start) }}
           />
         )}
+        {/* Points de cadrage de l'extrait actif. */}
+        {keyframes.map((k) => (
+          <span
+            key={k.t}
+            aria-hidden="true"
+            title="Point de cadrage"
+            className="pointer-events-none absolute top-[3px] z-30 h-2 w-2 -translate-x-1/2 rotate-45 rounded-[2px] bg-fg shadow-[0_0_0_1.5px_var(--canvas)]"
+            style={{ left: pct(k.t) }}
+          />
+        ))}
         <div className="pointer-events-none absolute -top-1 -bottom-1 z-20 w-0.5 -translate-x-1/2 bg-fg" style={{ left: pct(time) }}>
           <span className="absolute -top-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-fg shadow-[0_0_0_2px_var(--canvas)]" />
         </div>

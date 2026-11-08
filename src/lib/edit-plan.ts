@@ -23,6 +23,20 @@ export const RESOLUTIONS: Resolution[] = ["720p", "1080p"];
 /** Durée minimale d'un extrait, en secondes. */
 export const MIN_CLIP_SECONDS = 1;
 
+/*
+ * Convention : tous les instants du plan (extraits, points de cadrage, sous-titres)
+ * sont en secondes depuis le début de la vidéo source. Ainsi la transcription et le suivi
+ * des visages (phase 4) pourront écrire directement dans le plan, quel que soit l'extrait.
+ */
+
+/** Position du cadre à un instant donné ; le cadre glisse en douceur d'un point à l'autre. */
+export interface FramingKeyframe {
+  /** Instant, en secondes depuis le début de la vidéo source. */
+  t: number;
+  x: number;
+  y: number;
+}
+
 export interface Framing {
   /** Pour l'instant le cadrage est réglé à la main ; "face" arrivera avec l'IA. */
   mode: "manual";
@@ -30,6 +44,35 @@ export interface Framing {
   x: number;
   /** Position verticale de la zone gardée : 0 = en haut, 1 = en bas. */
   y: number;
+  /** Cadrage animé : s'il y a des points, ils remplacent x et y. */
+  keyframes?: FramingKeyframe[];
+}
+
+/** Texte d'accroche affiché sur le clip. */
+export interface Hook {
+  text: string;
+  position: "top" | "center";
+  /** Durée d'affichage depuis le début du clip, en secondes ; null = tout le clip. */
+  duration: number | null;
+}
+
+export interface SubtitleWord {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface SubtitleCue {
+  start: number;
+  end: number;
+  text: string;
+  /** Minutage mot à mot (style karaoké) ; facultatif. */
+  words?: SubtitleWord[];
+}
+
+export interface Subtitles {
+  style: "classic" | "karaoke";
+  cues: SubtitleCue[];
 }
 
 export interface Clip {
@@ -40,7 +83,14 @@ export interface Clip {
   end: number;
   aspect: AspectRatio;
   framing: Framing;
+  hook?: Hook;
+  /** Rempli par la transcription (phase 4). */
+  subtitles?: Subtitles;
 }
+
+export const HOOK_MAX_LENGTH = 120;
+/** Écart sous lequel deux points de cadrage sont considérés comme au même instant. */
+export const KEYFRAME_SNAP_SECONDS = 0.2;
 
 export interface EditPlan {
   version: 1;
@@ -79,13 +129,79 @@ export function validateClip(clip: Clip, duration: number): string[] {
   if (clip.end - clip.start < MIN_CLIP_SECONDS)
     errors.push(`Un extrait doit durer au moins ${MIN_CLIP_SECONDS} s.`);
   if (!(clip.aspect in ASPECT_RATIOS)) errors.push("Format inconnu.");
-  for (const v of [clip.framing.x, clip.framing.y]) {
-    if (!(v >= 0 && v <= 1)) {
-      errors.push("Le cadrage doit être compris entre 0 et 1.");
-      break;
-    }
+  const positions = [clip.framing, ...(clip.framing.keyframes ?? [])].flatMap((p) => [p.x, p.y]);
+  if (positions.some((v) => !(v >= 0 && v <= 1))) {
+    errors.push("Le cadrage doit être compris entre 0 et 1.");
+  }
+  if (clip.hook && clip.hook.text.length > HOOK_MAX_LENGTH) {
+    errors.push(`L'accroche ne doit pas dépasser ${HOOK_MAX_LENGTH} caractères.`);
   }
   return errors;
+}
+
+/** Courbe douce (accélère puis ralentit) entre deux points de cadrage. */
+function easeInOut(p: number): number {
+  return p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
+}
+
+/** Position du cadre à l'instant `t` (secondes depuis le début de la source). */
+export function framingAt(framing: Framing, t: number): { x: number; y: number } {
+  const keys = framing.keyframes;
+  if (!keys || keys.length === 0) return { x: framing.x, y: framing.y };
+  const sorted = [...keys].sort((a, b) => a.t - b.t);
+  if (t <= sorted[0].t) return { x: sorted[0].x, y: sorted[0].y };
+  const last = sorted[sorted.length - 1];
+  if (t >= last.t) return { x: last.x, y: last.y };
+  const i = sorted.findIndex((k) => k.t > t);
+  const a = sorted[i - 1];
+  const b = sorted[i];
+  const p = easeInOut((t - a.t) / (b.t - a.t));
+  return { x: a.x + (b.x - a.x) * p, y: a.y + (b.y - a.y) * p };
+}
+
+/**
+ * Règle le cadre à l'instant `t` :
+ * - cadrage fixe : change simplement la position ;
+ * - cadrage animé : modifie le point le plus proche (à moins de 0,2 s) ou en ajoute un.
+ */
+export function setFramingAt(framing: Framing, t: number, pos: { x: number; y: number }): Framing {
+  const x = clamp(pos.x, 0, 1);
+  const y = clamp(pos.y, 0, 1);
+  const keys = framing.keyframes;
+  if (!keys || keys.length === 0) return { ...framing, x, y };
+  const near = keys.findIndex((k) => Math.abs(k.t - t) <= KEYFRAME_SNAP_SECONDS);
+  const next =
+    near >= 0 ? keys.map((k, i) => (i === near ? { ...k, x, y } : k)) : [...keys, { t, x, y }];
+  return { ...framing, keyframes: next.sort((a, b) => a.t - b.t) };
+}
+
+/** Passe en cadrage animé : un point au début de l'extrait, un autre à l'instant `t`. */
+export function addKeyframe(framing: Framing, clipStart: number, t: number): Framing {
+  const here = framingAt(framing, t);
+  const keys = framing.keyframes?.length
+    ? framing.keyframes
+    : [{ t: clipStart, x: framing.x, y: framing.y }];
+  if (keys.some((k) => Math.abs(k.t - t) <= KEYFRAME_SNAP_SECONDS)) return { ...framing, keyframes: keys };
+  return { ...framing, keyframes: [...keys, { t, ...here }].sort((a, b) => a.t - b.t) };
+}
+
+/** Retire un point ; avec un seul point restant, le cadrage redevient fixe à cette position. */
+export function removeKeyframe(framing: Framing, t: number): Framing {
+  const keys = (framing.keyframes ?? []).filter((k) => k.t !== t);
+  if (keys.length <= 1) {
+    const last = keys[0] ?? framingAt(framing, t);
+    return { mode: framing.mode, x: last.x, y: last.y };
+  }
+  return { ...framing, keyframes: keys };
+}
+
+/** Le clip a-t-il besoin du rendu image par image (accroche, sous-titres, cadrage animé) ? */
+export function needsCompositing(clip: Clip): boolean {
+  return Boolean(
+    (clip.hook && clip.hook.text.trim()) ||
+      (clip.subtitles && clip.subtitles.cues.length > 0) ||
+      (clip.framing.keyframes && clip.framing.keyframes.length > 0),
+  );
 }
 
 export function clamp(value: number, min: number, max: number): number {

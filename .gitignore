@@ -7,3 +7,6 @@ next-env.d.ts
 !.env.example
 logs-*.txt
 .DS_Store
+
+# Vidéos de test volumineuses (mesures) : jamais envoyées sur GitHub
+public/samples/test-*

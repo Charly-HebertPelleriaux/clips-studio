@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { button } from "@/components/ui/button";
 import EmptyState from "@/components/ui/EmptyState";
 import { IconAlert, IconCheck, IconDownload, IconFilm, IconScissors } from "@/components/ui/icons";
@@ -9,6 +10,7 @@ import Segmented from "@/components/ui/Segmented";
 import { t } from "@/i18n";
 import { ASPECT_RATIOS, RESOLUTIONS, type Clip, type Resolution } from "@/lib/edit-plan";
 import { formatTime } from "@/lib/time";
+import { checkCapabilities, type Capabilities } from "@/lib/video/capabilities";
 import { isExportSupported } from "@/lib/video/export-clip";
 import { useProject, type ExportState } from "@/state/project";
 
@@ -22,6 +24,16 @@ export default function ClipsBoard() {
     useProject();
   const { source, clips, exports, resolution } = state;
   const supported = typeof window === "undefined" || isExportSupported();
+
+  // Garde-fous : ce que le navigateur sait encoder, mémoire de l'appareil.
+  const [caps, setCaps] = useState<Capabilities | null>(null);
+  useEffect(() => {
+    checkCapabilities().then(setCaps).catch(() => setCaps(null));
+  }, []);
+  const no1080 = caps !== null && caps.h264720 && !caps.h2641080;
+  useEffect(() => {
+    if (no1080 && resolution === "1080p" && !busy) setResolution("720p");
+  }, [no1080, resolution, busy, setResolution]);
 
   if (!source) {
     return (
@@ -87,6 +99,18 @@ export default function ClipsBoard() {
         <p className="mt-5 flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">
           <IconAlert className="mt-0.5 shrink-0" />
           Ce navigateur ne permet pas l&apos;export vidéo. Utilisez une version récente de Chrome ou Edge.
+        </p>
+      )}
+      {no1080 && (
+        <p className="mt-4 flex items-start gap-2 text-[13px] text-warning">
+          <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          Ce navigateur ne sait pas encoder en 1080p : les clips sont exportés en 720p.
+        </p>
+      )}
+      {caps?.lowMemory && (
+        <p className="mt-4 flex items-start gap-2 text-[13px] text-warning">
+          <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          Appareil avec peu de mémoire ({caps.memoryGb} Go) : préférez le 720p et exportez un clip à la fois.
         </p>
       )}
       {busy && <p className="mt-4 text-[13px] text-muted">{t.clips.keepTabOpen}</p>}

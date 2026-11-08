@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import EmptyState from "@/components/ui/EmptyState";
 import { IconFilm, IconPauseFill, IconPlayFill } from "@/components/ui/icons";
 import { t } from "@/i18n";
+import { clamp, framingAt, setFramingAt } from "@/lib/edit-plan";
 import { formatTime } from "@/lib/time";
 import { useProject } from "@/state/project";
 import ClipEditor from "./ClipEditor";
@@ -116,6 +117,8 @@ export default function Studio() {
   }
 
   const duration = source.info.duration;
+  // Instant où s'applique un réglage de cadrage : la tête de lecture, ramenée dans l'extrait.
+  const framingTime = clamp(time, activeClip.start, activeClip.end);
 
   return (
     <main className="grid flex-1 content-start gap-3 p-3 sm:gap-4 sm:p-4 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -123,9 +126,10 @@ export default function Studio() {
         <PreviewStage
           url={source.url}
           info={source.info}
-          aspect={activeClip.aspect}
-          framing={activeClip.framing}
-          onFramingChange={(framing) => updateActive({ framing })}
+          clip={activeClip}
+          position={framingAt(activeClip.framing, framingTime)}
+          onPositionChange={(pos) => updateActive({ framing: setFramingAt(activeClip.framing, framingTime, pos) })}
+          time={time}
           videoRef={videoRef}
           onPlayingChange={setPlaying}
         />
@@ -172,6 +176,7 @@ export default function Studio() {
           onAdd={addDraft}
           onRemove={() => activeId && removeClip(activeId)}
           onNew={() => select(null)}
+          onSeek={seek}
         />
         <ClipPicker clips={clips} activeId={activeId} onSelect={selectClip} />
       </aside>

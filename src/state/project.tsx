@@ -34,6 +34,7 @@ import {
 } from "@/lib/edit-plan";
 import type { LanguageChoice } from "@/lib/languages";
 import type { VideoInfo } from "@/lib/video/probe";
+import { keepScreenAwake } from "@/lib/video/capabilities";
 import { ExportError, exportClip } from "@/lib/video/export-clip";
 import { recordClipExported } from "@/lib/visit-history";
 import {
@@ -187,7 +188,8 @@ function reducer(state: ProjectState, action: Action): ProjectState {
       if (!draft || validateClip(draft, duration).length > 0) return state;
       const start = draft.end <= duration - MIN_CLIP_SECONDS ? draft.end : 0;
       const next = createClip(start, Math.min(start + DEFAULT_CLIP_SECONDS, duration), draft.aspect);
-      next.framing = { ...draft.framing };
+      // Le nouvel extrait garde la position du cadre, mais ni les points de cadrage ni l'accroche.
+      next.framing = { mode: draft.framing.mode, x: draft.framing.x, y: draft.framing.y };
       return { ...state, clips: [...state.clips, draft], draft: next };
     }
     case "removeClip":
@@ -440,6 +442,27 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     }
   }, [exportOne]);
 
+  // Pendant un export, l'écran ne se met pas en veille (sinon l'export peut s'interrompre).
+  const busy = Object.values(state.exports).some((e) => e.status === "running");
+  useEffect(() => {
+    if (!busy) return;
+    return keepScreenAwake();
+  }, [busy]);
+
+  // Outils de test, uniquement en développement (jamais dans le site publié).
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") return;
+    (window as unknown as Record<string, unknown>).__clipsStudioDev = {
+      state: () => stateRef.current,
+      updateActive,
+      exportClip: async (options: Parameters<typeof import("@/lib/video/export-clip").exportClip>[0]) =>
+        (await import("@/lib/video/export-clip")).exportClip(options),
+      extractAudio: async (file: File, options?: Parameters<typeof import("@/lib/video/extract-audio").extractAudioChunks>[1]) =>
+        (await import("@/lib/video/extract-audio")).extractAudioChunks(file, options),
+      capabilities: async () => (await import("@/lib/video/capabilities")).checkCapabilities(),
+    };
+  }, [updateActive]);
+
   const value = useMemo<ProjectContextValue>(() => {
     const duration = state.source?.info.duration ?? 0;
     const activeClip = state.activeId
@@ -450,7 +473,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       activeClip,
       activeNumber: state.activeId ? state.clips.findIndex((c) => c.id === state.activeId) + 1 : null,
       activeErrors: activeClip && state.source ? validateClip(activeClip, duration) : [],
-      busy: Object.values(state.exports).some((e) => e.status === "running"),
+      busy,
       open,
       close,
       setResolution: (resolution) => dispatch({ type: "setResolution", resolution }),
@@ -473,6 +496,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     };
   }, [
     state,
+    busy,
     open,
     close,
     updateActive,

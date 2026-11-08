@@ -3,9 +3,22 @@
  *
  * Découpe (trim) → recadrage (crop) → redimensionnement → encodage H.264 + AAC → MP4.
  * Tout se passe sur la machine de l'utilisateur, grâce à WebCodecs (via Mediabunny).
+ *
+ * Deux chemins, même résultat visuel :
+ * - rapide : recadrage fixe confié à Mediabunny (clip sans accroche, sous-titres ni cadrage animé) ;
+ * - image par image : chaque image est recadrée et décorée sur un canevas (drawOverlays),
+ *   ce qui permet l'accroche, les sous-titres et le cadrage qui bouge.
  */
-import { ASPECT_RATIOS, validateClip, type Clip, type Resolution } from "../edit-plan";
+import {
+  ASPECT_RATIOS,
+  framingAt,
+  needsCompositing,
+  validateClip,
+  type Clip,
+  type Resolution,
+} from "../edit-plan";
 import { computeCrop, outputSize } from "./crop";
+import { drawOverlays, loadOverlayFont } from "./overlays";
 
 export class ExportError extends Error {}
 
@@ -16,6 +29,10 @@ export interface ExportResult {
   height: number;
   /** Problèmes non bloquants (ex. : son impossible à encoder). */
   warnings: string[];
+  /** Chemin utilisé (utile pour les mesures). */
+  mode: "fast" | "composited";
+  /** Durée de l'export, en secondes. */
+  seconds: number;
 }
 
 export interface ExportOptions {
@@ -25,6 +42,8 @@ export interface ExportOptions {
   resolution: Resolution;
   onProgress?: (progress: number) => void;
   signal?: AbortSignal;
+  /** Forcer le rendu image par image (mesures et tests). */
+  forceComposite?: boolean;
 }
 
 let aacSetup: Promise<void> | null = null;
@@ -46,6 +65,7 @@ export function isExportSupported(): boolean {
 
 export async function exportClip(options: ExportOptions): Promise<ExportResult> {
   const { file, clip, clipNumber, resolution, onProgress, signal } = options;
+  const startedAt = performance.now();
 
   if (!isExportSupported()) {
     throw new ExportError(
@@ -72,6 +92,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
 
   const crop = computeCrop(srcWidth, srcHeight, clip.aspect, clip.framing.x, clip.framing.y);
   const size = outputSize(clip.aspect, resolution);
+  const composite = options.forceComposite || needsCompositing(clip);
 
   if (!(await m.canEncodeVideo("avc", { width: size.width, height: size.height }))) {
     throw new ExportError(
@@ -84,19 +105,30 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
     target: new m.BufferTarget(),
   });
 
+  const video = composite
+    ? {
+        codec: "avc" as const,
+        bitrate: m.QUALITY_HIGH,
+        forceTranscode: true,
+        processedWidth: size.width,
+        processedHeight: size.height,
+        process: await createFrameRenderer(clip, srcWidth, srcHeight, size.width, size.height),
+      }
+    : {
+        crop,
+        width: size.width,
+        height: size.height,
+        fit: "cover" as const,
+        codec: "avc" as const,
+        bitrate: m.QUALITY_HIGH,
+        forceTranscode: true,
+      };
+
   const conversion = await m.Conversion.init({
     input,
     output,
     trim: { start: clip.start, end: clip.end },
-    video: {
-      crop,
-      width: size.width,
-      height: size.height,
-      fit: "cover",
-      codec: "avc",
-      bitrate: m.QUALITY_HIGH,
-      forceTranscode: true,
-    },
+    video,
     audio: {
       codec: "aac",
       bitrate: m.QUALITY_HIGH,
@@ -138,5 +170,44 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
     width: size.width,
     height: size.height,
     warnings,
+    mode: composite ? "composited" : "fast",
+    seconds: (performance.now() - startedAt) / 1000,
+  };
+}
+
+/** Image telle que la fournit Mediabunny (VideoSample), réduite à ce dont on a besoin. */
+interface FrameSample {
+  timestamp: number;
+  draw(ctx: CanvasRenderingContext2D, ...args: number[]): void;
+}
+
+/**
+ * Prépare la fonction appelée pour chaque image : recadrage à la position du moment,
+ * mise à la taille de sortie, puis accroche et sous-titres par-dessus.
+ */
+async function createFrameRenderer(clip: Clip, srcWidth: number, srcHeight: number, W: number, H: number) {
+  const family = await loadOverlayFont();
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d", { alpha: false });
+  if (!ctx) throw new ExportError("Le navigateur refuse de créer l'image de rendu.");
+  ctx.imageSmoothingQuality = "high";
+
+  // Les instants fournis peuvent partir de 0 (début de l'extrait) ou du début de la source :
+  // on le déduit de la première image.
+  let offset: number | null = null;
+
+  return (sample: FrameSample) => {
+    offset ??= Math.abs(sample.timestamp - clip.start) < Math.abs(sample.timestamp) ? 0 : clip.start;
+    const t = sample.timestamp + offset;
+    const pos = framingAt(clip.framing, t);
+    const c = computeCrop(srcWidth, srcHeight, clip.aspect, pos.x, pos.y);
+
+    // Les vidéos de téléphone arrivent déjà remises à l'endroit par Mediabunny
+    // (vérifié avec une vidéo tournée de 90°) : on recadre directement.
+    sample.draw(ctx, c.left, c.top, c.width, c.height, 0, 0, W, H);
+    drawOverlays(ctx, W, H, clip, t, family);
+    return canvas;
   };
 }

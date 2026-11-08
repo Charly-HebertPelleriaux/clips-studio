@@ -2,9 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { button, fieldLabel } from "@/components/ui/button";
-import { IconAlert, IconPlayFill, IconPlus, IconTrash } from "@/components/ui/icons";
+import { IconAlert, IconClose, IconPlayFill, IconPlus, IconTrash } from "@/components/ui/icons";
 import Segmented from "@/components/ui/Segmented";
-import { ASPECT_RATIOS, type AspectRatio, type Clip } from "@/lib/edit-plan";
+import {
+  addKeyframe,
+  ASPECT_RATIOS,
+  clamp,
+  framingAt,
+  HOOK_MAX_LENGTH,
+  removeKeyframe,
+  setFramingAt,
+  type AspectRatio,
+  type Clip,
+  type Hook,
+} from "@/lib/edit-plan";
 import { computeCrop } from "@/lib/video/crop";
 import type { VideoInfo } from "@/lib/video/probe";
 import { formatTime, parseTime } from "@/lib/time";
@@ -20,7 +31,12 @@ interface Props {
   onAdd: () => void;
   onRemove: () => void;
   onNew: () => void;
+  onSeek: (time: number) => void;
 }
+
+const DEFAULT_HOOK: Hook = { text: "", position: "top", duration: null };
+/** Au-delà, on prévient : export plus long, et YouTube limite les Shorts à 3 minutes. */
+const LONG_CLIP_SECONDS = 180;
 
 /** Réglages de l'extrait actif : début, fin, format, cadrage. */
 export default function ClipEditor({
@@ -34,10 +50,23 @@ export default function ClipEditor({
   onAdd,
   onRemove,
   onNew,
+  onSeek,
 }: Props) {
   const crop = computeCrop(info.width, info.height, clip.aspect, clip.framing.x, clip.framing.y);
   const canMoveX = crop.width < info.width - 1;
   const canMoveY = crop.height < info.height - 1;
+
+  // Le cadrage se règle à l'instant de la tête de lecture (ramené dans l'extrait).
+  const inClip = time >= clip.start - 0.01 && time <= clip.end + 0.01;
+  const at = clamp(time, clip.start, clip.end);
+  const pos = framingAt(clip.framing, at);
+  const keyframes = clip.framing.keyframes ?? [];
+  const animated = keyframes.length > 0;
+  const setPos = (patch: Partial<{ x: number; y: number }>) =>
+    onChange({ framing: setFramingAt(clip.framing, at, { ...pos, ...patch }) });
+
+  const hook = clip.hook ?? DEFAULT_HOOK;
+  const setHook = (patch: Partial<Hook>) => onChange({ hook: { ...hook, ...patch } });
 
   return (
     <section className="rounded-2xl border border-line bg-surface">
@@ -93,8 +122,8 @@ export default function ClipEditor({
                   min={0}
                   max={1}
                   step={0.01}
-                  value={clip.framing.x}
-                  onChange={(e) => onChange({ framing: { ...clip.framing, x: Number(e.target.value) } })}
+                  value={pos.x}
+                  onChange={(e) => setPos({ x: Number(e.target.value) })}
                   className="flex-1"
                   aria-label="Position horizontale du cadrage"
                 />
@@ -109,8 +138,8 @@ export default function ClipEditor({
                   min={0}
                   max={1}
                   step={0.01}
-                  value={clip.framing.y}
-                  onChange={(e) => onChange({ framing: { ...clip.framing, y: Number(e.target.value) } })}
+                  value={pos.y}
+                  onChange={(e) => setPos({ y: Number(e.target.value) })}
                   className="flex-1"
                   aria-label="Position verticale du cadrage"
                 />
@@ -122,9 +151,118 @@ export default function ClipEditor({
             <p className="text-[13px] text-subtle">La vidéo a déjà ce format : rien à recadrer.</p>
           )}
           {(canMoveX || canMoveY) && (
-            <p className="mt-1 text-xs text-subtle">Vous pouvez aussi faire glisser la zone claire sur la vidéo.</p>
+            <>
+              <p className="mt-1 text-xs text-subtle">
+                {animated
+                  ? "Le réglage modifie le point à la tête de lecture, ou en ajoute un."
+                  : "Vous pouvez aussi faire glisser la zone claire sur la vidéo."}
+              </p>
+
+              {animated && (
+                <ul aria-label="Points de cadrage" className="mt-3 flex flex-wrap gap-1.5">
+                  {keyframes.map((k) => {
+                    const here = Math.abs(k.t - at) <= 0.2;
+                    return (
+                      <li
+                        key={k.t}
+                        className={`flex h-7 items-center rounded-full border pl-2.5 text-xs tabular-nums transition-colors ${
+                          here ? "border-accent/70 bg-accent/10 text-fg" : "border-line text-muted"
+                        }`}
+                      >
+                        <button type="button" onClick={() => onSeek(k.t)} title="Aller à ce point" className="hover:text-fg">
+                          {formatTime(k.t)}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Retirer le point à ${formatTime(k.t)}`}
+                          onClick={() => onChange({ framing: removeKeyframe(clip.framing, k.t) })}
+                          className="ml-0.5 grid h-6 w-6 place-items-center rounded-full text-subtle hover:text-fg"
+                        >
+                          <IconClose className="h-3 w-3" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  disabled={!inClip}
+                  title={inClip ? undefined : "Placez la tête de lecture dans l'extrait"}
+                  onClick={() => onChange({ framing: addKeyframe(clip.framing, clip.start, at) })}
+                  className={button("secondary", "sm")}
+                >
+                  <IconPlus className="h-3.5 w-3.5" />
+                  {animated ? "Point ici" : "Animer le cadrage"}
+                </button>
+                {animated && (
+                  <button
+                    type="button"
+                    onClick={() => onChange({ framing: { mode: clip.framing.mode, ...pos } })}
+                    className={button("ghost", "sm")}
+                  >
+                    Cadrage fixe
+                  </button>
+                )}
+              </div>
+              {!animated && (
+                <p className="mt-1.5 text-xs text-subtle">
+                  Ajoute un point à la tête de lecture ; le cadre glissera en douceur d&apos;un point à l&apos;autre.
+                </p>
+              )}
+            </>
           )}
         </div>
+
+        <div>
+          <label htmlFor="hook-text" className={`mb-2 flex items-baseline justify-between ${fieldLabel}`}>
+            Accroche
+            <span className="text-xs font-normal tabular-nums text-subtle">
+              {hook.text.length}/{HOOK_MAX_LENGTH}
+            </span>
+          </label>
+          <textarea
+            id="hook-text"
+            rows={2}
+            maxLength={HOOK_MAX_LENGTH}
+            value={hook.text}
+            onChange={(e) => setHook({ text: e.target.value })}
+            placeholder="Ex. : Personne ne vous dit ça avant de vous lancer"
+            className="block w-full resize-none rounded-xl border border-line bg-raised/60 px-3 py-2.5 text-[15px] leading-snug text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent focus:bg-raised"
+          />
+          {hook.text.trim() && (
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              <Segmented<Hook["position"]>
+                label="Position de l'accroche"
+                options={[
+                  { value: "top", label: "En haut" },
+                  { value: "center", label: "Au centre" },
+                ]}
+                value={hook.position}
+                onChange={(position) => setHook({ position })}
+              />
+              <Segmented<"full" | "start">
+                label="Durée d'affichage de l'accroche"
+                options={[
+                  { value: "full", label: "Tout le clip" },
+                  { value: "start", label: "3 s" },
+                ]}
+                value={hook.duration === null ? "full" : "start"}
+                onChange={(v) => setHook({ duration: v === "full" ? null : 3 })}
+              />
+            </div>
+          )}
+        </div>
+
+        {clip.end - clip.start > LONG_CLIP_SECONDS && (
+          <p className="flex items-start gap-2 text-[13px] leading-snug text-warning">
+            <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            Extrait de plus de 3 minutes : l&apos;export sera plus long, et YouTube n&apos;accepte pas de Shorts au-delà
+            de 3 minutes.
+          </p>
+        )}
 
         {errors.length > 0 && (
           <ul role="alert" className="space-y-1 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[13px] text-danger">
