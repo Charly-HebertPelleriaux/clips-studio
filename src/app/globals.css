@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+/* Couleurs et polices de l'application : modifiables ici, utilisées partout via Tailwind
+   (ex. bg-paper, text-ink, bg-accent, font-display). */
+@theme {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+
+  --color-paper: #f6f4ef;
+  --color-ink: #16151a;
+  --color-ink-soft: #55525e;
+  --color-line: #e2ded4;
+  --color-accent: #ff5a36;
+  --color-accent-ink: #ffffff;
+
+  /* Studio (thème sombre, comme les logiciels de montage) */
+  --color-studio: #0f1014;
+  --color-panel: #17191f;
+  --color-panel-2: #1f222a;
+  --color-edge: #2b2f39;
+  --color-dim: #9a9eab;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+/* Curseur de la timeline et des réglages */
+input[type="range"] {
+  accent-color: var(--color-accent);
+}

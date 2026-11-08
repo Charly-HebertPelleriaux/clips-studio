@@ -1,0 +1,11 @@
+# Fins de ligne : Git stocke tous les fichiers texte au format Unix (LF),
+# ce qui évite des différences parasites entre Windows et les autres systèmes.
+* text=auto eol=lf
+
+# Fichiers binaires : jamais modifiés par Git.
+*.mp4 binary
+*.webm binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
