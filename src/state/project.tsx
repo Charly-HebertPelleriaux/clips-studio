@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * État du projet en cours, partagé par les pages Importer, Monter et Exporter.
+ * État du projet en cours, partagé par l'accueil (import) et les pages Monter et Exporter.
  *
  * - Les données vivent dans un « reducer » : une seule fonction décrit
  *   chaque changement possible (ouvrir une vidéo, ajouter un extrait…).
@@ -20,6 +20,7 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import {
@@ -35,6 +36,14 @@ import type { LanguageChoice } from "@/lib/languages";
 import type { VideoInfo } from "@/lib/video/probe";
 import { ExportError, exportClip } from "@/lib/video/export-clip";
 import { recordClipExported } from "@/lib/visit-history";
+import {
+  findMatching,
+  loadProjects,
+  removeProject,
+  storeProjects,
+  upsertProject,
+  type ProjectRecord,
+} from "@/lib/project-history";
 
 /** Durée proposée par défaut pour un nouvel extrait, en secondes. */
 export const DEFAULT_CLIP_SECONDS = 30;
@@ -44,6 +53,12 @@ export interface Source {
   url: string;
   info: VideoInfo;
 }
+
+/** Vidéo passée par « Analyser les vidéos » : lisible (avec ses infos) ou refusée (avec la raison). */
+export type ImportedVideo = { id: string; key: string; file: File } & (
+  | { status: "ok"; info: VideoInfo }
+  | { status: "error"; message: string }
+);
 
 export type ExportState =
   | { status: "running"; progress: number }
@@ -60,7 +75,13 @@ export type ExportState =
 
 export interface ProjectState {
   source: Source | null;
+  /** Identifiant du projet dans l'historique (null si aucune vidéo ouverte). */
+  projectId: string | null;
+  /** Projet de l'historique que l'utilisateur veut reprendre (il doit resélectionner la vidéo). */
+  pendingResumeId: string | null;
+  /** Toujours « auto » : la langue de la vidéo sera détectée automatiquement. */
   language: LanguageChoice;
+  /** Format des nouveaux extraits ; il se change ensuite dans le montage, extrait par extrait. */
   defaultAspect: AspectRatio;
   clips: Clip[];
   /** Extrait en cours de réglage, pas encore ajouté à la liste. */
@@ -73,6 +94,8 @@ export interface ProjectState {
 
 const initialState: ProjectState = {
   source: null,
+  projectId: null,
+  pendingResumeId: null,
   language: "auto",
   defaultAspect: "9:16",
   clips: [],
@@ -82,12 +105,17 @@ const initialState: ProjectState = {
   exports: {},
 };
 
+function newProjectId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 type Action =
-  | { type: "open"; source: Source }
+  | { type: "open"; source: Source; restore: ProjectRecord | null }
   | { type: "close" }
-  | { type: "setLanguage"; language: LanguageChoice }
-  | { type: "setDefaultAspect"; aspect: AspectRatio }
   | { type: "setResolution"; resolution: Resolution }
+  | { type: "setPendingResume"; id: string | null }
   | { type: "updateActive"; patch: Partial<Clip> }
   | { type: "addDraft" }
   | { type: "removeClip"; id: string }
@@ -105,25 +133,34 @@ function reducer(state: ProjectState, action: Action): ProjectState {
   switch (action.type) {
     case "open": {
       const d = action.source.info.duration;
+      const r = action.restore;
+      // Fichier déjà connu de l'historique : on restaure ses extraits et réglages.
+      const aspect = r?.defaultAspect ?? state.defaultAspect;
       return {
         ...state,
         source: action.source,
-        clips: [],
+        projectId: r?.id ?? newProjectId(),
+        pendingResumeId: null,
+        defaultAspect: aspect,
+        resolution: r?.resolution ?? state.resolution,
+        clips: r ? r.clips.filter((c) => c.end <= d + 0.001) : [],
         activeId: null,
         exports: {},
-        draft: createClip(0, Math.min(DEFAULT_CLIP_SECONDS, d), state.defaultAspect),
+        draft: createClip(0, Math.min(DEFAULT_CLIP_SECONDS, d), aspect),
       };
     }
     case "close":
-      return { ...state, source: null, clips: [], draft: null, activeId: null, exports: {} };
-    case "setLanguage":
-      return { ...state, language: action.language };
-    case "setDefaultAspect":
       return {
         ...state,
-        defaultAspect: action.aspect,
-        draft: state.draft ? { ...state.draft, aspect: action.aspect } : state.draft,
+        source: null,
+        projectId: null,
+        clips: [],
+        draft: null,
+        activeId: null,
+        exports: {},
       };
+    case "setPendingResume":
+      return { ...state, pendingResumeId: action.id };
     case "setResolution":
       return { ...state, resolution: action.resolution };
     case "updateActive": {
@@ -183,8 +220,6 @@ interface ProjectContextValue {
   busy: boolean;
   open: (source: Omit<Source, "url">) => void;
   close: () => void;
-  setLanguage: (language: LanguageChoice) => void;
-  setDefaultAspect: (aspect: AspectRatio) => void;
   setResolution: (resolution: Resolution) => void;
   updateActive: (patch: Partial<Clip>) => void;
   addDraft: () => void;
@@ -194,6 +229,17 @@ interface ProjectContextValue {
   exportOne: (id: string) => Promise<ExportState | null>;
   exportAll: () => Promise<void>;
   cancelExport: (id: string) => void;
+  /** Projets enregistrés dans ce navigateur, du plus récent au plus ancien. */
+  history: ProjectRecord[];
+  /** Projet de l'historique en attente de reprise (vidéo à resélectionner). */
+  pendingResume: ProjectRecord | null;
+  setPendingResume: (id: string | null) => void;
+  deleteFromHistory: (id: string) => void;
+  /** Vidéos analysées pendant cette visite (gardées en mémoire, jamais envoyées). */
+  imports: ImportedVideo[];
+  /** Ajoute des vidéos analysées ; une vidéo déjà présente est remplacée. */
+  addImports: (videos: ImportedVideo[]) => void;
+  removeImport: (id: string) => void;
 }
 
 const ProjectContext = createContext<ProjectContextValue | null>(null);
@@ -203,6 +249,63 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const stateRef = useRef(state);
   stateRef.current = state;
   const controllers = useRef(new Map<string, AbortController>());
+
+  // ---------- Historique des projets (dans ce navigateur) ----------
+  const [history, setHistory] = useState<ProjectRecord[]>([]);
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  useEffect(() => setHistory(loadProjects()), []);
+
+  // Enregistre le projet ouvert dès qu'il a au moins un extrait, puis à chaque changement.
+  // pendingSave permet d'enregistrer tout de suite quand on change de vidéo avant la fin du délai.
+  const pendingSave = useRef<(() => void) | null>(null);
+  const doneCount = Object.values(state.exports).filter((e) => e.status === "done").length;
+  useEffect(() => {
+    pendingSave.current = null;
+    const { source, projectId, clips, language, defaultAspect, resolution } = state;
+    if (!source || !projectId) return;
+    const existing = historyRef.current.find((p) => p.id === projectId);
+    if (!existing && clips.length === 0) return;
+    const save = () => {
+      pendingSave.current = null;
+      const now = Date.now();
+      const record: ProjectRecord = {
+        id: projectId,
+        name: source.file.name,
+        size: source.file.size,
+        duration: source.info.duration,
+        language,
+        defaultAspect,
+        resolution,
+        clips,
+        exportedCount: Math.max(existing?.exportedCount ?? 0, doneCount),
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+      const next = upsertProject(historyRef.current, record);
+      historyRef.current = next; // à jour tout de suite pour la vidéo ouverte juste après
+      storeProjects(next);
+      setHistory(next);
+    };
+    pendingSave.current = save;
+    const timer = setTimeout(save, 400);
+    return () => clearTimeout(timer);
+    // On ne réagit qu'aux changements qui méritent d'être enregistrés.
+  }, [
+    state.source,
+    state.projectId,
+    state.clips,
+    state.language,
+    state.defaultAspect,
+    state.resolution,
+    doneCount,
+  ]);
+
+  const deleteFromHistory = useCallback((id: string) => {
+    const next = removeProject(historyRef.current, id);
+    storeProjects(next);
+    setHistory(next);
+  }, []);
 
   // Évite de perdre son travail par un rechargement ou une fermeture d'onglet accidentels.
   const hasWork =
@@ -228,15 +331,33 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     if (url) URL.revokeObjectURL(url);
   }, [releaseExport]);
 
+  // ---------- Vidéos analysées (en mémoire uniquement) ----------
+  const [imports, setImports] = useState<ImportedVideo[]>([]);
+  const addImports = useCallback((videos: ImportedVideo[]) => {
+    setImports((list) => {
+      const keys = new Set(videos.map((v) => v.key));
+      return [...list.filter((v) => !keys.has(v.key)), ...videos];
+    });
+  }, []);
+  const removeImport = useCallback((id: string) => {
+    setImports((list) => list.filter((v) => v.id !== id));
+  }, []);
+
   const open = useCallback(
     (source: Omit<Source, "url">) => {
+      pendingSave.current?.();
       releaseAll();
-      dispatch({ type: "open", source: { ...source, url: URL.createObjectURL(source.file) } });
+      dispatch({
+        type: "open",
+        source: { ...source, url: URL.createObjectURL(source.file) },
+        restore: findMatching(historyRef.current, source.file, source.info.duration),
+      });
     },
     [releaseAll],
   );
 
   const close = useCallback(() => {
+    pendingSave.current?.();
     releaseAll();
     dispatch({ type: "close" });
   }, [releaseAll]);
@@ -332,8 +453,6 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       busy: Object.values(state.exports).some((e) => e.status === "running"),
       open,
       close,
-      setLanguage: (language) => dispatch({ type: "setLanguage", language }),
-      setDefaultAspect: (aspect) => dispatch({ type: "setDefaultAspect", aspect }),
       setResolution: (resolution) => dispatch({ type: "setResolution", resolution }),
       updateActive,
       addDraft: () => dispatch({ type: "addDraft" }),
@@ -342,8 +461,30 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       exportOne,
       exportAll,
       cancelExport: (id) => controllers.current.get(id)?.abort(),
+      history,
+      pendingResume: state.pendingResumeId
+        ? (history.find((p) => p.id === state.pendingResumeId) ?? null)
+        : null,
+      setPendingResume: (id) => dispatch({ type: "setPendingResume", id }),
+      deleteFromHistory,
+      imports,
+      addImports,
+      removeImport,
     };
-  }, [state, open, close, updateActive, removeClip, exportOne, exportAll]);
+  }, [
+    state,
+    open,
+    close,
+    updateActive,
+    removeClip,
+    exportOne,
+    exportAll,
+    history,
+    deleteFromHistory,
+    imports,
+    addImports,
+    removeImport,
+  ]);
 
   return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>;
 }

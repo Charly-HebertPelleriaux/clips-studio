@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import EmptyState from "@/components/ui/EmptyState";
+import { IconFilm, IconPauseFill, IconPlayFill } from "@/components/ui/icons";
 import { t } from "@/i18n";
 import { formatTime } from "@/lib/time";
 import { useProject } from "@/state/project";
@@ -11,7 +12,7 @@ import PreviewStage from "./PreviewStage";
 import Timeline from "./Timeline";
 
 /**
- * Étape 2 du parcours : choisir et régler les extraits.
+ * Étape « Monter » : choisir et régler les extraits.
  * Les données du projet viennent de l'état partagé ; ce composant ne gère
  * que la lecture (position, lecture/pause, raccourcis clavier).
  */
@@ -104,24 +105,21 @@ export default function Studio() {
 
   if (!source || !activeClip) {
     return (
-      <main className="mx-auto max-w-lg px-6 py-20 text-center">
-        <h1 className="font-display text-2xl font-bold">{t.studio.noVideoTitle}</h1>
-        <p className="mt-3 text-dim">{t.studio.noVideoText}</p>
-        <Link
-          href="/nouveau"
-          className="mt-8 inline-block rounded-full bg-accent px-6 py-3 font-semibold text-accent-ink hover:brightness-105"
-        >
-          {t.studio.noVideoAction}
-        </Link>
-      </main>
+      <EmptyState
+        icon={<IconFilm className="h-5 w-5" />}
+        title={t.studio.noVideoTitle}
+        text={t.studio.noVideoText}
+        href="/"
+        action={t.studio.noVideoAction}
+      />
     );
   }
 
   const duration = source.info.duration;
 
   return (
-    <main className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="space-y-4">
+    <main className="grid flex-1 content-start gap-3 p-3 sm:gap-4 sm:p-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="min-w-0 space-y-3 sm:space-y-4">
         <PreviewStage
           url={source.url}
           info={source.info}
@@ -131,21 +129,23 @@ export default function Studio() {
           videoRef={videoRef}
           onPlayingChange={setPlaying}
         />
-        <div className="rounded-2xl bg-panel p-4">
-          <div className="mb-3 flex items-center gap-4">
+        <div className="rounded-2xl border border-line bg-surface p-3 sm:p-4">
+          <div className="mb-3 flex items-center gap-3">
             <button
               type="button"
               onClick={togglePlay}
               aria-label={playing ? "Pause" : "Lecture"}
-              className="grid h-10 w-10 place-items-center rounded-full bg-white text-ink"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-fg text-canvas transition-transform duration-150 hover:scale-105 active:scale-95"
             >
-              {playing ? "❚❚" : "▶"}
+              {playing ? <IconPauseFill className="h-3.5 w-3.5" /> : <IconPlayFill className="ml-0.5 h-3.5 w-3.5" />}
             </button>
-            <p className="text-sm tabular-nums">
-              {formatTime(time)} <span className="text-dim">/ {formatTime(duration)}</span>
+            <p className="text-sm font-medium tabular-nums">
+              {formatTime(time)} <span className="font-normal text-subtle">/ {formatTime(duration)}</span>
             </p>
-            <p className="ml-auto hidden text-xs text-dim md:block">
-              Espace : lecture · I : début · O : fin
+            <p className="ml-auto hidden items-center gap-3 text-xs text-subtle md:flex">
+              <Shortcut keys="Espace" label="lecture" />
+              <Shortcut keys="I" label="début" />
+              <Shortcut keys="O" label="fin" />
             </p>
           </div>
           <Timeline
@@ -160,7 +160,7 @@ export default function Studio() {
         </div>
       </div>
 
-      <aside className="space-y-4">
+      <aside className="min-w-0 space-y-3 sm:space-y-4">
         <ClipEditor
           clip={activeClip}
           clipNumber={activeNumber}
@@ -176,5 +176,16 @@ export default function Studio() {
         <ClipPicker clips={clips} activeId={activeId} onSelect={selectClip} />
       </aside>
     </main>
+  );
+}
+
+function Shortcut({ keys, label }: { keys: string; label: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <kbd className="rounded-md border border-line-strong bg-raised px-1.5 py-px text-[11px] font-semibold text-muted">
+        {keys}
+      </kbd>
+      {label}
+    </span>
   );
 }

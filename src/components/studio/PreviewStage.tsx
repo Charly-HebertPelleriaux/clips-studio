@@ -43,7 +43,7 @@ export default function PreviewStage({
   return (
     <div
       ref={stageRef}
-      className="relative mx-auto overflow-hidden rounded-2xl bg-black"
+      className="relative mx-auto overflow-hidden rounded-2xl bg-black ring-1 ring-line"
       style={{
         aspectRatio: `${info.width} / ${info.height}`,
         width: `min(100%, calc(62vh * ${info.width / info.height}))`,
@@ -67,7 +67,7 @@ export default function PreviewStage({
           top: `${crop.top * 100}%`,
           width: `${crop.width * 100}%`,
           height: `${crop.height * 100}%`,
-          boxShadow: "0 0 0 9999px rgba(8, 9, 12, 0.62)",
+          boxShadow: "0 0 0 9999px rgba(8, 8, 10, 0.66)",
           outlineStyle: "solid",
           touchAction: "none",
         }}
@@ -92,7 +92,14 @@ export default function PreviewStage({
         onPointerUp={() => (drag.current = null)}
         onPointerCancel={() => (drag.current = null)}
       >
-        <span className="pointer-events-none absolute left-2 top-2 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold">
+        {/* Repères des tiers : aident à placer le sujet. */}
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0">
+          <span className="absolute inset-y-0 left-1/3 w-px bg-white/15" />
+          <span className="absolute inset-y-0 left-2/3 w-px bg-white/15" />
+          <span className="absolute inset-x-0 top-1/3 h-px bg-white/15" />
+          <span className="absolute inset-x-0 top-2/3 h-px bg-white/15" />
+        </span>
+        <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
           {aspect}
         </span>
       </div>

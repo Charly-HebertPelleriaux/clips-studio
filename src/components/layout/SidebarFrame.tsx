@@ -1,0 +1,105 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { iconButton } from "@/components/ui/button";
+import { IconMenu } from "@/components/ui/icons";
+import { PRODUCT } from "@/config/product";
+import Sidebar from "./Sidebar";
+
+const SIDEBAR_KEY = `${PRODUCT.fileSlug}:sidebar`;
+
+/** Thème de la page : sombre partout par défaut ; "light" reste disponible. */
+export type SidebarTone = "dark" | "light";
+
+const MenuContext = createContext<() => void>(() => {});
+
+/**
+ * Cadre commun à toutes les pages qui ont la barre latérale (accueil et pages de travail) :
+ * - ordinateur : barre à gauche, réductible, choix mémorisé dans le navigateur ;
+ * - téléphone et tablette : tiroir ouvert par <MenuButton />, fermé par Échap,
+ *   un toucher à côté ou un changement de page.
+ */
+export default function SidebarFrame({
+  tone = "dark",
+  header,
+  children,
+}: {
+  tone?: SidebarTone;
+  /** En-tête de la page (peut contenir <MenuButton />). */
+  header: ReactNode;
+  children: ReactNode;
+}) {
+  const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem(SIDEBAR_KEY) === "collapsed");
+    } catch {
+      /* stockage indisponible : barre ouverte par défaut */
+    }
+  }, []);
+
+  const toggleCollapsed = () =>
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem(SIDEBAR_KEY, c ? "open" : "collapsed");
+      } catch {
+        /* ignore */
+      }
+      return !c;
+    });
+
+  useEffect(() => setMobileOpen(false), [pathname]);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMobileOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
+
+  return (
+    <MenuContext.Provider value={() => setMobileOpen(true)}>
+      <div data-theme={tone} className="flex min-h-screen bg-canvas text-fg">
+        <aside
+          className={`sticky top-0 hidden h-screen shrink-0 border-r border-line bg-surface/70 transition-[width] duration-200 ease-out-soft lg:block ${
+            collapsed ? "w-[60px]" : "w-[264px]"
+          }`}
+        >
+          <Sidebar variant="desktop" collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
+        </aside>
+
+        {mobileOpen && (
+          <div className="fixed inset-0 z-40 lg:hidden">
+            <button
+              type="button"
+              aria-label="Fermer le menu"
+              onClick={() => setMobileOpen(false)}
+              className="absolute inset-0 bg-black/60 backdrop-blur-[2px] animate-fade-in"
+            />
+            <aside className="absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r border-line bg-surface shadow-[var(--shadow-pop)] animate-slide-in">
+              <Sidebar variant="mobile" onClose={() => setMobileOpen(false)} />
+            </aside>
+          </div>
+        )}
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          {header}
+          {children}
+        </div>
+      </div>
+    </MenuContext.Provider>
+  );
+}
+
+/** Bouton « menu » qui ouvre le tiroir ; visible seulement sur téléphone et tablette. */
+export function MenuButton() {
+  const openMenu = useContext(MenuContext);
+  return (
+    <button type="button" aria-label="Ouvrir le menu" onClick={openMenu} className={iconButton("md", "lg:hidden")}>
+      <IconMenu />
+    </button>
+  );
+}

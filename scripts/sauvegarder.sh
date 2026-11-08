@@ -20,6 +20,9 @@ cd "$DOSSIER_PROJET" || exit 1
 {
   echo "== $(date)"
   echo "== 1/3 Verification des types"
+  # Types générés par la construction précédente : ils peuvent citer des pages supprimées
+  # depuis. La construction (étape 3) les recrée à jour.
+  rm -rf .next/types
   npm run typecheck || { echo "ECHEC : erreurs de types. Rien n'a ete enregistre."; exit 1; }
   echo "== 2/3 Tests"
   npm test || { echo "ECHEC : un test ne passe pas. Rien n'a ete enregistre."; exit 1; }

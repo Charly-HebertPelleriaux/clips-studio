@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { IconArrowRight } from "@/components/ui/icons";
 import { buildGreeting, type Greeting as GreetingText } from "@/lib/greeting";
 import { registerVisit } from "@/lib/visit-history";
 import { useProject } from "@/state/project";
@@ -29,23 +30,24 @@ export default function Greeting() {
   }, [projectName, clipCount]);
 
   return (
-    <div className="mb-8 min-h-[3.5rem]" aria-live="polite">
+    <div className="mb-6 min-h-[3.25rem]" aria-live="polite">
       <div
-        className={`transition-all duration-500 ${
+        className={`transition-all duration-500 ease-out-soft ${
           greeting ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"
         }`}
       >
         {greeting && (
           <>
-            <p className="font-display text-xl font-bold">{greeting.title}</p>
-            <p className="mt-1 text-ink-soft">
+            <p className="font-display text-base font-semibold text-fg">{greeting.title}</p>
+            <p className="mt-1 text-sm text-muted">
               {greeting.subtitle}
               {greeting.action && (
                 <Link
                   href={greeting.action.href}
-                  className="ml-2 font-semibold text-accent underline-offset-4 hover:underline"
+                  className="ml-2 inline-flex items-center gap-1 rounded font-semibold text-accent hover:text-accent-hover"
                 >
-                  {greeting.action.label} →
+                  {greeting.action.label}
+                  <IconArrowRight className="h-3.5 w-3.5" />
                 </Link>
               )}
             </p>

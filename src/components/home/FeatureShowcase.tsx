@@ -1,51 +1,55 @@
 import { FEATURES, type FeatureStatus } from "@/content/features";
 
-const STATUS_STYLE: Record<FeatureStatus, string> = {
-  available: "bg-emerald-500/12 text-emerald-700",
-  partial: "bg-amber-500/15 text-amber-700",
-  soon: "bg-ink/6 text-ink-soft",
+const STATUS_DOT: Record<FeatureStatus, string> = {
+  available: "bg-success",
+  partial: "bg-warning",
+  soon: "border border-dashed border-subtle",
 };
 
 /**
- * Les trois étapes (Extraction, Montage, Exportation) en cartes.
- * Au survol : la carte s'élève, une barre orange apparaît en haut,
- * les pastilles techniques se colorent.
+ * Les trois étapes (Extraction, Montage, Exportation), présentées comme un parcours.
+ * Au survol d'une étape : son filet supérieur se remplit d'orange et son numéro s'allume.
  * Le contenu (textes, pastilles, état) se modifie dans src/content/features.ts.
  */
 export default function FeatureShowcase() {
   return (
-    <section className="border-y border-line bg-white/50">
-      <ol className="mx-auto grid max-w-6xl gap-4 px-6 py-16 md:grid-cols-3">
-        {FEATURES.map((f) => (
-          <li
-            key={f.key}
-            className="group relative flex flex-col overflow-hidden rounded-2xl border border-line bg-paper p-7 transition-all duration-300 hover:-translate-y-1 hover:border-ink/10 hover:bg-white hover:shadow-[0_18px_40px_-24px_rgba(22,21,26,0.45)]"
-          >
-            <span
-              aria-hidden="true"
-              className="absolute inset-x-0 top-0 h-1 origin-left scale-x-0 bg-accent transition-transform duration-300 group-hover:scale-x-100"
-            />
-            <span className="font-display text-sm font-bold text-accent">{f.number}</span>
-            <h2 className="mt-3 font-display text-2xl font-bold">{f.title}</h2>
-            <p className="mt-3 leading-relaxed text-ink-soft">{f.text}</p>
-            <ul className="mt-5 flex flex-wrap gap-1.5">
-              {f.tech.map((t) => (
-                <li
-                  key={t}
-                  className="rounded-full border border-line px-2.5 py-0.5 text-xs font-medium text-ink transition-colors duration-300 group-hover:border-accent/40 group-hover:bg-accent/5"
-                >
-                  {t}
-                </li>
-              ))}
-            </ul>
-            <p className={`mt-auto pt-6 text-[11px] font-semibold`}>
-              <span className={`inline-block rounded-full px-2.5 py-1 ${STATUS_STYLE[f.status]}`}>
+    <section className="border-y border-line bg-surface/40" aria-labelledby="steps-title">
+      <div className="mx-auto max-w-5xl px-4 py-20 sm:px-6">
+        <h2 id="steps-title" className="font-display text-2xl font-bold tracking-tight">
+          De la vidéo longue au clip publié
+        </h2>
+        <ol className="mt-10 grid gap-10 md:grid-cols-3 md:gap-8">
+          {FEATURES.map((f) => (
+            <li key={f.key} className="group relative pt-6">
+              {/* Filet supérieur : gris, puis orange au survol. */}
+              <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-line-strong" />
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-0 top-0 h-px origin-left scale-x-0 bg-accent transition-transform duration-500 ease-out-soft group-hover:scale-x-100"
+              />
+              <p className="flex items-center gap-3">
+                <span className="font-display text-sm font-bold tabular-nums text-subtle transition-colors duration-300 group-hover:text-accent">
+                  {f.number}
+                </span>
+                <span className="font-display text-xl font-bold tracking-tight">{f.title}</span>
+              </p>
+              <p className="mt-3 text-[15px] leading-relaxed text-muted">{f.text}</p>
+              <ul className="mt-5 space-y-1.5">
+                {f.tech.map((t) => (
+                  <li key={t} className="flex items-center gap-2.5 text-sm text-fg">
+                    <span aria-hidden="true" className="h-1 w-1 rounded-full bg-subtle" />
+                    {t}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-5 flex items-start gap-2 text-[13px] leading-snug text-subtle">
+                <span aria-hidden="true" className={`mt-[5px] h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[f.status]}`} />
                 {f.statusLabel}
-              </span>
-            </p>
-          </li>
-        ))}
-      </ol>
+              </p>
+            </li>
+          ))}
+        </ol>
+      </div>
     </section>
   );
 }

@@ -1,0 +1,537 @@
+"use client";
+
+import { usePathname, useRouter } from "next/navigation";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { button, iconButton } from "@/components/ui/button";
+import { IconClose, IconFilm, IconFolder, IconPlay, IconPlus, IconSpinner } from "@/components/ui/icons";
+import { t } from "@/i18n";
+import {
+  collectDroppedFiles,
+  formatBytes,
+  isVideoFile,
+  MAX_FILES,
+  mergeFiles,
+  VIDEO_ACCEPT,
+} from "@/lib/video-files";
+import {
+  extractLinks,
+  fetchYouTubeInfo,
+  youtubeThumbnail,
+  type YouTubeInfo,
+  type YouTubeLink,
+} from "@/lib/youtube";
+import { useProject } from "@/state/project";
+import { loadSampleFile, useVideoAnalysis } from "@/state/useVideoAnalysis";
+
+const tx = t.composer;
+
+/** Classes réutilisées dans la barre (couleurs issues des jetons du thème). */
+const c = {
+  box:
+    "border-line-strong bg-surface shadow-[0_1px_0_0_rgb(255_255_255/0.04)_inset,0_24px_60px_-28px_rgb(0_0_0/0.7)] " +
+    "focus-within:border-accent/50 focus-within:shadow-[0_0_0_4px_color-mix(in_srgb,var(--color-accent)_14%,transparent),0_24px_60px_-28px_rgb(0_0_0/0.7)]",
+  text: "text-fg placeholder:text-subtle",
+  dim: "text-subtle",
+  chip: "border-line bg-raised/60",
+  chipIcon: "bg-canvas/60 text-muted",
+  plus: "border-line-strong text-fg hover:border-fg/30 hover:bg-raised",
+  menu: "border-line-strong bg-surface shadow-[var(--shadow-pop)]",
+  menuItem: "hover:bg-raised focus:bg-raised",
+  info: "text-muted",
+  error: "text-danger",
+} as const;
+
+type LinkItem = { link: YouTubeLink; info: YouTubeInfo | null };
+type Notice = { kind: "info" | "error"; text: string };
+
+/**
+ * Barre d'import, sur le modèle des barres de saisie des assistants IA :
+ * liens YouTube collés dans le champ, fichiers et dossiers via « + » ou glisser-déposer,
+ * et « Analyser les vidéos » à droite.
+ */
+export default function Composer() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { busy } = useProject();
+  const { analyze, running, progress } = useVideoAnalysis();
+
+  const [files, setFiles] = useState<File[]>([]);
+  const [links, setLinks] = useState<LinkItem[]>([]);
+  const [text, setText] = useState("");
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [sampleLoading, setSampleLoading] = useState(false);
+  const [canPickFolder, setCanPickFolder] = useState(false);
+  const [wide, setWide] = useState(true);
+
+  const filesRef = useRef(files);
+  filesRef.current = files;
+  const linksRef = useRef(links);
+  linksRef.current = links;
+  const checks = useRef(new Map<string, AbortController>());
+  const fileInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Capacités du navigateur (connues seulement côté navigateur).
+  useEffect(() => {
+    const input = document.createElement("input");
+    setCanPickFolder("webkitdirectory" in input && !window.matchMedia("(pointer: coarse)").matches);
+    const mq = window.matchMedia("(min-width: 640px)");
+    const update = () => setWide(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    const pending = checks.current;
+    return () => {
+      mq.removeEventListener("change", update);
+      pending.forEach((ctrl) => ctrl.abort());
+    };
+  }, []);
+
+  // L'attribut « dossier » n'existe pas dans React : on le pose à la main.
+  useEffect(() => {
+    folderInput.current?.setAttribute("webkitdirectory", "");
+  }, [canPickFolder]);
+
+  // Le champ grandit avec son contenu (6 lignes maximum).
+  useEffect(() => {
+    const el = textarea.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [text, wide]);
+
+  // Menu « + » : fermeture au clic à côté ou avec Échap, focus sur le premier choix.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    items()[0]?.focus();
+    const onDown = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const list = items();
+        const i = list.indexOf(document.activeElement as HTMLElement);
+        const next = e.key === "ArrowDown" ? (i + 1) % list.length : (i - 1 + list.length) % list.length;
+        list[next]?.focus();
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  // ---------- Fichiers ----------
+
+  const addFiles = (incoming: File[], fromFolder = false) => {
+    if (incoming.length === 0) return;
+    const r = mergeFiles(filesRef.current, incoming);
+    filesRef.current = r.files;
+    setFiles(r.files);
+    const msgs: string[] = [];
+    if (fromFolder && !incoming.some(isVideoFile)) msgs.push(tx.noVideoInFolder);
+    else {
+      if (r.duplicates) msgs.push(tx.duplicateFiles(r.duplicates));
+      if (r.notVideo) msgs.push(tx.notVideo(r.notVideo));
+      if (r.overflow) msgs.push(tx.overflow(MAX_FILES));
+    }
+    setNotice(msgs.length ? { kind: "info", text: msgs.join(" ") } : null);
+  };
+
+  const removeFile = (file: File) => {
+    const next = filesRef.current.filter((f) => f !== file);
+    filesRef.current = next;
+    setFiles(next);
+  };
+
+  const addSample = async () => {
+    setSampleLoading(true);
+    try {
+      addFiles([await loadSampleFile()]);
+    } catch (e) {
+      console.error(e);
+      setNotice({ kind: "error", text: tx.sampleError });
+    } finally {
+      setSampleLoading(false);
+    }
+  };
+
+  // ---------- Liens YouTube ----------
+
+  const check = (link: YouTubeLink) => {
+    const ctrl = new AbortController();
+    checks.current.set(link.id, ctrl);
+    fetchYouTubeInfo(link, ctrl.signal)
+      .then((info) =>
+        setLinks((list) => list.map((item) => (item.link.id === link.id ? { ...item, info } : item))),
+      )
+      .catch(() => {
+        /* vérification annulée : le lien a été retiré */
+      })
+      .finally(() => checks.current.delete(link.id));
+  };
+
+  /** Ajoute les liens trouvés ; renvoie le nombre de doublons écartés. */
+  const addLinks = (found: YouTubeLink[]): number => {
+    const known = new Set(linksRef.current.map((l) => l.link.id));
+    const fresh: YouTubeLink[] = [];
+    let duplicates = 0;
+    for (const link of found) {
+      if (known.has(link.id)) duplicates++;
+      else {
+        known.add(link.id);
+        fresh.push(link);
+      }
+    }
+    if (fresh.length) {
+      const next = [...linksRef.current, ...fresh.map((link) => ({ link, info: null }))];
+      linksRef.current = next;
+      setLinks(next);
+      fresh.forEach(check);
+    }
+    return duplicates;
+  };
+
+  const removeLink = (id: string) => {
+    checks.current.get(id)?.abort();
+    const next = linksRef.current.filter((l) => l.link.id !== id);
+    linksRef.current = next;
+    setLinks(next);
+  };
+
+  /** Transforme les liens du texte en éléments ; le texte libre reste dans le champ. */
+  const processText = (raw: string, explicit = false) => {
+    const { links: found, rejected, rest } = extractLinks(raw);
+    if (found.length === 0 && rejected.length === 0) {
+      if (explicit && raw.trim()) setNotice({ kind: "info", text: tx.plainText });
+      return;
+    }
+    const duplicates = addLinks(found);
+    setText(rest);
+    if (rejected.length) {
+      setNotice({ kind: "error", text: rejected[0].reason === "not-a-video" ? tx.notAVideo : tx.notYoutube });
+    } else if (duplicates) {
+      setNotice({ kind: "info", text: tx.duplicateLink });
+    } else {
+      setNotice(null);
+    }
+  };
+
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const pastedFiles = Array.from(e.clipboardData.files);
+    if (pastedFiles.length) {
+      e.preventDefault();
+      addFiles(pastedFiles);
+      return;
+    }
+    const pasted = e.clipboardData.getData("text");
+    const { links: found, rejected } = extractLinks(pasted);
+    if (found.length || rejected.length) {
+      e.preventDefault();
+      processText(text.trim() ? `${text} ${pasted}` : pasted);
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    if (text.trim()) processText(text, true);
+    else void submit();
+  };
+
+  // ---------- Glisser-déposer ----------
+
+  const accepts = (e: DragEvent) =>
+    e.dataTransfer.types.includes("Files") || e.dataTransfer.types.includes("text/uri-list");
+
+  const onDrop = async (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragOver(false);
+    if (running) return;
+    const data = e.dataTransfer;
+    if (data.types.includes("Files")) {
+      const fromFolder = Array.from(data.items ?? []).some((i) => i.webkitGetAsEntry?.()?.isDirectory);
+      addFiles(await collectDroppedFiles(data), fromFolder);
+    } else {
+      processText(data.getData("text/uri-list") || data.getData("text/plain"), true);
+    }
+  };
+
+  // ---------- Analyse ----------
+
+  const canSubmit = files.length > 0 && !running && !busy && !sampleLoading;
+
+  const submit = async () => {
+    if (!canSubmit) return;
+    setNotice(null);
+    const result = await analyze(files);
+    if (!result) return;
+    if (result.status === "error") {
+      setNotice({ kind: "error", text: result.message });
+      return;
+    }
+    setFiles([]);
+    if (result.destination !== pathname) router.push(result.destination);
+  };
+
+  const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
+  const hasItems = files.length > 0 || links.length > 0;
+  const hint: Notice | null =
+    notice ??
+    (busy
+      ? { kind: "info", text: tx.busyExport }
+      : links.length > 0 && files.length === 0
+        ? { kind: "info", text: tx.onlyLinks }
+        : null);
+
+  const menuItem = (icon: ReactNode, label: string, sub: string, onClick: () => void) => (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={() => {
+        setMenuOpen(false);
+        onClick();
+      }}
+      className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none transition-colors ${c.menuItem}`}
+    >
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-raised text-muted">{icon}</span>
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold text-fg">{label}</span>
+        <span className={`block text-xs ${c.dim}`}>{sub}</span>
+      </span>
+    </button>
+  );
+
+  return (
+    <div className="w-full">
+      <div
+        onDragEnter={(e) => accepts(e) && (e.preventDefault(), setDragOver(true))}
+        onDragOver={(e) => accepts(e) && e.preventDefault()}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+        }}
+        onDrop={onDrop}
+        className={`relative rounded-[22px] border transition-[border-color,box-shadow] duration-200 ${c.box}`}
+      >
+        {dragOver && (
+          <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-[22px] border-2 border-dashed border-accent bg-accent/10 backdrop-blur-[1px] animate-fade-in px-4 text-center text-sm font-semibold text-accent">
+            {tx.dropHere}
+          </div>
+        )}
+
+        {hasItems && (
+          <ul aria-label="Vidéos ajoutées" className="flex max-h-48 flex-wrap gap-2 overflow-y-auto px-3 pt-3">
+            {files.map((f) => (
+              <Chip
+                key={`${f.name}|${f.size}|${f.lastModified}`}
+                visual={
+                  <span className={`grid h-9 w-9 place-items-center rounded-lg ${c.chipIcon}`}>
+                    <IconFilm />
+                  </span>
+                }
+                title={f.name}
+                subtitle={formatBytes(f.size)}
+                removeLabel={tx.remove(f.name)}
+                onRemove={running ? undefined : () => removeFile(f)}
+              />
+            ))}
+            {links.map(({ link, info }) => (
+              <Chip
+                key={link.id}
+                visual={
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={youtubeThumbnail(link.id)}
+                    alt=""
+                    onError={(e) => (e.currentTarget.style.visibility = "hidden")}
+                    className="h-9 w-16 rounded-lg bg-black/10 object-cover"
+                  />
+                }
+                title={info?.status === "ok" ? info.title : link.url.replace("https://www.", "")}
+                subtitle={
+                  info === null ? (
+                    <span className="flex items-center gap-1">
+                      <IconSpinner className="h-3 w-3" /> {tx.youtubeChecking}
+                    </span>
+                  ) : info.status === "ok" ? (
+                    `YouTube${info.author ? ` · ${info.author}` : ""}`
+                  ) : info.status === "unavailable" ? (
+                    <span className={c.error}>{tx.youtubeUnavailable}</span>
+                  ) : (
+                    tx.youtubeOffline
+                  )
+                }
+                removeLabel={tx.remove(info?.status === "ok" ? info.title : link.url)}
+                onRemove={() => removeLink(link.id)}
+              />
+            ))}
+          </ul>
+        )}
+
+        <label htmlFor="composer-input" className="sr-only">
+          {tx.placeholder}
+        </label>
+        <textarea
+          id="composer-input"
+          ref={textarea}
+          rows={1}
+          value={text}
+          onChange={(e) => {
+            const v = e.target.value;
+            setText(v);
+            if (/\s$/.test(v)) {
+              const r = extractLinks(v);
+              if (r.links.length || r.rejected.length) processText(v);
+            }
+          }}
+          onPaste={onPaste}
+          onKeyDown={onKeyDown}
+          onBlur={() => text.trim() && processText(text)}
+          placeholder={wide ? tx.placeholder : tx.placeholderShort}
+          className={`block w-full resize-none bg-transparent px-5 pb-2 pt-4 text-base leading-relaxed outline-none ${c.text}`}
+        />
+
+        <div className="flex items-center gap-2 px-3 pb-3">
+          <div ref={menuRef} className="relative">
+            <button
+              type="button"
+              aria-label={tx.add}
+              title={tx.add}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              disabled={running}
+              onClick={() => setMenuOpen((o) => !o)}
+              className={`grid h-9 w-9 place-items-center rounded-full border transition-[background-color,border-color,transform] duration-150 active:scale-95 disabled:opacity-40 ${c.plus}`}
+            >
+              <IconPlus className={`h-5 w-5 transition-transform duration-200 ${menuOpen ? "rotate-45" : ""}`} />
+            </button>
+            {menuOpen && (
+              <div
+                role="menu"
+                aria-label={tx.add}
+                className={`absolute left-0 top-full z-30 mt-2 w-64 rounded-2xl border p-1.5 animate-pop-in ${c.menu}`}
+              >
+                {menuItem(<IconFilm className="h-5 w-5" />, tx.addFiles, tx.addFilesHint, () =>
+                  fileInput.current?.click(),
+                )}
+                {canPickFolder &&
+                  menuItem(<IconFolder />, tx.addFolder, tx.addFolderHint, () => folderInput.current?.click())}
+                {menuItem(<IconPlay />, tx.addSample, tx.addSampleHint, () => void addSample())}
+              </div>
+            )}
+          </div>
+
+          <p className={`hidden min-w-0 flex-1 truncate text-xs sm:block ${c.dim}`}>
+            {sampleLoading
+              ? "Chargement de la vidéo de test…"
+              : files.length > 0
+                ? `${files.length} vidéo${files.length > 1 ? "s" : ""} · ${formatBytes(totalBytes)}`
+                : null}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => void submit()}
+            disabled={!canSubmit}
+            aria-busy={running}
+            className={button("primary", "md", "ml-auto min-w-[6.5rem]")}
+          >
+            {running && progress ? (
+              <>
+                <IconSpinner />
+                {tx.analyzing(progress.done, progress.total)}
+              </>
+            ) : (
+              tx.submit
+            )}
+          </button>
+        </div>
+
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          accept={VIDEO_ACCEPT}
+          className="hidden"
+          onChange={(e) => {
+            addFiles(Array.from(e.target.files ?? []));
+            e.target.value = "";
+          }}
+        />
+        {canPickFolder && (
+          <input
+            ref={folderInput}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              addFiles(Array.from(e.target.files ?? []), true);
+              e.target.value = "";
+            }}
+          />
+        )}
+      </div>
+
+      <div className="mt-3 space-y-1 px-3 text-left text-[13px] leading-relaxed" aria-live="polite">
+        {hint && (
+          <p role={hint.kind === "error" ? "alert" : "status"} className={hint.kind === "error" ? c.error : c.info}>
+            {hint.text}
+          </p>
+        )}
+        {links.length > 0 && <p className={c.info}>{tx.youtubeNotice}</p>}
+      </div>
+    </div>
+  );
+}
+
+function Chip({
+  visual,
+  title,
+  subtitle,
+  removeLabel,
+  onRemove,
+}: {
+  visual: ReactNode;
+  title: string;
+  subtitle: ReactNode;
+  removeLabel: string;
+  onRemove?: () => void;
+}) {
+  return (
+    <li className={`flex max-w-full items-center gap-2.5 rounded-xl border py-1.5 pl-1.5 pr-1 animate-pop-in ${c.chip}`}>
+      <span className="shrink-0">{visual}</span>
+      <span className="min-w-0">
+        <span className="block max-w-[13rem] truncate text-sm font-medium text-fg" title={title}>
+          {title}
+        </span>
+        <span className={`block max-w-[13rem] truncate text-xs ${c.dim}`}>{subtitle}</span>
+      </span>
+      <button
+        type="button"
+        aria-label={removeLabel}
+        title={removeLabel}
+        onClick={onRemove}
+        disabled={!onRemove}
+        className={iconButton("sm", "rounded-full")}
+      >
+        <IconClose className="h-3.5 w-3.5" />
+      </button>
+    </li>
+  );
+}

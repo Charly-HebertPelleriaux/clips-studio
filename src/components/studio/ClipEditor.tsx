@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { button, fieldLabel } from "@/components/ui/button";
+import { IconAlert, IconPlayFill, IconPlus, IconTrash } from "@/components/ui/icons";
 import Segmented from "@/components/ui/Segmented";
 import { ASPECT_RATIOS, type AspectRatio, type Clip } from "@/lib/edit-plan";
 import { computeCrop } from "@/lib/video/crop";
@@ -38,128 +40,122 @@ export default function ClipEditor({
   const canMoveY = crop.height < info.height - 1;
 
   return (
-    <section className="rounded-2xl bg-panel p-5">
-      <div className="flex items-center justify-between">
-        <h2 className="font-display text-lg font-bold">
+    <section className="rounded-2xl border border-line bg-surface">
+      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <h2 className="font-display text-base font-bold tracking-tight">
           {clipNumber === null ? "Nouvel extrait" : `Extrait ${clipNumber}`}
         </h2>
-        <span className="text-sm tabular-nums text-dim">
+        <span className="rounded-full bg-raised px-2 py-0.5 text-xs font-semibold tabular-nums text-muted">
           {formatTime(clip.end - clip.start)}
         </span>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        <TimeField
-          label="Début"
-          shortcut="I"
-          value={clip.start}
-          onCommit={(start) => onChange({ start })}
-          onUseCursor={() => onChange({ start: time })}
-        />
-        <TimeField
-          label="Fin"
-          shortcut="O"
-          value={clip.end}
-          onCommit={(end) => onChange({ end })}
-          onUseCursor={() => onChange({ end: time })}
-        />
+      <div className="space-y-5 p-4">
+        <div className="grid grid-cols-2 gap-3">
+          <TimeField
+            label="Début"
+            shortcut="I"
+            value={clip.start}
+            onCommit={(start) => onChange({ start })}
+            onUseCursor={() => onChange({ start: time })}
+          />
+          <TimeField
+            label="Fin"
+            shortcut="O"
+            value={clip.end}
+            onCommit={(end) => onChange({ end })}
+            onUseCursor={() => onChange({ end: time })}
+          />
+        </div>
+
+        <div>
+          <p className={`mb-2 ${fieldLabel}`}>Format</p>
+          <Segmented<AspectRatio>
+            label="Format du clip"
+            options={(Object.keys(ASPECT_RATIOS) as AspectRatio[]).map((a) => ({
+              value: a,
+              label: a,
+              hint: ASPECT_RATIOS[a].hint,
+            }))}
+            value={clip.aspect}
+            onChange={(aspect) => onChange({ aspect })}
+          />
+        </div>
+
+        <div>
+          <p className={`mb-2 ${fieldLabel}`}>Cadrage</p>
+          <div className="space-y-1">
+            {canMoveX && (
+              <label className="flex items-center gap-3 text-[13px] text-subtle">
+                <span className="w-12">Gauche</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={clip.framing.x}
+                  onChange={(e) => onChange({ framing: { ...clip.framing, x: Number(e.target.value) } })}
+                  className="flex-1"
+                  aria-label="Position horizontale du cadrage"
+                />
+                <span className="w-12 text-right">Droite</span>
+              </label>
+            )}
+            {canMoveY && (
+              <label className="flex items-center gap-3 text-[13px] text-subtle">
+                <span className="w-12">Haut</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={clip.framing.y}
+                  onChange={(e) => onChange({ framing: { ...clip.framing, y: Number(e.target.value) } })}
+                  className="flex-1"
+                  aria-label="Position verticale du cadrage"
+                />
+                <span className="w-12 text-right">Bas</span>
+              </label>
+            )}
+          </div>
+          {!canMoveX && !canMoveY && (
+            <p className="text-[13px] text-subtle">La vidéo a déjà ce format : rien à recadrer.</p>
+          )}
+          {(canMoveX || canMoveY) && (
+            <p className="mt-1 text-xs text-subtle">Vous pouvez aussi faire glisser la zone claire sur la vidéo.</p>
+          )}
+        </div>
+
+        {errors.length > 0 && (
+          <ul role="alert" className="space-y-1 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[13px] text-danger">
+            {errors.map((e) => (
+              <li key={e} className="flex items-start gap-2">
+                <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                {e}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
-      <div className="mt-5">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-dim">Format</p>
-        <Segmented<AspectRatio>
-          label="Format du clip"
-          options={(Object.keys(ASPECT_RATIOS) as AspectRatio[]).map((a) => ({
-            value: a,
-            label: a,
-            hint: ASPECT_RATIOS[a].hint,
-          }))}
-          value={clip.aspect}
-          onChange={(aspect) => onChange({ aspect })}
-        />
-      </div>
-
-      <div className="mt-5">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-dim">Cadrage</p>
-        {canMoveX && (
-          <label className="flex items-center gap-3 text-sm">
-            <span className="w-16 text-dim">Gauche</span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              value={clip.framing.x}
-              onChange={(e) => onChange({ framing: { ...clip.framing, x: Number(e.target.value) } })}
-              className="flex-1"
-              aria-label="Position horizontale du cadrage"
-            />
-            <span className="w-16 text-right text-dim">Droite</span>
-          </label>
-        )}
-        {canMoveY && (
-          <label className="flex items-center gap-3 text-sm">
-            <span className="w-16 text-dim">Haut</span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              value={clip.framing.y}
-              onChange={(e) => onChange({ framing: { ...clip.framing, y: Number(e.target.value) } })}
-              className="flex-1"
-              aria-label="Position verticale du cadrage"
-            />
-            <span className="w-16 text-right text-dim">Bas</span>
-          </label>
-        )}
-        {!canMoveX && !canMoveY && (
-          <p className="text-sm text-dim">La vidéo a déjà ce format : rien à recadrer.</p>
-        )}
-        {(canMoveX || canMoveY) && (
-          <p className="mt-1 text-xs text-dim">Astuce : déplacez directement la zone claire sur la vidéo.</p>
-        )}
-      </div>
-
-      {errors.length > 0 && (
-        <ul role="alert" className="mt-4 space-y-1 rounded-xl bg-red-500/15 px-3 py-2 text-sm text-red-300">
-          {errors.map((e) => (
-            <li key={e}>{e}</li>
-          ))}
-        </ul>
-      )}
-
-      <div className="mt-5 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={onPlay}
-          className="rounded-full border border-edge px-4 py-2 text-sm font-semibold hover:border-dim"
-        >
-          ▶ Lire l&apos;extrait
+      <div className="flex flex-wrap gap-2 border-t border-line p-4">
+        <button type="button" onClick={onPlay} className={button("secondary")}>
+          <IconPlayFill className="h-3 w-3" />
+          Lire l&apos;extrait
         </button>
         {clipNumber === null ? (
-          <button
-            type="button"
-            onClick={onAdd}
-            disabled={errors.length > 0}
-            className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:brightness-105 disabled:opacity-50"
-          >
-            + Ajouter à la liste
+          <button type="button" onClick={onAdd} disabled={errors.length > 0} className={button("primary", "md", "flex-1")}>
+            <IconPlus className="h-4 w-4" />
+            Ajouter à la liste
           </button>
         ) : (
           <>
-            <button
-              type="button"
-              onClick={onNew}
-              className="rounded-full border border-edge px-4 py-2 text-sm font-semibold hover:border-dim"
-            >
-              + Nouvel extrait
+            <button type="button" onClick={onNew} className={button("secondary", "md", "flex-1")}>
+              <IconPlus className="h-4 w-4" />
+              Nouvel extrait
             </button>
-            <button
-              type="button"
-              onClick={onRemove}
-              className="rounded-full px-4 py-2 text-sm font-semibold text-red-300 hover:bg-red-500/15"
-            >
+            <button type="button" onClick={onRemove} className={button("danger")}>
+              <IconTrash className="h-4 w-4" />
               Supprimer
             </button>
           </>
@@ -197,7 +193,7 @@ function TimeField({
 
   return (
     <div>
-      <label className="text-xs font-semibold uppercase tracking-wider text-dim">
+      <label className={fieldLabel}>
         {label}
         <input
           value={text}
@@ -205,17 +201,19 @@ function TimeField({
           onBlur={commit}
           onKeyDown={(e) => e.key === "Enter" && commit()}
           inputMode="decimal"
-          className={`mt-1 block w-full rounded-lg border bg-panel-2 px-3 py-2 font-sans text-base font-medium tabular-nums text-white outline-none focus:border-accent ${
-            invalid ? "border-red-400" : "border-edge"
+          aria-invalid={invalid}
+          className={`mt-1.5 block h-10 w-full rounded-xl border bg-raised/60 px-3 font-sans text-[15px] font-semibold tabular-nums text-fg outline-none transition-colors focus:border-accent focus:bg-raised ${
+            invalid ? "border-danger" : "border-line"
           }`}
         />
       </label>
       <button
         type="button"
         onClick={onUseCursor}
-        className="mt-1.5 w-full rounded-lg bg-panel-2 px-2 py-1.5 text-xs text-dim hover:text-white"
+        className="mt-1.5 flex h-7 w-full items-center justify-center gap-1.5 rounded-lg text-xs text-muted transition-colors hover:bg-raised hover:text-fg"
       >
-        Placer au curseur <kbd className="ml-1 rounded border border-edge px-1">{shortcut}</kbd>
+        Placer au curseur
+        <kbd className="rounded border border-line-strong px-1 text-[10px] font-semibold">{shortcut}</kbd>
       </button>
     </div>
   );

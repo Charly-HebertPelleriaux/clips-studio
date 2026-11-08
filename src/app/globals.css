@@ -1,36 +1,180 @@
 @import "tailwindcss";
 
-/* Couleurs et polices de l'application : modifiables ici, utilisées partout via Tailwind
-   (ex. bg-paper, text-ink, bg-accent, font-display). */
+/*
+ * Système visuel de l'application.
+ *
+ * Toutes les couleurs passent par des « jetons » (canvas, surface, fg…) définis ci-dessous
+ * pour deux thèmes : sombre (par défaut, comme les logiciels de montage) et clair.
+ * Un composant n'écrit jamais une couleur en dur : il utilise bg-surface, text-muted, etc.
+ * Pour passer une page en clair : <SidebarFrame tone="light">.
+ */
+
 @theme {
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
 
-  --color-paper: #f6f4ef;
-  --color-ink: #16151a;
-  --color-ink-soft: #55525e;
-  --color-line: #e2ded4;
+  /* Couleur de marque : identique dans les deux thèmes. */
   --color-accent: #ff5a36;
-  --color-accent-ink: #ffffff;
+  --color-accent-hover: #ff6f4f;
+  /* Texte posé sur l'orange : foncé, pour un contraste suffisant (6:1 contre 3:1 en blanc). */
+  --color-on-accent: #1a0c06;
 
-  /* Studio (thème sombre, comme les logiciels de montage) */
-  --color-studio: #0f1014;
-  --color-panel: #17191f;
-  --color-panel-2: #1f222a;
-  --color-edge: #2b2f39;
-  --color-dim: #9a9eab;
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-html {
-  -webkit-font-smoothing: antialiased;
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
 }
 
-body {
-  background: var(--color-paper);
-  color: var(--color-ink);
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #121214; /* fond de page */
+  --surface: #18181b; /* panneaux */
+  --raised: #222226; /* champs, éléments posés sur un panneau */
+  --line: rgb(255 255 255 / 0.08); /* bordures discrètes */
+  --line-strong: rgb(255 255 255 / 0.15); /* bordures au survol, contrôles */
+  --fg: #f4f4f5; /* texte principal */
+  --muted: #a1a1aa; /* texte secondaire */
+  --subtle: #82828b; /* indications, légendes */
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --shadow-pop: 0 16px 48px -12px rgb(0 0 0 / 0.6);
 }
 
-/* Curseur de la timeline et des réglages */
+[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f6f6f4;
+  --surface: #ffffff;
+  --raised: #f0f0ed;
+  --line: rgb(20 20 25 / 0.09);
+  --line-strong: rgb(20 20 25 / 0.18);
+  --fg: #141417;
+  --muted: #5e5d66;
+  --subtle: #76757e;
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #dc2626;
+  --shadow-pop: 0 16px 48px -16px rgb(20 20 30 / 0.28);
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background: var(--canvas);
+    color: var(--fg);
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+
+  /* Contour de focus visible et cohérent pour la navigation au clavier. */
+  :where(a, button, input, textarea, select, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  kbd {
+    font-family: inherit;
+  }
+}
+
+/* Curseurs (cadrage) : piste fine, poignée ronde. */
 input[type="range"] {
-  accent-color: var(--color-accent);
+  -webkit-appearance: none;
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--raised);
+}
+input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--raised);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  margin-top: -6px;
+  height: 16px;
+  width: 16px;
+  border-radius: 999px;
+  background: var(--fg);
+  border: 3px solid var(--color-accent);
+  transition: transform 150ms;
+}
+input[type="range"]::-moz-range-thumb {
+  height: 10px;
+  width: 10px;
+  border-radius: 999px;
+  background: var(--fg);
+  border: 3px solid var(--color-accent);
+}
+input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+/* Apparition douce des menus et panneaux ouverts par l'utilisateur. */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+@keyframes slide-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.animate-pop-in {
+  animation: pop-in 160ms var(--ease-out-soft);
+  transform-origin: top left;
+}
+.animate-slide-in {
+  animation: slide-in-left 220ms var(--ease-out-soft);
+}
+.animate-fade-in {
+  animation: fade-in 200ms ease-out;
+}
+
+/* Respect du réglage « réduire les animations » du système. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

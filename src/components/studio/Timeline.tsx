@@ -14,7 +14,10 @@ interface Props {
   onSelect: (id: string) => void;
 }
 
-/** Timeline : clic ou glisser pour se déplacer, extraits affichés en couleur. */
+/**
+ * Timeline : clic ou glisser pour se déplacer, flèches du clavier (Maj = 5 s),
+ * extraits affichés en orange, nouvel extrait en pointillés.
+ */
 export default function Timeline({ duration, time, clips, draft, activeId, onSeek, onSelect }: Props) {
   const trackRef = useRef<HTMLDivElement>(null);
   const seeking = useRef(false);
@@ -35,8 +38,9 @@ export default function Timeline({ duration, time, clips, draft, activeId, onSee
         aria-valuemin={0}
         aria-valuemax={Math.round(duration)}
         aria-valuenow={Math.round(time)}
+        aria-valuetext={formatTime(time, false)}
         tabIndex={0}
-        className="relative h-14 cursor-pointer rounded-xl bg-panel-2"
+        className="relative h-14 cursor-pointer rounded-xl border border-line bg-raised/50"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           seeking.current = true;
@@ -44,34 +48,51 @@ export default function Timeline({ duration, time, clips, draft, activeId, onSee
         }}
         onPointerMove={(e) => seeking.current && seekFromEvent(e.clientX)}
         onPointerUp={() => (seeking.current = false)}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.preventDefault();
+          const step = (e.shiftKey ? 5 : 1) * (e.key === "ArrowLeft" ? -1 : 1);
+          onSeek(clamp(time + step, 0, duration));
+        }}
       >
-        {clips.map((c, i) => (
-          <button
-            key={c.id}
-            type="button"
-            title={`Extrait ${i + 1}`}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => onSelect(c.id)}
-            className={`absolute top-2 bottom-2 rounded-md text-left text-[11px] font-bold transition ${
-              c.id === activeId ? "bg-accent text-accent-ink ring-2 ring-white" : "bg-accent/45 hover:bg-accent/70"
-            }`}
-            style={{ left: pct(c.start), width: `calc(${pct(c.end - c.start)} + 2px)` }}
-          >
-            <span className="px-1.5">{i + 1}</span>
-          </button>
-        ))}
+        {/* Graduations : 10 intervalles réguliers. */}
+        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 flex h-2 justify-between px-px">
+          {Array.from({ length: 11 }, (_, i) => (
+            <span key={i} className="w-px bg-line-strong" />
+          ))}
+        </span>
+
+        {clips.map((c, i) => {
+          const active = c.id === activeId;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              title={`Extrait ${i + 1}`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => onSelect(c.id)}
+              className={`absolute top-2 bottom-3 overflow-hidden rounded-md border text-left text-[11px] font-bold transition-colors duration-150 ${
+                active
+                  ? "z-10 border-fg/80 bg-accent text-on-accent shadow-[0_0_0_1px_rgb(0_0_0/0.4)]"
+                  : "border-accent/60 bg-accent/25 text-accent hover:bg-accent/40"
+              }`}
+              style={{ left: pct(c.start), width: `max(6px, ${pct(c.end - c.start)})` }}
+            >
+              <span className="px-1.5">{i + 1}</span>
+            </button>
+          );
+        })}
         {draft && activeId === null && (
           <div
-            className="pointer-events-none absolute top-2 bottom-2 rounded-md border-2 border-dashed border-white/80 bg-white/10"
+            className="pointer-events-none absolute top-2 bottom-3 rounded-md border-2 border-dashed border-fg/55 bg-fg/[0.07]"
             style={{ left: pct(draft.start), width: pct(draft.end - draft.start) }}
           />
         )}
-        <div
-          className="pointer-events-none absolute -top-1 -bottom-1 w-0.5 bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.4)]"
-          style={{ left: pct(time) }}
-        />
+        <div className="pointer-events-none absolute -top-1 -bottom-1 z-20 w-0.5 -translate-x-1/2 bg-fg" style={{ left: pct(time) }}>
+          <span className="absolute -top-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-fg shadow-[0_0_0_2px_var(--canvas)]" />
+        </div>
       </div>
-      <div className="mt-1.5 flex justify-between text-[11px] tabular-nums text-dim">
+      <div className="mt-1.5 flex justify-between text-[11px] tabular-nums text-subtle">
         <span>{formatTime(0, false)}</span>
         <span>{formatTime(duration / 2, false)}</span>
         <span>{formatTime(duration, false)}</span>

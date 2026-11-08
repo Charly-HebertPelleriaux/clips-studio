@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { button } from "@/components/ui/button";
+import EmptyState from "@/components/ui/EmptyState";
+import { IconAlert, IconCheck, IconDownload, IconFilm, IconScissors } from "@/components/ui/icons";
 import Segmented from "@/components/ui/Segmented";
 import { t } from "@/i18n";
 import { ASPECT_RATIOS, RESOLUTIONS, type Clip, type Resolution } from "@/lib/edit-plan";
@@ -10,7 +13,7 @@ import { isExportSupported } from "@/lib/video/export-clip";
 import { useProject, type ExportState } from "@/state/project";
 
 /**
- * Étape 3 du parcours : vérifier, exporter et télécharger les clips.
+ * Étape « Exporter » : vérifier, exporter et télécharger les clips.
  * Les exports continuent si l'on change de page (ils vivent dans l'état partagé).
  */
 export default function ClipsBoard() {
@@ -23,15 +26,23 @@ export default function ClipsBoard() {
   if (!source) {
     return (
       <EmptyState
+        icon={<IconFilm className="h-5 w-5" />}
         title={t.studio.noVideoTitle}
         text={t.studio.noVideoText}
-        href="/nouveau"
+        href="/"
         action={t.studio.noVideoAction}
       />
     );
   }
   if (clips.length === 0) {
-    return <EmptyState title={t.clips.empty} href="/studio" action={t.clips.emptyAction} />;
+    return (
+      <EmptyState
+        icon={<IconScissors className="h-5 w-5" />}
+        title={t.clips.empty}
+        href="/studio"
+        action={t.clips.emptyAction}
+      />
+    );
   }
 
   const total = clips.reduce((s, c) => s + (c.end - c.start), 0);
@@ -44,17 +55,17 @@ export default function ClipsBoard() {
   };
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-extrabold tracking-tight">{t.clips.title}</h1>
-          <p className="mt-1 text-sm text-dim">
+          <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">{t.clips.title}</h1>
+          <p className="mt-1 text-sm tabular-nums text-muted">
             {clips.length} clip{clips.length > 1 ? "s" : ""} · {formatTime(total, false)} au total ·{" "}
             {doneCount} prêt{doneCount > 1 ? "s" : ""} à télécharger
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <div className="w-44">
+          <div className="w-40">
             <Segmented<Resolution>
               label="Qualité d'export"
               options={RESOLUTIONS.map((r) => ({ value: r, label: r }))}
@@ -64,12 +75,8 @@ export default function ClipsBoard() {
             />
           </div>
           {!allDone && (
-            <button
-              type="button"
-              disabled={busy || !supported}
-              onClick={exportAll}
-              className="rounded-full bg-accent px-5 py-3 text-sm font-semibold text-accent-ink hover:brightness-105 disabled:opacity-50"
-            >
+            <button type="button" disabled={busy || !supported} onClick={exportAll} className={button("primary")}>
+              <IconDownload />
               {t.clips.exportAll(clips.length - doneCount)}
             </button>
           )}
@@ -77,24 +84,25 @@ export default function ClipsBoard() {
       </div>
 
       {!supported && (
-        <p className="mt-4 rounded-xl bg-amber-500/15 px-4 py-3 text-sm text-amber-200">
-          Ce navigateur ne permet pas l&apos;export vidéo. Utilisez une version récente de Chrome ou
-          Edge.
+        <p className="mt-5 flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">
+          <IconAlert className="mt-0.5 shrink-0" />
+          Ce navigateur ne permet pas l&apos;export vidéo. Utilisez une version récente de Chrome ou Edge.
         </p>
       )}
-      {busy && <p className="mt-4 text-sm text-dim">{t.clips.keepTabOpen}</p>}
+      {busy && <p className="mt-4 text-[13px] text-muted">{t.clips.keepTabOpen}</p>}
 
       {allDone && (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-400/30 bg-emerald-400/10 px-5 py-4">
-          <div>
-            <p className="font-semibold">{t.clips.allReadyTitle}</p>
-            <p className="text-sm text-dim">{t.clips.allReadyText}</p>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-success/25 bg-success/[0.07] px-4 py-3.5 animate-fade-in">
+          <div className="flex items-center gap-3">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-success/15 text-success">
+              <IconCheck />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-fg">{t.clips.allReadyTitle}</p>
+              <p className="text-[13px] text-muted">{t.clips.allReadyText}</p>
+            </div>
           </div>
-          <Link
-            href="/studio"
-            onClick={() => select(null)}
-            className="rounded-full border border-edge px-4 py-2 text-sm font-semibold hover:border-dim"
-          >
+          <Link href="/studio" onClick={() => select(null)} className={button("secondary", "sm")}>
             {t.clips.another}
           </Link>
         </div>
@@ -142,11 +150,25 @@ function ClipCard({
   onRemove: () => void;
 }) {
   const { w, h } = ASPECT_RATIOS[clip.aspect];
+  const status =
+    ex?.status === "done"
+      ? { label: "Prêt", cls: "bg-success/15 text-success" }
+      : ex?.status === "running"
+        ? { label: "Export…", cls: "bg-accent/15 text-accent" }
+        : ex?.status === "error"
+          ? { label: "Échec", cls: "bg-danger/15 text-danger" }
+          : null;
+
   return (
-    <li className="flex flex-col overflow-hidden rounded-2xl bg-panel">
-      <div className="grid h-64 place-items-center bg-black/40 p-3">
+    <li className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface">
+      <div className="relative grid h-64 place-items-center border-b border-line bg-canvas/70 p-4">
+        {status && (
+          <span className={`absolute left-3 top-3 z-10 rounded-full px-2 py-0.5 text-[11px] font-semibold backdrop-blur ${status.cls}`}>
+            {status.label}
+          </span>
+        )}
         <div
-          className="relative grid h-full max-w-full place-items-center overflow-hidden rounded-lg bg-panel-2"
+          className="relative grid h-full max-w-full place-items-center overflow-hidden rounded-lg border border-line bg-raised/60"
           style={{ aspectRatio: `${w} / ${h}` }}
         >
           {ex?.status === "done" ? (
@@ -159,8 +181,8 @@ function ClipCard({
               aria-label={`Aperçu du clip ${number}`}
             />
           ) : (
-            <span className="px-2 text-center text-xs text-dim">
-              <span className="block font-display text-lg font-bold text-white">{clip.aspect}</span>
+            <span className="px-2 text-center text-xs tabular-nums text-subtle">
+              <span className="block font-display text-base font-bold text-fg">{clip.aspect}</span>
               {formatTime(clip.end - clip.start)}
             </span>
           )}
@@ -169,46 +191,42 @@ function ClipCard({
 
       <div className="flex flex-1 flex-col gap-3 p-4">
         <div className="flex items-baseline justify-between gap-2">
-          <h2 className="font-display font-bold">Clip {number}</h2>
-          <span className="text-xs tabular-nums text-dim">
-            {formatTime(clip.start)} → {formatTime(clip.end)}
+          <h2 className="font-display font-bold tracking-tight">Clip {number}</h2>
+          <span className="text-xs tabular-nums text-subtle">
+            {formatTime(clip.start)} – {formatTime(clip.end)}
           </span>
         </div>
 
         {ex?.status === "running" && (
           <div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+            <div className="h-1 overflow-hidden rounded-full bg-raised">
               <div
-                className="h-full bg-accent transition-[width]"
+                className="h-full rounded-full bg-accent transition-[width] duration-300"
                 style={{ width: `${Math.round(ex.progress * 100)}%` }}
               />
             </div>
-            <p className="mt-1 text-xs text-dim">Export en cours… {Math.round(ex.progress * 100)} %</p>
+            <p className="mt-1.5 text-xs tabular-nums text-muted">Export en cours… {Math.round(ex.progress * 100)} %</p>
           </div>
         )}
         {ex?.status === "done" && (
-          <p className="text-xs text-dim">
+          <p className="text-xs tabular-nums text-subtle">
             {ex.width} × {ex.height} · {(ex.bytes / 1_000_000).toFixed(1)} Mo
             {ex.warnings.map((w) => (
-              <span key={w} className="block text-amber-300">
+              <span key={w} className="block text-warning">
                 {w}
               </span>
             ))}
           </p>
         )}
         {ex?.status === "error" && (
-          <p role="alert" className="text-xs text-red-300">
+          <p role="alert" className="text-xs text-danger">
             {ex.message}
           </p>
         )}
 
-        <div className="mt-auto flex flex-wrap items-center gap-2">
+        <div className="mt-auto flex flex-wrap items-center gap-1.5">
           {ex?.status === "running" ? (
-            <button
-              type="button"
-              onClick={onCancel}
-              className="rounded-full border border-edge px-4 py-2 text-sm font-semibold hover:border-dim"
-            >
+            <button type="button" onClick={onCancel} className={button("secondary", "sm")}>
               Annuler
             </button>
           ) : ex?.status === "done" ? (
@@ -218,17 +236,13 @@ function ClipCard({
               data-testid="download-link"
               data-width={ex.width}
               data-height={ex.height}
-              className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-white/90"
+              className={button("inverse", "sm")}
             >
+              <IconDownload className="h-3.5 w-3.5" />
               Télécharger
             </a>
           ) : (
-            <button
-              type="button"
-              disabled={!canExport}
-              onClick={onExport}
-              className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:brightness-105 disabled:opacity-50"
-            >
+            <button type="button" disabled={!canExport} onClick={onExport} className={button("primary", "sm")}>
               Exporter
             </button>
           )}
@@ -236,45 +250,16 @@ function ClipCard({
             type="button"
             onClick={onEdit}
             disabled={ex?.status === "running"}
-            className="rounded-full px-3 py-2 text-sm font-semibold text-dim hover:text-white disabled:opacity-50"
+            className={button("ghost", "sm")}
           >
             {t.clips.edit}
           </button>
-          <button
-            type="button"
-            onClick={onRemove}
-            className="ml-auto rounded-full px-3 py-2 text-sm font-semibold text-red-300 hover:bg-red-500/15"
-          >
+          <button type="button" onClick={onRemove} className={button("danger", "sm", "ml-auto")}>
             {t.clips.remove}
           </button>
         </div>
       </div>
     </li>
-  );
-}
-
-function EmptyState({
-  title,
-  text,
-  href,
-  action,
-}: {
-  title: string;
-  text?: string;
-  href: string;
-  action: string;
-}) {
-  return (
-    <main className="mx-auto max-w-lg px-6 py-20 text-center">
-      <h1 className="font-display text-2xl font-bold">{title}</h1>
-      {text && <p className="mt-3 text-dim">{text}</p>}
-      <Link
-        href={href}
-        className="mt-8 inline-block rounded-full bg-accent px-6 py-3 font-semibold text-accent-ink hover:brightness-105"
-      >
-        {action}
-      </Link>
-    </main>
   );
 }
 
