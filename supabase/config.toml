@@ -1,0 +1,7 @@
+# Réglages Supabase du projet (lus par l'outil en ligne de commande « supabase »).
+project_id = "clips-studio"
+
+# Fonctions appelées depuis le site sans compte (en attendant la phase 5) :
+# la vérification est faite dans le code (adresse du site, taille, fréquence).
+[functions.transcribe]
+verify_jwt = false

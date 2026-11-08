@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { button, fieldLabel } from "@/components/ui/button";
 import { IconAlert, IconClose, IconPlayFill, IconPlus, IconTrash } from "@/components/ui/icons";
 import Segmented from "@/components/ui/Segmented";
+import SubtitlesPanel from "./SubtitlesPanel";
 import {
   addKeyframe,
   ASPECT_RATIOS,
@@ -255,6 +256,8 @@ export default function ClipEditor({
             </div>
           )}
         </div>
+
+        <SubtitlesPanel clip={clip} onChange={onChange} />
 
         {clip.end - clip.start > LONG_CLIP_SECONDS && (
           <p className="flex items-start gap-2 text-[13px] leading-snug text-warning">

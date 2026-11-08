@@ -1,0 +1,141 @@
+/**
+ * Transcription : assemblage des tranches et découpage en sous-titres.
+ * Logique « pure », sans réseau (testée dans tests/transcript.test.ts).
+ * Tous les instants sont en secondes depuis le début de la vidéo source.
+ */
+import type { SubtitleCue } from "../edit-plan";
+import type { LanguageCode } from "../languages";
+
+export interface TranscriptWord {
+  text: string;
+  start: number;
+  end: number;
+}
+
+export interface Transcript {
+  version: 1;
+  /** Langue détectée (null si autre que français ou anglais). */
+  language: LanguageCode | null;
+  words: TranscriptWord[];
+  model: string;
+  createdAt: number;
+}
+
+/** Résultat brut d'une tranche, tel que renvoyé par la fonction serveur (instants relatifs à la tranche). */
+export interface ChunkResult {
+  /** Début et fin de la tranche dans la vidéo source. */
+  start: number;
+  end: number;
+  language: string | null;
+  words: { word: string; start: number; end: number }[];
+  segments: { start: number; end: number; noSpeech: number }[];
+}
+
+/** Au-delà, un passage est considéré comme du silence (Whisper y invente parfois des phrases). */
+const NO_SPEECH_THRESHOLD = 0.8;
+
+/** « French » → « fr », « english » → « en » ; autre langue → null. */
+export function normalizeLanguage(raw: string | null | undefined): LanguageCode | null {
+  const v = (raw ?? "").trim().toLowerCase();
+  if (v === "fr" || v === "french" || v === "français" || v === "francais") return "fr";
+  if (v === "en" || v === "english" || v === "anglais") return "en";
+  return null;
+}
+
+/**
+ * Assemble les tranches en une seule liste de mots, aux instants de la vidéo source.
+ * Dans la zone où deux tranches se chevauchent, on coupe au milieu : les mots d'avant
+ * viennent de la première tranche, ceux d'après de la suivante (pas de doublon).
+ */
+export function mergeChunks(chunks: ChunkResult[]): TranscriptWord[] {
+  const sorted = [...chunks].sort((a, b) => a.start - b.start);
+  const out: TranscriptWord[] = [];
+  sorted.forEach((chunk, i) => {
+    const prev = sorted[i - 1];
+    const next = sorted[i + 1];
+    const from = prev ? (prev.end + chunk.start) / 2 : -Infinity;
+    const to = next ? (chunk.end + next.start) / 2 : Infinity;
+    const silent = chunk.segments.filter((s) => s.noSpeech > NO_SPEECH_THRESHOLD);
+    for (const w of chunk.words) {
+      const text = w.word.trim();
+      if (!text) continue;
+      if (silent.some((s) => w.start >= s.start && w.end <= s.end)) continue;
+      const start = chunk.start + w.start;
+      if (start < from || start >= to) continue;
+      out.push({ text, start, end: Math.max(start, chunk.start + w.end) });
+    }
+  });
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/** Langue la plus fréquente parmi les tranches. */
+export function detectLanguage(chunks: Pick<ChunkResult, "language" | "words">[]): LanguageCode | null {
+  const votes = new Map<LanguageCode, number>();
+  for (const c of chunks) {
+    const lang = normalizeLanguage(c.language);
+    if (lang) votes.set(lang, (votes.get(lang) ?? 0) + Math.max(1, c.words.length));
+  }
+  let best: LanguageCode | null = null;
+  let max = 0;
+  for (const [lang, n] of votes) if (n > max) [best, max] = [lang, n];
+  return best;
+}
+
+export interface CueOptions {
+  /** Nombre de caractères maximal (environ deux lignes courtes). */
+  maxChars: number;
+  maxWords: number;
+  /** Durée maximale d'un sous-titre, en secondes. */
+  maxDuration: number;
+  /** Un silence plus long que ceci commence un nouveau sous-titre. */
+  pauseSeconds: number;
+}
+
+export const DEFAULT_CUE_OPTIONS: CueOptions = { maxChars: 32, maxWords: 7, maxDuration: 3, pauseSeconds: 0.7 };
+
+/** Regroupe les mots en sous-titres courts, coupés aux pauses et aux fins de phrase. */
+export function buildCues(words: TranscriptWord[], options: CueOptions = DEFAULT_CUE_OPTIONS): SubtitleCue[] {
+  const cues: SubtitleCue[] = [];
+  let current: TranscriptWord[] = [];
+
+  const flush = () => {
+    if (current.length === 0) return;
+    cues.push({
+      start: current[0].start,
+      end: Math.max(current[current.length - 1].end, current[0].start + 0.4),
+      text: current.map((w) => w.text).join(" "),
+      words: current.map((w) => ({ start: w.start, end: w.end, text: w.text })),
+    });
+    current = [];
+  };
+
+  for (const word of words) {
+    if (current.length > 0) {
+      const last = current[current.length - 1];
+      const chars = current.reduce((n, w) => n + w.text.length + 1, 0) + word.text.length;
+      if (
+        word.start - last.end > options.pauseSeconds ||
+        chars > options.maxChars ||
+        current.length >= options.maxWords ||
+        word.end - current[0].start > options.maxDuration ||
+        /[.!?…]$/.test(last.text)
+      ) {
+        flush();
+      }
+    }
+    current.push(word);
+  }
+  flush();
+
+  // Un sous-titre reste affiché jusqu'au suivant s'ils sont très proches (lecture plus confortable).
+  for (let i = 0; i < cues.length - 1; i++) {
+    const gap = cues[i + 1].start - cues[i].end;
+    if (gap > 0 && gap < 0.3) cues[i].end = cues[i + 1].start;
+  }
+  return cues;
+}
+
+/** Sous-titres qui touchent l'intervalle [start, end] (ceux d'un extrait). */
+export function cuesInRange(cues: SubtitleCue[], start: number, end: number): SubtitleCue[] {
+  return cues.filter((c) => c.end > start && c.start < end);
+}

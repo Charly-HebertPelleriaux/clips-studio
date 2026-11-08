@@ -4,9 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import EmptyState from "@/components/ui/EmptyState";
 import { IconFilm, IconPauseFill, IconPlayFill } from "@/components/ui/icons";
 import { t } from "@/i18n";
+import { cuesInRange } from "@/lib/ai/transcript";
 import { clamp, framingAt, setFramingAt } from "@/lib/edit-plan";
 import { formatTime } from "@/lib/time";
 import { useProject } from "@/state/project";
+import { useTranscript } from "@/state/transcript";
 import ClipEditor from "./ClipEditor";
 import ClipPicker from "./ClipPicker";
 import PreviewStage from "./PreviewStage";
@@ -29,6 +31,19 @@ export default function Studio() {
     select,
   } = useProject();
   const { source, clips, draft, activeId } = state;
+  const { state: transcript } = useTranscript();
+
+  // Sous-titres : quand on change le début ou la fin de l'extrait, on reprend ceux de la transcription.
+  useEffect(() => {
+    const subs = activeClip?.subtitles;
+    if (!activeClip || !subs || transcript.status !== "done") return;
+    const cues = cuesInRange(transcript.cues, activeClip.start, activeClip.end);
+    const same =
+      cues.length === subs.cues.length &&
+      cues[0]?.start === subs.cues[0]?.start &&
+      cues[cues.length - 1]?.end === subs.cues[subs.cues.length - 1]?.end;
+    if (!same) updateActive({ subtitles: { ...subs, cues } });
+  }, [activeClip, transcript, updateActive]);
 
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
