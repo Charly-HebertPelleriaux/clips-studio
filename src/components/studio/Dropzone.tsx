@@ -15,7 +15,7 @@ export default function Dropzone({ onFile, onSample, loading, error }: Props) {
   const [over, setOver] = useState(false);
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col items-center px-6 py-16 text-center">
+    <div className="flex flex-col items-center text-center">
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -35,7 +35,7 @@ export default function Dropzone({ onFile, onSample, loading, error }: Props) {
         <div className="mx-auto mb-6 grid h-14 w-14 place-items-center rounded-2xl bg-panel-2 text-2xl">
           ⬆
         </div>
-        <h1 className="font-display text-2xl font-bold">Importez votre vidéo</h1>
+        <h2 className="font-display text-2xl font-bold">Déposez votre vidéo ici</h2>
         <p className="mt-2 text-dim">
           Glissez-déposez un fichier ici. Il reste sur votre ordinateur : rien n&apos;est envoyé.
         </p>

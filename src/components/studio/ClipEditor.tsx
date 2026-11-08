@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Segmented from "@/components/ui/Segmented";
 import { ASPECT_RATIOS, type AspectRatio, type Clip } from "@/lib/edit-plan";
 import { computeCrop } from "@/lib/video/crop";
 import type { VideoInfo } from "@/lib/video/probe";
@@ -64,27 +65,19 @@ export default function ClipEditor({
         />
       </div>
 
-      <fieldset className="mt-5">
-        <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-dim">Format</legend>
-        <div className="grid grid-cols-3 gap-2">
-          {(Object.keys(ASPECT_RATIOS) as AspectRatio[]).map((a) => (
-            <button
-              key={a}
-              type="button"
-              aria-pressed={clip.aspect === a}
-              onClick={() => onChange({ aspect: a })}
-              className={`rounded-xl border px-2 py-2.5 text-center transition ${
-                clip.aspect === a
-                  ? "border-accent bg-accent/15 text-white"
-                  : "border-edge text-dim hover:border-dim hover:text-white"
-              }`}
-            >
-              <span className="block font-display font-bold">{a}</span>
-              <span className="block text-[10px] leading-tight">{ASPECT_RATIOS[a].hint}</span>
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      <div className="mt-5">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-dim">Format</p>
+        <Segmented<AspectRatio>
+          label="Format du clip"
+          options={(Object.keys(ASPECT_RATIOS) as AspectRatio[]).map((a) => ({
+            value: a,
+            label: a,
+            hint: ASPECT_RATIOS[a].hint,
+          }))}
+          value={clip.aspect}
+          onChange={(aspect) => onChange({ aspect })}
+        />
+      </div>
 
       <div className="mt-5">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-dim">Cadrage</p>

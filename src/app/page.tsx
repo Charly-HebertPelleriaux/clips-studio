@@ -38,10 +38,10 @@ export default function Home() {
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
         <Logo />
         <Link
-          href="/studio"
+          href="/nouveau"
           className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper transition hover:bg-ink/85"
         >
-          Ouvrir le studio
+          Commencer
         </Link>
       </header>
 
@@ -62,7 +62,7 @@ export default function Home() {
         </p>
         <div className="mt-10 flex flex-wrap items-center gap-4">
           <Link
-            href="/studio"
+            href="/nouveau"
             className="rounded-full bg-accent px-7 py-3.5 text-base font-semibold text-accent-ink shadow-[0_8px_24px_-8px_rgba(255,90,54,0.6)] transition hover:brightness-105"
           >
             Créer mes premiers clips
