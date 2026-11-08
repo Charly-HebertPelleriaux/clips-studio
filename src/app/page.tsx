@@ -46,10 +46,6 @@ export default function Home() {
       </header>
 
       <section className="mx-auto max-w-6xl px-6 pb-20 pt-14 md:pt-24">
-        <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-line bg-white/60 px-3 py-1 text-xs font-medium text-ink-soft">
-          <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-          Version de développement — gratuite
-        </p>
         <h1 className="max-w-4xl font-display text-5xl font-extrabold leading-[1.02] tracking-tight md:text-7xl">
           Une vidéo longue.
           <br />
@@ -60,15 +56,6 @@ export default function Home() {
           Tout le traitement se fait dans votre navigateur : votre fichier n&apos;est envoyé
           sur aucun serveur.
         </p>
-        <div className="mt-10 flex flex-wrap items-center gap-4">
-          <Link
-            href="/nouveau"
-            className="rounded-full bg-accent px-7 py-3.5 text-base font-semibold text-accent-ink shadow-[0_8px_24px_-8px_rgba(255,90,54,0.6)] transition hover:brightness-105"
-          >
-            Créer mes premiers clips
-          </Link>
-          <span className="text-sm text-ink-soft">Sans compte · MP4, MOV, WebM</span>
-        </div>
       </section>
 
       <section className="border-y border-line bg-white/50">

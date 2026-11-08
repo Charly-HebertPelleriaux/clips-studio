@@ -55,10 +55,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
                   </>
                 );
                 const base =
-                  "flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold transition";
+                  "flex items-center gap-1.5 rounded-full px-2 py-1.5 text-sm font-semibold transition sm:gap-2 sm:px-3";
                 return (
                   <li key={step.key} className="flex items-center gap-1">
-                    {i > 0 && <span aria-hidden="true" className="text-edge">›</span>}
+                    {i > 0 && (
+                      <span aria-hidden="true" className="hidden text-edge sm:inline">
+                        ›
+                      </span>
+                    )}
                     {locked ? (
                       <span title={locked} aria-disabled="true" className={`${base} cursor-not-allowed text-dim/50`}>
                         {label}
@@ -87,7 +91,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             )}
             {source && (
               <>
-                <p className="hidden min-w-0 truncate text-sm text-dim md:block">
+                <p className="hidden min-w-0 truncate text-sm text-dim xl:block">
                   <span className="text-white">{source.file.name}</span> ·{" "}
                   {formatTime(source.info.duration, false)}
                 </p>

@@ -16,7 +16,7 @@ export const fr = {
   },
   import: {
     title: "Nouveau projet",
-    subtitle: "Choisissez une vidéo. Elle reste sur votre ordinateur : rien n'est envoyé.",
+    subtitle: "Deux réglages, une vidéo, et vous êtes dans le studio. Tout reste modifiable ensuite.",
     languageLabel: "Langue de la vidéo",
     languageHint: "Servira à la transcription et aux sous-titres (bientôt disponibles).",
     aspectLabel: "Format des clips",
