@@ -83,3 +83,32 @@ test("extrait prérempli : bornes, accroche, sous-titres karaoké du passage", (
   assert.equal(bare.hook, undefined);
   assert.equal(bare.subtitles, undefined);
 });
+
+test("passages proposés : jamais de chevauchement (sinon le second ne peut pas être exporté)", async () => {
+  const { separateMoments } = await import("../src/lib/journey");
+  const out = separateMoments(
+    [
+      { start: 10, end: 40, score: 90 },
+      { start: 35, end: 70, score: 80 }, // empiète de 5 s : raccourci à 40–70
+      { start: 12, end: 38, score: 70 }, // dans le premier : écarté
+      { start: 68, end: 75, score: 60 }, // raccourci à 70–75 : trop court, écarté
+      { start: 100, end: 130, score: 50 },
+    ],
+    18,
+  );
+  assert.deepEqual(out.map((m) => [m.start, m.end, m.score]), [[10, 40, 90], [40, 70, 80], [100, 130, 50]]);
+  for (let i = 0; i < out.length; i++)
+    for (let j = i + 1; j < out.length; j++) assert.ok(out[i].end <= out[j].start || out[j].end <= out[i].start);
+  assert.equal(separateMoments(out, 18, 2).length, 2, "nombre maximal");
+});
+
+test("deux passages qui se chevauchent : chacun peut devenir un extrait", async () => {
+  const { separateMoments } = await import("../src/lib/journey");
+  const [a, b] = separateMoments([{ start: 20, end: 55, score: 88 }, { start: 50, end: 90, score: 75 }], 18);
+  const clips: ReturnType<typeof createClip>[] = [];
+  for (const m of [a, b]) {
+    const action = momentAction({ ...m, hook: "" }, clips);
+    assert.equal(action.kind, "create", `${m.start}–${m.end} doit devenir un nouvel extrait`);
+    clips.push(clipFromMoment({ ...m, hook: "" }, "9:16", null));
+  }
+});

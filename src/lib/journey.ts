@@ -112,3 +112,35 @@ export function clipFromMoment(m: MomentLike, aspect: AspectRatio, cues: Subtitl
   if (cues) clip.subtitles = { style: "karaoke", cues: cues.filter((c) => c.end > m.start && c.start < m.end) };
   return clip;
 }
+
+/**
+ * Passages proposés sans aucun chevauchement (deux extraits ne peuvent jamais se chevaucher,
+ * sinon le second ne peut être ni créé ni exporté). Du mieux noté au moins bien noté : un passage
+ * qui empiète sur un passage déjà gardé est raccourci à la frontière s'il reste assez long
+ * (`minLength` secondes), sinon il est écarté. Au plus `max` passages.
+ */
+export function separateMoments<T extends { start: number; end: number; score: number }>(
+  list: T[],
+  minLength: number,
+  max = Infinity,
+): T[] {
+  const kept: T[] = [];
+  for (const m of [...list].sort((a, b) => b.score - a.score)) {
+    let start = m.start;
+    let end = m.end;
+    for (let pass = 0; pass < kept.length + 1; pass++) {
+      const hit = kept.find((k) => start < k.end && end > k.start);
+      if (!hit) break;
+      // Garder le côté le plus long de part et d'autre du passage déjà retenu.
+      const before = hit.start - start;
+      const after = end - hit.end;
+      if (after >= before) start = hit.end;
+      else end = hit.start;
+    }
+    if (end - start >= minLength && !kept.some((k) => start < k.end && end > k.start)) {
+      kept.push(start === m.start && end === m.end ? m : { ...m, start, end });
+    }
+    if (kept.length >= max) break;
+  }
+  return kept;
+}

@@ -6,6 +6,7 @@
  */
 import type { LanguageCode } from "../languages";
 import { OFFER_LIMIT_CODES, OfferLimitError } from "../offer";
+import { separateMoments } from "../journey";
 import type { Loudness } from "../video/loudness";
 import { aiConfigured, functionHeaders, functionUrl, SESSION_EXPIRED } from "./config";
 import {
@@ -126,14 +127,8 @@ export function sanitizeMoments(raw: unknown[], duration: number, length: Moment
       hook: clean(m.hook, 120),
     });
   }
-  candidates.sort((a, b) => b.score - a.score);
-  const kept: Moment[] = [];
-  for (const c of candidates) {
-    const overlaps = kept.some((k) => Math.min(k.end, c.end) - Math.max(k.start, c.start) > 0.3 * (c.end - c.start));
-    if (!overlaps) kept.push(c);
-    if (kept.length >= count) break;
-  }
-  return kept;
+  // Aucun chevauchement : sinon le second extrait ne pourrait être ni créé ni exporté.
+  return separateMoments(candidates, length.min * 0.6, count);
 }
 
 /** Cale le début et la fin sur des mots entiers (avec une petite marge), pour ne pas couper une syllabe. */
@@ -273,14 +268,9 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
       },
     });
   }
-  out.sort((a, b) => b.score - a.score);
-  const kept: Moment[] = [];
-  for (const c of out) {
-    const overlaps = kept.some((k) => Math.min(k.end, c.end) - Math.max(k.start, c.start) > 0.3 * (c.end - c.start));
-    if (!overlaps) kept.push(c);
-    if (kept.length >= ctx.count) break;
-  }
-  return kept;
+  // Aucun chevauchement (le recalage sur des phrases entières peut en créer) : sinon le second
+  // extrait ne pourrait être ni créé ni exporté.
+  return separateMoments(out, length.min * 0.6, ctx.count);
 }
 
 /** Candidats envoyés à l'IA : instants et mesures lisibles. */

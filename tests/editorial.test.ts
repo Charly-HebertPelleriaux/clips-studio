@@ -302,3 +302,19 @@ test("candidats envoyés à l'IA : instants arrondis et indices lisibles", () =>
   assert.match(payload[0].signals, /débit .* mots\/s/);
   assert.ok(payload.every((c) => Number.isInteger(c.start * 10)));
 });
+
+test("propositions de l'IA qui se chevauchent après recalage : séparées", () => {
+  const story = aiMoment();
+  // Le second commence 2 phrases avant la fin du premier.
+  const overlapping = aiMoment({
+    start: at("Aujourd'hui").start,
+    end: at("rendement.").end,
+    formats: [{ id: "debate", fit: 8 }],
+    scores: { formatFit: 8, audience: 7, hook: 7, narrative: 7, originality: 6, trends: 3 },
+    hook: "Je ne suis pas du tout d'accord avec toi",
+  });
+  const out = buildEditorialMoments([story, overlapping], { ...ctx, length: { min: 10, max: 40 } });
+  assert.equal(out.length, 2);
+  const [x, y] = [...out].sort((p, q) => p.start - q.start);
+  assert.ok(x.end <= y.start, `${x.end} ≤ ${y.start}`);
+});

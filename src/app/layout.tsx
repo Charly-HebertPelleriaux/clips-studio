@@ -21,6 +21,10 @@ const captions = TikTok_Sans({
   variable: "--font-captions",
   display: "swap",
   preload: false,
+  // Next.js ne connaît pas les mesures de cette police pour fabriquer une police de secours
+  // ajustée (avertissement « Failed to find font override values ») : inutile ici, car elle sert
+  // seulement à dessiner sur la vidéo, une fois chargée.
+  adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {

@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * Page « Résultats » : juste après l'analyse, tous les clips détectés d'un coup d'œil, chacun
- * déjà prêt à publier (format 9:16, accroche, sous-titres karaoké), avec deux gestes :
- * « Monter » (ouvre le montage sur ce clip) et « Exporter » (MP4 1080p téléchargé directement).
- * En haut, « Tout exporter » exporte tous les clips détectés, l'un après l'autre.
+ * Page « Résultats » : juste après l'analyse, tous les clips détectés sur un seul écran, sans
+ * défilement (sur ordinateur), chacun déjà prêt à publier (format 9:16, accroche, sous-titres
+ * karaoké) avec « Exporter » (MP4 1080p téléchargé directement). En haut : « Monter à la main »
+ * (montage) et « Tout exporter » (tous les clips, l'un après l'autre).
  *
  * L'aperçu de chaque carte est dessiné par les mêmes fonctions que l'export (recadrage,
  * accroche, sous-titres) : ce que l'on voit est ce que l'on télécharge.
@@ -15,7 +15,7 @@
  *   exporter ouvre la fenêtre de connexion ; une fois connecté, l'action demandée se poursuit.
  */
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import SignInPrompt from "@/components/auth/SignInPrompt";
 import { button } from "@/components/ui/button";
 import EmptyState from "@/components/ui/EmptyState";
@@ -24,7 +24,6 @@ import {
   IconDownload,
   IconFilm,
   IconPauseFill,
-  IconPencil,
   IconPlayFill,
   IconScissors,
   IconSparkle,
@@ -55,7 +54,7 @@ const LENGTH_OPTIONS: { value: MomentLengthKey; label: string }[] = [
 const DEFAULT_LENGTH: MomentLengthKey = "medium";
 
 /** Action demandée sans compte, poursuivie dès la connexion. */
-type Pending = { kind: "edit"; moment: Moment } | { kind: "export"; moment: Moment } | { kind: "export-all" };
+type Pending = { kind: "export"; moment: Moment } | { kind: "export-all" };
 
 function scoreTone(score: number): string {
   if (score >= 80) return "bg-success text-canvas";
@@ -143,10 +142,7 @@ export default function ResultsBoard() {
   // ---------- Actions (sans compte : connexion d'abord, puis l'action continue) ----------
   const [pending, setPending] = useState<Pending | null>(null);
   const run = (action: Pending) => {
-    if (action.kind === "edit") {
-      ensureClip(action.moment, { select: true });
-      router.push("/studio");
-    } else if (action.kind === "export") {
+    if (action.kind === "export") {
       queueExport(action.moment);
     } else {
       exportAll();
@@ -251,23 +247,36 @@ export default function ResultsBoard() {
     return a.kind !== "create" && state.exports[a.clipId]?.status === "done";
   }).length;
   const allExported = moments.length > 0 && exportedCount === moments.length;
+  const showCards = moments.length > 0 && analysis.status === "done";
+
+  // Grille qui remplit l'écran : jusqu'à 5 clips par ligne, colonnes de 340 px au plus, centrées.
+  const count = analysis.status === "running" ? 3 : moments.length;
+  const cols = Math.max(1, Math.min(count, 5));
+  const rows = Math.max(1, Math.ceil(count / cols));
+  const grid = {
+    "--cols": cols,
+    "--rows": rows,
+  } as CSSProperties;
+  const gridClass =
+    "grid gap-3 sm:min-h-0 sm:flex-1 sm:justify-center " +
+    "sm:[grid-template-columns:repeat(var(--cols),minmax(0,340px))] sm:[grid-template-rows:repeat(var(--rows),minmax(0,1fr))]";
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <main className="flex w-full flex-1 flex-col gap-3 px-4 py-4 sm:h-[calc(100dvh-3.5rem)] sm:overflow-hidden sm:px-6">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">Clips détectés</h1>
-          <p className="mt-1 truncate text-sm text-muted" title={source.file.name}>
+          <h1 className="font-display text-xl font-bold tracking-tight sm:text-2xl">Clips détectés</h1>
+          <p className="truncate text-[13px] text-muted" title={video?.topic ?? source.file.name}>
             {currentTitle ?? source.file.name}
             <span className="tabular-nums text-subtle"> · {formatTime(source.info.duration, false)}</span>
+            {video && <span className="text-subtle"> · {video.topic}</span>}
           </p>
-          {video && <p className="mt-1 max-w-2xl text-[13px] leading-snug text-subtle">{video.topic}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {showRelaunch &&
             (choosing ? (
               <>
-                <div className="w-56">
+                <div className="w-52">
                   <Segmented<MomentLengthKey> label="Durée des clips" options={LENGTH_OPTIONS} value={length} onChange={setLength} />
                 </div>
                 <button
@@ -276,7 +285,7 @@ export default function ResultsBoard() {
                     setChoosing(false);
                     findBestMoments(length);
                   }}
-                  className={button("secondary", "md")}
+                  className={button("secondary", "sm")}
                   title="Nouvelle détection : consomme des crédits d'IA seulement si la vidéo n'est pas encore transcrite"
                 >
                   <IconSparkle />
@@ -284,20 +293,20 @@ export default function ResultsBoard() {
                 </button>
               </>
             ) : (
-              <button type="button" onClick={() => setChoosing(true)} className={button("ghost", "md")}>
+              <button type="button" onClick={() => setChoosing(true)} className={button("ghost", "sm")}>
                 Autre durée
               </button>
             ))}
-          <button type="button" onClick={editManually} className={button("secondary", "md")}>
+          <button type="button" onClick={editManually} className={button("secondary", "sm")}>
             <IconScissors className="h-4 w-4" />
             Monter à la main
           </button>
-          {moments.length > 0 && analysis.status === "done" && (
+          {showCards && (
             <button
               type="button"
               onClick={() => ask({ kind: "export-all" }, "Connectez-vous pour exporter vos clips : c'est gratuit.")}
               disabled={busy || queue.length > 0 || allExported}
-              className={button("primary", "md")}
+              className={button("primary", "sm")}
             >
               {queue.length > 0 ? <IconSpinner /> : <IconDownload />}
               {allExported
@@ -310,25 +319,31 @@ export default function ResultsBoard() {
         </div>
       </div>
 
-      {status && <div className="mt-5">{status}</div>}
-      {queue.length > 0 && <p className="mt-4 text-[13px] text-muted">{t.clips.keepTabOpen}</p>}
+      {status && <div className="shrink-0">{status}</div>}
+      {showCards && !signedIn && (
+        <div className="shrink-0">
+          <SignInPrompt text="Compte gratuit requis pour monter et exporter." reason="Connectez-vous pour monter et exporter vos clips : c'est gratuit." />
+        </div>
+      )}
+      {queue.length > 0 && <p className="shrink-0 text-[13px] text-muted">{t.clips.keepTabOpen}</p>}
 
       {analysis.status === "running" && (
-        <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-hidden="true">
+        <ol className={gridClass} style={grid} aria-hidden="true">
           {[0, 1, 2].map((i) => (
-            <li key={i} className="overflow-hidden rounded-2xl border border-line bg-surface">
-              <div className="aspect-[9/16] animate-pulse bg-raised/60" />
-              <div className="space-y-2 p-4">
+            <li key={i} className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface">
+              <div className="h-[60vh] animate-pulse bg-raised/60 sm:h-auto sm:min-h-0 sm:flex-1" />
+              <div className="shrink-0 space-y-2 p-3">
                 <div className="h-4 w-3/4 animate-pulse rounded bg-raised" />
                 <div className="h-3 w-1/2 animate-pulse rounded bg-raised" />
+                <div className="h-9 animate-pulse rounded-full bg-raised" />
               </div>
             </li>
           ))}
         </ol>
       )}
 
-      {moments.length > 0 && analysis.status === "done" && (
-        <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {showCards && (
+        <ol className={gridClass} style={grid}>
           {moments.map((m, i) => {
             const action = actionFor(m);
             const clipId = action.kind === "create" ? null : action.clipId;
@@ -343,10 +358,9 @@ export default function ResultsBoard() {
                 info={source.info}
                 exportState={ex}
                 waiting={clipId !== null && queued.has(clipId) && ex?.status !== "running"}
-                note={action.kind === "overlap" ? `Ce passage chevauche votre extrait ${action.number} : c'est lui qui sera monté ou exporté.` : null}
+                note={action.kind === "overlap" ? `Chevauche votre extrait ${action.number} : c'est lui qui sera exporté.` : null}
                 locked={!signedIn}
                 exportDisabled={busy && ex?.status !== "running"}
-                onEdit={() => ask({ kind: "edit", moment: m }, "Connectez-vous pour monter ce clip : c'est gratuit.")}
                 onExport={() => ask({ kind: "export", moment: m }, "Connectez-vous pour exporter ce clip : c'est gratuit.")}
                 onCancel={() => {
                   if (clipId) cancelExport(clipId);
@@ -371,10 +385,12 @@ function StatusLine({ icon, text }: { icon: ReactNode; text: string }) {
 
 /** Taille de dessin de l'aperçu (les sous-titres sont proportionnels : rendu identique à l'export). */
 const PREVIEW_SHORT_SIDE = 432;
+const RATIO: Record<Clip["aspect"], [number, number]> = { "9:16": [9, 16], "1:1": [1, 1], "16:9": [16, 9] };
 
 /**
  * Carte d'un clip : aperçu tel qu'il sera exporté (recadrage, accroche, sous-titres karaoké),
- * lisible sur place du début à la fin, puis « Monter » et « Exporter ».
+ * lisible sur place du début à la fin, puis « Exporter ». L'aperçu prend toute la hauteur
+ * disponible en gardant le format du clip.
  */
 function ClipCard({
   moment: m,
@@ -387,7 +403,6 @@ function ClipCard({
   note,
   locked,
   exportDisabled,
-  onEdit,
   onExport,
   onCancel,
 }: {
@@ -401,7 +416,6 @@ function ClipCard({
   note: string | null;
   locked: boolean;
   exportDisabled: boolean;
-  onEdit: () => void;
   onExport: () => void;
   onCancel: () => void;
 }) {
@@ -412,7 +426,7 @@ function ClipCard({
   const [family, setFamily] = useState<string | null>(null);
   const length = clip.end - clip.start;
   const format = m.editorial?.formats[0];
-  const ratio = clip.aspect === "9:16" ? "aspect-[9/16]" : clip.aspect === "1:1" ? "aspect-square" : "aspect-video";
+  const [rw, rh] = RATIO[clip.aspect];
 
   useEffect(() => {
     loadOverlayFont().then(setFamily);
@@ -497,106 +511,116 @@ function ClipCard({
   const running = ex?.status === "running";
 
   return (
-    <li className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-colors hover:border-line-strong animate-fade-in">
-      <div className={`relative ${ratio} overflow-hidden bg-black`}>
-        {/* Source de l'aperçu : la vidéo d'origine, cachée sous le dessin. */}
-        <video
-          ref={videoRef}
-          src={url}
-          preload="auto"
-          playsInline
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          className="absolute inset-0 h-full w-full object-cover opacity-0"
-          aria-hidden="true"
-          tabIndex={-1}
-        />
-        <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-label={`Aperçu du clip ${rank}, avec accroche et sous-titres`} />
-        <span
-          title="Potentiel estimé sur 100 : une estimation argumentée, pas une prédiction de viralité"
-          className={`absolute bottom-3 left-3 z-10 rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${scoreTone(m.score)}`}
+    <li className="group flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-colors hover:border-line-strong animate-fade-in">
+      {/* Zone d'aperçu : prend la hauteur libre ; l'image garde le format du clip, centrée. */}
+      <div className="relative h-[65vh] bg-canvas/60 sm:h-auto sm:min-h-0 sm:flex-1" style={{ containerType: "size" }}>
+        <div
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl bg-black"
+          style={{ width: `min(100cqw, calc(100cqh * ${rw} / ${rh}))`, aspectRatio: `${rw} / ${rh}` }}
         >
-          {m.score}/100
-        </span>
-        <span className="absolute bottom-3 right-3 z-10 rounded-full bg-black/70 px-2 py-0.5 text-xs font-semibold tabular-nums text-white">
-          {formatTime(length, false)}
-        </span>
-        <button
-          type="button"
-          onClick={toggle}
-          aria-label={playing ? `Mettre en pause l'aperçu du clip ${rank}` : `Lire l'aperçu du clip ${rank}`}
-          className="absolute inset-0 grid place-items-center bg-black/0 transition-colors hover:bg-black/10 focus-visible:bg-black/10"
-        >
+          {/* Source de l'aperçu : la vidéo d'origine, cachée sous le dessin. */}
+          <video
+            ref={videoRef}
+            src={url}
+            preload="auto"
+            playsInline
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+            className="absolute inset-0 h-full w-full object-cover opacity-0"
+            aria-hidden="true"
+            tabIndex={-1}
+          />
+          <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-label={`Aperçu du clip ${rank}, avec accroche et sous-titres`} />
           <span
-            className={`grid h-12 w-12 place-items-center rounded-full bg-black/60 text-white backdrop-blur transition-opacity ${
-              playing ? "opacity-0 group-hover:opacity-100" : "opacity-100"
-            }`}
+            title="Potentiel estimé sur 100 : une estimation argumentée, pas une prédiction de viralité"
+            className={`absolute bottom-2.5 left-2.5 z-10 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${scoreTone(m.score)}`}
           >
-            {playing ? <IconPauseFill className="h-4 w-4" /> : <IconPlayFill className="ml-0.5 h-4 w-4" />}
+            {m.score}/100
           </span>
-        </button>
-        <div className="absolute inset-x-0 bottom-0 h-1 bg-white/15">
-          <div className="h-full bg-accent" style={{ width: `${progress * 100}%` }} />
+          <span className="absolute bottom-2.5 right-2.5 z-10 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white">
+            {formatTime(length, false)}
+          </span>
+          <button
+            type="button"
+            onClick={toggle}
+            aria-label={playing ? `Mettre en pause l'aperçu du clip ${rank}` : `Lire l'aperçu du clip ${rank}`}
+            className="absolute inset-0 grid place-items-center bg-black/0 transition-colors hover:bg-black/10 focus-visible:bg-black/10"
+          >
+            <span
+              className={`grid h-11 w-11 place-items-center rounded-full bg-black/60 text-white backdrop-blur transition-opacity ${
+                playing ? "opacity-0 group-hover:opacity-100" : "opacity-100"
+              }`}
+            >
+              {playing ? <IconPauseFill className="h-4 w-4" /> : <IconPlayFill className="ml-0.5 h-4 w-4" />}
+            </span>
+          </button>
+          <div className="absolute inset-x-0 bottom-0 h-1 bg-white/15">
+            <div className="h-full bg-accent" style={{ width: `${progress * 100}%` }} />
+          </div>
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <h2 className="font-display text-base font-bold leading-snug tracking-tight">{m.title || `Clip ${rank}`}</h2>
+      <div className="flex shrink-0 flex-col gap-1.5 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="truncate font-display text-sm font-bold tracking-tight" title={m.title || `Clip ${rank}`}>
+            {m.title || `Clip ${rank}`}
+          </h2>
           {format && (
-            <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] font-semibold text-muted" title={FORMATS[format.id].hint}>
+            <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold text-muted" title={FORMATS[format.id].hint}>
               {FORMATS[format.id].label}
             </span>
           )}
         </div>
-        <p className="text-xs tabular-nums text-subtle">
+        <p className="text-[11px] tabular-nums text-subtle">
           {formatTime(clip.start, false)} – {formatTime(clip.end, false)} · {Math.round(length)} s
         </p>
-        {m.reason && <p className="line-clamp-3 text-[13px] leading-snug text-muted">{m.reason}</p>}
-        {note && <p className="text-xs text-warning">{note}</p>}
+        {m.reason && (
+          <p className="line-clamp-2 text-xs leading-snug text-muted" title={m.reason}>
+            {m.reason}
+          </p>
+        )}
+        {note && <p className="text-[11px] text-warning">{note}</p>}
 
-        {running && (
-          <div>
-            <div className="h-1 overflow-hidden rounded-full bg-raised">
+        {running ? (
+          <div className="flex items-center gap-2">
+            <div className="h-1 flex-1 overflow-hidden rounded-full bg-raised">
               <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${Math.round(ex.progress * 100)}%` }} />
             </div>
-            <p className="mt-1.5 text-xs tabular-nums text-muted">Export en cours… {Math.round(ex.progress * 100)} %</p>
+            <span className="text-[11px] tabular-nums text-muted">{Math.round(ex.progress * 100)} %</span>
           </div>
-        )}
-        {waiting && <p className="text-xs text-muted">En attente d&apos;export…</p>}
-        {ex?.status === "done" && (
-          <p className="text-xs tabular-nums text-success">
+        ) : waiting ? (
+          <p className="text-[11px] text-muted">En attente d&apos;export…</p>
+        ) : ex?.status === "done" ? (
+          <p className="text-[11px] tabular-nums text-success">
             Exporté · {ex.width} × {ex.height} · {(ex.bytes / 1_000_000).toFixed(1)} Mo
           </p>
-        )}
-        {ex?.status === "error" && (
-          <p role="alert" className="text-xs text-danger">
+        ) : ex?.status === "error" ? (
+          <p role="alert" className="line-clamp-2 text-[11px] text-danger" title={ex.message}>
             {ex.message}
           </p>
-        )}
+        ) : null}
 
-        <div className="mt-auto grid grid-cols-2 gap-2 pt-1">
-          <button type="button" onClick={onEdit} disabled={running} className={button("secondary", "md", "w-full")}>
-            <IconPencil className="h-4 w-4" />
-            Monter
+        {running ? (
+          <button type="button" onClick={onCancel} className={button("secondary", "sm", "w-full")}>
+            Annuler l&apos;export
           </button>
-          {running ? (
-            <button type="button" onClick={onCancel} className={button("secondary", "md", "w-full")}>
-              Annuler
-            </button>
-          ) : ex?.status === "done" ? (
-            <a href={ex.url} download={ex.fileName} className={button("inverse", "md", "w-full")}>
-              <IconDownload className="h-4 w-4" />
-              Télécharger
-            </a>
-          ) : (
-            <button type="button" onClick={onExport} disabled={exportDisabled || waiting} className={button("primary", "md", "w-full")}>
-              <IconDownload className="h-4 w-4" />
-              Exporter
-            </button>
-          )}
-        </div>
-        {locked && <p className="text-center text-xs text-subtle">Compte gratuit requis pour monter et exporter</p>}
+        ) : ex?.status === "done" ? (
+          <a href={ex.url} download={ex.fileName} className={button("inverse", "sm", "w-full")}>
+            <IconDownload className="h-4 w-4" />
+            Télécharger
+          </a>
+        ) : (
+          <button
+            type="button"
+            onClick={onExport}
+            disabled={exportDisabled || waiting}
+            title={locked ? "Compte gratuit requis pour exporter" : undefined}
+            className={button("primary", "sm", "w-full")}
+          >
+            <IconDownload className="h-4 w-4" />
+            Exporter
+          </button>
+        )}
       </div>
     </li>
   );

@@ -12,6 +12,7 @@ import { transcribeFile, type TranscriptionProgress } from "@/lib/ai/transcribe"
 import { buildCues, type Transcript } from "@/lib/ai/transcript";
 import type { SubtitleCue } from "@/lib/edit-plan";
 import { loadTranscript, loadValue, saveTranscript, saveValue, transcriptKey } from "@/lib/storage/transcripts";
+import { separateMoments } from "@/lib/journey";
 import { OfferLimitError, transcriptionBlocker } from "@/lib/offer";
 import { useAuth } from "./auth";
 import { useProject } from "./project";
@@ -98,7 +99,11 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     Promise.all([loadTranscript(key), loadValue<SavedMoments>(`${key}|moments`)]).then(([t, saved]) => {
       if (cancelled) return;
       setState(t ? done(t) : { status: "idle" });
-      if (saved) setAnalysis({ status: "done", ...saved });
+      // Analyses enregistrées avant le correctif : passages qui se chevauchent séparés.
+      if (saved) {
+        const min = (MOMENT_LENGTHS[saved.length] ?? MOMENT_LENGTHS.medium).min * 0.6;
+        setAnalysis({ status: "done", ...saved, moments: separateMoments(saved.moments, min) });
+      }
       setLoadedKey(key);
     });
     return () => {
