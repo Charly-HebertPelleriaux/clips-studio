@@ -10,6 +10,10 @@ import { useProject } from "@/state/project";
 /**
  * Phrase d'accueil personnalisée, calculée dans le navigateur à l'ouverture.
  * La place est réservée dès le départ pour éviter que la page « saute ».
+ *
+ * Elle est centrée verticalement entre le haut de la page et le grand titre : la marge du bas
+ * retranche `--decalage-titre` (défini dans app/page.tsx), l'espace vide que la police du titre
+ * laisse au-dessus des lettres, qui grandit avec la taille du titre.
  */
 export default function Greeting() {
   const { state } = useProject();
@@ -30,7 +34,10 @@ export default function Greeting() {
   }, [projectName, clipCount]);
 
   return (
-    <div className="mb-6 min-h-[3.25rem]" aria-live="polite">
+    <div
+      className="mb-[calc(36.75px_-_var(--decalage-titre,0px))] min-h-12 md:mb-[calc(64.75px_-_var(--decalage-titre,0px))]"
+      aria-live="polite"
+    >
       <div
         className={`transition-all duration-500 ease-out-soft ${
           greeting ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"

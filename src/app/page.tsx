@@ -19,7 +19,7 @@ export default function Home() {
   return (
     <SidebarFrame header={header}>
       <main className="flex-1">
-        <section className="px-4 pb-20 pt-10 sm:px-6 md:pt-24">
+        <section className="px-4 pb-20 pt-[calc(31.25px_+_var(--decalage-titre))] [--decalage-titre:calc(0.081_*_clamp(2.4rem,6.2vw,4.25rem))] sm:px-6 md:pt-[calc(59.25px_+_var(--decalage-titre))]">
           <div className="mx-auto max-w-3xl text-center">
             <Greeting />
             <h1 className="font-display text-[clamp(2.4rem,6.2vw,4.25rem)] font-extrabold leading-[1.03] tracking-[-0.035em] text-balance">
