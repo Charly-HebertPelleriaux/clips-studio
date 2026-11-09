@@ -106,3 +106,17 @@ test("historique sur le compte : un projet fait l'aller-retour vers la base sans
   assert.deepEqual(partial.clips, []);
   assert.equal(partial.defaultAspect, "9:16");
 });
+
+test("renommer un projet : nom affiché propre, retour au nom du fichier si vide", async () => {
+  const { cleanTitle, projectTitle } = await import("../src/lib/project-history");
+  assert.equal(cleanTitle("  Interview   Discord  ", "video.mp4"), "Interview Discord");
+  assert.equal(cleanTitle("", "video.mp4"), undefined);
+  assert.equal(cleanTitle("   ", "video.mp4"), undefined);
+  assert.equal(cleanTitle("video.mp4", "video.mp4"), undefined);
+  assert.equal(cleanTitle("x".repeat(200), "video.mp4")?.length, 120);
+  assert.equal(projectTitle({ name: "video.mp4" }), "video.mp4");
+  assert.equal(projectTitle({ name: "video.mp4", title: "Mon podcast" }), "Mon podcast");
+  const { toRow, fromRow } = await import("../src/lib/cloud-projects-mapping");
+  const base = fromRow({ ...toRow({ id: "a", name: "v.mp4", title: "Mon podcast", size: 1, duration: 2, language: "auto", defaultAspect: "9:16", resolution: "1080p", clips: [], exportedCount: 0, createdAt: 0, updatedAt: 0 }) });
+  assert.equal(base.title, "Mon podcast"); // le nom choisi fait l'aller-retour vers le compte
+});

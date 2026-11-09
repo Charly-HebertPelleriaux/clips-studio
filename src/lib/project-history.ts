@@ -15,8 +15,10 @@ import type { LanguageChoice } from "./languages";
 
 export interface ProjectRecord {
   id: string;
-  /** Nom du fichier vidéo. */
+  /** Nom du fichier vidéo (sert à le reconnaître : il ne change jamais). */
   name: string;
+  /** Nom choisi par l'utilisateur pour le projet (sinon : nom du fichier). */
+  title?: string;
   /** Taille du fichier en octets (sert à le reconnaître). */
   size: number;
   /** Durée de la vidéo en secondes. */
@@ -36,6 +38,15 @@ export const MAX_PROJECTS = 30;
 const STORE_KEY = `${PRODUCT.fileSlug}:projects`;
 
 // ---------- Fonctions pures ----------
+
+/** Nom affiché d'un projet : celui choisi par l'utilisateur, sinon le nom du fichier. */
+export const projectTitle = (p: { name: string; title?: string }) => p.title || p.name;
+
+/** Nom saisi, nettoyé ; undefined s'il est vide ou identique au nom du fichier (= pas de nom choisi). */
+export function cleanTitle(input: string, fileName: string): string | undefined {
+  const t = input.trim().replace(/\s+/g, " ").slice(0, 120);
+  return t && t !== fileName ? t : undefined;
+}
 
 /** Ajoute ou remplace un projet, du plus récent au plus ancien, limité à MAX_PROJECTS. */
 export function upsertProject(list: ProjectRecord[], record: ProjectRecord): ProjectRecord[] {

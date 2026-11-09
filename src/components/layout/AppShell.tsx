@@ -33,7 +33,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
 function WorkHeader() {
   const pathname = usePathname();
-  const { state, busy } = useProject();
+  const { state, busy, currentTitle } = useProject();
   const { source, clips } = state;
 
   const lockReason = (key: StepKey): string | null => {
@@ -106,7 +106,9 @@ function WorkHeader() {
           {source && (
             <p className="hidden min-w-0 items-center gap-2 text-sm text-muted xl:flex">
               <IconFilm className="h-4 w-4 shrink-0 text-subtle" />
-              <span className="truncate text-fg">{source.file.name}</span>
+              <span className="truncate text-fg" title={source.file.name}>
+                {currentTitle ?? source.file.name}
+              </span>
               <span className="tabular-nums text-subtle">{formatTime(source.info.duration, false)}</span>
             </p>
           )}

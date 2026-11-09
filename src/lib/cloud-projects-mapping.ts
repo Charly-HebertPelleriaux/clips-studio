@@ -8,6 +8,7 @@ export interface ProjectRow {
   size: number;
   duration: number;
   data: {
+    title?: string;
     language?: ProjectRecord["language"];
     defaultAspect?: ProjectRecord["defaultAspect"];
     resolution?: ProjectRecord["resolution"];
@@ -25,6 +26,7 @@ export function toRow(p: ProjectRecord): ProjectRow {
     size: p.size,
     duration: p.duration,
     data: {
+      title: p.title,
       language: p.language,
       defaultAspect: p.defaultAspect,
       resolution: p.resolution,
@@ -41,6 +43,7 @@ export function fromRow(r: ProjectRow): ProjectRecord {
   return {
     id: r.id,
     name: r.name,
+    ...(d.title ? { title: d.title } : {}),
     size: Number(r.size),
     duration: Number(r.duration),
     language: d.language ?? "auto",

@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import Logo from "@/components/Logo";
 import { iconButton } from "@/components/ui/button";
-import { IconAlert, IconClock, IconClose, IconPlus, IconSidebar, IconTrash } from "@/components/ui/icons";
-import { groupByRecency, type ProjectRecord } from "@/lib/project-history";
+import { IconAlert, IconClock, IconClose, IconPencil, IconPlus, IconSidebar, IconTrash } from "@/components/ui/icons";
+import { groupByRecency, projectTitle, type ProjectRecord } from "@/lib/project-history";
 import { formatTime } from "@/lib/time";
 import CreditMeter from "@/components/auth/CreditMeter";
 import { useAuth } from "@/state/auth";
@@ -28,8 +28,28 @@ interface Props {
  */
 export default function Sidebar({ variant, collapsed = false, onToggleCollapse, onClose }: Props) {
   const router = useRouter();
-  const { state, history, historySync, busy, close, setPendingResume, deleteFromHistory, imports, removeImport, open } =
+  const { state, history, historySync, busy, close, setPendingResume, deleteFromHistory, imports, removeImport, open, rename } =
     useProject();
+  // Renommage en place : crayon au survol, ou F2 sur un projet sélectionné au clavier.
+  const [renaming, setRenaming] = useState<{ kind: "project" | "import"; id: string } | null>(null);
+  const isRenaming = (kind: "project" | "import", id: string) => renaming?.kind === kind && renaming.id === id;
+  const onItemKey = (kind: "project" | "import", id: string) => (e: ReactKeyboardEvent) => {
+    if (e.key === "F2") {
+      e.preventDefault();
+      setRenaming({ kind, id });
+    }
+  };
+  const renameButton = (kind: "project" | "import", id: string, name: string, position: string) => (
+    <button
+      type="button"
+      aria-label={`Renommer « ${name} »`}
+      title="Renommer (F2)"
+      onClick={() => setRenaming({ kind, id })}
+      className={iconButton("sm", `absolute ${position} opacity-0 focus:opacity-100 group-hover:opacity-100`)}
+    >
+      <IconPencil className="h-3.5 w-3.5" />
+    </button>
+  );
   const { resume, opening } = useResume(onClose);
   // Vidéos importées pendant cette visite et pas encore dans l'historique (anciennement « Vidéos analysées »).
   const session = imports.filter(
@@ -112,6 +132,21 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
             <ul className="space-y-px">
               {session.map((v) => {
                 const active = state.source?.file === v.file;
+                const name = v.title ?? v.file.name;
+                if (v.status === "ok" && isRenaming("import", v.id)) {
+                  return (
+                    <li key={v.id}>
+                      <RenameInput
+                        initial={name}
+                        fileName={v.file.name}
+                        onDone={(value) => {
+                          if (value !== null) rename({ kind: "import", id: v.id }, value);
+                          setRenaming(null);
+                        }}
+                      />
+                    </li>
+                  );
+                }
                 return (
                   <li key={v.id} className="group relative">
                     {v.status === "ok" ? (
@@ -121,15 +156,17 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                           if (!active) open({ file: v.file, info: v.info });
                           go("/studio");
                         }}
+                        onKeyDown={onItemKey("import", v.id)}
                         disabled={busy && !active}
                         aria-current={active ? "true" : undefined}
-                        className={`w-full rounded-lg py-1.5 pl-2.5 pr-9 text-left transition-colors disabled:opacity-50 ${
+                        title={name !== v.file.name ? `Fichier : ${v.file.name}` : undefined}
+                        className={`w-full rounded-lg py-1.5 pl-2.5 pr-16 text-left transition-colors disabled:opacity-50 ${
                           active ? "bg-raised" : "hover:bg-raised/60"
                         }`}
                       >
                         <span className="flex items-center gap-2">
                           {active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
-                          <span className="block truncate text-sm text-fg">{v.file.name}</span>
+                          <span className="block truncate text-sm text-fg">{name}</span>
                         </span>
                         <span className="block truncate text-xs tabular-nums text-subtle">
                           {formatTime(v.info.duration, false)} · {v.info.width}×{v.info.height}
@@ -145,10 +182,11 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                         <span className="block text-xs leading-snug text-danger">{v.message}</span>
                       </div>
                     )}
+                    {v.status === "ok" && renameButton("import", v.id, name, active ? "right-1 top-1.5" : "right-8 top-1.5")}
                     {!active && (
                       <button
                         type="button"
-                        aria-label={`Retirer « ${v.file.name} » de la liste`}
+                        aria-label={`Retirer « ${name} » de la liste`}
                         onClick={() => removeImport(v.id)}
                         className={iconButton(
                           "sm",
@@ -204,21 +242,38 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                 {g.items.map((p) => {
                   const active = state.source !== null && state.projectId === p.id;
                   const asking = confirmId === p.id;
+                  const name = projectTitle(p);
+                  if (isRenaming("project", p.id)) {
+                    return (
+                      <li key={p.id}>
+                        <RenameInput
+                          initial={name}
+                          fileName={p.name}
+                          onDone={(value) => {
+                            if (value !== null) rename({ kind: "project", id: p.id }, value);
+                            setRenaming(null);
+                          }}
+                        />
+                      </li>
+                    );
+                  }
                   return (
                     <li key={p.id} className="group relative">
                       <button
                         type="button"
                         onClick={() => openProject(p)}
+                        onKeyDown={onItemKey("project", p.id)}
+                        title={name !== p.name ? `Fichier : ${p.name}` : undefined}
                         disabled={(busy && !active) || opening !== null}
                         aria-busy={opening === p.id}
                         aria-current={active ? "true" : undefined}
-                        className={`w-full rounded-lg py-1.5 pl-2.5 pr-9 text-left transition-colors disabled:opacity-50 ${
+                        className={`w-full rounded-lg py-1.5 pl-2.5 pr-16 text-left transition-colors disabled:opacity-50 ${
                           active ? "bg-raised" : "hover:bg-raised/60"
                         }`}
                       >
                         <span className="flex items-center gap-2">
                           {active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
-                          <span className="block truncate text-sm text-fg">{p.name}</span>
+                          <span className="block truncate text-sm text-fg">{name}</span>
                         </span>
                         <span className="block truncate text-xs text-subtle">
                           {p.clips.length} extrait{p.clips.length > 1 ? "s" : ""} ·{" "}
@@ -229,10 +284,11 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                         </span>
                       </button>
 
+                      {!asking && renameButton("project", p.id, name, active ? "right-1 top-1/2 -translate-y-1/2" : "right-8 top-1/2 -translate-y-1/2")}
                       {!active && !asking && (
                         <button
                           type="button"
-                          aria-label={`Retirer « ${p.name} » de l'historique`}
+                          aria-label={`Retirer « ${name} » de l'historique`}
                           onClick={() => setConfirmId(p.id)}
                           className={iconButton(
                             "sm",
@@ -306,5 +362,55 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
         </p>
       )}
     </nav>
+  );
+}
+
+/**
+ * Champ de renommage, à la place de la ligne : Entrée ou clic ailleurs = enregistrer,
+ * Échap = annuler, champ vide = revenir au nom du fichier.
+ */
+function RenameInput({
+  initial,
+  fileName,
+  onDone,
+}: {
+  initial: string;
+  fileName: string;
+  onDone: (value: string | null) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const finished = useRef(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.focus();
+    // Comme l'explorateur de fichiers : nom sélectionné, sans l'extension.
+    const dot = initial === fileName ? initial.lastIndexOf(".") : -1;
+    el.setSelectionRange(0, dot > 0 ? dot : initial.length);
+  }, [initial, fileName]);
+  const finish = (value: string | null) => {
+    if (finished.current) return;
+    finished.current = true;
+    onDone(value);
+  };
+  return (
+    <input
+      ref={ref}
+      defaultValue={initial}
+      maxLength={120}
+      aria-label="Nouveau nom du projet"
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          finish(e.currentTarget.value);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          finish(null);
+        }
+      }}
+      onBlur={(e) => finish(e.currentTarget.value)}
+      className="my-px block h-11 w-full rounded-lg border border-accent bg-canvas px-2.5 text-sm text-fg outline-none"
+    />
   );
 }

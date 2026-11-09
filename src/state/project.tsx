@@ -43,11 +43,13 @@ import { anonymousExportsLeft, countAnonymousExport } from "@/lib/anonymous-usag
 import { useAuth } from "@/state/auth";
 import { deleteProjects, fetchProjects, saveProjects } from "@/lib/cloud-projects";
 import {
+  cleanTitle,
   clearLocalProjects,
   findMatching,
   readLocalProjects,
   removeProject,
   upsertProject,
+  projectTitle,
   type ProjectRecord,
 } from "@/lib/project-history";
 
@@ -61,7 +63,7 @@ export interface Source {
 }
 
 /** Vidéo passée par « Analyser les vidéos » : lisible (avec ses infos) ou refusée (avec la raison). */
-export type ImportedVideo = { id: string; key: string; file: File } & (
+export type ImportedVideo = { id: string; key: string; file: File; /** Nom choisi par l'utilisateur. */ title?: string } & (
   | { status: "ok"; info: VideoInfo }
   | { status: "error"; message: string }
 );
@@ -298,6 +300,9 @@ interface ProjectContextValue {
   /** Ajoute des vidéos analysées ; une vidéo déjà présente est remplacée. */
   addImports: (videos: ImportedVideo[]) => void;
   removeImport: (id: string) => void;
+  rename: (target: { kind: "project" | "import"; id: string }, title: string) => void;
+  /** Nom affiché du projet ouvert (nom choisi, sinon nom du fichier). */
+  currentTitle: string | null;
 }
 
 export type HistorySync = "ok" | "loading" | "error";
@@ -373,16 +378,21 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const doneCount = Object.values(state.exports).filter((e) => e.status === "done").length;
   /** Montages de cette visite, en mémoire seulement : sans compte, passer d'une vidéo à l'autre ne perd rien. */
   const sessionProjects = useRef<ProjectRecord[]>([]);
+  /** Vidéos importées (leur nom choisi passe au projet quand il est enregistré). */
+  const importsRef = useRef<ImportedVideo[]>([]);
   useEffect(() => {
     pendingSave.current = null;
     const { source, projectId, clips, language, defaultAspect, resolution } = state;
     if (!source || !projectId) return;
+    const importTitle = importsRef.current.find((v) => v.file === source.file)?.title;
     if (!userId) {
-      if (clips.length === 0 && !sessionProjects.current.some((p) => p.id === projectId)) return;
+      const known = sessionProjects.current.find((p) => p.id === projectId);
+      if (clips.length === 0 && !known) return;
       const now = Date.now();
       sessionProjects.current = upsertProject(sessionProjects.current, {
         id: projectId,
         name: source.file.name,
+        title: known?.title ?? importTitle,
         size: source.file.size,
         duration: source.info.duration,
         language,
@@ -403,6 +413,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       const record: ProjectRecord = {
         id: projectId,
         name: source.file.name,
+        title: existing ? existing.title : importTitle,
         size: source.file.size,
         duration: source.info.duration,
         language,
@@ -483,6 +494,33 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const removeImport = useCallback((id: string) => {
     setImports((list) => list.filter((v) => v.id !== id));
   }, []);
+  importsRef.current = imports;
+
+  /**
+   * Renommer un projet (ou une vidéo importée pas encore enregistrée). Seul le nom affiché
+   * change : le fichier sur l'ordinateur garde son nom, qui sert à le reconnaître.
+   */
+  const rename = useCallback(
+    (target: { kind: "project" | "import"; id: string }, input: string) => {
+      if (target.kind === "import") {
+        setImports((list) => list.map((v) => (v.id === target.id ? { ...v, title: cleanTitle(input, v.file.name) } : v)));
+        return;
+      }
+      sessionProjects.current = sessionProjects.current.map((p) =>
+        p.id === target.id ? { ...p, title: cleanTitle(input, p.name) } : p,
+      );
+      const owner = userIdRef.current;
+      const record = historyRef.current.find((p) => p.id === target.id);
+      if (!owner || !record) return;
+      // Même date de modification : le projet garde sa place dans la liste.
+      const updated = { ...record, title: cleanTitle(input, record.name) };
+      const next = historyRef.current.map((p) => (p.id === target.id ? updated : p));
+      historyRef.current = next;
+      setHistory(next);
+      sync(owner, () => saveProjects(owner, [updated]));
+    },
+    [sync],
+  );
 
   const open = useCallback(
     (source: Omit<Source, "url">) => {
@@ -651,6 +689,12 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       imports,
       addImports,
       removeImport,
+      rename,
+      currentTitle: state.source
+        ? (history.find((p) => p.id === state.projectId)?.title ??
+          imports.find((v) => v.file === state.source?.file)?.title ??
+          projectTitle({ name: state.source.file.name }))
+        : null,
     };
   }, [
     state,
@@ -667,6 +711,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     imports,
     addImports,
     removeImport,
+    rename,
   ]);
 
   return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>;
