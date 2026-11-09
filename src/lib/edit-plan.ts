@@ -214,3 +214,66 @@ function newId(): string {
   }
   return Math.random().toString(36).slice(2, 10);
 }
+
+// ---------- Chevauchements entre extraits ----------
+// Deux extraits ne peuvent pas se superposer (des bords qui se touchent sont permis).
+
+const EPS = 0.001;
+
+/** Premier extrait (et son numéro, à partir de 1) qui chevauche la plage donnée. */
+export function overlappingClip(
+  range: { id?: string; start: number; end: number },
+  clips: Clip[],
+): { clip: Clip; number: number } | null {
+  for (let i = 0; i < clips.length; i++) {
+    const c = clips[i];
+    if (c.id === range.id) continue;
+    if (range.start < c.end - EPS && range.end > c.start + EPS) return { clip: c, number: i + 1 };
+  }
+  return null;
+}
+
+const mmss = (s: number) => {
+  const m = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  return `${m}:${String(sec).padStart(2, "0")}`;
+};
+
+/** Message d'erreur si la plage chevauche un extrait existant, sinon null. */
+export function overlapError(range: { id?: string; start: number; end: number }, clips: Clip[]): string | null {
+  const hit = overlappingClip(range, clips);
+  return hit
+    ? `Chevauche l'extrait ${hit.number} (${mmss(hit.clip.start)} – ${mmss(hit.clip.end)}). Choisissez un autre passage.`
+    : null;
+}
+
+/** Limites dans lesquelles un extrait peut bouger sans toucher ses voisins (pour la timeline). */
+export function freeBounds(clip: { id?: string; start: number; end: number }, clips: Clip[], duration: number) {
+  let min = 0;
+  let max = duration;
+  for (const c of clips) {
+    if (c.id === clip.id) continue;
+    if (c.end <= clip.start + EPS) min = Math.max(min, c.end);
+    if (c.start >= clip.end - EPS) max = Math.min(max, c.start);
+  }
+  return { min, max };
+}
+
+/**
+ * Premier passage libre d'au moins MIN_CLIP_SECONDS à partir de `from` (puis depuis le début),
+ * long de `length` au plus. Sert à placer le nouvel extrait proposé sans chevauchement.
+ */
+export function freeSlot(clips: Clip[], from: number, length: number, duration: number): { start: number; end: number } | null {
+  const sorted = [...clips].sort((a, b) => a.start - b.start);
+  const gaps: { start: number; end: number }[] = [];
+  let cursor = 0;
+  for (const c of sorted) {
+    if (c.start - cursor >= MIN_CLIP_SECONDS) gaps.push({ start: cursor, end: c.start });
+    cursor = Math.max(cursor, c.end);
+  }
+  if (duration - cursor >= MIN_CLIP_SECONDS) gaps.push({ start: cursor, end: duration });
+  const pick = gaps.find((g) => g.end - Math.max(g.start, from) >= MIN_CLIP_SECONDS) ?? gaps[0];
+  if (!pick) return null;
+  const start = pick.end - Math.max(pick.start, from) >= MIN_CLIP_SECONDS ? Math.max(pick.start, from) : pick.start;
+  return { start, end: Math.min(start + length, pick.end) };
+}

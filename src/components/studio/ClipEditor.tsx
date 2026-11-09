@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { button, fieldLabel } from "@/components/ui/button";
 import { IconAlert, IconClose, IconPlayFill, IconPlus, IconTrash } from "@/components/ui/icons";
+import { SHORTCUTS, withShortcut } from "@/lib/shortcuts";
+import { useIsMac } from "@/state/useShortcuts";
 import Segmented from "@/components/ui/Segmented";
 import AutoFraming from "./AutoFraming";
 import SubtitlesPanel from "./SubtitlesPanel";
@@ -28,6 +30,8 @@ interface Props {
   info: VideoInfo;
   time: number;
   errors: string[];
+  /** Dernière modification refusée (chevauchement) : message sous les horaires. */
+  notice?: { id: number; text: string } | null;
   onChange: (patch: Partial<Clip>) => void;
   onPlay: () => void;
   onAdd: () => void;
@@ -47,6 +51,7 @@ export default function ClipEditor({
   info,
   time,
   errors,
+  notice,
   onChange,
   onPlay,
   onAdd,
@@ -54,6 +59,7 @@ export default function ClipEditor({
   onNew,
   onSeek,
 }: Props) {
+  const mac = useIsMac();
   const crop = computeCrop(info.width, info.height, clip.aspect, clip.framing.x, clip.framing.y);
   const canMoveX = crop.width < info.width - 1;
   const canMoveY = crop.height < info.height - 1;
@@ -84,6 +90,7 @@ export default function ClipEditor({
       <div className="space-y-5 p-4">
         <div className="grid grid-cols-2 gap-3">
           <TimeField
+            key={`start-${notice?.id ?? 0}`}
             label="Début"
             shortcut="I"
             value={clip.start}
@@ -91,6 +98,7 @@ export default function ClipEditor({
             onUseCursor={() => onChange({ start: time })}
           />
           <TimeField
+            key={`end-${notice?.id ?? 0}`}
             label="Fin"
             shortcut="O"
             value={clip.end}
@@ -98,6 +106,12 @@ export default function ClipEditor({
             onUseCursor={() => onChange({ end: time })}
           />
         </div>
+        {notice && (
+          <p role="alert" className="-mt-2 flex items-start gap-2 text-[13px] leading-snug text-warning animate-fade-in">
+            <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            {notice.text}
+          </p>
+        )}
 
         <div>
           <p className={`mb-2 ${fieldLabel}`}>Format</p>
@@ -287,7 +301,14 @@ export default function ClipEditor({
           Lire l&apos;extrait
         </button>
         {clipNumber === null ? (
-          <button type="button" onClick={onAdd} disabled={errors.length > 0} className={button("primary", "md", "flex-1")}>
+          <button
+            type="button"
+            onClick={onAdd}
+            disabled={errors.length > 0}
+            title={withShortcut("Ajouter à la liste", "addClip", mac)}
+            aria-keyshortcuts={SHORTCUTS.addClip.aria(mac)}
+            className={button("primary", "md", "flex-1")}
+          >
             <IconPlus className="h-4 w-4" />
             Ajouter à la liste
           </button>
@@ -353,6 +374,8 @@ function TimeField({
       <button
         type="button"
         onClick={onUseCursor}
+        title={`${label === "Fin" ? "Placer la fin" : "Placer le début"} à la tête de lecture (${shortcut})`}
+        aria-keyshortcuts={shortcut}
         className="mt-1.5 flex h-7 w-full items-center justify-center gap-1.5 rounded-lg text-xs text-muted transition-colors hover:bg-raised hover:text-fg"
       >
         Placer au curseur

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { button } from "@/components/ui/button";
 import { IconAlert, IconSparkle } from "@/components/ui/icons";
@@ -24,7 +25,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
  */
 export default function AutoFraming({ clip, onChange }: { clip: Clip; onChange: (patch: Partial<Clip>) => void }) {
   const { state } = useProject();
-  const { status: account } = useAuth();
+  const { status: account, offer } = useAuth();
   const file = state.source?.file;
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const controller = useRef<AbortController | null>(null);
@@ -111,6 +112,17 @@ export default function AutoFraming({ clip, onChange }: { clip: Clip; onChange: 
           reason="Connectez-vous (gratuit) pour utiliser le cadrage automatique."
         />
       </div>
+    );
+  }
+
+  if (offer && !offer.autoFraming) {
+    return (
+      <p className="mt-3 text-[13px] text-subtle">
+        Cadrage automatique sur les visages : inclus dans l&apos;offre Premium.{" "}
+        <Link href="/offres" className="font-medium text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+          Voir les offres
+        </Link>
+      </p>
     );
   }
 

@@ -1,5 +1,4 @@
 import Composer from "@/components/composer/Composer";
-import ImportedVideos from "@/components/composer/ImportedVideos";
 import ResumeBanner from "@/components/composer/ResumeBanner";
 import FeatureShowcase from "@/components/home/FeatureShowcase";
 import Greeting from "@/components/home/Greeting";
@@ -42,7 +41,6 @@ export default function Home() {
           <div id="importer" className="mx-auto mt-10 max-w-2xl scroll-mt-6">
             <ResumeBanner />
             <Composer />
-            <ImportedVideos />
           </div>
 
           <p className="mx-auto mt-10 max-w-xl text-center text-[15px] leading-relaxed text-muted text-pretty">

@@ -6,11 +6,13 @@ import { IconFilm, IconPauseFill, IconPlayFill } from "@/components/ui/icons";
 import { t } from "@/i18n";
 import { cuesInRange } from "@/lib/ai/transcript";
 import type { Moment } from "@/lib/ai/moments";
-import { clamp, createClip, framingAt, setFramingAt } from "@/lib/edit-plan";
+import { clamp, createClip, framingAt, HOOK_MAX_LENGTH, overlappingClip, setFramingAt } from "@/lib/edit-plan";
 import { formatTime } from "@/lib/time";
 import { useProject } from "@/state/project";
 import { useAuth } from "@/state/auth";
 import { useTranscript } from "@/state/transcript";
+import { useIsMac, useShortcuts } from "@/state/useShortcuts";
+import { withShortcut } from "@/lib/shortcuts";
 import ClipEditor from "./ClipEditor";
 import ClipPicker from "./ClipPicker";
 import MomentsPanel from "./MomentsPanel";
@@ -37,6 +39,7 @@ export default function Studio() {
   const { source, clips, draft, activeId } = state;
   const { state: transcript, analysis } = useTranscript();
   const { status: account } = useAuth();
+  const mac = useIsMac();
 
   // Sous-titres : quand on change le début ou la fin de l'extrait, on reprend ceux de la transcription.
   useEffect(() => {
@@ -99,6 +102,16 @@ export default function Studio() {
     setTime(at);
   }, []);
 
+  /** Avance ou recule de quelques secondes (flèches du clavier), comme la timeline. */
+  const seekBy = useCallback(
+    (delta: number) => {
+      const v = videoRef.current;
+      if (!v || !source) return;
+      seek(clamp(v.currentTime + delta, 0, source.info.duration));
+    },
+    [seek, source],
+  );
+
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -117,15 +130,21 @@ export default function Studio() {
   };
   const playActive = () => activeClip && playRange(activeClip.start, activeClip.end);
 
-  /** Moment proposé par l'IA → extrait prêt : bornes, accroche, sous-titres (si transcription). */
+  /**
+   * Moment proposé par l'IA → extrait prêt, ouvert tout de suite dans l'éditeur :
+   * bornes, accroche (champ « Accroche » rempli) et sous-titres karaoké (si transcription).
+   */
   const addMoment = (m: Moment) => {
     const clip = createClip(m.start, m.end, draft?.aspect ?? state.defaultAspect);
-    if (m.hook) clip.hook = { text: m.hook, position: "top", duration: null };
+    if (m.hook) clip.hook = { text: m.hook.slice(0, HOOK_MAX_LENGTH), position: "top", duration: null };
     if (transcript.status === "done") {
-      clip.subtitles = { style: "classic", cues: cuesInRange(transcript.cues, m.start, m.end) };
+      clip.subtitles = { style: "karaoke", cues: cuesInRange(transcript.cues, m.start, m.end) };
     }
-    addClip(clip);
+    addClip(clip, { select: true });
+    seek(m.start);
   };
+  /** Numéro de l'extrait que ce moment chevaucherait (ajout impossible), sinon null. */
+  const conflictOf = (m: Moment) => (isAdded(m) ? null : (overlappingClip(m, clips)?.number ?? null));
   const isAdded = (m: Moment) =>
     clips.some((c) => Math.abs(c.start - m.start) < 0.05 && Math.abs(c.end - m.end) < 0.05);
 
@@ -135,24 +154,32 @@ export default function Studio() {
     if (clip) seek(clip.start);
   };
 
-  // Raccourcis : Espace = lecture, I = début, O = fin.
-  useEffect(() => {
-    if (!source) return;
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement).tagName;
-      if (["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(tag) || e.ctrlKey || e.metaKey) return;
-      if (e.key === " ") {
-        e.preventDefault();
-        togglePlay();
-      } else if (e.key.toLowerCase() === "i") {
-        updateActive({ start: videoRef.current?.currentTime ?? 0 });
-      } else if (e.key.toLowerCase() === "o") {
-        updateActive({ end: videoRef.current?.currentTime ?? 0 });
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [source, togglePlay, updateActive]);
+  // Raccourcis (voir lib/shortcuts.ts) : mêmes fonctions que les boutons de l'écran.
+  const canAdd = activeId === null && activeErrors.length === 0;
+  const addRef = useRef({ canAdd, addDraft });
+  addRef.current = { canAdd, addDraft };
+  useShortcuts(
+    {
+      playPause: () => togglePlay(),
+      markStart: () => updateActive({ start: videoRef.current?.currentTime ?? 0 }),
+      markEnd: () => updateActive({ end: videoRef.current?.currentTime ?? 0 }),
+      seekBack: (e) => seekBy(e.shiftKey ? -5 : -1),
+      seekForward: (e) => seekBy(e.shiftKey ? 5 : 1),
+      // « Ajouter à la liste » : seulement quand le bouton est là et actif.
+      addClip: (e) => {
+        // Depuis le champ « Début » ou « Fin » : Entrée vient d'y valider la saisie ; on ajoute
+        // l'extrait juste après, une fois cette valeur prise en compte (même résultat que le bouton).
+        if ((e.target as HTMLElement).tagName === "INPUT") {
+          setTimeout(() => addRef.current.canAdd && addRef.current.addDraft(), 0);
+          return;
+        }
+        return canAdd ? addDraft() : false;
+      },
+      // Échap dans un champ (début, fin, accroche) : on en sort, les raccourcis reviennent.
+      leaveField: (e) => (e.target as HTMLElement).blur(),
+    },
+    Boolean(source),
+  );
 
   if (!source || !activeClip) {
     return (
@@ -189,6 +216,8 @@ export default function Studio() {
               type="button"
               onClick={togglePlay}
               aria-label={playing ? "Pause" : "Lecture"}
+              title={withShortcut(playing ? "Pause" : "Lecture", "playPause", mac)}
+              aria-keyshortcuts="Space"
               className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-fg text-canvas transition-transform duration-150 hover:scale-105 active:scale-95"
             >
               {playing ? <IconPauseFill className="h-3.5 w-3.5" /> : <IconPlayFill className="ml-0.5 h-3.5 w-3.5" />}
@@ -210,10 +239,19 @@ export default function Studio() {
             activeId={activeId}
             onSeek={seek}
             onSelect={selectClip}
+            onEdit={(id, patch) => {
+              if (id !== activeId) select(id);
+              updateActive(patch);
+            }}
             suggestions={account === "signed-in" && analysis.status === "done" ? analysis.moments : []}
           />
         </div>
-        <MomentsPanel onPreview={(m) => playRange(m.start, m.end)} onAdd={addMoment} isAdded={isAdded} />
+        <MomentsPanel
+          onPreview={(m) => playRange(m.start, m.end)}
+          onAdd={addMoment}
+          isAdded={isAdded}
+          conflictOf={conflictOf}
+        />
       </div>
 
       <aside className="min-w-0 space-y-3 sm:space-y-4">
@@ -223,6 +261,7 @@ export default function Studio() {
           info={source.info}
           time={time}
           errors={activeErrors}
+          notice={state.notice}
           onChange={updateActive}
           onPlay={playActive}
           onAdd={addDraft}

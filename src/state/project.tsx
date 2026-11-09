@@ -28,6 +28,8 @@ import {
   clamp,
   createClip,
   validateClip,
+  overlapError,
+  freeSlot,
   type AspectRatio,
   type Clip,
   type Resolution,
@@ -83,6 +85,8 @@ export interface ProjectState {
   projectId: string | null;
   /** Projet de l'historique que l'utilisateur veut reprendre (il doit resélectionner la vidéo). */
   pendingResumeId: string | null;
+  /** Pourquoi la vidéo n'a pas pu être rouverte toute seule (affiché avec la solution). */
+  pendingResumeReason: string | null;
   /** Toujours « auto » : la langue de la vidéo sera détectée automatiquement. */
   language: LanguageChoice;
   /** Format des nouveaux extraits ; il se change ensuite dans le montage, extrait par extrait. */
@@ -94,12 +98,15 @@ export interface ProjectState {
   activeId: string | null;
   resolution: Resolution;
   exports: Record<string, ExportState>;
+  /** Dernière modification refusée (chevauchement) : message affiché sous les horaires. */
+  notice: { id: number; text: string } | null;
 }
 
 const initialState: ProjectState = {
   source: null,
   projectId: null,
   pendingResumeId: null,
+  pendingResumeReason: null,
   language: "auto",
   defaultAspect: "9:16",
   clips: [],
@@ -107,6 +114,7 @@ const initialState: ProjectState = {
   activeId: null,
   resolution: "1080p",
   exports: {},
+  notice: null,
 };
 
 function newProjectId(): string {
@@ -119,10 +127,10 @@ type Action =
   | { type: "open"; source: Source; restore: ProjectRecord | null }
   | { type: "close" }
   | { type: "setResolution"; resolution: Resolution }
-  | { type: "setPendingResume"; id: string | null }
+  | { type: "setPendingResume"; id: string | null; reason?: string | null }
   | { type: "updateActive"; patch: Partial<Clip> }
   | { type: "addDraft" }
-  | { type: "addClip"; clip: Clip }
+  | { type: "addClip"; clip: Clip; select?: boolean }
   | { type: "removeClip"; id: string }
   | { type: "select"; id: string | null }
   | { type: "setExport"; id: string; state: ExportState | null };
@@ -133,6 +141,19 @@ function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T
   return copy;
 }
 
+/** Refus d'une modification : on garde l'état et on explique pourquoi. */
+function refuse(state: ProjectState, text: string): ProjectState {
+  return { ...state, notice: { id: (state.notice?.id ?? 0) + 1, text } };
+}
+
+/** Nouvel extrait proposé : dans un passage libre (jamais sur un extrait existant). */
+function nextDraft(clips: Clip[], from: number, duration: number, aspect: AspectRatio): Clip {
+  const slot = freeSlot(clips, from, DEFAULT_CLIP_SECONDS, duration);
+  return slot
+    ? createClip(slot.start, slot.end, aspect)
+    : createClip(from, Math.min(from + DEFAULT_CLIP_SECONDS, duration), aspect);
+}
+
 function reducer(state: ProjectState, action: Action): ProjectState {
   const duration = state.source?.info.duration ?? 0;
   switch (action.type) {
@@ -141,17 +162,20 @@ function reducer(state: ProjectState, action: Action): ProjectState {
       const r = action.restore;
       // Fichier déjà connu de l'historique : on restaure ses extraits et réglages.
       const aspect = r?.defaultAspect ?? state.defaultAspect;
+      const clips = r ? r.clips.filter((c) => c.end <= d + 0.001) : [];
       return {
         ...state,
         source: action.source,
         projectId: r?.id ?? newProjectId(),
         pendingResumeId: null,
+        pendingResumeReason: null,
         defaultAspect: aspect,
         resolution: r?.resolution ?? state.resolution,
-        clips: r ? r.clips.filter((c) => c.end <= d + 0.001) : [],
+        clips,
         activeId: null,
         exports: {},
-        draft: createClip(0, Math.min(DEFAULT_CLIP_SECONDS, d), aspect),
+        notice: null,
+        draft: nextDraft(clips, 0, d, aspect),
       };
     }
     case "close":
@@ -165,7 +189,7 @@ function reducer(state: ProjectState, action: Action): ProjectState {
         exports: {},
       };
     case "setPendingResume":
-      return { ...state, pendingResumeId: action.id };
+      return { ...state, pendingResumeId: action.id, pendingResumeReason: action.id ? (action.reason ?? null) : null };
     case "setResolution":
       return { ...state, resolution: action.resolution };
     case "updateActive": {
@@ -178,24 +202,42 @@ function reducer(state: ProjectState, action: Action): ProjectState {
       next.end = clamp(next.end, 0, duration);
       if (state.activeId) {
         const id = state.activeId;
+        // Un extrait existant ne peut pas venir chevaucher un autre : modification refusée.
+        const overlap = overlapError(next, state.clips);
+        if (overlap) return refuse(state, `Modification refusée : ${overlap.charAt(0).toLowerCase()}${overlap.slice(1)}`);
         return {
           ...state,
+          notice: null,
           clips: state.clips.map((c) => (c.id === id ? next : c)),
           // Le clip a changé : son ancien export n'est plus valable.
           exports: state.exports[id]?.status === "running" ? state.exports : withoutKey(state.exports, id),
         };
       }
-      return { ...state, draft: next };
+      // Le brouillon peut passer sur un extrait (il n'est pas encore ajouté) : l'erreur s'affiche.
+      return { ...state, notice: null, draft: next };
     }
     case "addClip": {
       if (validateClip(action.clip, duration).length > 0) return state;
-      return { ...state, clips: [...state.clips, action.clip] };
+      const overlap = overlapError(action.clip, state.clips);
+      if (overlap) return refuse(state, overlap);
+      const clips = [...state.clips, action.clip];
+      return {
+        ...state,
+        clips,
+        notice: null,
+        activeId: action.select ? action.clip.id : state.activeId,
+        // Le nouvel extrait proposé ne doit pas tomber sur celui qu'on vient d'ajouter.
+        draft:
+          state.draft && overlapError(state.draft, clips)
+            ? nextDraft(clips, state.draft.start, duration, state.draft.aspect)
+            : state.draft,
+      };
     }
     case "addDraft": {
       const draft = state.draft;
       if (!draft || validateClip(draft, duration).length > 0) return state;
-      const start = draft.end <= duration - MIN_CLIP_SECONDS ? draft.end : 0;
-      const next = createClip(start, Math.min(start + DEFAULT_CLIP_SECONDS, duration), draft.aspect);
+      if (overlapError(draft, state.clips)) return state; // bouton désactivé : message déjà affiché
+      const next = nextDraft([...state.clips, draft], draft.end, duration, draft.aspect);
       // Le nouvel extrait garde la position du cadre, mais ni les points de cadrage ni l'accroche.
       next.framing = { mode: draft.framing.mode, x: draft.framing.x, y: draft.framing.y };
       return { ...state, clips: [...state.clips, draft], draft: next };
@@ -208,7 +250,7 @@ function reducer(state: ProjectState, action: Action): ProjectState {
         exports: withoutKey(state.exports, action.id),
       };
     case "select":
-      return { ...state, activeId: action.id };
+      return { ...state, activeId: action.id, notice: null };
     case "setExport":
       return {
         ...state,
@@ -233,8 +275,8 @@ interface ProjectContextValue {
   setResolution: (resolution: Resolution) => void;
   updateActive: (patch: Partial<Clip>) => void;
   addDraft: () => void;
-  /** Ajoute un extrait déjà réglé (ex. : un moment proposé par l'IA). */
-  addClip: (clip: Clip) => void;
+  /** Ajoute un extrait déjà réglé (ex. : un moment proposé par l'IA), refusé s'il en chevauche un autre. */
+  addClip: (clip: Clip, options?: { select?: boolean }) => void;
   removeClip: (id: string) => void;
   select: (id: string | null) => void;
   /** Exporte un clip ; renvoie l'état final. */
@@ -247,7 +289,9 @@ interface ProjectContextValue {
   historySync: HistorySync;
   /** Projet de l'historique en attente de reprise (vidéo à resélectionner). */
   pendingResume: ProjectRecord | null;
-  setPendingResume: (id: string | null) => void;
+  /** Raison affichée avec le projet à reprendre (vidéo introuvable, accès refusé…). */
+  pendingResumeReason: string | null;
+  setPendingResume: (id: string | null, reason?: string | null) => void;
   deleteFromHistory: (id: string) => void;
   /** Vidéos analysées pendant cette visite (gardées en mémoire, jamais envoyées). */
   imports: ImportedVideo[];
@@ -327,10 +371,30 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   // pendingSave permet d'enregistrer tout de suite quand on change de vidéo avant la fin du délai.
   const pendingSave = useRef<(() => void) | null>(null);
   const doneCount = Object.values(state.exports).filter((e) => e.status === "done").length;
+  /** Montages de cette visite, en mémoire seulement : sans compte, passer d'une vidéo à l'autre ne perd rien. */
+  const sessionProjects = useRef<ProjectRecord[]>([]);
   useEffect(() => {
     pendingSave.current = null;
     const { source, projectId, clips, language, defaultAspect, resolution } = state;
-    if (!source || !projectId || !userId) return;
+    if (!source || !projectId) return;
+    if (!userId) {
+      if (clips.length === 0 && !sessionProjects.current.some((p) => p.id === projectId)) return;
+      const now = Date.now();
+      sessionProjects.current = upsertProject(sessionProjects.current, {
+        id: projectId,
+        name: source.file.name,
+        size: source.file.size,
+        duration: source.info.duration,
+        language,
+        defaultAspect,
+        resolution,
+        clips,
+        exportedCount: doneCount,
+        createdAt: now,
+        updatedAt: now,
+      });
+      return;
+    }
     const existing = historyRef.current.find((p) => p.id === projectId);
     if (!existing && clips.length === 0) return;
     const save = () => {
@@ -427,7 +491,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       dispatch({
         type: "open",
         source: { ...source, url: URL.createObjectURL(source.file) },
-        restore: findMatching(historyRef.current, source.file, source.info.duration),
+        restore:
+          findMatching(historyRef.current, source.file, source.info.duration) ??
+          findMatching(sessionProjects.current, source.file, source.info.duration),
       });
     },
     [releaseAll],
@@ -537,6 +603,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     (window as unknown as Record<string, unknown>).__clipsStudioDev = {
       state: () => stateRef.current,
       updateActive,
+      select: (id: string | null) => dispatch({ type: "select", id }),
+      addClip: (clip: Clip, select?: boolean) => dispatch({ type: "addClip", clip, select }),
       exportClip: async (options: Parameters<typeof import("@/lib/video/export-clip").exportClip>[0]) =>
         (await import("@/lib/video/export-clip")).exportClip(options),
       extractAudio: async (file: File, options?: Parameters<typeof import("@/lib/video/extract-audio").extractAudioChunks>[1]) =>
@@ -554,14 +622,19 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       state,
       activeClip,
       activeNumber: state.activeId ? state.clips.findIndex((c) => c.id === state.activeId) + 1 : null,
-      activeErrors: activeClip && state.source ? validateClip(activeClip, duration) : [],
+      activeErrors:
+        activeClip && state.source
+          ? [...validateClip(activeClip, duration), overlapError(activeClip, state.clips)].filter(
+              (e): e is string => Boolean(e),
+            )
+          : [],
       busy,
       open,
       close,
       setResolution: (resolution) => dispatch({ type: "setResolution", resolution }),
       updateActive,
       addDraft: () => dispatch({ type: "addDraft" }),
-      addClip: (clip: Clip) => dispatch({ type: "addClip", clip }),
+      addClip: (clip: Clip, options?: { select?: boolean }) => dispatch({ type: "addClip", clip, select: options?.select }),
       removeClip,
       select: (id) => dispatch({ type: "select", id }),
       exportOne,
@@ -572,7 +645,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       pendingResume: state.pendingResumeId
         ? (history.find((p) => p.id === state.pendingResumeId) ?? null)
         : null,
-      setPendingResume: (id) => dispatch({ type: "setPendingResume", id }),
+      pendingResumeReason: state.pendingResumeReason,
+      setPendingResume: (id, reason) => dispatch({ type: "setPendingResume", id, reason }),
       deleteFromHistory,
       imports,
       addImports,

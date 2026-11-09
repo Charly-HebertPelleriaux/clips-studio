@@ -29,6 +29,15 @@ import {
   type YouTubeLink,
 } from "@/lib/youtube";
 import { useProject } from "@/state/project";
+import { useShortcuts } from "@/state/useShortcuts";
+import {
+  canPickDirectory,
+  canPickFiles,
+  handlesFromDrop,
+  pickVideoFiles,
+  pickVideoFolder,
+  rememberDroppedHandles,
+} from "@/lib/storage/file-handles";
 import { loadSampleFile, useVideoAnalysis } from "@/state/useVideoAnalysis";
 
 const tx = t.composer;
@@ -81,6 +90,15 @@ export default function Composer() {
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  // « / » n'importe où sur la page : on revient au champ d'import (convention YouTube, GitHub).
+  useShortcuts({
+    focusImport: () => {
+      const el = textarea.current;
+      if (!el || el.disabled) return false;
+      el.focus();
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+    },
+  });
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Capacités du navigateur (connues seulement côté navigateur).
@@ -255,6 +273,30 @@ export default function Composer() {
     else void submit();
   };
 
+  // ---------- Sélection de fichiers ----------
+  // Chrome et Edge : sélecteur du système, qui permet de retenir l'accès au fichier (reprise
+  // d'un montage depuis l'historique sans réimport). Ailleurs : sélecteur classique.
+  const chooseFiles = async () => {
+    if (!canPickFiles()) return fileInput.current?.click();
+    try {
+      const picked = await pickVideoFiles(true);
+      if (picked) addFiles(picked);
+    } catch (e) {
+      console.error(e);
+      fileInput.current?.click();
+    }
+  };
+  const chooseFolder = async () => {
+    if (!canPickDirectory()) return folderInput.current?.click();
+    try {
+      const picked = await pickVideoFolder();
+      if (picked) addFiles(picked, true);
+    } catch (e) {
+      console.error(e);
+      folderInput.current?.click();
+    }
+  };
+
   // ---------- Glisser-déposer ----------
 
   const accepts = (e: DragEvent) =>
@@ -266,8 +308,12 @@ export default function Composer() {
     if (running) return;
     const data = e.dataTransfer;
     if (data.types.includes("Files")) {
+      // Accès aux fichiers déposés (Chrome, Edge), pour rouvrir le montage plus tard sans réimport.
+      // À demander tout de suite : le navigateur ne le donne plus après la première attente.
+      const handles = handlesFromDrop(data.items);
       const fromFolder = Array.from(data.items ?? []).some((i) => i.webkitGetAsEntry?.()?.isDirectory);
       addFiles(await collectDroppedFiles(data), fromFolder);
+      void rememberDroppedHandles(handles);
     } else {
       processText(data.getData("text/uri-list") || data.getData("text/plain"), true);
     }
@@ -390,6 +436,7 @@ export default function Composer() {
         <textarea
           id="composer-input"
           ref={textarea}
+          aria-keyshortcuts="/"
           rows={1}
           value={text}
           onChange={(e) => {
@@ -427,11 +474,9 @@ export default function Composer() {
                 aria-label={tx.add}
                 className={`absolute left-0 top-full z-30 mt-2 w-64 rounded-2xl border p-1.5 animate-pop-in ${c.menu}`}
               >
-                {menuItem(<IconFilm className="h-5 w-5" />, tx.addFiles, tx.addFilesHint, () =>
-                  fileInput.current?.click(),
-                )}
+                {menuItem(<IconFilm className="h-5 w-5" />, tx.addFiles, tx.addFilesHint, () => void chooseFiles())}
                 {canPickFolder &&
-                  menuItem(<IconFolder />, tx.addFolder, tx.addFolderHint, () => folderInput.current?.click())}
+                  menuItem(<IconFolder />, tx.addFolder, tx.addFolderHint, () => void chooseFolder())}
                 {menuItem(<IconPlay />, tx.addSample, tx.addSampleHint, () => void addSample())}
               </div>
             )}
@@ -450,6 +495,7 @@ export default function Composer() {
             onClick={() => void submit()}
             disabled={!canSubmit}
             aria-busy={running}
+            title={running ? undefined : "Analyser (Entrée dans le champ)"}
             className={button("primary", "md", "ml-auto min-w-[6.5rem]")}
           >
             {running && progress ? (

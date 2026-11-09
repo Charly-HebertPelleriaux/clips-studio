@@ -30,13 +30,16 @@ export default function MomentsPanel({
   onPreview,
   onAdd,
   isAdded,
+  conflictOf,
 }: {
   onPreview: (m: Moment) => void;
   onAdd: (m: Moment) => void;
   isAdded: (m: Moment) => boolean;
+  /** Numéro de l'extrait que ce moment chevaucherait (ajout impossible), sinon null. */
+  conflictOf: (m: Moment) => number | null;
 }) {
   const { analysis, available, hasAudio, findBestMoments, cancelAnalysis } = useTranscript();
-  const { status: account } = useAuth();
+  const { status: account, offer } = useAuth();
   const [length, setLength] = useState<MomentLengthKey>("medium");
   const [choosing, setChoosing] = useState(false);
 
@@ -69,6 +72,10 @@ export default function MomentsPanel({
         </button>
       </div>
       <p className="mt-2 text-xs text-subtle">
+        {offer &&
+          (offer.momentsPerAnalysis === 1
+            ? "Offre Gratuite : le meilleur moment de la vidéo (3 avec Premium). "
+            : `Offre ${offer.planName} : jusqu'à ${offer.momentsPerAnalysis} moments par analyse. `)}
         Seul le son est envoyé pour la transcription, puis le texte est analysé. La vidéo ne quitte pas votre
         ordinateur.
       </p>
@@ -107,6 +114,7 @@ export default function MomentsPanel({
         <ol className="grid gap-2 sm:grid-cols-2">
           {analysis.moments.map((m) => {
             const added = isAdded(m);
+            const conflict = conflictOf(m);
             return (
               <li key={`${m.start}-${m.end}`} className="flex flex-col rounded-xl border border-line bg-raised/30 p-3 animate-fade-in">
                 <div className="flex items-start gap-2.5">
@@ -132,12 +140,17 @@ export default function MomentsPanel({
                   </button>
                   <button
                     type="button"
-                    disabled={added}
+                    disabled={added || conflict !== null}
                     onClick={() => onAdd(m)}
-                    className={button(added ? "ghost" : "primary", "sm")}
+                    title={
+                      conflict !== null
+                        ? `Ce passage chevauche l'extrait ${conflict} : modifiez ou supprimez cet extrait pour l'ajouter.`
+                        : undefined
+                    }
+                    className={button(added || conflict !== null ? "ghost" : "primary", "sm")}
                   >
-                    {added ? <IconCheck className="h-3.5 w-3.5" /> : <IconPlus className="h-3.5 w-3.5" />}
-                    {added ? "Ajouté" : "Ajouter"}
+                    {added ? <IconCheck className="h-3.5 w-3.5" /> : conflict === null && <IconPlus className="h-3.5 w-3.5" />}
+                    {added ? "Ajouté" : conflict !== null ? `Chevauche l'extrait ${conflict}` : "Ajouter"}
                   </button>
                 </div>
               </li>

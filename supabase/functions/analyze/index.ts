@@ -6,7 +6,7 @@
  * La clé Gemini reste ici, dans les secrets Supabase (GEMINI_API_KEY).
  * Le modèle se change sans toucher au code avec le secret GEMINI_MODEL.
  */
-import { connectedUser, DAILY_LIMITS, recordUsage, usedToday } from "../_shared/account.ts";
+import { connectedUser, DAILY_ANALYSES, offerOf, planLabel, recordUsage, usedToday, type Offer } from "../_shared/account.ts";
 import { corsHeaders, isAllowedOrigin, json, tooManyRequests } from "../_shared/http.ts";
 
 const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
@@ -98,19 +98,20 @@ Deno.serve(async (req) => {
     return json({ error: "Trop d'analyses en peu de temps. Réessayez dans une minute." }, 429, headers);
   }
 
-  // Réservé aux comptes, avec une limite par jour.
+  // Réservé aux comptes ; le nombre de moments proposés dépend de l'offre.
   const userId = await connectedUser(req);
   if (!userId) return json({ error: "Connectez-vous pour utiliser l'analyse.", code: "auth" }, 401, headers);
   let used: number;
+  let offer: Offer;
   try {
-    used = await usedToday(userId, "analyze");
+    [used, offer] = await Promise.all([usedToday(userId, "analyze"), offerOf(userId)]);
   } catch (e) {
     console.error(e);
     return json({ error: "Le service de comptes ne répond pas. Réessayez dans un instant." }, 503, headers);
   }
-  if (used >= DAILY_LIMITS.analyze) {
+  if (used >= DAILY_ANALYSES) {
     return json(
-      { error: `Limite atteinte : ${DAILY_LIMITS.analyze} analyses sur les dernières 24 h. Réessayez plus tard.`, code: "daily-limit" },
+      { error: `Limite atteinte : ${DAILY_ANALYSES} analyses sur les dernières 24 h. Réessayez plus tard.`, code: "daily-limit" },
       429,
       headers,
     );
@@ -126,6 +127,18 @@ Deno.serve(async (req) => {
     return json({ error: "Requête illisible." }, 400, headers);
   }
   if (!validBody(body)) return json({ error: "Transcription invalide." }, 400, headers);
+  if (body.duration > offer.maxVideoMinutes * 60 + 1) {
+    return json(
+      {
+        error: `Vidéo trop longue pour l'offre ${planLabel(offer.plan)} : ${offer.maxVideoMinutes} min au maximum pour l'IA.`,
+        code: "video-too-long",
+      },
+      403,
+      headers,
+    );
+  }
+  // Nombre de moments fixé par l'offre, quoi que demande l'application.
+  body.count = offer.momentsPerAnalysis;
   const transcript = body.lines.map((l) => `[${l.t.toFixed(1)}] ${l.text}`).join("\n");
   if (transcript.length > MAX_CHARS) return json({ error: "Transcription trop longue." }, 413, headers);
 

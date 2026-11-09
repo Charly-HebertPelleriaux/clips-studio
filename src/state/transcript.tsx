@@ -12,6 +12,8 @@ import { transcribeFile, type TranscriptionProgress } from "@/lib/ai/transcribe"
 import { buildCues, type Transcript } from "@/lib/ai/transcript";
 import type { SubtitleCue } from "@/lib/edit-plan";
 import { loadTranscript, loadValue, saveTranscript, saveValue, transcriptKey } from "@/lib/storage/transcripts";
+import { transcriptionBlocker } from "@/lib/offer";
+import { useAuth } from "./auth";
 import { useProject } from "./project";
 
 export type TranscriptState =
@@ -56,6 +58,7 @@ const message = (e: unknown, fallback: string) => (e instanceof Error && e.messa
 
 export function TranscriptProvider({ children }: { children: ReactNode }) {
   const { state: project } = useProject();
+  const { refreshOffer } = useAuth();
   const source = project.source;
   const [state, setState] = useState<TranscriptState>({ status: "idle" });
   const [analysis, setAnalysis] = useState<AnalysisState>({ status: "idle" });
@@ -108,7 +111,14 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     // La progression arrive des dizaines de fois par seconde : on ne redessine qu'à chaque pour-cent,
     // sinon l'affichage ralentit l'extraction du son.
     let last = "";
-    const job = transcribeFile(source.file, {
+    const videoSeconds = source.info.duration;
+    // Crédits du mois et durée maximale de l'offre : vérifiés avant d'extraire le son.
+    const job = refreshOffer()
+      .then((offer) => {
+        const blocker = offer ? transcriptionBlocker(offer, videoSeconds) : null;
+        if (blocker) throw new Error(blocker);
+      })
+      .then(() => transcribeFile(source.file, {
       signal: ctrl.signal,
       onProgress: (progress) => {
         const mark = `${progress.step}:${Math.floor(progress.progress * 100)}:${"chunk" in progress ? progress.chunk : 0}`;
@@ -116,9 +126,10 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         last = mark;
         setState({ status: "running", progress });
       },
-    })
+    }))
       .then(async (transcript) => {
         if (ctrl.signal.aborted) return null;
+        void refreshOffer(); // compteur de crédits à jour
         await saveTranscript(key, transcript);
         setState(done(transcript));
         return transcript;
@@ -136,7 +147,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
       });
     running.current = job;
     return job;
-  }, [source, key]);
+  }, [source, key, refreshOffer]);
 
   const start = useCallback(() => {
     void transcribe();

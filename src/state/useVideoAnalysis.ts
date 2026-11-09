@@ -18,8 +18,8 @@ export async function loadSampleFile(): Promise<File> {
 
 export type AnalysisResult =
   | { status: "error"; message: string }
-  /** Où aller ensuite : le studio si une seule vidéo a été ouverte, sinon l'accueil (liste des vidéos). */
-  | { status: "done"; destination: "/studio" | "/" };
+  /** Une vidéo est ouverte : on va au studio. */
+  | { status: "done"; destination: "/studio" };
 
 function newId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -82,13 +82,11 @@ export function useVideoAnalysis() {
     }
 
     addImports(results);
-    // Une seule vidéo (ou la vidéo d'un projet à reprendre) : on l'ouvre directement.
-    const direct = ok.find((v) => matchesResume(v.file)) ?? (results.length === 1 ? ok[0] : undefined);
-    if (direct) {
-      open({ file: direct.file, info: direct.info });
-      return { status: "done", destination: "/studio" };
-    }
-    return { status: "done", destination: "/" };
+    // On ouvre la vidéo du projet à reprendre, sinon la première lisible. Les autres (et les
+    // fichiers illisibles, avec la raison) sont dans la barre latérale, « Importées pendant cette visite ».
+    const direct = ok.find((v) => matchesResume(v.file)) ?? ok[0];
+    open({ file: direct.file, info: direct.info });
+    return { status: "done", destination: "/studio" };
   };
 
   return { analyze, running: progress !== null, progress };

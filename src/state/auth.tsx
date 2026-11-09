@@ -10,6 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import LoginDialog from "@/components/auth/LoginDialog";
 import { aiConfigured } from "@/lib/ai/config";
 import { authErrorMessage, getSupabase, isEmail, LOGIN_RETURN_PATH } from "@/lib/auth/client";
+import { offerFromRow, type Offer } from "@/lib/offer";
 
 export interface AccountUser {
   id: string;
@@ -30,6 +31,10 @@ interface AuthContextValue {
   getAccessToken: () => Promise<string | null>;
   /** Ouvre la fenêtre de connexion, avec la raison affichée en tête. */
   requireAccount: (reason?: string) => void;
+  /** Offre et crédits du mois (null sans compte ou pendant le chargement). */
+  offer: Offer | null;
+  /** Relit l'offre et les crédits (après une transcription, par exemple). */
+  refreshOffer: () => Promise<Offer | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -38,7 +43,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [user, setUser] = useState<AccountUser | null>(null);
   const [dialog, setDialog] = useState<{ open: boolean; reason?: string }>({ open: false });
+  const [offer, setOffer] = useState<Offer | null>(null);
   const supabase = getSupabase();
+
+  const refreshOffer = useCallback(async () => {
+    if (!supabase) return null;
+    const { data, error } = await supabase.rpc("mon_offre");
+    const row = (data as Record<string, unknown>[] | null)?.[0];
+    if (error || !row) {
+      if (error) console.error("mon_offre", error.message);
+      setOffer(null);
+      return null;
+    }
+    const next = offerFromRow(row);
+    setOffer(next);
+    return next;
+  }, [supabase]);
+
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (userId) void refreshOffer();
+    else setOffer(null);
+  }, [userId, refreshOffer]);
 
   useEffect(() => {
     if (!supabase) {
@@ -91,8 +117,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const requireAccount = useCallback((reason?: string) => setDialog({ open: true, reason }), []);
 
   const value = useMemo(
-    () => ({ status, user, available: aiConfigured, sendLink, signOut, getAccessToken, requireAccount }),
-    [status, user, sendLink, signOut, getAccessToken, requireAccount],
+    () => ({ status, user, available: aiConfigured, sendLink, signOut, getAccessToken, requireAccount, offer, refreshOffer }),
+    [status, user, sendLink, signOut, getAccessToken, requireAccount, offer, refreshOffer],
   );
 
   return (

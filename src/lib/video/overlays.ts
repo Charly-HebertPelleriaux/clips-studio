@@ -91,17 +91,35 @@ function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, fam
   ctx.restore();
 }
 
-/** Sous-titres : texte blanc cerné de noir, mot en cours en orange en style karaoké. */
+export type WordState = "plain" | "past" | "active" | "future";
+
+/**
+ * Karaoké : état de chaque mot à l'instant `t` (null = style classique, tout « plain »).
+ * Le mot en cours reste allumé jusqu'au début du suivant, pour ne pas clignoter dans les pauses.
+ */
+export function karaokeStates(words: { start: number; end: number }[], t: number | null): WordState[] {
+  if (t === null) return words.map(() => "plain");
+  let current = -1;
+  words.forEach((w, i) => {
+    if (w.start <= t) current = i;
+  });
+  return words.map((_, i) => (i < current ? "past" : i === current ? "active" : "future"));
+}
+
+/** Sous-titres : texte blanc cerné de noir ; en karaoké, mot en cours en orange et mots à venir estompés. */
 function drawCue(ctx: Ctx, W: number, H: number, cue: SubtitleCue, style: Subtitles["style"], t: number, family: string) {
   const unit = Math.min(W, H);
   const size = unit * 0.064;
   ctx.font = `800 ${size}px ${family}`;
   const space = ctx.measureText(" ").width;
 
-  // Mots et leur minutage (sans minutage : tout le sous-titre en blanc).
+  // Mots et leur état (sans minutage mot à mot : tout le sous-titre en blanc).
   const words = cue.words?.length
-    ? cue.words.map((w) => ({ text: w.text.trim(), active: style === "karaoke" && t >= w.start && t < w.end }))
-    : cue.text.trim().split(/\s+/).map((text) => ({ text, active: false }));
+    ? karaokeStates(cue.words, style === "karaoke" ? t : null).map((state, i) => ({
+        text: cue.words![i].text.trim(),
+        state,
+      }))
+    : cue.text.trim().split(/\s+/).map((text) => ({ text, state: "plain" as WordState }));
 
   // Lignes de 2 au maximum, coupées comme wrapText.
   const lines: (typeof words)[] = [];
@@ -134,9 +152,12 @@ function drawCue(ctx: Ctx, W: number, H: number, cue: SubtitleCue, style: Subtit
     let x = (W - lineWidth) / 2;
     const y = top + i * lineH;
     for (const word of line) {
+      // Karaoké : mots à venir estompés, mot prononcé en orange, mots déjà dits en blanc.
+      ctx.globalAlpha = word.state === "future" ? 0.55 : 1;
       ctx.strokeText(word.text, x, y);
-      ctx.fillStyle = word.active ? KARAOKE_COLOR : "#ffffff";
+      ctx.fillStyle = word.state === "active" ? KARAOKE_COLOR : "#ffffff";
       ctx.fillText(word.text, x, y);
+      ctx.globalAlpha = 1;
       x += ctx.measureText(word.text).width + space;
     }
   });

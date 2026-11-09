@@ -5,7 +5,7 @@
  * La clé Groq reste ici, dans les secrets Supabase (GROQ_API_KEY) : jamais dans le site.
  * Groq ne conserve pas le son par défaut ; cette fonction ne l'enregistre nulle part.
  */
-import { connectedUser, DAILY_LIMITS, recordUsage, usedToday } from "../_shared/account.ts";
+import { connectedUser, offerOf, planLabel, recordUsage, type Offer } from "../_shared/account.ts";
 import { corsHeaders, isAllowedOrigin, json, tooManyRequests } from "../_shared/http.ts";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
@@ -34,27 +34,17 @@ Deno.serve(async (req) => {
     return json({ error: "Trop de demandes en peu de temps. Réessayez dans une minute." }, 429, headers);
   }
 
-  // Réservé aux comptes, avec une limite par jour.
+  // Réservé aux comptes, dans la limite des crédits du mois.
   const userId = await connectedUser(req);
   if (!userId) {
     return json({ error: "Connectez-vous pour utiliser la transcription.", code: "auth" }, 401, headers);
   }
-  let used: number;
+  let offer: Offer;
   try {
-    used = await usedToday(userId, "transcribe");
+    offer = await offerOf(userId);
   } catch (e) {
     console.error(e);
     return json({ error: "Le service de comptes ne répond pas. Réessayez dans un instant." }, 503, headers);
-  }
-  if (used >= DAILY_LIMITS.transcribe) {
-    return json(
-      {
-        error: `Limite atteinte : ${DAILY_LIMITS.transcribe / 3600} h de son transcrites sur les dernières 24 h. Réessayez plus tard.`,
-        code: "daily-limit",
-      },
-      429,
-      headers,
-    );
   }
 
   const key = Deno.env.get("GROQ_API_KEY");
@@ -70,6 +60,32 @@ Deno.serve(async (req) => {
   if (!(file instanceof File)) return json({ error: "Aucun fichier son reçu." }, 400, headers);
   if (file.size > MAX_BYTES) return json({ error: "Tranche de son trop lourde (20 Mo maximum)." }, 413, headers);
   const language = form.get("language");
+
+  // Durée de la vidéo et de cette tranche, annoncées par l'application (vérifiées à nouveau à la fin).
+  const videoSeconds = Math.max(0, Number(form.get("videoSeconds")) || 0);
+  const chunkSeconds = Math.min(700, Math.max(0, Number(form.get("chunkSeconds")) || 0));
+  const label = planLabel(offer.plan);
+  if (videoSeconds > offer.maxVideoMinutes * 60 + 1) {
+    return json(
+      {
+        error: `Vidéo trop longue pour l'offre ${label} : ${offer.maxVideoMinutes} min au maximum pour l'IA.`,
+        code: "video-too-long",
+      },
+      403,
+      headers,
+    );
+  }
+  const remaining = offer.monthlyMinutes * 60 - offer.usedSeconds;
+  if (remaining <= 0 || chunkSeconds > remaining + 30) {
+    return json(
+      {
+        error: `Crédits d'IA épuisés pour ce mois-ci (${offer.monthlyMinutes} min avec l'offre ${label}). Ils reviennent le 1er du mois.`,
+        code: "credits",
+      },
+      402,
+      headers,
+    );
+  }
 
   const body = new FormData();
   body.append("file", file, file.name || "audio.webm");

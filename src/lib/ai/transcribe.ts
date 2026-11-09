@@ -34,9 +34,23 @@ const wait = (ms: number, signal?: AbortSignal) =>
     });
   });
 
-async function sendChunk(blob: Blob, name: string, signal?: AbortSignal, attempt = 0): Promise<Omit<ChunkResult, "start" | "end">> {
+interface ChunkMeta {
+  /** Durée de la vidéo et de la tranche : le serveur vérifie l'offre et les crédits restants. */
+  videoSeconds: number;
+  chunkSeconds: number;
+}
+
+async function sendChunk(
+  blob: Blob,
+  name: string,
+  meta: ChunkMeta,
+  signal?: AbortSignal,
+  attempt = 0,
+): Promise<Omit<ChunkResult, "start" | "end">> {
   const body = new FormData();
   body.append("file", blob, name);
+  body.append("videoSeconds", String(Math.round(meta.videoSeconds)));
+  body.append("chunkSeconds", String(Math.round(meta.chunkSeconds)));
   let res: Response;
   try {
     res = await fetch(functionUrl("transcribe"), { method: "POST", headers: await functionHeaders(), body, signal });
@@ -44,7 +58,7 @@ async function sendChunk(blob: Blob, name: string, signal?: AbortSignal, attempt
     if (signal?.aborted) throw new TranscriptionError("Transcription annulée.");
     if (attempt < RETRY_DELAYS_MS.length) {
       await wait(RETRY_DELAYS_MS[attempt], signal);
-      return sendChunk(blob, name, signal, attempt + 1);
+      return sendChunk(blob, name, meta, signal, attempt + 1);
     }
     throw new TranscriptionError(
       "Connexion impossible au service de transcription. Vérifiez votre connexion Internet, puis relancez : les parties déjà transcrites sont gardées.",
@@ -52,7 +66,7 @@ async function sendChunk(blob: Blob, name: string, signal?: AbortSignal, attempt
   }
   if (TRANSIENT_STATUS.has(res.status) && attempt < RETRY_DELAYS_MS.length) {
     await wait(RETRY_DELAYS_MS[attempt], signal);
-    return sendChunk(blob, name, signal, attempt + 1);
+    return sendChunk(blob, name, meta, signal, attempt + 1);
   }
   const data = (await res.json().catch(() => ({}))) as {
     error?: string;
@@ -63,12 +77,14 @@ async function sendChunk(blob: Blob, name: string, signal?: AbortSignal, attempt
     segments?: ChunkResult["segments"];
   };
   if (res.status === 401) throw new TranscriptionError(SESSION_EXPIRED);
+  // Offre : crédits du mois épuisés (402) ou vidéo trop longue (403) : message du serveur, sans nouvel essai.
+  if ((res.status === 402 || res.status === 403) && data.code && data.error) throw new TranscriptionError(data.error);
   if (res.status === 429 && data.code === "daily-limit" && data.error) throw new TranscriptionError(data.error);
   if (res.status === 429) {
     const seconds = Number(data.retryAfter ?? 20);
     if (attempt < 2 && seconds <= MAX_RETRY_WAIT_SECONDS) {
       await wait((seconds + 1) * 1000, signal);
-      return sendChunk(blob, name, signal, attempt + 1);
+      return sendChunk(blob, name, meta, signal, attempt + 1);
     }
     throw new TranscriptionError(
       "Le quota gratuit de transcription est atteint pour le moment. Réessayez un peu plus tard.",
@@ -100,7 +116,8 @@ export async function transcribeFile(
   for (const [i, chunk] of chunks.entries()) {
     onProgress?.({ step: "transcription", progress: i / chunks.length, chunk: i + 1, chunks: chunks.length });
     const id = `${file.name}|${file.size}|${file.lastModified}|${chunk.start}|${chunk.end}`;
-    const r = doneChunks.get(id) ?? (await sendChunk(chunk.blob, `tranche-${i}.${chunk.extension}`, signal));
+    const meta = { videoSeconds: chunks[chunks.length - 1].end, chunkSeconds: chunk.end - chunk.start };
+    const r = doneChunks.get(id) ?? (await sendChunk(chunk.blob, `tranche-${i}.${chunk.extension}`, meta, signal));
     doneChunks.set(id, r);
     results.push({ start: chunk.start, end: chunk.end, ...r });
   }

@@ -21,3 +21,17 @@ test("erreurs de connexion traduites en messages clairs", () => {
 test("adresse refusée par le service : message d'adresse invalide", () => {
   assert.match(authErrorMessage({ code: "email_address_invalid", message: "Email address \"x\" is invalid" }), /pas valide/);
 });
+
+test("offre : crédits et durée maximale vérifiés avant de lancer la transcription", async () => {
+  const { offerFromRow, transcriptionBlocker, usedMinutes } = await import("../src/lib/offer");
+  const free = offerFromRow({
+    plan: "free", plan_name: "Gratuit", monthly_minutes: 60, used_seconds: 1500, max_video_minutes: 30,
+    moments_per_analysis: 1, auto_framing: false, resets_at: "2026-12-01T00:00:00+01:00",
+  });
+  assert.equal(usedMinutes(free), 25);
+  assert.equal(transcriptionBlocker(free, 20 * 60), null);
+  assert.match(transcriptionBlocker(free, 31 * 60) ?? "", /trop longue.*30 min/);
+  assert.equal(transcriptionBlocker(free, 29 * 60), null); // 35 min restantes
+  assert.match(transcriptionBlocker({ ...free, usedSeconds: 3000 }, 20 * 60) ?? "", /reste 10 min.*demande 20/);
+  assert.match(transcriptionBlocker({ ...free, usedSeconds: 3600 }, 60) ?? "", /épuisés/);
+});

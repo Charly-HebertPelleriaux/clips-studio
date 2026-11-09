@@ -77,3 +77,17 @@ test("rendu image par image seulement quand il est utile", () => {
   assert.equal(needsCompositing({ ...clip, hook: { text: "Hey", position: "top", duration: null } }), true);
   assert.equal(needsCompositing({ ...clip, framing: addKeyframe(clip.framing, 0, 5) }), true);
 });
+
+test("karaoké : un mot allumé à la fois, sans trou pendant les pauses ; classique : rien d'allumé", async () => {
+  const { karaokeStates } = await import("../src/lib/video/overlays");
+  const words = [
+    { start: 10, end: 10.4 },
+    { start: 10.4, end: 10.8 },
+    { start: 11.5, end: 12 }, // pause de 0,7 s avant ce mot
+  ];
+  assert.deepEqual(karaokeStates(words, 9.9), ["future", "future", "future"]);
+  assert.deepEqual(karaokeStates(words, 10.1), ["active", "future", "future"]);
+  assert.deepEqual(karaokeStates(words, 11.0), ["past", "active", "future"]); // pause : le mot reste allumé
+  assert.deepEqual(karaokeStates(words, 11.6), ["past", "past", "active"]);
+  assert.deepEqual(karaokeStates(words, null), ["plain", "plain", "plain"]);
+});

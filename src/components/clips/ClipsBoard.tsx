@@ -13,7 +13,9 @@ import { formatTime } from "@/lib/time";
 import { checkCapabilities, type Capabilities } from "@/lib/video/capabilities";
 import { isExportSupported } from "@/lib/video/export-clip";
 import { anonymousExportsLeft } from "@/lib/anonymous-usage";
+import { SHORTCUTS, withShortcut } from "@/lib/shortcuts";
 import { useAuth } from "@/state/auth";
+import { useIsMac, useShortcuts } from "@/state/useShortcuts";
 import { useProject, type ExportState } from "@/state/project";
 
 /**
@@ -43,6 +45,12 @@ export default function ClipsBoard() {
   useEffect(() => {
     if (no1080 && resolution === "1080p" && !busy) setResolution("720p");
   }, [no1080, resolution, busy, setResolution]);
+
+  // Ctrl/⌘ + Entrée : « Exporter les clips », seulement quand ce bouton est affiché et actif.
+  const mac = useIsMac();
+  const remaining = clips.filter((c) => exports[c.id]?.status !== "done").length;
+  const canExportAll = Boolean(source) && remaining > 0 && !busy && !exportBlocked;
+  useShortcuts({ exportAll: () => (canExportAll ? void exportAll() : false) });
 
   if (!source) {
     return (
@@ -96,7 +104,14 @@ export default function ClipsBoard() {
             />
           </div>
           {!allDone && (
-            <button type="button" disabled={busy || exportBlocked} onClick={exportAll} className={button("primary")}>
+            <button
+              type="button"
+              disabled={busy || exportBlocked}
+              onClick={exportAll}
+              title={withShortcut("Tout exporter", "exportAll", mac)}
+              aria-keyshortcuts={SHORTCUTS.exportAll.aria(mac)}
+              className={button("primary")}
+            >
               <IconDownload />
               {t.clips.exportAll(clips.length - doneCount)}
             </button>

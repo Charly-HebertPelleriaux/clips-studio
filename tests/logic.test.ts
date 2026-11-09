@@ -87,3 +87,22 @@ test("affichage et saisie des durées", () => {
   assert.equal(parseTime("abc"), null);
   assert.equal(parseTime(""), null);
 });
+
+test("chevauchements : détectés, bords qui se touchent permis, numéro de l'extrait dans le message", async () => {
+  const { createClip, overlapError, overlappingClip, freeBounds, freeSlot } = await import("../src/lib/edit-plan");
+  const a = { ...createClip(10, 20, "9:16"), id: "a" };
+  const b = { ...createClip(40, 50, "9:16"), id: "b" };
+  const clips = [a, b];
+  assert.equal(overlappingClip({ start: 20, end: 30 }, clips), null); // touche la fin de a
+  assert.equal(overlappingClip({ start: 15, end: 25 }, clips)?.number, 1);
+  assert.equal(overlappingClip({ start: 30, end: 60 }, clips)?.number, 2); // englobe b
+  assert.equal(overlappingClip({ id: "a", start: 12, end: 18 }, clips), null); // a contre lui-même
+  assert.match(overlapError({ start: 45, end: 55 }, clips) ?? "", /extrait 2 \(0:40 – 0:50\)/);
+  assert.deepEqual(freeBounds(a, clips, 100), { min: 0, max: 40 });
+  assert.deepEqual(freeBounds({ start: 25, end: 30 }, clips, 100), { min: 20, max: 40 });
+  // Nouvel extrait proposé dans un trou libre, jamais sur un extrait existant.
+  assert.deepEqual(freeSlot(clips, 20, 30, 100), { start: 20, end: 40 });
+  assert.deepEqual(freeSlot(clips, 50, 30, 100), { start: 50, end: 80 });
+  assert.deepEqual(freeSlot([{ ...createClip(0, 100, "9:16"), id: "x" }], 0, 30, 100), null);
+  assert.deepEqual(freeSlot(clips, 99.5, 30, 100), { start: 0, end: 10 }); // plus de place après : depuis le début
+});

@@ -1,14 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Logo from "@/components/Logo";
 import { iconButton } from "@/components/ui/button";
-import { IconClock, IconClose, IconPlus, IconSidebar, IconTrash } from "@/components/ui/icons";
+import { IconAlert, IconClock, IconClose, IconPlus, IconSidebar, IconTrash } from "@/components/ui/icons";
 import { groupByRecency, type ProjectRecord } from "@/lib/project-history";
 import { formatTime } from "@/lib/time";
+import CreditMeter from "@/components/auth/CreditMeter";
 import { useAuth } from "@/state/auth";
 import { useProject } from "@/state/project";
+import { useResume } from "@/state/useResume";
 
 interface Props {
   /** Ordinateur : barre réductible. Téléphone : tiroir qui se ferme. */
@@ -19,12 +22,19 @@ interface Props {
 }
 
 /**
- * Barre latérale : nouveau projet, historique des projets (avec un compte) et compte.
- * Cliquer sur un projet le rouvre (il faut resélectionner la vidéo, jamais stockée).
+ * Barre latérale : nouveau projet, vidéos importées pendant cette visite, historique des
+ * projets (avec un compte) et compte. Cliquer sur un projet rouvre directement son montage
+ * quand la vidéo est accessible (voir useResume), sinon propose de la resélectionner.
  */
 export default function Sidebar({ variant, collapsed = false, onToggleCollapse, onClose }: Props) {
   const router = useRouter();
-  const { state, history, historySync, busy, close, setPendingResume, deleteFromHistory } = useProject();
+  const { state, history, historySync, busy, close, setPendingResume, deleteFromHistory, imports, removeImport, open } =
+    useProject();
+  const { resume, opening } = useResume(onClose);
+  // Vidéos importées pendant cette visite et pas encore dans l'historique (anciennement « Vidéos analysées »).
+  const session = imports.filter(
+    (v) => !(v.status === "ok" && history.some((p) => p.name === v.file.name && p.size === v.file.size)),
+  );
   const { status: account, user, available: accountsAvailable, requireAccount, signOut } = useAuth();
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [now, setNow] = useState<Date | null>(null);
@@ -42,11 +52,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
     go("/");
   };
 
-  const openProject = (p: ProjectRecord) => {
-    if (state.source && state.projectId === p.id) return go("/studio");
-    setPendingResume(p.id);
-    go("/");
-  };
+  const openProject = (p: ProjectRecord) => void resume(p);
 
   const iconAction = (label: string, onClick: (() => void) | undefined, icon: ReactNode, disabled = false) => (
     <button
@@ -98,6 +104,66 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
       </div>
 
       <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-2.5 pb-4">
+        {session.length > 0 && (
+          <section className="mb-4" aria-labelledby="session-title">
+            <h3 id="session-title" className="px-2.5 pb-1 text-xs font-medium text-subtle">
+              Importées pendant cette visite
+            </h3>
+            <ul className="space-y-px">
+              {session.map((v) => {
+                const active = state.source?.file === v.file;
+                return (
+                  <li key={v.id} className="group relative">
+                    {v.status === "ok" ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!active) open({ file: v.file, info: v.info });
+                          go("/studio");
+                        }}
+                        disabled={busy && !active}
+                        aria-current={active ? "true" : undefined}
+                        className={`w-full rounded-lg py-1.5 pl-2.5 pr-9 text-left transition-colors disabled:opacity-50 ${
+                          active ? "bg-raised" : "hover:bg-raised/60"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          {active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
+                          <span className="block truncate text-sm text-fg">{v.file.name}</span>
+                        </span>
+                        <span className="block truncate text-xs tabular-nums text-subtle">
+                          {formatTime(v.info.duration, false)} · {v.info.width}×{v.info.height}
+                          {!v.info.hasAudio && " · sans son"}
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="rounded-lg py-1.5 pl-2.5 pr-9" title={v.message}>
+                        <span className="flex items-center gap-1.5">
+                          <IconAlert className="h-3.5 w-3.5 shrink-0 text-danger" />
+                          <span className="block truncate text-sm text-muted">{v.file.name}</span>
+                        </span>
+                        <span className="block text-xs leading-snug text-danger">{v.message}</span>
+                      </div>
+                    )}
+                    {!active && (
+                      <button
+                        type="button"
+                        aria-label={`Retirer « ${v.file.name} » de la liste`}
+                        onClick={() => removeImport(v.id)}
+                        className={iconButton(
+                          "sm",
+                          "absolute right-1 top-1.5 opacity-0 focus:opacity-100 group-hover:opacity-100",
+                        )}
+                      >
+                        <IconClose className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
         {account === "signed-out" ? (
           <div className="mx-1 rounded-xl border border-dashed border-line px-3 py-4">
             <p className="text-[13px] font-medium text-fg">Gardez vos projets</p>
@@ -105,13 +171,18 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
               Connectez-vous (gratuit) pour retrouver ici vos projets, utiliser l&apos;IA et exporter sans limite.
             </p>
             {accountsAvailable && (
-              <button
-                type="button"
-                onClick={() => requireAccount()}
-                className="mt-3 h-8 rounded-full bg-fg px-3.5 text-xs font-semibold text-canvas transition-opacity hover:opacity-90"
-              >
-                Se connecter
-              </button>
+              <div className="mt-3 flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => requireAccount()}
+                  className="h-8 rounded-full bg-fg px-3.5 text-xs font-semibold text-canvas transition-opacity hover:opacity-90"
+                >
+                  Se connecter
+                </button>
+                <Link href="/offres" onClick={onClose} className="text-xs text-muted underline-offset-2 hover:text-fg hover:underline">
+                  Voir les offres
+                </Link>
+              </div>
             )}
           </div>
         ) : history.length === 0 && historySync === "loading" ? (
@@ -138,7 +209,8 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                       <button
                         type="button"
                         onClick={() => openProject(p)}
-                        disabled={busy && !active}
+                        disabled={(busy && !active) || opening !== null}
+                        aria-busy={opening === p.id}
                         aria-current={active ? "true" : undefined}
                         className={`w-full rounded-lg py-1.5 pl-2.5 pr-9 text-left transition-colors disabled:opacity-50 ${
                           active ? "bg-raised" : "hover:bg-raised/60"
@@ -153,6 +225,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                           {formatTime(p.duration, false)}
                           {p.exportedCount > 0 &&
                             ` · ${p.exportedCount} exporté${p.exportedCount > 1 ? "s" : ""}`}
+                          {opening === p.id && " · ouverture…"}
                         </span>
                       </button>
 
@@ -199,6 +272,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
         )}
       </div>
 
+      {account === "signed-in" && <CreditMeter onNavigate={onClose} />}
       {account === "signed-in" && user ? (
         <div className="flex items-center gap-2.5 border-t border-line px-4 py-3">
           <span

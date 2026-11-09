@@ -1,4 +1,10 @@
-@import "tailwindcss";
+/*
+ * Classes cherchées uniquement dans src/, déclaré explicitement : la détection automatique de
+ * Tailwind 4.3 lit le .gitignore et, avec notre ligne « !.env.example », ne trouvait plus aucune
+ * classe (site sans mise en forme). @source force la lecture de src/, quoi qu'en dise le .gitignore.
+ */
+@import "tailwindcss" source(none);
+@source "../";
 
 /*
  * Système visuel de l'application.
