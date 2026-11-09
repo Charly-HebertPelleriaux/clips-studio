@@ -1,0 +1,131 @@
+/**
+ * Repérage des visages dans un extrait, entièrement dans le navigateur (MediaPipe, gratuit) :
+ * la vidéo ne quitte pas l'ordinateur.
+ *
+ * Les fichiers de MediaPipe sont servis par le site lui-même (dossier public/mediapipe),
+ * jamais chargés depuis un serveur extérieur.
+ */
+import type { FaceBox, FaceSample } from "@/lib/ai/faces";
+
+/** Modèle « longue portée » : repère aussi les visages éloignés (plans larges). */
+export const FACE_MODEL = "blaze_face_full_range";
+const WASM_PATH = "/mediapipe/wasm";
+const MODEL_PATH = `/mediapipe/models/${FACE_MODEL}.tflite`;
+/** Images analysées par seconde de vidéo. */
+export const FACE_SAMPLES_PER_SECOND = 2;
+/** Taille des images analysées (le modèle travaille de toute façon en petit). */
+const ANALYSIS_SIZE = 640;
+
+export class FaceDetectionError extends Error {}
+
+type Detector = {
+  detect(image: unknown): {
+    detections: { boundingBox?: { originX: number; originY: number; width: number; height: number }; categories: { score: number }[] }[];
+  };
+};
+
+let detector: Promise<Detector> | null = null;
+
+/** Charge MediaPipe une seule fois (environ 10 Mo la première fois, puis en cache). */
+function loadDetector(): Promise<Detector> {
+  detector ??= (async () => {
+    const { FilesetResolver, FaceDetector } = await import("@mediapipe/tasks-vision");
+    const fileset = await FilesetResolver.forVisionTasks(WASM_PATH);
+    return (await FaceDetector.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: MODEL_PATH, delegate: "CPU" },
+      runningMode: "IMAGE",
+      minDetectionConfidence: 0.5,
+    })) as unknown as Detector;
+  })().catch((e) => {
+    detector = null;
+    console.error(e);
+    throw new FaceDetectionError(
+      "Impossible de charger l'outil de repérage des visages. Rechargez la page ; si le problème continue, relancez scripts/installer-mediapipe.sh.",
+    );
+  });
+  return detector;
+}
+
+export interface FaceDetectionProgress {
+  step: "loading" | "analysis";
+  /** 0 à 1. */
+  progress: number;
+}
+
+export interface FaceDetectionResult {
+  samples: FaceSample[];
+  /** Dimensions affichées de la vidéo (rotation comprise). */
+  width: number;
+  height: number;
+  seconds: number;
+}
+
+/** Repère les visages entre `start` et `end` (secondes depuis le début de la vidéo). */
+export async function detectFaces(
+  file: File,
+  start: number,
+  end: number,
+  options: { signal?: AbortSignal; onProgress?: (p: FaceDetectionProgress) => void } = {},
+): Promise<FaceDetectionResult> {
+  const { signal, onProgress } = options;
+  const startedAt = performance.now();
+  const stopIfAborted = () => {
+    if (signal?.aborted) throw new DOMException("Analyse annulée", "AbortError");
+  };
+
+  onProgress?.({ step: "loading", progress: 0 });
+  const [faces, m] = await Promise.all([loadDetector(), import("mediabunny")]);
+  stopIfAborted();
+
+  const input = new m.Input({ formats: m.ALL_FORMATS, source: new m.BlobSource(file) });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    if (!track) throw new FaceDetectionError("Aucune piste vidéo dans ce fichier.");
+    const [width, height] = await Promise.all([track.getDisplayWidth(), track.getDisplayHeight()]);
+    const scale = Math.min(1, ANALYSIS_SIZE / Math.max(width, height));
+    const sink = new m.CanvasSink(track, {
+      width: Math.max(2, Math.round(width * scale)),
+      height: Math.max(2, Math.round(height * scale)),
+      fit: "fill",
+    });
+
+    const times: number[] = [];
+    for (let t = start; t < end; t += 1 / FACE_SAMPLES_PER_SECOND) times.push(t);
+    if (times.length === 0) times.push(start);
+
+    const samples: FaceSample[] = [];
+    let lastPause = performance.now();
+    for await (const wrapped of sink.canvasesAtTimestamps(times)) {
+      stopIfAborted();
+      const t = times[samples.length];
+      if (!wrapped) {
+        samples.push({ t, faces: [] });
+        continue;
+      }
+      const { canvas } = wrapped;
+      const result = faces.detect(canvas);
+      const found: FaceBox[] = [];
+      for (const d of result.detections) {
+        const b = d.boundingBox;
+        if (!b) continue;
+        found.push({
+          cx: (b.originX + b.width / 2) / canvas.width,
+          cy: (b.originY + b.height / 2) / canvas.height,
+          w: b.width / canvas.width,
+          h: b.height / canvas.height,
+          score: d.categories[0]?.score ?? 0,
+        });
+      }
+      samples.push({ t, faces: found });
+      onProgress?.({ step: "analysis", progress: samples.length / times.length });
+      // Laisse l'interface respirer (affichage de la progression, bouton Annuler).
+      if (performance.now() - lastPause > 50) {
+        await new Promise((r) => setTimeout(r, 0));
+        lastPause = performance.now();
+      }
+    }
+    return { samples, width, height, seconds: (performance.now() - startedAt) / 1000 };
+  } finally {
+    input.dispose();
+  }
+}

@@ -10,6 +10,10 @@ logs-*.txt
 
 # Vidéos de test volumineuses (mesures) : jamais envoyées sur GitHub
 public/samples/test-*
+public/samples/test_*
 
 # Fichiers temporaires de l'outil Supabase
 supabase/.temp/
+
+# Fichiers de MediaPipe copiés depuis node_modules (scripts/copier-mediapipe.mjs)
+public/mediapipe/wasm/

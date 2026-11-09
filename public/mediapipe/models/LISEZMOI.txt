@@ -1,0 +1,5 @@
+Modèle de repérage des visages « BlazeFace full range » (MediaPipe, Google).
+Source : https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_full_range/float16/1/blaze_face_full_range.tflite
+Licence : Apache 2.0 (fiche du modèle : https://storage.googleapis.com/mediapipe-assets/MediaPipe%20BlazeFace%20Model%20Card%20(Full%20Range).pdf)
+Usage prévu ici : cadrage automatique. Pas de reconnaissance de personnes.
+Installé par scripts/installer-mediapipe.sh.

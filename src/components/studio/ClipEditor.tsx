@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { button, fieldLabel } from "@/components/ui/button";
 import { IconAlert, IconClose, IconPlayFill, IconPlus, IconTrash } from "@/components/ui/icons";
 import Segmented from "@/components/ui/Segmented";
+import AutoFraming from "./AutoFraming";
 import SubtitlesPanel from "./SubtitlesPanel";
 import {
   addKeyframe,
@@ -213,6 +214,7 @@ export default function ClipEditor({
                   Ajoute un point à la tête de lecture ; le cadre glissera en douceur d&apos;un point à l&apos;autre.
                 </p>
               )}
+              <AutoFraming clip={clip} onChange={onChange} />
             </>
           )}
         </div>
