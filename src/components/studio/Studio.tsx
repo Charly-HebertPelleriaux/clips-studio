@@ -5,12 +5,14 @@ import EmptyState from "@/components/ui/EmptyState";
 import { IconFilm, IconPauseFill, IconPlayFill } from "@/components/ui/icons";
 import { t } from "@/i18n";
 import { cuesInRange } from "@/lib/ai/transcript";
-import { clamp, framingAt, setFramingAt } from "@/lib/edit-plan";
+import type { Moment } from "@/lib/ai/moments";
+import { clamp, createClip, framingAt, setFramingAt } from "@/lib/edit-plan";
 import { formatTime } from "@/lib/time";
 import { useProject } from "@/state/project";
 import { useTranscript } from "@/state/transcript";
 import ClipEditor from "./ClipEditor";
 import ClipPicker from "./ClipPicker";
+import MomentsPanel from "./MomentsPanel";
 import PreviewStage from "./PreviewStage";
 import Timeline from "./Timeline";
 
@@ -27,11 +29,12 @@ export default function Studio() {
     activeErrors,
     updateActive,
     addDraft,
+    addClip,
     removeClip,
     select,
   } = useProject();
   const { source, clips, draft, activeId } = state;
-  const { state: transcript } = useTranscript();
+  const { state: transcript, analysis } = useTranscript();
 
   // Sous-titres : quand on change le début ou la fin de l'extrait, on reprend ceux de la transcription.
   useEffect(() => {
@@ -69,6 +72,23 @@ export default function Studio() {
     return () => cancelAnimationFrame(raf);
   }, [playing]);
 
+  // Filet de sécurité : quand l'onglet n'est pas affiché, le navigateur suspend la boucle ci-dessus,
+  // mais l'événement « timeupdate » (≈ 4 fois par seconde) continue : l'aperçu s'arrête quand même.
+  const sourceUrl = source?.url;
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const onTime = () => {
+      if (stopAt.current !== null && v.currentTime >= stopAt.current) {
+        v.pause();
+        stopAt.current = null;
+        setTime(v.currentTime);
+      }
+    };
+    v.addEventListener("timeupdate", onTime);
+    return () => v.removeEventListener("timeupdate", onTime);
+  }, [sourceUrl]);
+
   const seek = useCallback((at: number) => {
     const v = videoRef.current;
     if (!v) return;
@@ -85,14 +105,27 @@ export default function Studio() {
     else v.pause();
   }, []);
 
-  const playActive = () => {
+  const playRange = (start: number, end: number) => {
     const v = videoRef.current;
-    if (!v || !activeClip) return;
-    v.currentTime = activeClip.start;
-    setTime(activeClip.start);
-    stopAt.current = activeClip.end;
+    if (!v) return;
+    v.currentTime = start;
+    setTime(start);
+    stopAt.current = end;
     v.play().catch(console.error);
   };
+  const playActive = () => activeClip && playRange(activeClip.start, activeClip.end);
+
+  /** Moment proposé par l'IA → extrait prêt : bornes, accroche, sous-titres (si transcription). */
+  const addMoment = (m: Moment) => {
+    const clip = createClip(m.start, m.end, draft?.aspect ?? state.defaultAspect);
+    if (m.hook) clip.hook = { text: m.hook, position: "top", duration: null };
+    if (transcript.status === "done") {
+      clip.subtitles = { style: "classic", cues: cuesInRange(transcript.cues, m.start, m.end) };
+    }
+    addClip(clip);
+  };
+  const isAdded = (m: Moment) =>
+    clips.some((c) => Math.abs(c.start - m.start) < 0.05 && Math.abs(c.end - m.end) < 0.05);
 
   const selectClip = (id: string) => {
     select(id);
@@ -175,8 +208,10 @@ export default function Studio() {
             activeId={activeId}
             onSeek={seek}
             onSelect={selectClip}
+            suggestions={analysis.status === "done" ? analysis.moments : []}
           />
         </div>
+        <MomentsPanel onPreview={(m) => playRange(m.start, m.end)} onAdd={addMoment} isAdded={isAdded} />
       </div>
 
       <aside className="min-w-0 space-y-3 sm:space-y-4">

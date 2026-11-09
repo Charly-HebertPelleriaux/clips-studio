@@ -47,8 +47,8 @@ export default function Home() {
 
           <p className="mx-auto mt-10 max-w-xl text-center text-[15px] leading-relaxed text-muted text-pretty">
             Votre vidéo n&apos;est jamais téléversée : {PRODUCT.name} la découpe, la recadre et l&apos;exporte
-            pour TikTok, Reels et Shorts directement dans votre navigateur. Pour les sous-titres, seul le son est
-            envoyé, et il n&apos;est pas conservé. Pas d&apos;attente d&apos;envoi, pas de filigrane, même en
+            pour TikTok, Reels et Shorts directement dans votre navigateur. Pour les sous-titres et les moments forts,
+            seul le son est envoyé, puis son texte est analysé. Pas d&apos;attente d&apos;envoi, pas de filigrane, même en
             gratuit, et des clips qui restent sur votre ordinateur, sans date d&apos;expiration.
           </p>
         </section>

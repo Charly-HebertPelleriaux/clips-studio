@@ -10,3 +10,6 @@ logs-*.txt
 
 # Vidéos de test volumineuses (mesures) : jamais envoyées sur GitHub
 public/samples/test-*
+
+# Fichiers temporaires de l'outil Supabase
+supabase/.temp/

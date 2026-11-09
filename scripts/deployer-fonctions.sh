@@ -15,7 +15,7 @@ cd "$DOSSIER_PROJET" || exit 1
   fi
   echo "Projet : $REF"
   # --yes : confirmation donnée d'avance (le script écrit dans un journal, il ne peut pas demander).
-  npx --no-install supabase functions deploy transcribe --remote="$REF" --use-api --yes \
-    && echo "OK : fonction transcribe en ligne." \
+  npx --no-install supabase functions deploy --remote="$REF" --use-api --yes \
+    && echo "OK : fonctions en ligne." \
     || echo "ECHEC : le deploiement a echoue."
 } 2>&1 | tee "$JOURNAL"

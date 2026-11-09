@@ -12,13 +12,15 @@ interface Props {
   activeId: string | null;
   onSeek: (time: number) => void;
   onSelect: (id: string) => void;
+  /** Moments forts proposés par l'IA, signalés par un trait en haut de la piste. */
+  suggestions?: { start: number; end: number }[];
 }
 
 /**
  * Timeline : clic ou glisser pour se déplacer, flèches du clavier (Maj = 5 s),
  * extraits affichés en orange, nouvel extrait en pointillés.
  */
-export default function Timeline({ duration, time, clips, draft, activeId, onSeek, onSelect }: Props) {
+export default function Timeline({ duration, time, clips, draft, activeId, onSeek, onSelect, suggestions = [] }: Props) {
   const trackRef = useRef<HTMLDivElement>(null);
   const seeking = useRef(false);
   const pct = (t: number) => `${clamp(t / duration, 0, 1) * 100}%`;
@@ -90,6 +92,15 @@ export default function Timeline({ duration, time, clips, draft, activeId, onSee
             style={{ left: pct(draft.start), width: pct(draft.end - draft.start) }}
           />
         )}
+        {/* Moments forts proposés par l'IA. */}
+        {suggestions.map((m) => (
+          <span
+            key={`${m.start}-${m.end}`}
+            aria-hidden="true"
+            className="pointer-events-none absolute top-[3px] h-[3px] rounded-full bg-accent/60"
+            style={{ left: pct(m.start), width: pct(m.end - m.start) }}
+          />
+        ))}
         {/* Points de cadrage de l'extrait actif. */}
         {keyframes.map((k) => (
           <span

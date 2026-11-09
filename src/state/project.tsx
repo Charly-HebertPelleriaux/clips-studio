@@ -119,6 +119,7 @@ type Action =
   | { type: "setPendingResume"; id: string | null }
   | { type: "updateActive"; patch: Partial<Clip> }
   | { type: "addDraft" }
+  | { type: "addClip"; clip: Clip }
   | { type: "removeClip"; id: string }
   | { type: "select"; id: string | null }
   | { type: "setExport"; id: string; state: ExportState | null };
@@ -183,6 +184,10 @@ function reducer(state: ProjectState, action: Action): ProjectState {
       }
       return { ...state, draft: next };
     }
+    case "addClip": {
+      if (validateClip(action.clip, duration).length > 0) return state;
+      return { ...state, clips: [...state.clips, action.clip] };
+    }
     case "addDraft": {
       const draft = state.draft;
       if (!draft || validateClip(draft, duration).length > 0) return state;
@@ -225,6 +230,8 @@ interface ProjectContextValue {
   setResolution: (resolution: Resolution) => void;
   updateActive: (patch: Partial<Clip>) => void;
   addDraft: () => void;
+  /** Ajoute un extrait déjà réglé (ex. : un moment proposé par l'IA). */
+  addClip: (clip: Clip) => void;
   removeClip: (id: string) => void;
   select: (id: string | null) => void;
   /** Exporte un clip ; renvoie l'état final. */
@@ -479,6 +486,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       setResolution: (resolution) => dispatch({ type: "setResolution", resolution }),
       updateActive,
       addDraft: () => dispatch({ type: "addDraft" }),
+      addClip: (clip: Clip) => dispatch({ type: "addClip", clip }),
       removeClip,
       select: (id) => dispatch({ type: "select", id }),
       exportOne,

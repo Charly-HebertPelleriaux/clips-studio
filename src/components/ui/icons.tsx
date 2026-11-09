@@ -168,3 +168,11 @@ export function IconAlert({ className = "h-4 w-4" }: IconProps) {
     </svg>
   );
 }
+
+export function IconSparkle({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M12 3.5 13.8 9a1.5 1.5 0 0 0 1 1l5.7 1.9-5.7 1.9a1.5 1.5 0 0 0-1 1L12 20.5 10.2 14.8a1.5 1.5 0 0 0-1-1L3.5 11.9 9.2 10a1.5 1.5 0 0 0 1-1z" />
+    </svg>
+  );
+}

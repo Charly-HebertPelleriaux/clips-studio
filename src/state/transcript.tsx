@@ -1,15 +1,17 @@
 "use client";
 
 /**
- * Transcription de la vidéo ouverte, partagée par les pages (elle continue si l'on change de page).
- * Au changement de vidéo : on regarde d'abord si ce navigateur l'a déjà transcrite.
+ * Transcription et meilleurs moments de la vidéo ouverte, partagés par les pages
+ * (ils continuent si l'on change de page) et gardés dans ce navigateur.
+ * Au changement de vidéo : on regarde d'abord si ce travail a déjà été fait.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { aiConfigured } from "@/lib/ai/config";
-import { transcribeFile, TranscriptionError, type TranscriptionProgress } from "@/lib/ai/transcribe";
+import { findMoments, MOMENT_LENGTHS, type Moment, type MomentLengthKey } from "@/lib/ai/moments";
+import { transcribeFile, type TranscriptionProgress } from "@/lib/ai/transcribe";
 import { buildCues, type Transcript } from "@/lib/ai/transcript";
 import type { SubtitleCue } from "@/lib/edit-plan";
-import { loadTranscript, saveTranscript, transcriptKey } from "@/lib/storage/transcripts";
+import { loadTranscript, loadValue, saveTranscript, saveValue, transcriptKey } from "@/lib/storage/transcripts";
 import { useProject } from "./project";
 
 export type TranscriptState =
@@ -19,12 +21,27 @@ export type TranscriptState =
   | { status: "done"; transcript: Transcript; cues: SubtitleCue[] }
   | { status: "error"; message: string };
 
+export type AnalysisState =
+  | { status: "idle" }
+  | { status: "running"; step: "transcription" | "analysis" }
+  | { status: "done"; moments: Moment[]; length: MomentLengthKey; createdAt: number }
+  | { status: "error"; message: string };
+
+interface SavedMoments {
+  moments: Moment[];
+  length: MomentLengthKey;
+  createdAt: number;
+}
+
 interface TranscriptContextValue {
   state: TranscriptState;
-  /** Le service de transcription est-il configuré ? */
+  analysis: AnalysisState;
+  /** Les services d'IA sont-ils configurés ? */
   available: boolean;
   start: () => void;
   cancel: () => void;
+  findBestMoments: (length: MomentLengthKey) => void;
+  cancelAnalysis: () => void;
 }
 
 const TranscriptContext = createContext<TranscriptContextValue | null>(null);
@@ -33,40 +50,59 @@ function done(transcript: Transcript): TranscriptState {
   return { status: "done", transcript, cues: buildCues(transcript.words) };
 }
 
+const message = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+
 export function TranscriptProvider({ children }: { children: ReactNode }) {
   const { state: project } = useProject();
   const source = project.source;
   const [state, setState] = useState<TranscriptState>({ status: "idle" });
+  const [analysis, setAnalysis] = useState<AnalysisState>({ status: "idle" });
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const controller = useRef<AbortController | null>(null);
+  /** Transcription en cours, partagée entre « sous-titres » et « meilleurs moments ». */
+  const running = useRef<Promise<Transcript | null> | null>(null);
+  const analysisController = useRef<AbortController | null>(null);
   const key = source ? transcriptKey(source.file, source.info.duration) : null;
 
-  // Nouvelle vidéo : on arrête la transcription en cours et on cherche une transcription déjà faite.
+  // Nouvelle vidéo : on arrête le travail en cours et on cherche ce qui a déjà été fait.
   useEffect(() => {
     controller.current?.abort();
+    analysisController.current?.abort();
     controller.current = null;
+    analysisController.current = null;
+    running.current = null;
+    setAnalysis({ status: "idle" });
     if (!key) {
       setState({ status: "idle" });
       return;
     }
     let cancelled = false;
     setState({ status: "loading" });
-    loadTranscript(key).then((t) => {
-      if (!cancelled) setState(t ? done(t) : { status: "idle" });
+    Promise.all([loadTranscript(key), loadValue<SavedMoments>(`${key}|moments`)]).then(([t, saved]) => {
+      if (cancelled) return;
+      setState(t ? done(t) : { status: "idle" });
+      if (saved) setAnalysis({ status: "done", ...saved });
     });
     return () => {
       cancelled = true;
     };
   }, [key]);
 
-  const start = useCallback(() => {
-    if (!source || !key || controller.current) return;
+  /** Lance la transcription (ou rejoint celle en cours) ; renvoie null si annulée ou en échec. */
+  const transcribe = useCallback((): Promise<Transcript | null> => {
+    const current = stateRef.current;
+    if (current.status === "done") return Promise.resolve(current.transcript);
+    if (running.current) return running.current;
+    if (!source || !key) return Promise.resolve(null);
+
     const ctrl = new AbortController();
     controller.current = ctrl;
     setState({ status: "running", progress: { step: "audio", progress: 0 } });
     // La progression arrive des dizaines de fois par seconde : on ne redessine qu'à chaque pour-cent,
     // sinon l'affichage ralentit l'extraction du son.
     let last = "";
-    transcribeFile(source.file, {
+    const job = transcribeFile(source.file, {
       signal: ctrl.signal,
       onProgress: (progress) => {
         const mark = `${progress.step}:${Math.floor(progress.progress * 100)}:${"chunk" in progress ? progress.chunk : 0}`;
@@ -76,32 +112,91 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
       },
     })
       .then(async (transcript) => {
-        if (ctrl.signal.aborted) return;
+        if (ctrl.signal.aborted) return null;
         await saveTranscript(key, transcript);
         setState(done(transcript));
+        return transcript;
       })
       .catch((e) => {
-        if (ctrl.signal.aborted) return;
+        if (ctrl.signal.aborted) return null;
         console.error(e);
-        setState({
-          status: "error",
-          message: e instanceof TranscriptionError || e instanceof Error ? e.message : "La transcription a échoué.",
-        });
+        setState({ status: "error", message: message(e, "La transcription a échoué.") });
+        return null;
       })
       .finally(() => {
         if (controller.current === ctrl) controller.current = null;
+        running.current = null;
       });
+    running.current = job;
+    return job;
   }, [source, key]);
+
+  const start = useCallback(() => {
+    void transcribe();
+  }, [transcribe]);
 
   const cancel = useCallback(() => {
     controller.current?.abort();
     controller.current = null;
+    running.current = null;
     setState({ status: "idle" });
   }, []);
 
-  useEffect(() => () => controller.current?.abort(), []);
+  const findBestMoments = useCallback(
+    (length: MomentLengthKey) => {
+      if (!source || !key || analysisController.current) return;
+      const ctrl = new AbortController();
+      analysisController.current = ctrl;
+      (async () => {
+        setAnalysis({ status: "running", step: "transcription" });
+        const transcript = await transcribe();
+        if (ctrl.signal.aborted) return;
+        if (!transcript) {
+          setAnalysis({ status: "error", message: "La transcription n'a pas abouti : impossible d'analyser la vidéo." });
+          return;
+        }
+        setAnalysis({ status: "running", step: "analysis" });
+        const moments = await findMoments(transcript.words, {
+          duration: source.info.duration,
+          language: transcript.language,
+          length: MOMENT_LENGTHS[length],
+          signal: ctrl.signal,
+        });
+        if (ctrl.signal.aborted) return;
+        const saved: SavedMoments = { moments, length, createdAt: Date.now() };
+        await saveValue(`${key}|moments`, saved);
+        setAnalysis({ status: "done", ...saved });
+      })()
+        .catch((e) => {
+          if (ctrl.signal.aborted) return;
+          console.error(e);
+          setAnalysis({ status: "error", message: message(e, "L'analyse a échoué.") });
+        })
+        .finally(() => {
+          if (analysisController.current === ctrl) analysisController.current = null;
+        });
+    },
+    [source, key, transcribe],
+  );
 
-  const value = useMemo(() => ({ state, available: aiConfigured, start, cancel }), [state, start, cancel]);
+  const cancelAnalysis = useCallback(() => {
+    analysisController.current?.abort();
+    analysisController.current = null;
+    setAnalysis({ status: "idle" });
+  }, []);
+
+  useEffect(
+    () => () => {
+      controller.current?.abort();
+      analysisController.current?.abort();
+    },
+    [],
+  );
+
+  const value = useMemo(
+    () => ({ state, analysis, available: aiConfigured, start, cancel, findBestMoments, cancelAnalysis }),
+    [state, analysis, start, cancel, findBestMoments, cancelAnalysis],
+  );
   return <TranscriptContext.Provider value={value}>{children}</TranscriptContext.Provider>;
 }
 

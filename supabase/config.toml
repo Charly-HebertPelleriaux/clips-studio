@@ -5,3 +5,6 @@ project_id = "clips-studio"
 # la vérification est faite dans le code (adresse du site, taille, fréquence).
 [functions.transcribe]
 verify_jwt = false
+
+[functions.analyze]
+verify_jwt = false
