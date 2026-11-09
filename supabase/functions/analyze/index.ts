@@ -6,6 +6,7 @@
  * La clé Gemini reste ici, dans les secrets Supabase (GEMINI_API_KEY).
  * Le modèle se change sans toucher au code avec le secret GEMINI_MODEL.
  */
+import { connectedUser, DAILY_LIMITS, recordUsage, usedToday } from "../_shared/account.ts";
 import { corsHeaders, isAllowedOrigin, json, tooManyRequests } from "../_shared/http.ts";
 
 const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
@@ -97,6 +98,24 @@ Deno.serve(async (req) => {
     return json({ error: "Trop d'analyses en peu de temps. Réessayez dans une minute." }, 429, headers);
   }
 
+  // Réservé aux comptes, avec une limite par jour.
+  const userId = await connectedUser(req);
+  if (!userId) return json({ error: "Connectez-vous pour utiliser l'analyse.", code: "auth" }, 401, headers);
+  let used: number;
+  try {
+    used = await usedToday(userId, "analyze");
+  } catch (e) {
+    console.error(e);
+    return json({ error: "Le service de comptes ne répond pas. Réessayez dans un instant." }, 503, headers);
+  }
+  if (used >= DAILY_LIMITS.analyze) {
+    return json(
+      { error: `Limite atteinte : ${DAILY_LIMITS.analyze} analyses sur les dernières 24 h. Réessayez plus tard.`, code: "daily-limit" },
+      429,
+      headers,
+    );
+  }
+
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) return json({ error: "La clé du service d'analyse n'est pas configurée." }, 500, headers);
 
@@ -143,6 +162,7 @@ Deno.serve(async (req) => {
   const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
   try {
     const parsed = JSON.parse(text) as { moments?: unknown[] };
+    await recordUsage(userId, "analyze", 1);
     return json({ model: MODEL, moments: Array.isArray(parsed.moments) ? parsed.moments : [] }, 200, headers);
   } catch {
     console.error("Réponse Gemini illisible", data.candidates?.[0]?.finishReason, text.slice(0, 300));

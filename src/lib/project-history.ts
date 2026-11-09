@@ -1,6 +1,6 @@
 /**
- * Historique des projets, gardé dans le navigateur (localStorage), un par compte :
- * sans compte, rien n'est gardé.
+ * Historique des projets, rattaché au compte (table « projects » de Supabase, voir
+ * lib/cloud-projects.ts) : sans compte, rien n'est gardé.
  *
  * On y enregistre le nom et la taille de la vidéo, ses extraits et ses réglages,
  * jamais la vidéo elle-même. Pour reprendre un projet, l'utilisateur
@@ -88,7 +88,9 @@ export function groupByRecency(list: ProjectRecord[], now: Date): HistoryGroup[]
   return groups.filter((g) => g.items.length > 0);
 }
 
-// ---------- Lecture et écriture dans le navigateur ----------
+// ---------- Ancien historique gardé dans le navigateur ----------
+// Avant l'étape 5.3, l'historique était dans le navigateur (d'abord sans compte, puis par compte).
+// À la connexion, il est envoyé sur le compte puis effacé d'ici : plus rien n'est gardé localement.
 
 function isRecord(x: unknown): x is ProjectRecord {
   const p = x as ProjectRecord;
@@ -102,36 +104,28 @@ function isRecord(x: unknown): x is ProjectRecord {
   );
 }
 
-const userKey = (userId: string) => `${STORE_KEY}:${userId}`;
+function readList(key: string): ProjectRecord[] {
+  const raw = localStorage.getItem(key);
+  const parsed: unknown = raw ? JSON.parse(raw) : [];
+  return Array.isArray(parsed) ? parsed.filter(isRecord) : [];
+}
 
-export function loadProjects(userId: string): ProjectRecord[] {
+/** Projets encore gardés dans ce navigateur pour ce compte (ou sans compte, d'avant les comptes). */
+export function readLocalProjects(userId: string): ProjectRecord[] {
   try {
-    adoptLegacyProjects(userId);
-    const raw = localStorage.getItem(userKey(userId));
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed)
-      ? parsed.filter(isRecord).sort((a, b) => b.updatedAt - a.updatedAt)
-      : [];
+    const list = [...readList(`${STORE_KEY}:${userId}`), ...readList(STORE_KEY)];
+    return list.filter((p, i) => list.findIndex((q) => q.id === p.id) === i);
   } catch {
     return [];
   }
 }
 
-/**
- * Avant les comptes, l'historique n'appartenait à personne : à la première connexion
- * dans ce navigateur, il est rattaché au compte (puis l'ancien emplacement est vidé).
- */
-function adoptLegacyProjects(userId: string) {
-  const legacy = localStorage.getItem(STORE_KEY);
-  if (legacy === null) return;
-  if (localStorage.getItem(userKey(userId)) === null) localStorage.setItem(userKey(userId), legacy);
-  localStorage.removeItem(STORE_KEY);
-}
-
-export function storeProjects(userId: string, list: ProjectRecord[]) {
+/** Efface l'ancien historique local, une fois envoyé sur le compte. */
+export function clearLocalProjects(userId: string) {
   try {
-    localStorage.setItem(userKey(userId), JSON.stringify(list.slice(0, MAX_PROJECTS)));
+    localStorage.removeItem(`${STORE_KEY}:${userId}`);
+    localStorage.removeItem(STORE_KEY);
   } catch {
-    /* stockage indisponible (navigation privée…) : l'historique ne sera pas gardé */
+    /* rien à faire */
   }
 }

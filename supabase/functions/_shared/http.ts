@@ -1,9 +1,9 @@
 /**
  * Outils communs aux fonctions serveur : origines autorisées (CORS) et réponses JSON.
  *
- * Tant que les comptes n'existent pas (phase 5), seule l'adresse du site peut appeler
- * les fonctions depuis un navigateur. Ce n'est pas une protection absolue (un programme
- * peut imiter l'adresse), d'où les limites de taille et de fréquence en plus.
+ * Seule l'adresse du site peut appeler les fonctions depuis un navigateur. Ce n'est pas une
+ * protection absolue (un programme peut imiter l'adresse) : la vraie protection est le compte
+ * (voir account.ts), avec en plus des limites de taille et de fréquence.
  */
 
 const allowed = (Deno.env.get("ALLOWED_ORIGINS") ?? "http://localhost:3000")

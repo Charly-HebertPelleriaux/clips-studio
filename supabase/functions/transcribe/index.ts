@@ -5,6 +5,7 @@
  * La clé Groq reste ici, dans les secrets Supabase (GROQ_API_KEY) : jamais dans le site.
  * Groq ne conserve pas le son par défaut ; cette fonction ne l'enregistre nulle part.
  */
+import { connectedUser, DAILY_LIMITS, recordUsage, usedToday } from "../_shared/account.ts";
 import { corsHeaders, isAllowedOrigin, json, tooManyRequests } from "../_shared/http.ts";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
@@ -31,6 +32,29 @@ Deno.serve(async (req) => {
   if (!isAllowedOrigin(origin)) return json({ error: "Origine non autorisée." }, 403, headers);
   if (tooManyRequests(req, 30)) {
     return json({ error: "Trop de demandes en peu de temps. Réessayez dans une minute." }, 429, headers);
+  }
+
+  // Réservé aux comptes, avec une limite par jour.
+  const userId = await connectedUser(req);
+  if (!userId) {
+    return json({ error: "Connectez-vous pour utiliser la transcription.", code: "auth" }, 401, headers);
+  }
+  let used: number;
+  try {
+    used = await usedToday(userId, "transcribe");
+  } catch (e) {
+    console.error(e);
+    return json({ error: "Le service de comptes ne répond pas. Réessayez dans un instant." }, 503, headers);
+  }
+  if (used >= DAILY_LIMITS.transcribe) {
+    return json(
+      {
+        error: `Limite atteinte : ${DAILY_LIMITS.transcribe / 3600} h de son transcrites sur les dernières 24 h. Réessayez plus tard.`,
+        code: "daily-limit",
+      },
+      429,
+      headers,
+    );
   }
 
   const key = Deno.env.get("GROQ_API_KEY");
@@ -81,6 +105,8 @@ Deno.serve(async (req) => {
     words?: GroqWord[];
     segments?: GroqSegment[];
   };
+  const lastEnd = data.segments?.length ? data.segments[data.segments.length - 1].end : 0;
+  await recordUsage(userId, "transcribe", Math.max(0, Math.round(data.duration ?? lastEnd ?? 0)));
   return json(
     {
       language: data.language ?? null,

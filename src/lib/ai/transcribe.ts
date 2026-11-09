@@ -4,7 +4,7 @@
  * Seul le son compressé quitte l'ordinateur ; la vidéo, jamais.
  */
 import { extractAudioChunks } from "../video/extract-audio";
-import { aiConfigured, functionHeaders, functionUrl } from "./config";
+import { aiConfigured, functionHeaders, functionUrl, SESSION_EXPIRED } from "./config";
 import { detectLanguage, mergeChunks, type ChunkResult, type Transcript } from "./transcript";
 
 export class TranscriptionError extends Error {}
@@ -39,7 +39,7 @@ async function sendChunk(blob: Blob, name: string, signal?: AbortSignal, attempt
   body.append("file", blob, name);
   let res: Response;
   try {
-    res = await fetch(functionUrl("transcribe"), { method: "POST", headers: functionHeaders(), body, signal });
+    res = await fetch(functionUrl("transcribe"), { method: "POST", headers: await functionHeaders(), body, signal });
   } catch {
     if (signal?.aborted) throw new TranscriptionError("Transcription annulée.");
     if (attempt < RETRY_DELAYS_MS.length) {
@@ -56,11 +56,14 @@ async function sendChunk(blob: Blob, name: string, signal?: AbortSignal, attempt
   }
   const data = (await res.json().catch(() => ({}))) as {
     error?: string;
+    code?: string;
     retryAfter?: string | null;
     language?: string | null;
     words?: ChunkResult["words"];
     segments?: ChunkResult["segments"];
   };
+  if (res.status === 401) throw new TranscriptionError(SESSION_EXPIRED);
+  if (res.status === 429 && data.code === "daily-limit" && data.error) throw new TranscriptionError(data.error);
   if (res.status === 429) {
     const seconds = Number(data.retryAfter ?? 20);
     if (attempt < 2 && seconds <= MAX_RETRY_WAIT_SECONDS) {

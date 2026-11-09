@@ -4,7 +4,7 @@
  * Les fonctions de cette partie sont « pures » (tests/moments.test.ts).
  */
 import type { LanguageCode } from "../languages";
-import { aiConfigured, functionHeaders, functionUrl } from "./config";
+import { aiConfigured, functionHeaders, functionUrl, SESSION_EXPIRED } from "./config";
 import { buildCues, type TranscriptWord } from "./transcript";
 
 export interface Moment {
@@ -115,10 +115,11 @@ export async function findMoments(
   if (lines.length === 0) throw new MomentsError("La transcription est vide : aucune parole détectée.");
   const count = momentCount(options.duration);
 
+  const headers = { ...(await functionHeaders()), "Content-Type": "application/json" };
   const send = () =>
     fetch(functionUrl("analyze"), {
       method: "POST",
-      headers: { ...functionHeaders(), "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         language: options.language,
         duration: options.duration,
@@ -145,6 +146,7 @@ export async function findMoments(
   }
   if (!res) throw new MomentsError("Connexion impossible au service d'analyse. Vérifiez votre connexion Internet.");
   const data = (await res.json().catch(() => ({}))) as { error?: string; moments?: unknown[] };
+  if (res.status === 401) throw new MomentsError(SESSION_EXPIRED);
   if ([500, 502, 503, 504].includes(res.status)) {
     throw new MomentsError("Le service d'analyse est indisponible pour le moment (surcharge ou panne). Réessayez dans quelques minutes.");
   }

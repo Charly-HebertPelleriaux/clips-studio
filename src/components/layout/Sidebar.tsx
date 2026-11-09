@@ -24,7 +24,7 @@ interface Props {
  */
 export default function Sidebar({ variant, collapsed = false, onToggleCollapse, onClose }: Props) {
   const router = useRouter();
-  const { state, history, busy, close, setPendingResume, deleteFromHistory } = useProject();
+  const { state, history, historySync, busy, close, setPendingResume, deleteFromHistory } = useProject();
   const { status: account, user, available: accountsAvailable, requireAccount, signOut } = useAuth();
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [now, setNow] = useState<Date | null>(null);
@@ -114,6 +114,8 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
               </button>
             )}
           </div>
+        ) : history.length === 0 && historySync === "loading" ? (
+          <p className="px-2.5 text-xs text-subtle">Chargement de vos projets…</p>
         ) : history.length === 0 ? (
           account === "signed-in" && (
             <div className="mx-1 rounded-xl border border-dashed border-line px-3 py-4">
@@ -209,7 +211,11 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
             <span className="block truncate text-[13px] text-fg" title={user.email}>
               {user.email}
             </span>
-            <span className="block text-[11px] text-subtle">Les vidéos ne sont jamais enregistrées.</span>
+            <span className={`block text-[11px] ${historySync === "error" ? "text-warning" : "text-subtle"}`}>
+              {historySync === "error"
+                ? "Historique non synchronisé (connexion ?)"
+                : "Les vidéos ne sont jamais enregistrées."}
+            </span>
           </span>
           <button
             type="button"

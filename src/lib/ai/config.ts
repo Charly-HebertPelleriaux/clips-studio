@@ -12,6 +12,19 @@ export function functionUrl(name: string): string {
   return `${SUPABASE_URL}/functions/v1/${name}`;
 }
 
-export function functionHeaders(): Record<string, string> {
-  return { apikey: SUPABASE_PUBLISHABLE_KEY };
+/**
+ * En-têtes des appels aux fonctions serveur : clé publique + jeton du compte connecté
+ * (les fonctions d'IA refusent les visiteurs sans compte).
+ */
+export async function functionHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { apikey: SUPABASE_PUBLISHABLE_KEY };
+  // Chargé à la demande : évite une dépendance circulaire et garde ce module testable seul.
+  const { getSupabase } = await import("@/lib/auth/client");
+  const session = (await getSupabase()?.auth.getSession())?.data.session;
+  if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+  return headers;
 }
+
+/** Messages communs aux fonctions d'IA. */
+export const SESSION_EXPIRED =
+  "Votre session a expiré ou vous n'êtes plus connecté : reconnectez-vous (en bas de la barre latérale).";

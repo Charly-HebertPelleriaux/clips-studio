@@ -39,11 +39,12 @@ import { ExportError, exportClip } from "@/lib/video/export-clip";
 import { recordClipExported } from "@/lib/visit-history";
 import { anonymousExportsLeft, countAnonymousExport } from "@/lib/anonymous-usage";
 import { useAuth } from "@/state/auth";
+import { deleteProjects, fetchProjects, saveProjects } from "@/lib/cloud-projects";
 import {
+  clearLocalProjects,
   findMatching,
-  loadProjects,
+  readLocalProjects,
   removeProject,
-  storeProjects,
   upsertProject,
   type ProjectRecord,
 } from "@/lib/project-history";
@@ -240,8 +241,10 @@ interface ProjectContextValue {
   exportOne: (id: string) => Promise<ExportState | null>;
   exportAll: () => Promise<void>;
   cancelExport: (id: string) => void;
-  /** Projets enregistrés dans ce navigateur, du plus récent au plus ancien. */
+  /** Projets du compte, du plus récent au plus ancien (vide sans compte). */
   history: ProjectRecord[];
+  /** État de l'envoi de l'historique sur le compte. */
+  historySync: HistorySync;
   /** Projet de l'historique en attente de reprise (vidéo à resélectionner). */
   pendingResume: ProjectRecord | null;
   setPendingResume: (id: string | null) => void;
@@ -253,6 +256,8 @@ interface ProjectContextValue {
   removeImport: (id: string) => void;
 }
 
+export type HistorySync = "ok" | "loading" | "error";
+
 const ProjectContext = createContext<ProjectContextValue | null>(null);
 
 export function ProjectProvider({ children }: { children: ReactNode }) {
@@ -261,18 +266,61 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   stateRef.current = state;
   const controllers = useRef(new Map<string, AbortController>());
 
-  // ---------- Historique des projets (dans ce navigateur, uniquement avec un compte) ----------
+  // ---------- Historique des projets (sur le compte ; sans compte, rien n'est gardé) ----------
   const { user, requireAccount } = useAuth();
   const userId = user?.id ?? null;
   const userIdRef = useRef(userId);
   userIdRef.current = userId;
   const [history, setHistory] = useState<ProjectRecord[]>([]);
+  const [historySync, setHistorySync] = useState<HistorySync>("ok");
   const historyRef = useRef(history);
   historyRef.current = history;
+
+  /** Envoie une modification de l'historique au compte ; signale l'échec (hors ligne…) sans bloquer. */
+  const sync = useCallback((owner: string, job: () => Promise<void>) => {
+    job()
+      .then(() => userIdRef.current === owner && setHistorySync("ok"))
+      .catch((e) => {
+        console.error(e);
+        if (userIdRef.current === owner) setHistorySync("error");
+      });
+  }, []);
+
   useEffect(() => {
-    const list = userId ? loadProjects(userId) : [];
-    historyRef.current = list;
-    setHistory(list);
+    historyRef.current = [];
+    setHistory([]);
+    if (!userId) {
+      setHistorySync("ok");
+      return;
+    }
+    let cancelled = false;
+    setHistorySync("loading");
+    (async () => {
+      let list = await fetchProjects();
+      // Ancien historique gardé dans ce navigateur : envoyé sur le compte, puis effacé d'ici.
+      const local = readLocalProjects(userId).filter(
+        (p) => !list.some((q) => q.id === p.id && q.updatedAt >= p.updatedAt),
+      );
+      if (local.length > 0) {
+        await saveProjects(userId, local);
+        clearLocalProjects(userId);
+        for (const p of local) list = upsertProject(list, p);
+      } else {
+        clearLocalProjects(userId);
+      }
+      if (cancelled) return;
+      // Garder ce qui a été enregistré pendant le chargement (projet ouvert juste avant).
+      for (const p of historyRef.current) list = upsertProject(list, p);
+      historyRef.current = list;
+      setHistory(list);
+      setHistorySync("ok");
+    })().catch((e) => {
+      console.error(e);
+      if (!cancelled) setHistorySync("error");
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [userId]);
 
   // Enregistre le projet ouvert dès qu'il a au moins un extrait, puis à chaque changement.
@@ -302,9 +350,14 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         updatedAt: now,
       };
       const next = upsertProject(historyRef.current, record);
+      // Projets trop anciens retirés de la liste (au-delà du maximum) : retirés du compte aussi.
+      const dropped = historyRef.current.filter((p) => !next.some((q) => q.id === p.id)).map((p) => p.id);
       historyRef.current = next; // à jour tout de suite pour la vidéo ouverte juste après
-      storeProjects(userId, next);
       setHistory(next);
+      sync(userId, async () => {
+        await saveProjects(userId, [record]);
+        await deleteProjects(dropped);
+      });
     };
     pendingSave.current = save;
     const timer = setTimeout(save, 400);
@@ -319,15 +372,17 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     state.resolution,
     doneCount,
     userId,
+    sync,
   ]);
 
   const deleteFromHistory = useCallback((id: string) => {
     const owner = userIdRef.current;
     if (!owner) return;
     const next = removeProject(historyRef.current, id);
-    storeProjects(owner, next);
+    historyRef.current = next;
     setHistory(next);
-  }, []);
+    sync(owner, () => deleteProjects([id]));
+  }, [sync]);
 
   // Évite de perdre son travail par un rechargement ou une fermeture d'onglet accidentels.
   const hasWork =
@@ -513,6 +568,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       exportAll,
       cancelExport: (id) => controllers.current.get(id)?.abort(),
       history,
+      historySync,
       pendingResume: state.pendingResumeId
         ? (history.find((p) => p.id === state.pendingResumeId) ?? null)
         : null,
@@ -532,6 +588,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     exportOne,
     exportAll,
     history,
+    historySync,
     deleteFromHistory,
     imports,
     addImports,

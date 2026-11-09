@@ -82,3 +82,27 @@ test("les périodes vides ne sont pas affichées", () => {
   const groups = groupByRecency([record("x", now.getTime() - 3 * DAY)], now);
   assert.deepEqual(groups.map((g) => g.label), ["7 derniers jours"]);
 });
+
+test("historique sur le compte : un projet fait l'aller-retour vers la base sans rien perdre", async () => {
+  const { toRow, fromRow } = await import("../src/lib/cloud-projects-mapping");
+  const record = {
+    id: "ab12cd34",
+    name: "interview.mp4",
+    size: 123456789,
+    duration: 3600.5,
+    language: "auto" as const,
+    defaultAspect: "9:16" as const,
+    resolution: "720p" as const,
+    clips: [{ id: "c1", start: 10, end: 40, aspect: "9:16" as const, framing: { mode: "manual" as const, x: 0.3, y: 0.5 } }],
+    exportedCount: 2,
+    createdAt: Date.parse("2026-11-09T08:00:00.000Z"),
+    updatedAt: Date.parse("2026-11-09T09:30:00.000Z"),
+  };
+  const row = toRow(record);
+  assert.equal(row.updated_at, "2026-11-09T09:30:00.000Z");
+  assert.deepEqual(fromRow(JSON.parse(JSON.stringify(row))), record);
+  // Ligne incomplète (ancienne version) : valeurs par défaut sûres.
+  const partial = fromRow({ ...row, data: {} });
+  assert.deepEqual(partial.clips, []);
+  assert.equal(partial.defaultAspect, "9:16");
+});
