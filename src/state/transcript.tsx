@@ -45,6 +45,8 @@ interface TranscriptContextValue {
   available: boolean;
   /** La vidéo ouverte a-t-elle du son ? Sans son : ni sous-titres, ni moments forts. */
   hasAudio: boolean;
+  /** Les résultats déjà enregistrés pour cette vidéo ont été cherchés (évite de relancer une analyse). */
+  ready: boolean;
   start: () => void;
   cancel: () => void;
   findBestMoments: (length: MomentLengthKey) => void;
@@ -74,6 +76,8 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
   /** Raison du dernier échec de transcription, reprise par l'analyse des moments forts. */
   const lastError = useRef<{ message: string; offer: boolean } | null>(null);
   const key = source ? transcriptKey(source.file, source.info.duration) : null;
+  /** Vidéo dont les résultats enregistrés ont été cherchés. */
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const hasAudio = Boolean(source?.info.hasAudio);
 
   // Nouvelle vidéo : on arrête le travail en cours et on cherche ce qui a déjà été fait.
@@ -84,6 +88,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     analysisController.current = null;
     running.current = null;
     setAnalysis({ status: "idle" });
+    setLoadedKey(null);
     if (!key) {
       setState({ status: "idle" });
       return;
@@ -94,6 +99,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
       if (cancelled) return;
       setState(t ? done(t) : { status: "idle" });
       if (saved) setAnalysis({ status: "done", ...saved });
+      setLoadedKey(key);
     });
     return () => {
       cancelled = true;
@@ -219,9 +225,10 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const ready = key !== null && loadedKey === key;
   const value = useMemo(
-    () => ({ state, analysis, available: aiConfigured, hasAudio, start, cancel, findBestMoments, cancelAnalysis }),
-    [state, analysis, hasAudio, start, cancel, findBestMoments, cancelAnalysis],
+    () => ({ state, analysis, available: aiConfigured, hasAudio, ready, start, cancel, findBestMoments, cancelAnalysis }),
+    [state, analysis, hasAudio, ready, start, cancel, findBestMoments, cancelAnalysis],
   );
   return <TranscriptContext.Provider value={value}>{children}</TranscriptContext.Provider>;
 }

@@ -1,0 +1,114 @@
+/**
+ * Parcours de l'application : Analyse → Résultats → Montage → Export.
+ *
+ * Règles d'accès (décision du 9 novembre 2026, soir) :
+ * - sans compte : importer et analyser une vidéo (vérification dans le navigateur), voir la page
+ *   Résultats et les clips déjà détectés ; PAS de montage, PAS d'export, pas d'IA ;
+ * - avec un compte : détection des clips par l'IA, montage, export, historique.
+ *
+ * Côté serveur, les fonctions d'IA (transcription, analyse) et l'historique (base Supabase)
+ * refusent les visiteurs sans compte. Le montage et l'export, eux, tournent dans le navigateur :
+ * ils sont réservés aux comptes par l'application (pages gardées, export refusé).
+ *
+ * Toutes les fonctions ici sont « pures » (tests/journey.test.ts).
+ */
+import { createClip, HOOK_MAX_LENGTH, overlappingClip, type AspectRatio, type Clip, type SubtitleCue } from "./edit-plan";
+
+export type AccountStatus = "loading" | "signed-out" | "signed-in";
+
+/** Pages du parcours. « account » : réservée aux comptes. */
+export const ROUTE_ACCESS = {
+  "/resultats": "public",
+  "/studio": "account",
+  "/clips": "account",
+} as const;
+export type JourneyRoute = keyof typeof ROUTE_ACCESS;
+
+/** Peut-on afficher cette page ? « wait » tant que l'état du compte n'est pas connu. */
+export function routeAccess(route: JourneyRoute, status: AccountStatus): "allow" | "wait" | "sign-in" {
+  if (ROUTE_ACCESS[route] === "public") return "allow";
+  if (status === "loading") return "wait";
+  return status === "signed-in" ? "allow" : "sign-in";
+}
+
+export type StepKey = "results" | "edit" | "export";
+
+/**
+ * Étape verrouillée ? Renvoie la raison (affichée au survol) et si une connexion la débloque.
+ * Ordre des vérifications : vidéo, compte, extraits.
+ */
+export function stepLock(
+  step: StepKey,
+  ctx: { hasVideo: boolean; clipCount: number; status: AccountStatus },
+): { reason: string; signIn: boolean } | null {
+  if (!ctx.hasVideo) return { reason: "Importez d'abord une vidéo", signIn: false };
+  if (step === "results") return null;
+  if (ctx.status !== "signed-in") return { reason: "Connectez-vous pour monter et exporter (gratuit)", signIn: true };
+  if (step === "export" && ctx.clipCount === 0) return { reason: "Ajoutez d'abord un extrait", signIn: false };
+  return null;
+}
+
+/** Après « Analyser » : la reprise d'un projet retourne au montage, sinon on montre les résultats. */
+export function destinationAfterImport(resumingProject: boolean): "/studio" | "/resultats" {
+  return resumingProject ? "/studio" : "/resultats";
+}
+
+/**
+ * Lancer la détection des clips automatiquement sur la page Résultats ?
+ * Une seule fois par vidéo, avec un compte, quand les résultats déjà enregistrés ont été cherchés
+ * (`ready`) et qu'il n'y en a pas : jamais de nouvelle analyse inutile.
+ */
+export function shouldAutoDetect(ctx: {
+  status: AccountStatus;
+  ready: boolean;
+  analysis: "idle" | "running" | "done" | "error";
+  hasAudio: boolean;
+  aiAvailable: boolean;
+  alreadyStartedForVideo: boolean;
+}): boolean {
+  return (
+    ctx.status === "signed-in" &&
+    ctx.ready &&
+    ctx.analysis === "idle" &&
+    ctx.hasAudio &&
+    ctx.aiAvailable &&
+    !ctx.alreadyStartedForVideo
+  );
+}
+
+/** Moment proposé par l'IA (le strict nécessaire pour créer un extrait). */
+export interface MomentLike {
+  start: number;
+  end: number;
+  hook: string;
+}
+
+/** Même passage qu'un extrait existant (à 50 ms près). */
+export const sameRange = (a: { start: number; end: number }, b: { start: number; end: number }) =>
+  Math.abs(a.start - b.start) < 0.05 && Math.abs(a.end - b.end) < 0.05;
+
+/**
+ * Que faire quand on choisit un moment : rouvrir l'extrait qui existe déjà, ouvrir l'extrait qui
+ * occupe ce passage (deux extraits ne se chevauchent jamais), ou créer un nouvel extrait.
+ */
+export function momentAction(
+  m: MomentLike,
+  clips: Clip[],
+): { kind: "existing"; clipId: string; number: number } | { kind: "overlap"; clipId: string; number: number } | { kind: "create" } {
+  const i = clips.findIndex((c) => sameRange(c, m));
+  if (i >= 0) return { kind: "existing", clipId: clips[i].id, number: i + 1 };
+  const overlap = overlappingClip(m, clips);
+  if (overlap) return { kind: "overlap", clipId: overlap.clip.id, number: overlap.number };
+  return { kind: "create" };
+}
+
+/**
+ * Extrait prérempli à partir d'un moment : bornes, accroche (en haut, tout le clip) et, si la
+ * transcription est là, sous-titres karaoké du passage.
+ */
+export function clipFromMoment(m: MomentLike, aspect: AspectRatio, cues: SubtitleCue[] | null): Clip {
+  const clip = createClip(m.start, m.end, aspect);
+  if (m.hook.trim()) clip.hook = { text: m.hook.trim().slice(0, HOOK_MAX_LENGTH), position: "top", duration: null };
+  if (cues) clip.subtitles = { style: "karaoke", cues: cues.filter((c) => c.end > m.start && c.start < m.end) };
+  return clip;
+}

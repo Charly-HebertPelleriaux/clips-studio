@@ -39,7 +39,6 @@ import type { VideoInfo } from "@/lib/video/probe";
 import { keepScreenAwake } from "@/lib/video/capabilities";
 import { ExportError, exportClip } from "@/lib/video/export-clip";
 import { recordClipExported } from "@/lib/visit-history";
-import { anonymousExportsLeft, countAnonymousExport } from "@/lib/anonymous-usage";
 import { useAuth } from "@/state/auth";
 import { deleteProjects, fetchProjects, saveProjects } from "@/lib/cloud-projects";
 import {
@@ -558,9 +557,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     const index = clips.findIndex((c) => c.id === id);
     const clip = clips[index];
     if (!source || !clip) return null;
-    // Sans compte : un seul export, puis on propose de se connecter (gratuit).
-    if (!userIdRef.current && anonymousExportsLeft() <= 0) {
-      requireAccount("Export gratuit utilisé : connectez-vous pour continuer.");
+    // Export réservé aux comptes (la page Exporter est déjà gardée ; ceci couvre tout autre appel).
+    if (!userIdRef.current) {
+      requireAccount("Connectez-vous pour exporter vos clips : c'est gratuit.");
       return null;
     }
 
@@ -580,7 +579,6 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           dispatch({ type: "setExport", id, state: { status: "running", progress } }),
       });
       recordClipExported();
-      if (!userIdRef.current) countAnonymousExport();
       result = {
         status: "done",
         url: URL.createObjectURL(r.blob),

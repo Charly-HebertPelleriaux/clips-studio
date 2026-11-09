@@ -1,0 +1,65 @@
+"use client";
+
+/**
+ * Passer d'un moment proposé par l'IA à un extrait du montage, en un geste.
+ * Utilisé par la page Résultats (monter, exporter, tout exporter) et par le panneau
+ * « Moments forts » du studio. Règles (pures, testées) dans lib/journey.ts.
+ */
+import { useCallback } from "react";
+import type { Moment } from "@/lib/ai/moments";
+import { overlapError, validateClip, type Clip } from "@/lib/edit-plan";
+import { clipFromMoment, momentAction } from "@/lib/journey";
+import { useProject } from "./project";
+import { useTranscript } from "./transcript";
+
+export function useMomentClips() {
+  const { state, addClip, select } = useProject();
+  const { state: transcript } = useTranscript();
+  const aspect = state.draft?.aspect ?? state.defaultAspect;
+  const cues = transcript.status === "done" ? transcript.cues : null;
+
+  /** Ce que le clic ferait : rouvrir un extrait existant, celui qui occupe le passage, ou en créer un. */
+  const actionFor = useCallback((m: Moment) => momentAction(m, state.clips), [state.clips]);
+
+  /**
+   * Extrait correspondant au moment, tel qu'il sera exporté : l'extrait existant (avec les
+   * réglages faits dans le montage), sinon l'extrait prérempli qui serait créé (accroche,
+   * sous-titres karaoké, format 9:16 par défaut).
+   */
+  const clipFor = useCallback(
+    (m: Moment): Clip => {
+      const action = momentAction(m, state.clips);
+      if (action.kind !== "create") return state.clips.find((c) => c.id === action.clipId)!;
+      return clipFromMoment(m, aspect, cues);
+    },
+    [state.clips, aspect, cues],
+  );
+
+  /**
+   * Garantit qu'un extrait existe pour ce moment et renvoie son identifiant (null si le passage
+   * ne peut pas devenir un extrait). `select` : l'ouvrir dans le montage.
+   */
+  const ensureClip = useCallback(
+    (m: Moment, options: { select?: boolean } = {}): string | null => {
+      const action = momentAction(m, state.clips);
+      if (action.kind !== "create") {
+        if (options.select) select(action.clipId);
+        return action.clipId;
+      }
+      const clip = clipFromMoment(m, aspect, cues);
+      const duration = state.source?.info.duration ?? 0;
+      if (validateClip(clip, duration).length > 0 || overlapError(clip, state.clips)) return null;
+      addClip(clip, { select: options.select });
+      return clip.id;
+    },
+    [state.clips, state.source, aspect, cues, addClip, select],
+  );
+
+  /**
+   * Ouvre le moment dans le montage : l'extrait existant est sélectionné, sinon un nouvel extrait
+   * prérempli (bornes, accroche, sous-titres karaoké) est créé et sélectionné. Aucune nouvelle analyse.
+   */
+  const openMoment = useCallback((m: Moment) => void ensureClip(m, { select: true }), [ensureClip]);
+
+  return { actionFor, clipFor, ensureClip, openMoment };
+}

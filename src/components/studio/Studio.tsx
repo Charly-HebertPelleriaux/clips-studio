@@ -6,11 +6,12 @@ import { IconFilm, IconPauseFill, IconPlayFill } from "@/components/ui/icons";
 import { t } from "@/i18n";
 import { cuesInRange } from "@/lib/ai/transcript";
 import type { Moment } from "@/lib/ai/moments";
-import { clamp, createClip, framingAt, HOOK_MAX_LENGTH, overlappingClip, setFramingAt } from "@/lib/edit-plan";
+import { clamp, framingAt, setFramingAt } from "@/lib/edit-plan";
 import { formatTime } from "@/lib/time";
 import { useProject } from "@/state/project";
 import { useAuth } from "@/state/auth";
 import { useTranscript } from "@/state/transcript";
+import { useMomentClips } from "@/state/useMomentClips";
 import { useIsMac, useShortcuts } from "@/state/useShortcuts";
 import { withShortcut } from "@/lib/shortcuts";
 import ClipEditor from "./ClipEditor";
@@ -32,7 +33,6 @@ export default function Studio() {
     activeErrors,
     updateActive,
     addDraft,
-    addClip,
     removeClip,
     select,
   } = useProject();
@@ -102,6 +102,15 @@ export default function Studio() {
     setTime(at);
   }, []);
 
+  // Arrivée sur le studio avec un extrait choisi (depuis les Résultats, l'export ou l'historique) :
+  // la tête de lecture et la timeline se placent sur son début.
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current || !activeClip) return;
+    arrived.current = true;
+    if (activeId) seek(activeClip.start);
+  }, [activeClip, activeId, seek]);
+
   /** Avance ou recule de quelques secondes (flèches du clavier), comme la timeline. */
   const seekBy = useCallback(
     (delta: number) => {
@@ -134,19 +143,17 @@ export default function Studio() {
    * Moment proposé par l'IA → extrait prêt, ouvert tout de suite dans l'éditeur :
    * bornes, accroche (champ « Accroche » rempli) et sous-titres karaoké (si transcription).
    */
+  const { actionFor, openMoment } = useMomentClips();
   const addMoment = (m: Moment) => {
-    const clip = createClip(m.start, m.end, draft?.aspect ?? state.defaultAspect);
-    if (m.hook) clip.hook = { text: m.hook.slice(0, HOOK_MAX_LENGTH), position: "top", duration: null };
-    if (transcript.status === "done") {
-      clip.subtitles = { style: "karaoke", cues: cuesInRange(transcript.cues, m.start, m.end) };
-    }
-    addClip(clip, { select: true });
+    openMoment(m);
     seek(m.start);
   };
   /** Numéro de l'extrait que ce moment chevaucherait (ajout impossible), sinon null. */
-  const conflictOf = (m: Moment) => (isAdded(m) ? null : (overlappingClip(m, clips)?.number ?? null));
-  const isAdded = (m: Moment) =>
-    clips.some((c) => Math.abs(c.start - m.start) < 0.05 && Math.abs(c.end - m.end) < 0.05);
+  const conflictOf = (m: Moment) => {
+    const a = actionFor(m);
+    return a.kind === "overlap" ? a.number : null;
+  };
+  const isAdded = (m: Moment) => actionFor(m).kind === "existing";
 
   const selectClip = (id: string) => {
     select(id);

@@ -5,15 +5,17 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import Logo from "@/components/Logo";
 import { IconFilm } from "@/components/ui/icons";
-import { APP_STEPS, type StepKey } from "@/config/navigation";
+import { APP_STEPS } from "@/config/navigation";
 import { t } from "@/i18n";
+import { stepLock } from "@/lib/journey";
 import { formatTime } from "@/lib/time";
+import { useAuth } from "@/state/auth";
 import { useProject } from "@/state/project";
 import BrowserNotice from "./BrowserNotice";
 import SidebarFrame, { MenuButton } from "./SidebarFrame";
 
 /**
- * Cadre des pages de travail (Monter, Exporter) :
+ * Cadre des pages de travail (Clips détectés, Monter, Exporter) :
  * barre latérale + en-tête avec les étapes du parcours.
  */
 export default function AppShell({ children }: { children: ReactNode }) {
@@ -34,13 +36,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
 function WorkHeader() {
   const pathname = usePathname();
   const { state, busy, currentTitle } = useProject();
+  const { status: account, requireAccount } = useAuth();
   const { source, clips } = state;
-
-  const lockReason = (key: StepKey): string | null => {
-    if (!source) return t.steps.lockedNoVideo;
-    if (key === "export" && clips.length === 0) return t.steps.lockedNoClip;
-    return null;
-  };
 
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur-md">
@@ -55,7 +52,7 @@ function WorkHeader() {
           <ol className="flex items-center gap-1">
             {APP_STEPS.map((step, i) => {
               const current = pathname.startsWith(step.href);
-              const locked = lockReason(step.key);
+              const lock = stepLock(step.key, { hasVideo: Boolean(source), clipCount: clips.length, status: account });
               const label = (
                 <>
                   <span
@@ -77,8 +74,18 @@ function WorkHeader() {
               return (
                 <li key={step.key} className="flex items-center gap-1">
                   {i > 0 && <span aria-hidden="true" className="h-px w-3 bg-line-strong sm:w-5" />}
-                  {locked ? (
-                    <span title={locked} aria-disabled="true" className={`${base} cursor-not-allowed text-subtle/70`}>
+                  {lock?.signIn ? (
+                    // Réservé aux comptes : le clic ouvre la fenêtre de connexion.
+                    <button
+                      type="button"
+                      title={lock.reason}
+                      onClick={() => requireAccount(lock.reason)}
+                      className={`${base} text-subtle hover:text-fg`}
+                    >
+                      {label}
+                    </button>
+                  ) : lock ? (
+                    <span title={lock.reason} aria-disabled="true" className={`${base} cursor-not-allowed text-subtle/70`}>
                       {label}
                     </span>
                   ) : (

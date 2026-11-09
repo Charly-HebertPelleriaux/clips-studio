@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { PRODUCT } from "@/config/product";
 import { fileKey } from "@/lib/video-files";
+import { destinationAfterImport } from "@/lib/journey";
 import { probeVideo, VideoReadError } from "@/lib/video/probe";
 import { useProject, type ImportedVideo } from "./project";
 
@@ -18,8 +19,8 @@ export async function loadSampleFile(): Promise<File> {
 
 export type AnalysisResult =
   | { status: "error"; message: string }
-  /** Une vidéo est ouverte : on va au studio. */
-  | { status: "done"; destination: "/studio" };
+  /** Une vidéo est ouverte : on va aux résultats (ou au montage pour reprendre un projet). */
+  | { status: "done"; destination: "/studio" | "/resultats" };
 
 function newId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -29,8 +30,8 @@ function newId(): string {
 
 /**
  * « Analyser les vidéos » : lit chaque fichier dans le navigateur (durée, image, son)
- * et écarte ceux qui ne sont pas lisibles. Rien n'est envoyé sur un serveur.
- * La détection des meilleurs moments par l'IA viendra s'ajouter ici (étape 4).
+ * et écarte ceux qui ne sont pas lisibles. Rien n'est envoyé à ce stade.
+ * Ensuite, la page Résultats lance la détection des clips par l'IA (avec un compte).
  */
 export function useVideoAnalysis() {
   const { open, pendingResume, addImports } = useProject();
@@ -91,7 +92,7 @@ export function useVideoAnalysis() {
     // fichiers illisibles, avec la raison) sont dans la barre latérale, « Importées pendant cette visite ».
     const direct = ok.find((v) => matchesResume(v.file)) ?? ok[0];
     open({ file: direct.file, info: direct.info });
-    return { status: "done", destination: "/studio" };
+    return { status: "done", destination: destinationAfterImport(matchesResume(direct.file)) };
   };
 
   return { analyze, running: progress !== null, progress };

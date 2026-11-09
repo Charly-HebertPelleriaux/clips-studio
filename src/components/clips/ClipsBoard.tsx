@@ -11,9 +11,7 @@ import { ASPECT_RATIOS, type Clip } from "@/lib/edit-plan";
 import { formatTime } from "@/lib/time";
 import { checkCapabilities, type Capabilities } from "@/lib/video/capabilities";
 import { isExportSupported } from "@/lib/video/export-clip";
-import { anonymousExportsLeft } from "@/lib/anonymous-usage";
 import { SHORTCUTS, withShortcut } from "@/lib/shortcuts";
-import { useAuth } from "@/state/auth";
 import { useIsMac, useShortcuts } from "@/state/useShortcuts";
 import { useProject, type ExportState } from "@/state/project";
 
@@ -32,11 +30,6 @@ export default function ClipsBoard() {
   useEffect(() => {
     checkCapabilities().then(setCaps).catch(() => setCaps(null));
   }, []);
-  // Sans compte : un seul export (compteur gardé dans ce navigateur).
-  const { status: account, requireAccount } = useAuth();
-  const [freeLeft, setFreeLeft] = useState<number | null>(null);
-  const doneSoFar = Object.values(state.exports).filter((e) => e.status === "done").length;
-  useEffect(() => setFreeLeft(anonymousExportsLeft()), [doneSoFar]);
   // Tous les exports sont en 1080p. Export impossible dans ce navigateur (le bandeau du haut
   // l'explique) : boutons désactivés.
   const exportBlocked = !supported || (caps !== null && !caps.h2641080);
@@ -103,18 +96,6 @@ export default function ClipsBoard() {
         </div>
       </div>
 
-      {account === "signed-out" && freeLeft !== null && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">
-          <p className="text-[13px] text-muted">
-            {freeLeft > 0
-              ? "Sans compte : 1 export."
-              : "Export gratuit utilisé."}
-          </p>
-          <button type="button" onClick={() => requireAccount()} className={button("secondary", "sm")}>
-            Se connecter
-          </button>
-        </div>
-      )}
       {caps?.lowMemory && (
         <p className="mt-4 flex items-start gap-2 text-[13px] text-warning">
           <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />

@@ -154,7 +154,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                         type="button"
                         onClick={() => {
                           if (!active) open({ file: v.file, info: v.info });
-                          go("/studio");
+                          go("/resultats");
                         }}
                         onKeyDown={onItemKey("import", v.id)}
                         disabled={busy && !active}

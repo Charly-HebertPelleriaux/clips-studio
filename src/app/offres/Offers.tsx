@@ -147,7 +147,7 @@ export default function Offers() {
           )}
 
           <p className="mt-8 text-[13px] text-subtle">
-            Sans compte : 1 export, sans IA.
+            Sans compte : analyse et consultation des résultats ; montage, IA et export avec un compte gratuit.
           </p>
         </div>
       </main>

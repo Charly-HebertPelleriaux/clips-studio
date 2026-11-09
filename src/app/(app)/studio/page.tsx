@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import AccountGate from "@/components/auth/AccountGate";
 import Studio from "@/components/studio/Studio";
 import { PRODUCT } from "@/config/product";
 
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function StudioPage() {
-  return <Studio />;
+  return (
+    <AccountGate route="/studio">
+      <Studio />
+    </AccountGate>
+  );
 }

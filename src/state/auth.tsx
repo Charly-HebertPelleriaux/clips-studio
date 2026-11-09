@@ -3,8 +3,12 @@
 /**
  * Compte de l'utilisateur (connexion par lien envoyé par e-mail, sans mot de passe).
  *
- * Sans compte : montage et UN export. Avec un compte : historique des projets,
- * fonctions d'IA, exports sans limite. `requireAccount(raison)` ouvre la fenêtre de connexion.
+ * Sans compte : import, analyse dans le navigateur et consultation des résultats.
+ * Avec un compte : détection des clips par l'IA, montage, export, historique (règles : lib/journey.ts).
+ * `requireAccount(raison)` ouvre la fenêtre de connexion.
+ *
+ * La session gardée dans le navigateur est confirmée auprès de Supabase (serveur) : une session
+ * révoquée ou fabriquée n'ouvre pas le montage. Hors connexion, la session locale reste valable.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import LoginDialog from "@/components/auth/LoginDialog";
@@ -75,9 +79,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(session ? { id: session.user.id, email: session.user.email ?? "" } : null);
       setStatus(session ? "signed-in" : "signed-out");
     };
-    supabase.auth.getSession().then(({ data }) => apply(data.session));
+    supabase.auth.getSession().then(async ({ data }) => {
+      const session = data.session;
+      if (session) {
+        // Vérification par le serveur d'authentification (pas seulement la copie locale).
+        const { error } = await supabase.auth.getUser();
+        const status = (error as { status?: number } | null)?.status;
+        if (status === 401 || status === 403) {
+          await supabase.auth.signOut({ scope: "local" });
+          apply(null);
+          return;
+        }
+      }
+      apply(session);
+    });
     // Connexion faite dans un autre onglet (lien ouvert depuis l'e-mail) : cet onglet suit.
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => apply(session));
+    // La session déjà enregistrée (« INITIAL_SESSION ») n'est prise qu'après vérification, ci-dessus.
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event !== "INITIAL_SESSION") apply(session);
+    });
     return () => data.subscription.unsubscribe();
   }, [supabase]);
 
