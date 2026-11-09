@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Plus_Jakarta_Sans, TikTok_Sans } from "next/font/google";
 import { PRODUCT } from "@/config/product";
 import { AuthProvider } from "@/state/auth";
 import { ProjectProvider } from "@/state/project";
@@ -12,6 +12,17 @@ const jakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
+/**
+ * Police des sous-titres et de l'accroche (dessinés sur la vidéo) : TikTok Sans, libre (licence OFL),
+ * celle que les utilisateurs de TikTok voient dans l'application. Chargée seulement quand on dessine.
+ */
+const captions = TikTok_Sans({
+  subsets: ["latin"],
+  variable: "--font-captions",
+  display: "swap",
+  preload: false,
+});
+
 export const metadata: Metadata = {
   title: `${PRODUCT.name} — ${PRODUCT.tagline}`,
   description: PRODUCT.description,
@@ -22,7 +33,7 @@ export const viewport: Viewport = { themeColor: "#121214" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={jakarta.variable}>
+    <html lang="fr" className={`${jakarta.variable} ${captions.variable}`}>
       <body className="font-sans">
         {/* Compte, puis projet en cours : ils restent en mémoire quand on change de page. */}
         <AuthProvider>

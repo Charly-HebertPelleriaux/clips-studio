@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addKeyframe, createClip, framingAt, needsCompositing, removeKeyframe, setFramingAt } from "../src/lib/edit-plan";
-import { activeCue, hookOpacity, wrapText } from "../src/lib/video/overlays";
+import {
+  activeCue,
+  balancedLines,
+  captionFrame,
+  captionPages,
+  cleanWords,
+  hookOpacity,
+  keywordIndex,
+  parseHook,
+  wrapText,
+} from "../src/lib/video/overlays";
 
 const measure = (s: string) => s.length * 10;
 
@@ -13,6 +23,16 @@ test("coupe le texte en lignes qui tiennent dans la largeur", () => {
     "court",
   ]);
   assert.deepEqual(wrapText("", 100, measure), []);
+});
+
+test("lignes équilibrées : pas de mot seul sur la dernière ligne", () => {
+  const words = "Personne ne vous dit ça".split(" ");
+  assert.deepEqual(wrapText(words.join(" "), 200, measure), ["Personne ne vous dit", "ça"], "coupe simple");
+  assert.deepEqual(
+    balancedLines(words, 200, measure).map((l) => l.join(" ")),
+    ["Personne ne", "vous dit ça"],
+  );
+  assert.deepEqual(balancedLines(["court"], 200, measure), [["court"]]);
 });
 
 test("accroche : visible dès la première image, fondu en fin d'affichage", () => {
@@ -90,4 +110,123 @@ test("karaoké : un mot allumé à la fois, sans trou pendant les pauses ; class
   assert.deepEqual(karaokeStates(words, 11.0), ["past", "active", "future"]); // pause : le mot reste allumé
   assert.deepEqual(karaokeStates(words, 11.6), ["past", "past", "active"]);
   assert.deepEqual(karaokeStates(words, null), ["plain", "plain", "plain"]);
+});
+
+const w = (text: string, start: number, end = start + 0.3) => ({ text, start, end });
+
+test("mots nettoyés pour l'affichage", () => {
+  const out = cleanWords([
+    w("l'", 0),
+    w("homme", 0.2),
+    w("peut", 0.5),
+    w("-être", 0.7),
+    w("vraiment", 1),
+    w("?", 1.3),
+    w("♪", 1.5),
+    w("«Bonjour»,", 2),
+    w("c'est", 2.4),
+    w("génial!!!", 2.8),
+    w("jusqu'", 3.2),
+    w("ici.", 3.4),
+  ]);
+  assert.deepEqual(
+    out.map((x) => x.text),
+    ["l’homme", "peut-être", "vraiment\u202f?", "Bonjour", "c’est", "génial!", "jusqu’ici"],
+  );
+  assert.equal(out[0].start, 0, "élision : début du premier morceau");
+  assert.equal(out[0].end, 0.5, "élision : fin du second morceau");
+  assert.equal(out[3].pause, true, "virgule retirée, pause notée");
+  assert.equal(out[6].pause, true, "point retiré, pause notée");
+});
+
+test("nombres recollés : « 10 » « 000 » → « 10 000 »", () => {
+  assert.deepEqual(
+    cleanWords([w("10", 0), w("000", 0.2), w("euros", 0.4), w("2", 1), w("fois", 1.2)]).map((x) => x.text),
+    ["10\u202f000", "euros", "2", "fois"],
+  );
+});
+
+test("mot important : mots pleins et chiffres, pas les mots courants", () => {
+  assert.equal(keywordIndex(["Personne", "ne", "vous", "dit", "ça"]), 0);
+  assert.equal(keywordIndex(["on", "a", "gagné", "10", "000", "euros"]), 3, "les chiffres d'abord");
+  assert.equal(keywordIndex(["et", "donc", "vraiment", "alors"]), -1, "rien d'important");
+  assert.equal(keywordIndex(["c’est", "incroyable"]), 1);
+});
+
+test("karaoké : pages de 3 mots au plus, qui s'enchaînent sans trou", () => {
+  const cue = {
+    start: 10,
+    end: 13,
+    text: "",
+    words: [w("On", 10), w("a", 10.3), w("testé", 10.5), w("cette", 11), w("méthode", 11.4), w("pendant", 12), w("un", 12.4), w("mois", 12.6)],
+  };
+  const pages = captionPages(cue, "karaoke");
+  assert.ok(pages.every((p) => p.words.length <= 3));
+  assert.equal(pages[0].start, 10);
+  assert.equal(pages[pages.length - 1].end, 13);
+  for (let i = 1; i < pages.length; i++) assert.equal(pages[i].start, pages[i - 1].end, "pas de trou");
+  assert.equal(captionPages(cue, "classic").length, 1, "classique : la phrase entière");
+  const long = { ...cue, words: [...cue.words, w("entier", 12.8)] };
+  assert.deepEqual(
+    captionPages(long, "classic").map((p) => p.words.length),
+    [5, 4],
+    "classique trop long : deux pages équilibrées",
+  );
+});
+
+test("karaoké : pas de dernière page d'un seul petit mot", () => {
+  const cue = { start: 0, end: 2, text: "", words: [w("un", 0), w("deux", 0.4), w("trois", 0.8), w("quatre", 1.2)] };
+  assert.deepEqual(
+    captionPages(cue, "karaoke").map((p) => p.words.length),
+    [2, 2],
+  );
+});
+
+test("sous-titre : apparition, puis fondu après la fin de la parole", () => {
+  const subs = {
+    style: "classic" as const,
+    cues: [
+      { start: 5, end: 7, text: "Bonjour à tous", words: [w("Bonjour", 5), w("à", 5.5), w("tous", 6)] },
+      { start: 9, end: 10, text: "Merci", words: [w("Merci", 9)] },
+    ],
+  };
+  assert.equal(captionFrame(subs, 5)?.appear, 0, "début de l'apparition");
+  assert.equal(captionFrame(subs, 5.5)?.appear, 1, "apparition terminée");
+  assert.equal(captionFrame(subs, 6)?.alpha, 1);
+  const fading = captionFrame(subs, 7.1);
+  assert.ok(fading && fading.alpha > 0 && fading.alpha < 1, "fondu après la fin");
+  assert.equal(captionFrame(subs, 7.5), null, "fondu terminé");
+  assert.equal(captionFrame(undefined, 6), null);
+});
+
+test("sous-titre : pas de fondu si le suivant commence tout de suite", () => {
+  const subs = {
+    style: "classic" as const,
+    cues: [
+      { start: 0, end: 1, text: "Un", words: [w("Un", 0)] },
+      { start: 1, end: 2, text: "Deux", words: [w("Deux", 1)] },
+    ],
+  };
+  assert.equal(captionFrame(subs, 1.05)?.page.words[0].text, "Deux");
+});
+
+test("accroche : mots entourés d'astérisques, sinon mot clé automatique", () => {
+  assert.deepEqual(parseHook("Personne ne parle de *ça*"), [
+    { text: "Personne", strong: false },
+    { text: "ne", strong: false },
+    { text: "parle", strong: false },
+    { text: "de", strong: false },
+    { text: "ça", strong: true },
+  ]);
+  assert.deepEqual(
+    parseHook("*Trois erreurs* à éviter").map((x) => x.strong),
+    [true, true, false, false],
+    "plusieurs mots",
+  );
+  assert.deepEqual(
+    parseHook("Personne ne vous dit ça").map((x) => x.strong),
+    [true, false, false, false, false],
+    "automatique",
+  );
+  assert.deepEqual(parseHook("   "), []);
 });
