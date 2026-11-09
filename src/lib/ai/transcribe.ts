@@ -5,6 +5,7 @@
  */
 import { OFFER_LIMIT_CODES, OfferLimitError } from "../offer";
 import { extractAudioChunks } from "../video/extract-audio";
+import { LoudnessMeter } from "../video/loudness";
 import { aiConfigured, functionHeaders, functionUrl, SESSION_EXPIRED } from "./config";
 import { detectLanguage, mergeChunks, type ChunkResult, type Transcript } from "./transcript";
 
@@ -110,8 +111,10 @@ export async function transcribeFile(
   if (!aiConfigured) throw new TranscriptionError("Le service de transcription n'est pas configuré.");
 
   onProgress?.({ step: "audio", progress: 0 });
+  const meter = new LoudnessMeter();
   const chunks = await extractAudioChunks(file, {
     signal,
+    meter,
     onProgress: (progress) => onProgress?.({ step: "audio", progress }),
   });
 
@@ -131,6 +134,7 @@ export async function transcribeFile(
     version: 1,
     language: detectLanguage(results),
     words: mergeChunks(results),
+    loudness: meter.envelope(),
     model: "whisper-large-v3-turbo",
     createdAt: Date.now(),
   };

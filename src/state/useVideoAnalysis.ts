@@ -37,7 +37,11 @@ export function useVideoAnalysis() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const runningRef = useRef(false);
 
-  const analyze = async (files: File[]): Promise<AnalysisResult | null> => {
+  /**
+   * `titles` : nom à donner au projet pour certains fichiers (clé : fileKey), par exemple
+   * le titre YouTube d'une vidéo téléchargée depuis YouTube Studio.
+   */
+  const analyze = async (files: File[], titles?: Map<string, string>): Promise<AnalysisResult | null> => {
     if (runningRef.current || files.length === 0) return null; // pas de double envoi ni d'envoi vide
 
     const matchesResume = (f: File) =>
@@ -54,7 +58,8 @@ export function useVideoAnalysis() {
     try {
       for (const [i, file] of files.entries()) {
         setProgress({ done: i, total: files.length });
-        const base = { id: newId(), key: fileKey(file), file };
+        const key = fileKey(file);
+        const base = { id: newId(), key, file, title: titles?.get(key) };
         try {
           results.push({ ...base, status: "ok", info: await probeVideo(file) });
         } catch (e) {

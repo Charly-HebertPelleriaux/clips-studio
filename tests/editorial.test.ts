@@ -1,0 +1,304 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  adjustConfidence,
+  audioQuality,
+  CRITERIA,
+  finalScore,
+  measure,
+  measuredPenalties,
+  preselect,
+  sentenceEnds,
+  tidyBounds,
+  verifyQuote,
+} from "../src/lib/ai/editorial";
+import { buildEditorialMoments, candidatePayload, parseInsight } from "../src/lib/ai/moments";
+import { LoudnessMeter, loudnessStats } from "../src/lib/video/loudness";
+import type { TranscriptWord } from "../src/lib/ai/transcript";
+
+/** Transcription simulée : ~2,8 mots/s, pause de 0,8 s entre les phrases. */
+function speak(sentences: string[], start = 0, pause = 0.8): TranscriptWord[] {
+  const out: TranscriptWord[] = [];
+  let t = start;
+  for (const s of sentences) {
+    for (const w of s.split(" ")) {
+      out.push({ text: w, start: t, end: t + 0.3 });
+      t += 0.36;
+    }
+    t += pause;
+  }
+  return out;
+}
+
+// Quatre catégories de vidéos, en français et en anglais.
+const STORY = [
+  "Il y a trois ans j'ai tout quitté pour ouvrir une boulangerie.",
+  "Le premier jour personne n'est venu.",
+  "Pas un seul client de toute la journée.",
+  "Le soir j'ai pleuré dans la réserve.",
+  "Et puis une vieille dame est entrée à dix-neuf heures.",
+  "Elle a goûté un croissant et elle m'a dit une phrase que je n'oublierai jamais.",
+  "Vous allez réussir parce que vous faites ça avec le cœur.",
+  "Aujourd'hui on a quatre boutiques et elle vient toujours le mardi.",
+];
+const DEBATE = [
+  "Donc comme je disais tout à l'heure.",
+  "Je ne suis pas du tout d'accord avec toi.",
+  "Le télétravail ne tue pas la productivité, c'est faux.",
+  "Les chiffres montrent 13 % de productivité en plus chez les télétravailleurs.",
+  "Pourquoi les entreprises refusent alors ?",
+  "Parce que les managers ont peur de perdre le contrôle.",
+  "C'est une question de confiance, pas de rendement.",
+];
+const LECTURE = [
+  "Euh alors euh on va voir euh la photosynthèse.",
+  "La plante capte la lumière.",
+  "Elle transforme le dioxyde de carbone en sucre.",
+  "Elle rejette de l'oxygène.",
+  "Voilà c'est tout pour aujourd'hui.",
+];
+const PODCAST_EN = [
+  "So anyway that's what we talked about last week.",
+  "Here is the thing nobody tells you about saving money.",
+  "Most people save what is left after spending.",
+  "Rich people spend what is left after saving.",
+  "Why does that tiny change matter so much?",
+  "Because it turns saving into a habit instead of a decision.",
+];
+
+test("phrases : ponctuation finale ou longue pause", () => {
+  const words = [
+    { text: "Bonjour", start: 0, end: 0.4 },
+    { text: "à", start: 0.45, end: 0.5 },
+    { text: "tous.", start: 0.55, end: 0.9 },
+    { text: "Aujourd'hui", start: 1.0, end: 1.4 },
+    { text: "on", start: 2.5, end: 2.6 }, // pause de 1,1 s avant
+    { text: "commence", start: 2.65, end: 3 },
+  ];
+  assert.deepEqual(sentenceEnds(words), [false, false, true, true, false, true]);
+});
+
+test("mesures : débit, silences, hésitations, questions, chiffres, début et fin", () => {
+  const words = speak(DEBATE);
+  const ends = sentenceEnds(words);
+  const m = measure(words, ends, words[0].start, words[words.length - 1].end)!;
+  assert.ok(m.wordsPerSecond > 2 && m.wordsPerSecond < 3.2, `débit ${m.wordsPerSecond}`);
+  assert.equal(m.questions, 1);
+  assert.equal(m.numbers, 1, "« 13 »");
+  assert.equal(m.contextOpener, true, "commence par « Donc »");
+  assert.equal(m.cleanStart, true);
+  assert.equal(m.cleanEnd, true);
+
+  const lecture = speak(LECTURE);
+  const ml = measure(lecture, sentenceEnds(lecture), 0, lecture[lecture.length - 1].end)!;
+  assert.ok(ml.fillerRatio > 0.06, "« euh » repérés");
+  assert.ok(audioQuality(ml) < audioQuality(m), "hésitations : qualité audio plus faible");
+});
+
+test("début ou fin en pleine phrase : pénalités mesurées", () => {
+  const words = speak(STORY);
+  const ends = sentenceEnds(words);
+  // Du 3e mot de la 1re phrase jusqu'au milieu de la 3e.
+  const m = measure(words, ends, words[2].start, words[18].end)!;
+  const labels = measuredPenalties(m).map((p) => p.label);
+  assert.ok(labels.includes("Commence en pleine phrase"));
+  assert.ok(labels.includes("Finit en pleine phrase"));
+});
+
+test("bornes recalées sur des phrases entières", () => {
+  const words = speak(STORY);
+  const ends = sentenceEnds(words);
+  const fixed = tidyBounds(words, ends, words[2].start, words[18].end, 90);
+  const m = measure(words, ends, fixed.start, fixed.end)!;
+  assert.equal(m.cleanStart, true);
+  assert.equal(m.cleanEnd, true);
+  assert.ok(fixed.start < words[2].start && fixed.end > words[18].end);
+});
+
+test("préclassement : passages sur des phrases entières, dans la durée, sans chevauchement", () => {
+  const words = speak([...STORY, ...DEBATE, ...LECTURE, ...STORY, ...DEBATE]);
+  const cands = preselect(words, { min: 10, max: 25 }, 6);
+  assert.ok(cands.length >= 3, `${cands.length} candidats`);
+  const ends = sentenceEnds(words);
+  for (const c of cands) {
+    const d = c.end - c.start;
+    assert.ok(d >= 10 && d <= 25.5, `durée ${d}`);
+    const m = measure(words, ends, c.start, c.end)!;
+    assert.ok(m.cleanStart && m.cleanEnd, "phrases entières");
+  }
+  for (let i = 0; i < cands.length; i++)
+    for (let j = i + 1; j < cands.length; j++) {
+      const o = Math.min(cands[i].end, cands[j].end) - Math.max(cands[i].start, cands[j].start);
+      assert.ok(o <= 0.3 * Math.min(cands[i].end - cands[i].start, cands[j].end - cands[j].start));
+    }
+  assert.deepEqual(cands.map((c) => c.id), cands.map((_, i) => `c${i + 1}`));
+  // Le passage du cours plein de « euh » n'est pas en tête.
+  const lectureStart = words.find((w) => w.text === "Euh")!.start;
+  assert.ok(!(cands[0].start <= lectureStart && cands[0].end > lectureStart));
+});
+
+test("accroche : citation exacte acceptée (casse, accents, apostrophes), invention refusée", () => {
+  const words = speak(STORY);
+  const end = words[words.length - 1].end;
+  assert.equal(
+    verifyQuote("le premier jour, PERSONNE n’est venu", words, 0, end),
+    "Le premier jour personne n’est venu",
+  );
+  assert.equal(
+    verifyQuote("Vous allez réussir parce que vous faites ça avec le cœur", words, 0, end),
+    "Vous allez réussir parce que vous faites ça avec le cœur",
+  );
+  assert.equal(verifyQuote("Elle a changé ma vie pour toujours", words, 0, end), null, "paroles inventées");
+  assert.equal(verifyQuote("premier jour personne", words, 30, end), null, "hors du passage");
+  assert.equal(verifyQuote("le premier", words, 0, end), null, "trop court");
+  assert.equal(verifyQuote("remier jour personne", words, 0, end), null, "mot coupé");
+});
+
+test("note sur 100 : grille pondérée, pénalités plafonnées", () => {
+  const all10 = Object.fromEntries(CRITERIA.map((c) => [c.id, 10])) as Parameters<typeof finalScore>[0];
+  assert.equal(CRITERIA.reduce((s, c) => s + c.weight, 0), 100);
+  assert.equal(finalScore(all10, []), 100);
+  assert.equal(finalScore({ ...all10, formatFit: 6 }, []), 90, "25 × 0,6 = 15");
+  assert.equal(finalScore(all10, [{ label: "x", points: 8, source: "mesure" }]), 92);
+  assert.equal(finalScore(all10, Array(10).fill({ label: "x", points: 15, source: "ia" })), 60, "pénalités plafonnées à 40");
+});
+
+test("confiance de l'IA abaissée si les mesures relèvent plusieurs défauts", () => {
+  assert.equal(adjustConfidence("high", []), "élevée");
+  assert.equal(adjustConfidence("high", [{ label: "a", points: 8, source: "mesure" }, { label: "b", points: 5, source: "mesure" }]), "moyenne");
+  assert.equal(adjustConfidence("n'importe quoi", []), "moyenne");
+});
+
+test("volume : pas de 0,5 s, pics de voix comptés une fois par montée", () => {
+  const meter = new LoudnessMeter();
+  const rate = 1000;
+  // 10 s : voix normale (-26 dB), avec deux montées (−14 dB) à 3 s et 7 s.
+  for (let s = 0; s < 10; s++) {
+    const amp = s === 3 || s === 7 ? 0.2 : 0.05;
+    meter.add(s, new Float32Array(rate).fill(amp), rate);
+  }
+  const env = meter.envelope();
+  assert.equal(env.db.length, 20);
+  assert.equal(env.db[0], -26);
+  const stats = loudnessStats(env, 0, 10)!;
+  assert.equal(stats.peaks, 2);
+  assert.ok(stats.rangeDb >= 10);
+  assert.equal(loudnessStats(env, 0, 1), null, "trop court pour mesurer");
+  assert.equal(loudnessStats(undefined, 0, 10), null, "transcription plus ancienne : pas de mesure");
+});
+
+// ---------- Assemblage des réponses de l'IA ----------
+
+const WORDS = speak([...STORY, ...DEBATE, ...PODCAST_EN]);
+const ctx = { words: WORDS, duration: 200, length: { min: 10, max: 30 }, count: 3 };
+const at = (text: string) => WORDS.find((w) => w.text === text)!;
+
+const aiMoment = (over: Record<string, unknown> = {}) => ({
+  start: at("Il").start,
+  end: at("mardi.").end,
+  candidate: "c1",
+  title: "La boulangerie vide",
+  formats: [
+    { id: "storytelling", fit: 9 },
+    { id: "emotion", fit: 8 },
+    { id: "inventé", fit: 10 }, // format inconnu : écarté
+  ],
+  audience: {
+    interests: ["entrepreneuriat", "reconversion"],
+    prerequisites: "aucun",
+    motivation: "se donner du courage",
+    connivance: "tout le monde a connu un premier jour difficile",
+  },
+  scores: { formatFit: 9, audience: 8, hook: 8, narrative: 9, originality: 6, trends: 3, av: 0 },
+  penalties: [],
+  hook: "Le premier jour personne n'est venu",
+  justification: "Une histoire complète avec une chute forte.",
+  progression: "situation, échec, rencontre, réussite",
+  cuts: [{ start: at("Pas").start, end: at("journée.").end, reason: "redit la phrase précédente" }],
+  confidence: "high",
+  ...over,
+});
+
+test("moment éditorial : note calculée ici, formats, public, accroche vérifiée", () => {
+  const [m] = buildEditorialMoments([aiMoment()], ctx);
+  const e = m.editorial!;
+  assert.deepEqual(e.formats.map((f) => f.id), ["storytelling", "emotion"]);
+  assert.equal(e.hybrid, true, "storytelling 9 et émotion 8 : hybride");
+  assert.equal(e.scores.av, audioQuality(measure(WORDS, sentenceEnds(WORDS), m.start, m.end)!), "qualité audio mesurée, pas celle de l'IA");
+  assert.equal(m.score, finalScore(e.scores, e.penalties));
+  assert.equal(m.hook, "Le premier jour personne n’est venu");
+  assert.equal(e.hookRejected, false);
+  assert.equal(e.confidence, "élevée");
+  assert.equal(e.cuts.length, 1);
+  assert.equal(m.reason, "Une histoire complète avec une chute forte.");
+});
+
+test("accroche inventée par l'IA : écartée et signalée", () => {
+  const [m] = buildEditorialMoments([aiMoment({ hook: "Elle a sauvé ma boulangerie et ma vie" })], ctx);
+  assert.equal(m.hook, "");
+  assert.equal(m.editorial!.hookRejected, true);
+});
+
+test("passage mal coupé par l'IA : recalé sur des phrases entières ; le découpage se mesure", () => {
+  const [m] = buildEditorialMoments(
+    [aiMoment({ start: at("premier").start, end: at("journée.").start, penalties: ["badly_cut", "missing_context"] })],
+    ctx,
+  );
+  const e = m.editorial!;
+  const ms = measure(WORDS, sentenceEnds(WORDS), m.start, m.end)!;
+  assert.ok(ms.cleanStart && ms.cleanEnd, "recalé");
+  assert.deepEqual(e.penalties.map((p) => p.source), ["ia"], "« badly_cut » ignoré : seule reste la pénalité de contexte");
+  assert.equal(e.penalties[0].label, "Nécessite un contexte absent du clip");
+});
+
+test("propositions triées par note, sans chevauchement, en nombre limité", () => {
+  const debate = aiMoment({
+    start: at("Je").start,
+    end: at("rendement.").end,
+    formats: [{ id: "debate", fit: 9 }],
+    scores: { formatFit: 9, audience: 9, hook: 9, narrative: 8, originality: 8, trends: 6 },
+    hook: "Le télétravail ne tue pas la productivité",
+  });
+  const english = aiMoment({
+    start: at("Here").start,
+    end: at("decision.").end,
+    formats: [{ id: "reveal", fit: 8 }, { id: "question", fit: 6 }],
+    scores: { formatFit: 7, audience: 7, hook: 7, narrative: 7, originality: 5, trends: 2 },
+    hook: "Here is the thing nobody tells you about saving money",
+  });
+  const overlapping = aiMoment({ start: at("Le").start + 1, scores: { formatFit: 2, audience: 2, hook: 2, narrative: 2, originality: 2, trends: 0 } });
+  const out = buildEditorialMoments([english, overlapping, aiMoment(), debate], ctx);
+  assert.equal(out.length, 3);
+  assert.ok(out[0].score >= out[1].score && out[1].score >= out[2].score);
+  assert.equal(out.find((m) => m.hook.startsWith("Here"))!.editorial!.hybrid, false, "8 contre 6 : pas hybride");
+  assert.ok(out.every((m) => m.hook), "accroches anglaises et françaises vérifiées");
+});
+
+test("réponse de l'ancienne fonction (sans sous-notes) : acceptée, sans analyse éditoriale", () => {
+  const [m] = buildEditorialMoments(
+    [{ start: at("Il").start, end: at("mardi.").end, score: 70, title: "T", reason: "R", hook: "inventé de toutes pièces ici" }],
+    ctx,
+  );
+  assert.equal(m.editorial, undefined);
+  assert.equal(m.score, 70);
+  assert.equal(m.hook, "", "accroche non citée : écartée aussi");
+});
+
+test("réponses mal formées : ignorées sans erreur", () => {
+  assert.deepEqual(buildEditorialMoments([null, "x", { start: "a" }, { start: 0, end: 1 }], ctx), []);
+  assert.equal(parseInsight(null), null);
+  assert.equal(parseInsight({ topic: "" }), null);
+  assert.deepEqual(parseInsight({ topic: " Reconversion ", summary: "s", references: ["a", 3, "b"], recentTopics: "x" }), {
+    topic: "Reconversion",
+    summary: "s",
+    references: ["a", "b"],
+    recentTopics: [],
+  });
+});
+
+test("candidats envoyés à l'IA : instants arrondis et indices lisibles", () => {
+  const payload = candidatePayload(WORDS, { min: 10, max: 30 }, 3);
+  assert.ok(payload.length > 0 && payload.length <= 12);
+  assert.match(payload[0].signals, /débit .* mots\/s/);
+  assert.ok(payload.every((c) => Number.isInteger(c.start * 10)));
+});

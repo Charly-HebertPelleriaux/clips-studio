@@ -1,6 +1,13 @@
 /**
- * Fonction serveur « analyze » : lit la transcription horodatée d'une vidéo et demande à
- * Gemini les passages qui feront les meilleurs clips courts (note, titre, raison, accroche).
+ * Fonction serveur « analyze » : moteur éditorial des moments forts.
+ *
+ * Reçoit la transcription horodatée d'une vidéo et des passages présélectionnés par des mesures
+ * faites dans le navigateur (débit, silences, questions, chiffres, intensité de la voix).
+ * Demande à Gemini, en un seul appel : ce que dit la vidéo, puis pour chaque passage retenu
+ * le public visé, les formats éditoriaux adaptés, des sous-notes sur 10, les pénalités,
+ * une accroche citée mot pour mot, la construction du clip et un niveau de confiance.
+ * La note finale est recalculée par l'application (mesures + grille) ; une note indicative
+ * est aussi renvoyée pour les versions plus anciennes de l'application.
  *
  * Seul le texte transcrit est envoyé (jamais la vidéo ni le son).
  * La clé Gemini reste ici, dans les secrets Supabase (GEMINI_API_KEY).
@@ -17,6 +24,12 @@ interface Line {
   t: number;
   text: string;
 }
+interface Candidate {
+  id: string;
+  start: number;
+  end: number;
+  signals: string;
+}
 interface Body {
   language: "fr" | "en" | null;
   duration: number;
@@ -24,11 +37,41 @@ interface Body {
   minSeconds: number;
   maxSeconds: number;
   count: number;
+  /** Passages présélectionnés par mesure (facultatif : absent des anciennes versions de l'application). */
+  candidates?: Candidate[];
 }
 
+const FORMATS: Record<string, string> = {
+  storytelling: "storytelling et narration immersive : une histoire avec un début, une tension et une chute",
+  debate: "débat et confrontation : opinion tranchée, désaccord, arguments qui s'opposent",
+  reveal: "information et révélation : fait peu connu, chiffre ou information surprenante",
+  humor: "humour et spontanéité : réplique drôle, situation inattendue, moment non préparé",
+  emotion: "émotion et identification : moment sincère qui touche, dans lequel on se reconnaît",
+  analysis: "analyse et décryptage : explication claire d'un sujet complexe",
+  question: "question et connivence : interpelle le spectateur, l'invite à se situer ou à réagir",
+  testimony: "témoignage et expérience personnelle : vécu raconté à la première personne",
+  reaction: "réaction et commentaire : avis à chaud sur un fait, une image ou une actualité",
+};
+const PENALTIES = ["incomprehensible", "missing_context", "repetitive"];
+/** Grille (sur 100) : la qualité audio, mesurée par l'application, est estimée à 7/10 ici. */
+const WEIGHTS: Record<string, number> = { formatFit: 25, audience: 20, hook: 15, narrative: 15, originality: 10, trends: 5 };
+
+const STR = { type: "STRING" };
+const INT = { type: "INTEGER" };
 const SCHEMA = {
   type: "OBJECT",
   properties: {
+    video: {
+      type: "OBJECT",
+      properties: {
+        topic: STR,
+        summary: STR,
+        references: { type: "ARRAY", items: STR },
+        recentTopics: { type: "ARRAY", items: STR },
+      },
+      required: ["topic", "summary", "references", "recentTopics"],
+      propertyOrdering: ["topic", "summary", "references", "recentTopics"],
+    },
     moments: {
       type: "ARRAY",
       items: {
@@ -36,36 +79,107 @@ const SCHEMA = {
         properties: {
           start: { type: "NUMBER" },
           end: { type: "NUMBER" },
-          score: { type: "INTEGER" },
-          title: { type: "STRING" },
-          reason: { type: "STRING" },
-          hook: { type: "STRING" },
+          candidate: STR,
+          title: STR,
+          audience: {
+            type: "OBJECT",
+            properties: {
+              interests: { type: "ARRAY", items: STR },
+              prerequisites: STR,
+              motivation: STR,
+              connivance: STR,
+            },
+            required: ["interests", "prerequisites", "motivation", "connivance"],
+            propertyOrdering: ["interests", "prerequisites", "motivation", "connivance"],
+          },
+          formats: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: { id: STR, fit: INT },
+              required: ["id", "fit"],
+              propertyOrdering: ["id", "fit"],
+            },
+          },
+          scores: {
+            type: "OBJECT",
+            properties: { formatFit: INT, audience: INT, hook: INT, narrative: INT, originality: INT, trends: INT },
+            required: ["formatFit", "audience", "hook", "narrative", "originality", "trends"],
+            propertyOrdering: ["formatFit", "audience", "hook", "narrative", "originality", "trends"],
+          },
+          penalties: { type: "ARRAY", items: STR },
+          hook: STR,
+          progression: STR,
+          cuts: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: { start: { type: "NUMBER" }, end: { type: "NUMBER" }, reason: STR },
+              required: ["start", "end", "reason"],
+              propertyOrdering: ["start", "end", "reason"],
+            },
+          },
+          justification: STR,
+          confidence: STR,
         },
-        required: ["start", "end", "score", "title", "reason", "hook"],
+        required: [
+          "start", "end", "candidate", "title", "audience", "formats", "scores",
+          "penalties", "hook", "progression", "cuts", "justification", "confidence",
+        ],
+        propertyOrdering: [
+          "start", "end", "candidate", "title", "audience", "formats", "scores",
+          "penalties", "hook", "progression", "cuts", "justification", "confidence",
+        ],
       },
     },
   },
-  required: ["moments"],
+  required: ["video", "moments"],
+  propertyOrdering: ["video", "moments"],
 };
 
 function instructions(b: Body): string {
   const lang = b.language === "en" ? "anglais" : "français";
-  return `Tu es un monteur expert des formats courts verticaux (TikTok, Instagram Reels, YouTube Shorts).
-À partir de la transcription horodatée d'une vidéo longue, choisis les passages qui feront les meilleurs clips autonomes.
+  const formats = Object.entries(FORMATS).map(([id, d]) => `  - ${id} : ${d}`).join("\n");
+  return `Tu es rédacteur en chef d'une équipe qui monte des formats courts verticaux, d'abord pour TikTok (aussi Reels et Shorts).
+Tu reçois la transcription horodatée d'une vidéo longue et, parfois, des passages présélectionnés par des mesures automatiques (débit, silences, questions, chiffres, pics d'intensité de la voix). Ces mesures sont des indices, pas des jugements : tu peux reprendre un candidat, l'ajuster, ou choisir un autre passage.
 
-Critères : une accroche forte dès les premières secondes, une idée complète (début et fin naturels, aucune phrase coupée), de l'émotion, de la surprise, une opinion tranchée, une information utile ou une chute.
-À éviter : introductions, remerciements, publicités, passages qui n'ont de sens qu'avec le reste de la vidéo.
+Priorité absolue : l'authenticité. N'invente jamais de paroles, ne déforme jamais les propos, ne force aucune tendance. Tu ne peux pas prédire la viralité : tes notes sont des estimations argumentées.
+
+1. Comprendre la vidéo (champ video) : sujet (topic), résumé du contexte, des arguments, anecdotes et révélations (summary), références culturelles, personnes, œuvres ou événements cités (references), sujets d'actualité récente évoqués (recentTopics, liste vide s'il n'y en a pas). Uniquement ce qui est dans la transcription.
+
+2. Pour chaque passage retenu :
+- Comprendre ce qui s'y dit, l'intention et l'émotion de l'intervenant, la tension, la surprise ou la spontanéité.
+- audience : centres d'intérêt du public concerné (interests, 1 à 4), connaissances préalables nécessaires (prerequisites, « aucune » si le passage se suffit), attentes et motivation du spectateur (motivation), ce qui crée la connivence : reconnaissance, complicité, appartenance, curiosité, envie de réagir (connivance). Ne décris jamais d'âge, de genre ni de profil démographique.
+- formats : compare les formats de la bibliothèque et garde les 1 à 3 plus adaptés, avec leur adéquation sur 10 (fit). Deux formats proches et forts forment un format hybride. Ne force jamais un format qui ne correspond pas au contenu.
+${formats}
+- scores (entiers sur 10, sois exigeant : 9 ou 10 seulement pour l'exceptionnel) :
+  formatFit = le contenu sert pleinement le meilleur format ; audience = le public peut se reconnaître et réagir ;
+  hook = force des premières secondes telles qu'elles sont dites ; narrative = le passage se comprend seul, avec un début, une progression et une fin ;
+  originality = point de vue ou information peu commune ; trends = lien naturel avec un sujet qui intéresse largement en ce moment ou durablement (0 à 3 s'il n'y en a pas ; n'invente aucune tendance).
+- penalties : uniquement si c'est le cas, parmi incomprehensible (difficile à comprendre), missing_context (nécessite un contexte absent du clip), repetitive (redit la même idée). Liste vide sinon.
+- hook : le morceau le plus accrocheur du passage, de 3 à 12 mots, COPIÉ MOT POUR MOT depuis la transcription, sans rien ajouter, retirer ni reformuler. Il est vérifié automatiquement : une accroche reformulée est rejetée.
+- Construction : start au début de la première phrase utile (pas d'introduction inutile, pas de salutation, pas de mot de liaison qui suppose ce qui précède) ; end à la fin d'une phrase qui conclut naturellement (pas de conclusion artificielle). progression : la progression en quelques mots (ex. « question → anecdote → chute »). cuts : passages à retirer à l'intérieur (longue hésitation, digression, répétition), avec start, end et raison ; liste vide sinon.
+- justification : une ou deux phrases qui distinguent ce qui est observé dans la transcription de ce qui est estimé.
+- confidence : low, medium ou high (transcription ambiguë ou contexte incertain → low).
+- candidate : identifiant du candidat repris (ex. « c3 »), ou chaîne vide.
 
 Règles :
-- Chaque passage dure entre ${b.minSeconds} et ${b.maxSeconds} secondes.
-- start et end sont en secondes, au début et à la fin de phrases de la transcription.
+- Chaque passage dure entre ${b.minSeconds} et ${b.maxSeconds} secondes ; start et end sont en secondes, au début et à la fin de phrases de la transcription.
 - Aucun chevauchement entre passages.
 - Au plus ${b.count} passages, du meilleur au moins bon. Moins s'il n'y a pas assez de bons passages.
-- score : entier de 0 à 100, potentiel de réussite estimé. Sois exigeant : 80 et plus seulement pour un passage exceptionnel.
-- title : 3 à 8 mots. reason : une phrase qui explique pourquoi ce passage accroche.
-- hook : texte d'accroche affiché à l'écran, 4 à 12 mots, sans hashtag ni emoji, qui donne envie de regarder sans tout dévoiler.
-- Rédige title, reason et hook en ${lang}.
-- N'invente rien qui ne soit pas dans la transcription.`;
+- À éviter : introductions, remerciements, publicités, passages qui n'ont de sens qu'avec le reste de la vidéo.
+- title : 3 à 8 mots. Rédige title, video, audience, progression, cuts et justification en ${lang}. Le hook reste dans la langue de la vidéo.`;
+}
+
+const clamp10 = (v: unknown) => Math.min(10, Math.max(0, Math.round(Number(v) || 0)));
+
+/** Note indicative (les versions récentes de l'application la recalculent avec les mesures). */
+function indicativeScore(m: Record<string, unknown>): number {
+  const scores = (m.scores ?? {}) as Record<string, unknown>;
+  let total = 7; // qualité audio : 7/10 × 10
+  for (const [k, w] of Object.entries(WEIGHTS)) total += (clamp10(scores[k]) / 10) * w;
+  const penalties = Array.isArray(m.penalties) ? m.penalties.filter((p) => PENALTIES.includes(String(p))).length : 0;
+  return Math.max(0, Math.round(total - penalties * 10));
 }
 
 function validBody(v: unknown): v is Body {
@@ -84,7 +198,19 @@ function validBody(v: unknown): v is Body {
     b.maxSeconds >= b.minSeconds &&
     Number.isInteger(b.count) &&
     b.count >= 1 &&
-    b.count <= 20
+    b.count <= 20 &&
+    (b.candidates === undefined ||
+      (Array.isArray(b.candidates) &&
+        b.candidates.length <= 40 &&
+        b.candidates.every(
+          (c) =>
+            typeof c?.id === "string" &&
+            c.id.length <= 8 &&
+            Number.isFinite(c.start) &&
+            Number.isFinite(c.end) &&
+            typeof c.signals === "string" &&
+            c.signals.length <= 300,
+        )))
   );
 }
 
@@ -141,6 +267,11 @@ Deno.serve(async (req) => {
   body.count = offer.momentsPerAnalysis;
   const transcript = body.lines.map((l) => `[${l.t.toFixed(1)}] ${l.text}`).join("\n");
   if (transcript.length > MAX_CHARS) return json({ error: "Transcription trop longue." }, 413, headers);
+  const candidatesText = body.candidates?.length
+    ? `Passages présélectionnés par mesure (indices) :\n${body.candidates
+        .map((c) => `[${c.id}] ${c.start.toFixed(1)}–${c.end.toFixed(1)} s · ${c.signals}`)
+        .join("\n")}\n\n`
+    : "";
 
   let res: Response;
   try {
@@ -152,7 +283,7 @@ Deno.serve(async (req) => {
         contents: [
           {
             role: "user",
-            parts: [{ text: `Durée totale : ${body.duration.toFixed(1)} s.\n\nTranscription :\n${transcript}` }],
+            parts: [{ text: `Durée totale : ${body.duration.toFixed(1)} s.\n\n${candidatesText}Transcription :\n${transcript}` }],
           },
         ],
         generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA },
@@ -174,9 +305,14 @@ Deno.serve(async (req) => {
   };
   const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
   try {
-    const parsed = JSON.parse(text) as { moments?: unknown[] };
+    const parsed = JSON.parse(text) as { moments?: unknown[]; video?: unknown };
     await recordUsage(userId, "analyze", 1);
-    return json({ model: MODEL, moments: Array.isArray(parsed.moments) ? parsed.moments : [] }, 200, headers);
+    const moments = (Array.isArray(parsed.moments) ? parsed.moments : []).map((raw) => {
+      const m = (raw ?? {}) as Record<string, unknown>;
+      // Champs des anciennes versions de l'application : note indicative et raison.
+      return { ...m, score: indicativeScore(m), reason: typeof m.justification === "string" ? m.justification : "" };
+    });
+    return json({ model: MODEL, video: parsed.video ?? null, moments }, 200, headers);
   } catch {
     console.error("Réponse Gemini illisible", data.candidates?.[0]?.finishReason, text.slice(0, 300));
     return json({ error: "La réponse du service d'analyse est illisible. Réessayez." }, 502, headers);

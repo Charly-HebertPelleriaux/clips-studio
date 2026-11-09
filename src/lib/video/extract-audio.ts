@@ -5,7 +5,10 @@
  * environ 2 Mo par tranche de 10 minutes, très en dessous des 25 Mo acceptés par envoi
  * par le service de transcription. Deux secondes se chevauchent entre tranches pour ne
  * pas couper un mot ; la transcription retirera le doublon.
+ *
+ * Au passage, le volume sonore peut être mesuré (option `meter`) pour le moteur éditorial.
  */
+import type { LoudnessMeter } from "./loudness";
 
 export class AudioExtractError extends Error {}
 
@@ -51,11 +54,13 @@ export interface ExtractAudioOptions {
   overlapSeconds?: number;
   onProgress?: (progress: number) => void;
   signal?: AbortSignal;
+  /** Mesure du volume sonore pendant l'extraction (voir lib/video/loudness.ts). */
+  meter?: LoudnessMeter;
 }
 
 /** Extrait le son de `file` en tranches compressées, prêtes à être envoyées à la transcription. */
 export async function extractAudioChunks(file: File, options: ExtractAudioOptions = {}): Promise<AudioChunk[]> {
-  const { onProgress, signal } = options;
+  const { onProgress, signal, meter } = options;
   const m = await import("mediabunny");
 
   const input = new m.Input({ formats: m.ALL_FORMATS, source: new m.BlobSource(file) });
@@ -81,14 +86,31 @@ export async function extractAudioChunks(file: File, options: ExtractAudioOption
       format: useOpus ? new m.WebMOutputFormat() : new m.Mp4OutputFormat(),
       target: new m.BufferTarget(),
     });
+    // Volume : les échantillons (déjà ramenés en mono) sont mesurés puis transmis tels quels à l'encodeur.
+    // Selon les cas, leurs instants partent de 0 ou du début de la tranche : on le vérifie au premier.
+    let offset: number | null = null;
+    const measure = meter
+      ? (sample: import("mediabunny").AudioSample) => {
+          try {
+            offset ??= Math.abs(sample.timestamp - plan.start) < Math.abs(sample.timestamp) ? 0 : plan.start;
+            const opts = { planeIndex: 0, format: "f32-planar" as const };
+            const data = new Float32Array(sample.allocationSize(opts) / 4);
+            sample.copyTo(data, opts);
+            meter.add(offset + sample.timestamp, data, sample.sampleRate);
+          } catch {
+            /* mesure impossible pour cet échantillon : sans conséquence sur la transcription */
+          }
+          return sample;
+        }
+      : undefined;
     const conversion = await m.Conversion.init({
       input,
       output,
       trim: { start: plan.start, end: plan.end },
       video: { discard: true },
       audio: useOpus
-        ? { codec: "opus", numberOfChannels: 1, sampleRate: opus16 ? 16000 : 48000, bitrate: 24_000 }
-        : { codec: "aac", numberOfChannels: 1, sampleRate: 44100, bitrate: 32_000 },
+        ? { codec: "opus", numberOfChannels: 1, sampleRate: opus16 ? 16000 : 48000, bitrate: 24_000, process: measure }
+        : { codec: "aac", numberOfChannels: 1, sampleRate: 44100, bitrate: 32_000, process: measure },
     });
     if (!conversion.isValid) {
       const reasons = conversion.discardedTracks.map((d) => d.reason).join(", ");

@@ -5,6 +5,7 @@
  */
 import type { SubtitleCue } from "../edit-plan";
 import type { LanguageCode } from "../languages";
+import type { Loudness } from "../video/loudness";
 
 export interface TranscriptWord {
   text: string;
@@ -17,6 +18,8 @@ export interface Transcript {
   /** Langue détectée (null si autre que français ou anglais). */
   language: LanguageCode | null;
   words: TranscriptWord[];
+  /** Volume sonore mesuré pendant l'extraction (absent des transcriptions plus anciennes). */
+  loudness?: Loudness;
   model: string;
   createdAt: number;
 }

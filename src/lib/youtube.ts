@@ -5,6 +5,11 @@
  * fetchYouTubeInfo interroge le service public oEmbed de YouTube depuis le navigateur :
  * il renvoie le titre et la chaîne d'une vidéo publique, ou une erreur si elle est
  * introuvable ou privée. Il ne donne PAS accès au fichier vidéo lui-même.
+ *
+ * Pourquoi pas de téléchargement : les règles de YouTube pour les développeurs interdisent de
+ * « télécharger, importer, sauvegarder, mettre en cache ou stocker des copies » de ses vidéos
+ * sans accord écrit, et aucune interface officielle ne fournit le fichier. Le parcours conforme :
+ * le créateur télécharge sa propre vidéo depuis YouTube Studio, puis l'ajoute comme un fichier.
  */
 
 export interface YouTubeLink {
@@ -103,6 +108,41 @@ export function extractLinks(text: string): {
   return { links, rejected, rest: rest.join(" ") };
 }
 
+/** Résultat de la vérification d'un lien saisi dans « Importer depuis YouTube ». */
+export type YouTubeInputCheck =
+  | { ok: true; link: YouTubeLink }
+  | { ok: false; reason: "empty" | "not-a-link" | "not-youtube" | "not-a-video" | "incomplete" };
+
+/**
+ * Vérifie un lien collé dans le champ « Importer depuis YouTube » et dit précisément ce qui ne va pas :
+ * vide, pas un lien, autre site, lien YouTube qui n'est pas une vidéo (chaîne, playlist),
+ * ou lien de vidéo incomplet (identifiant tronqué).
+ */
+export function checkYouTubeInput(raw: string): YouTubeInputCheck {
+  const text = raw.trim();
+  if (!text) return { ok: false, reason: "empty" };
+  const link = parseYouTubeUrl(text);
+  if (link) return { ok: true, link };
+  const url = toUrl(text);
+  if (!url || !/\./.test(url.hostname) || /\s/.test(text)) return { ok: false, reason: "not-a-link" };
+  if (!YOUTUBE_HOSTS.has(url.hostname.toLowerCase())) return { ok: false, reason: "not-youtube" };
+  const parts = url.pathname.split("/").filter(Boolean);
+  const host = url.hostname.toLowerCase();
+  const candidate = host.endsWith("youtu.be")
+    ? parts[0]
+    : parts[0] === "watch"
+      ? url.searchParams.get("v")
+      : ["shorts", "live", "embed", "v"].includes(parts[0] ?? "")
+        ? parts[1]
+        : null;
+  return { ok: false, reason: candidate !== null && candidate !== undefined ? "incomplete" : "not-a-video" };
+}
+
+/** Page de la vidéo dans YouTube Studio : son créateur peut l'y télécharger (menu ⋮ › Télécharger). */
+export function youtubeStudioUrl(id: string): string {
+  return `https://studio.youtube.com/video/${id}/edit`;
+}
+
 /** Miniature publique de la vidéo (servie par YouTube). */
 export function youtubeThumbnail(id: string): string {
   return `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
@@ -110,8 +150,17 @@ export function youtubeThumbnail(id: string): string {
 
 export type YouTubeInfo =
   | { status: "ok"; title: string; author: string }
-  | { status: "unavailable" }
+  /** private : vidéo privée (ou lecture intégrée désactivée) ; not-found : supprimée ou inexistante. */
+  | { status: "unavailable"; reason: "private" | "not-found" }
   | { status: "network-error" };
+
+/** Réponse du service oEmbed → disponibilité de la vidéo (logique pure, testée). */
+export function infoFromStatus(status: number): YouTubeInfo | null {
+  if (status >= 200 && status < 300) return null; // à lire : titre et chaîne
+  if (status === 401 || status === 403) return { status: "unavailable", reason: "private" };
+  if (status >= 500 || status === 429) return { status: "network-error" };
+  return { status: "unavailable", reason: "not-found" };
+}
 
 /** Vérifie qu'une vidéo existe et est publique, et récupère son titre (service oEmbed de YouTube). */
 export async function fetchYouTubeInfo(link: YouTubeLink, signal?: AbortSignal): Promise<YouTubeInfo> {
@@ -123,7 +172,8 @@ export async function fetchYouTubeInfo(link: YouTubeLink, signal?: AbortSignal):
     if (signal?.aborted) throw e;
     return { status: "network-error" };
   }
-  if (!res.ok) return res.status >= 500 ? { status: "network-error" } : { status: "unavailable" };
+  const refused = infoFromStatus(res.status);
+  if (refused) return refused;
   try {
     const data = (await res.json()) as { title?: unknown; author_name?: unknown };
     return {

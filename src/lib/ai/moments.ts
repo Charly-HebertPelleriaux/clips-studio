@@ -1,11 +1,33 @@
 /**
  * Meilleurs moments : préparation de la transcription pour l'analyse, puis contrôle
  * des propositions de l'IA (on ne leur fait jamais confiance telles quelles).
- * Les fonctions de cette partie sont « pures » (tests/moments.test.ts).
+ * Le moteur éditorial (mesures, formats, notes) est dans ./editorial.ts.
+ * Les fonctions de cette partie sont « pures » (tests/moments.test.ts, tests/editorial.test.ts).
  */
 import type { LanguageCode } from "../languages";
 import { OFFER_LIMIT_CODES, OfferLimitError } from "../offer";
+import type { Loudness } from "../video/loudness";
 import { aiConfigured, functionHeaders, functionUrl, SESSION_EXPIRED } from "./config";
+import {
+  adjustConfidence,
+  AI_PENALTIES,
+  audioQuality,
+  CRITERIA,
+  describeMeasures,
+  finalScore,
+  FORMAT_IDS,
+  measure,
+  measuredPenalties,
+  preselect,
+  sentenceEnds,
+  tidyBounds,
+  verifyQuote,
+  type AiPenaltyId,
+  type Confidence,
+  type CriterionId,
+  type FormatId,
+  type Penalty,
+} from "./editorial";
 import { buildCues, type TranscriptWord } from "./transcript";
 
 export interface Moment {
@@ -15,8 +37,40 @@ export interface Moment {
   score: number;
   title: string;
   reason: string;
-  /** Accroche proposée pour l'écran. */
+  /** Accroche proposée pour l'écran : citation exacte du passage (vérifiée), ou vide. */
   hook: string;
+  /** Analyse éditoriale (absente des analyses faites avant le moteur éditorial). */
+  editorial?: Editorial;
+}
+
+export interface Editorial {
+  /** Formats envisagés, du plus adapté au moins adapté (adéquation sur 10). */
+  formats: { id: FormatId; fit: number }[];
+  /** Deux formats proches et forts : format hybride. */
+  hybrid: boolean;
+  audience: { interests: string[]; prerequisites: string; motivation: string; connivance: string };
+  /** Sous-notes sur 10 (« av » est mesurée, les autres estimées par l'IA). */
+  scores: Record<CriterionId, number>;
+  penalties: Penalty[];
+  confidence: Confidence;
+  /** Mesures lisibles (débit, silences, volume…). */
+  measured: string[];
+  progression: string;
+  /** Passages à retirer suggérés par l'IA (pas encore appliqués automatiquement). */
+  cuts: { start: number; end: number; reason: string }[];
+  /** L'accroche proposée n'était pas une citation exacte : elle a été écartée. */
+  hookRejected: boolean;
+  /** Le passage provient des candidats mesurés (préclassement). */
+  preselected: boolean;
+}
+
+/** Ce que l'IA a compris de la vidéo entière. */
+export interface VideoInsight {
+  topic: string;
+  summary: string;
+  references: string[];
+  /** Sujets d'actualité repérés (une vérification externe pourrait les contextualiser). */
+  recentTopics: string[];
 }
 
 export interface MomentLength {
@@ -95,6 +149,150 @@ export function snapToWords(m: Moment, words: TranscriptWord[], duration: number
   };
 }
 
+// ---------- Moteur éditorial : assemblage ----------
+
+const list = (v: unknown, max: number, each: number) =>
+  Array.isArray(v) ? v.map((x) => clean(x, each)).filter(Boolean).slice(0, max) : [];
+const sub10 = (v: unknown) => Math.round(Math.min(10, Math.max(0, Number(v) || 0)));
+
+/** Ce que l'IA a compris de la vidéo (textes nettoyés et raccourcis). */
+export function parseInsight(raw: unknown): VideoInsight | null {
+  const v = raw as Record<string, unknown> | null;
+  if (!v || typeof v !== "object") return null;
+  const topic = clean(v.topic, 120);
+  if (!topic) return null;
+  return {
+    topic,
+    summary: clean(v.summary, 400),
+    references: list(v.references, 6, 80),
+    recentTopics: list(v.recentTopics, 4, 80),
+  };
+}
+
+export interface EditorialContext {
+  words: TranscriptWord[];
+  duration: number;
+  length: MomentLength;
+  count: number;
+  loudness?: Loudness;
+  /** Candidats envoyés à l'IA (pour savoir si un passage en provient). */
+  candidates?: { id: string; start: number; end: number }[];
+}
+
+/**
+ * Propositions de l'IA → moments contrôlés : bornes sur des phrases entières, mesures,
+ * accroche vérifiée mot pour mot, pénalités, note finale calculée selon la grille,
+ * confiance, pas de chevauchement, du meilleur au moins bon.
+ * Une réponse de l'ancienne fonction (sans sous-notes) reste acceptée, sans analyse éditoriale.
+ */
+export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Moment[] {
+  const { words, duration, length, loudness } = ctx;
+  const ends = sentenceEnds(words);
+  const out: Moment[] = [];
+  for (const r of raw) {
+    const m = (r ?? {}) as Record<string, unknown>;
+    const start0 = Number(m.start);
+    const end0 = Number(m.end);
+    if (!Number.isFinite(start0) || !Number.isFinite(end0)) continue;
+    const snapped = snapToWords(
+      { start: Math.max(0, start0), end: Math.min(duration, end0), score: 0, title: "", reason: "", hook: "" },
+      words,
+      duration,
+    );
+    const bounds = tidyBounds(words, ends, snapped.start, snapped.end, length.max * 1.5);
+    const start = Math.max(0, bounds.start);
+    const end = Math.min(duration, bounds.end);
+    const len = end - start;
+    if (len < length.min * 0.6 || len > length.max * 1.5) continue;
+
+    const measures = measure(words, ends, start, end, loudness);
+    if (!measures) continue;
+    const quote = clean(m.hook, 160);
+    const hook = quote ? verifyQuote(quote, words, start, end) : null;
+    const base = { start, end, title: clean(m.title, 80), hook: hook ? hook.slice(0, 120) : "" };
+
+    const scores = m.scores as Record<string, unknown> | undefined;
+    if (!scores || typeof scores !== "object") {
+      // Ancienne réponse : note de l'IA, moins les défauts mesurés.
+      const penalties = measuredPenalties(measures).reduce((n, p) => n + p.points, 0);
+      out.push({
+        ...base,
+        score: Math.max(0, Math.round(Math.min(100, Math.max(0, Number(m.score) || 0)) - penalties)),
+        reason: clean(m.reason, 240),
+      });
+      continue;
+    }
+
+    const sub = {} as Record<CriterionId, number>;
+    for (const c of CRITERIA) sub[c.id] = c.source === "mesure" ? audioQuality(measures) : sub10(scores[c.id]);
+    const measured = measuredPenalties(measures);
+    const measuredLabels = new Set(measured.map((p) => p.label));
+    const aiPenalties: Penalty[] = (Array.isArray(m.penalties) ? m.penalties : [])
+      .filter((id): id is AiPenaltyId => typeof id === "string" && id in AI_PENALTIES)
+      .filter((id, i, all) => all.indexOf(id) === i)
+      // Déjà compté par la mesure : on ne pénalise pas deux fois la même chose.
+      .filter((id) => !(id === "repetitive" && measuredLabels.has("Répétitions")))
+      .map((id) => ({ ...AI_PENALTIES[id], source: "ia" as const }));
+    const penalties = [...measured, ...aiPenalties];
+
+    const formats = (Array.isArray(m.formats) ? m.formats : [])
+      .map((f) => f as Record<string, unknown>)
+      .filter((f) => typeof f?.id === "string" && FORMAT_IDS.includes(f.id as FormatId))
+      .map((f) => ({ id: f.id as FormatId, fit: sub10(f.fit) }))
+      .filter((f, i, all) => all.findIndex((g) => g.id === f.id) === i)
+      .sort((a, b) => b.fit - a.fit)
+      .slice(0, 3);
+    const audience = (m.audience ?? {}) as Record<string, unknown>;
+    const cuts = (Array.isArray(m.cuts) ? m.cuts : [])
+      .map((c) => c as Record<string, unknown>)
+      .map((c) => ({ start: Number(c.start), end: Number(c.end), reason: clean(c.reason, 140) }))
+      .filter((c) => Number.isFinite(c.start) && Number.isFinite(c.end) && c.start >= start && c.end <= end && c.end - c.start >= 0.5)
+      .slice(0, 3);
+
+    out.push({
+      ...base,
+      score: finalScore(sub, penalties),
+      reason: clean(m.justification ?? m.reason, 300),
+      editorial: {
+        formats,
+        hybrid: formats.length > 1 && formats[1].fit >= 7 && formats[0].fit - formats[1].fit <= 1,
+        audience: {
+          interests: list(audience.interests, 4, 60),
+          prerequisites: clean(audience.prerequisites, 160),
+          motivation: clean(audience.motivation, 160),
+          connivance: clean(audience.connivance, 200),
+        },
+        scores: sub,
+        penalties,
+        confidence: adjustConfidence(String(m.confidence ?? ""), measured),
+        measured: describeMeasures(measures),
+        progression: clean(m.progression, 240),
+        cuts,
+        hookRejected: Boolean(quote) && !hook,
+        preselected: Boolean(ctx.candidates?.some((c) => Math.abs(c.start - start) < 2 && Math.abs(c.end - end) < 3)),
+      },
+    });
+  }
+  out.sort((a, b) => b.score - a.score);
+  const kept: Moment[] = [];
+  for (const c of out) {
+    const overlaps = kept.some((k) => Math.min(k.end, c.end) - Math.max(k.start, c.start) > 0.3 * (c.end - c.start));
+    if (!overlaps) kept.push(c);
+    if (kept.length >= ctx.count) break;
+  }
+  return kept;
+}
+
+/** Candidats envoyés à l'IA : instants et mesures lisibles. */
+export function candidatePayload(words: TranscriptWord[], length: MomentLength, count: number, loudness?: Loudness) {
+  return preselect(words, length, Math.min(24, Math.max(8, count * 4)), loudness).map((c) => ({
+    id: c.id,
+    start: Math.round(c.start * 10) / 10,
+    end: Math.round(c.end * 10) / 10,
+    signals: describeMeasures(c.measures).join(" · "),
+  }));
+}
+
 export class MomentsError extends Error {}
 
 /** Demande les meilleurs moments à la fonction serveur « analyze » (Gemini), puis les contrôle. */
@@ -109,12 +307,20 @@ const pause = (ms: number, signal?: AbortSignal) =>
 
 export async function findMoments(
   words: TranscriptWord[],
-  options: { duration: number; language: LanguageCode | null; length: MomentLength; signal?: AbortSignal },
-): Promise<Moment[]> {
+  options: {
+    duration: number;
+    language: LanguageCode | null;
+    length: MomentLength;
+    loudness?: Loudness;
+    signal?: AbortSignal;
+  },
+): Promise<{ moments: Moment[]; video: VideoInsight | null }> {
   if (!aiConfigured) throw new MomentsError("Le service d'analyse n'est pas configuré.");
   const lines = transcriptLines(words);
   if (lines.length === 0) throw new MomentsError("La transcription est vide : aucune parole détectée.");
   const count = momentCount(options.duration);
+  // Préclassement mesurable (gratuit, dans le navigateur) : guide l'IA, qui reste libre d'en sortir.
+  const candidates = candidatePayload(words, options.length, count, options.loudness);
 
   const headers = { ...(await functionHeaders()), "Content-Type": "application/json" };
   const send = () =>
@@ -128,6 +334,7 @@ export async function findMoments(
         minSeconds: options.length.min,
         maxSeconds: options.length.max,
         count,
+        candidates,
       }),
       signal: options.signal,
     });
@@ -146,7 +353,12 @@ export async function findMoments(
     if (![500, 502, 503, 504].includes(res.status)) break;
   }
   if (!res) throw new MomentsError("Connexion impossible au service d'analyse. Vérifiez votre connexion Internet.");
-  const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string; moments?: unknown[] };
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: string;
+    code?: string;
+    moments?: unknown[];
+    video?: unknown;
+  };
   if (res.status === 401) throw new MomentsError(SESSION_EXPIRED);
   // Offre : vidéo trop longue (403) ou crédits épuisés (402) : message du serveur, avec lien vers les offres.
   if ((res.status === 402 || res.status === 403) && data.code && OFFER_LIMIT_CODES.has(data.code) && data.error) {
@@ -156,7 +368,13 @@ export async function findMoments(
     throw new MomentsError("Le service d'analyse est indisponible pour le moment (surcharge ou panne). Réessayez dans quelques minutes.");
   }
   if (!res.ok) throw new MomentsError(data.error ?? `L'analyse a échoué (${res.status}).`);
-  return sanitizeMoments(data.moments ?? [], options.duration, options.length, count).map((m) =>
-    snapToWords(m, words, options.duration),
-  );
+  const moments = buildEditorialMoments(data.moments ?? [], {
+    words,
+    duration: options.duration,
+    length: options.length,
+    count,
+    loudness: options.loudness,
+    candidates,
+  });
+  return { moments, video: parseInsight(data.video) };
 }

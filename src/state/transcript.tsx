@@ -7,7 +7,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { aiConfigured } from "@/lib/ai/config";
-import { findMoments, MOMENT_LENGTHS, type Moment, type MomentLengthKey } from "@/lib/ai/moments";
+import { findMoments, MOMENT_LENGTHS, type Moment, type MomentLengthKey, type VideoInsight } from "@/lib/ai/moments";
 import { transcribeFile, type TranscriptionProgress } from "@/lib/ai/transcribe";
 import { buildCues, type Transcript } from "@/lib/ai/transcript";
 import type { SubtitleCue } from "@/lib/edit-plan";
@@ -27,13 +27,15 @@ export type TranscriptState =
 export type AnalysisState =
   | { status: "idle" }
   | { status: "running"; step: "transcription" | "analysis" }
-  | { status: "done"; moments: Moment[]; length: MomentLengthKey; createdAt: number }
+  | { status: "done"; moments: Moment[]; length: MomentLengthKey; createdAt: number; video?: VideoInsight | null }
   | { status: "error"; message: string; offer: boolean };
 
 interface SavedMoments {
   moments: Moment[];
   length: MomentLengthKey;
   createdAt: number;
+  /** Ce que l'IA a compris de la vidéo (absent des analyses plus anciennes). */
+  video?: VideoInsight | null;
 }
 
 interface TranscriptContextValue {
@@ -179,14 +181,15 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
           return;
         }
         setAnalysis({ status: "running", step: "analysis" });
-        const moments = await findMoments(transcript.words, {
+        const { moments, video } = await findMoments(transcript.words, {
           duration: source.info.duration,
           language: transcript.language,
           length: MOMENT_LENGTHS[length],
+          loudness: transcript.loudness,
           signal: ctrl.signal,
         });
         if (ctrl.signal.aborted) return;
-        const saved: SavedMoments = { moments, length, createdAt: Date.now() };
+        const saved: SavedMoments = { moments, length, createdAt: Date.now(), video };
         await saveValue(`${key}|moments`, saved);
         setAnalysis({ status: "done", ...saved });
       })()
