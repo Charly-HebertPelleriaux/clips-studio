@@ -73,7 +73,7 @@ export function useResume(onNavigate?: () => void) {
             if ("file" in result) file = result.file;
             else reason = result.message;
           } else {
-            reason = `Ce navigateur n'a pas gardé l'accès à « ${p.name} ». Sélectionnez la vidéo pour reprendre le montage.`;
+            reason = "Sélectionnez la vidéo pour retrouver le montage.";
           }
         }
 
@@ -83,7 +83,7 @@ export function useResume(onNavigate?: () => void) {
             return go("/studio");
           } catch (e) {
             if (!(e instanceof VideoReadError)) console.error(e);
-            reason = `« ${p.name} » n'a pas pu être relue. Sélectionnez la vidéo à nouveau.`;
+            reason = "Vidéo illisible : sélectionnez-la à nouveau.";
           }
         }
 

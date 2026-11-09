@@ -41,7 +41,7 @@ export default function LoginReturn() {
           <IconCheck className="h-4 w-4 text-success" /> Vous êtes connecté{user?.email ? ` (${user.email})` : ""}.
         </p>
         <p className="mt-2 text-[13px] text-muted">
-          Si votre projet est ouvert dans un autre onglet, revenez-y : il est connecté lui aussi. Sinon :
+          Vous pouvez revenir à votre onglet précédent.
         </p>
         <Link href="/" className={button("primary", "md", "mt-5")}>
           Aller à l&apos;accueil

@@ -127,7 +127,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
         {session.length > 0 && (
           <section className="mb-4" aria-labelledby="session-title">
             <h3 id="session-title" className="px-2.5 pb-1 text-xs font-medium text-subtle">
-              Importées pendant cette visite
+              Cette session
             </h3>
             <ul className="space-y-px">
               {session.map((v) => {
@@ -205,9 +205,6 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
         {account === "signed-out" ? (
           <div className="mx-1 rounded-xl border border-dashed border-line px-3 py-4">
             <p className="text-[13px] font-medium text-fg">Gardez vos projets</p>
-            <p className="mt-1 text-xs leading-relaxed text-subtle">
-              Connectez-vous (gratuit) pour retrouver ici vos projets, utiliser l&apos;IA et exporter sans limite.
-            </p>
             {accountsAvailable && (
               <div className="mt-3 flex items-center gap-3">
                 <button
@@ -228,10 +225,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
         ) : history.length === 0 ? (
           account === "signed-in" && (
             <div className="mx-1 rounded-xl border border-dashed border-line px-3 py-4">
-              <p className="text-[13px] font-medium text-fg">Aucun projet pour l&apos;instant</p>
-              <p className="mt-1 text-xs leading-relaxed text-subtle">
-                Vos projets apparaîtront ici dès votre premier extrait.
-              </p>
+              <p className="text-[13px] text-subtle">Aucun projet</p>
             </div>
           )
         ) : (
@@ -341,11 +335,9 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
             <span className="block truncate text-[13px] text-fg" title={user.email}>
               {user.email}
             </span>
-            <span className={`block text-[11px] ${historySync === "error" ? "text-warning" : "text-subtle"}`}>
-              {historySync === "error"
-                ? "Historique non synchronisé (connexion ?)"
-                : "Les vidéos ne sont jamais enregistrées."}
-            </span>
+            {historySync === "error" && (
+              <span className="block text-[11px] text-warning">Historique non synchronisé</span>
+            )}
           </span>
           <button
             type="button"
@@ -356,11 +348,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
             Se déconnecter
           </button>
         </div>
-      ) : (
-        <p className="border-t border-line px-4 py-3 text-[11px] leading-snug text-subtle">
-          Les vidéos ne sont jamais enregistrées.
-        </p>
-      )}
+      ) : null}
     </nav>
   );
 }

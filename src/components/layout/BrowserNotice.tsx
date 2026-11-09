@@ -19,9 +19,7 @@ export default function BrowserNotice() {
     <div role="status" className="border-b border-warning/25 bg-warning/[0.08] px-4 py-2.5 sm:px-5">
       <p className="flex items-start gap-2 text-[13px] leading-snug text-warning">
         <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        {caps.webcodecs
-          ? "Ce navigateur ne sait pas créer de vidéo MP4 (H.264). Vous pouvez monter vos clips, mais pour les exporter, ouvrez le site dans Chrome ou Edge."
-          : "Ce navigateur ne sait pas encoder de vidéo. Pour exporter vos clips, utilisez une version récente de Chrome ou Edge."}
+        Export impossible dans ce navigateur : utilisez Chrome ou Edge.
       </p>
     </div>
   );

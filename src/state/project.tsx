@@ -568,7 +568,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     if (!source || !clip) return null;
     // Sans compte : un seul export, puis on propose de se connecter (gratuit).
     if (!userIdRef.current && anonymousExportsLeft() <= 0) {
-      requireAccount("Vous avez utilisé votre export sans compte. Connectez-vous (gratuit) pour exporter vos autres clips.");
+      requireAccount("Export gratuit utilisé : connectez-vous pour continuer.");
       return null;
     }
 

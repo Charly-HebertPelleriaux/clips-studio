@@ -6,15 +6,7 @@ import Logo from "@/components/Logo";
 import SidebarFrame, { MenuButton } from "@/components/layout/SidebarFrame";
 import { PRODUCT } from "@/config/product";
 
-/** Page d'accueil : on y dépose ses vidéos. Les fonctions pas encore développées sont marquées « bientôt ». */
-
-const comingSoon = [
-  "Transcription et sous-titres synchronisés",
-  "Détection des meilleurs moments par l'IA",
-  "Hooks et titres générés",
-  "Cadrage automatique sur les visages",
-];
-
+/** Page d'accueil : on y dépose ses vidéos. */
 export default function Home() {
   // Sur ordinateur, menu et logo sont déjà dans la barre latérale : l'en-tête n'existe que sur mobile.
   const header = (
@@ -44,32 +36,11 @@ export default function Home() {
           </div>
 
           <p className="mx-auto mt-10 max-w-xl text-center text-[15px] leading-relaxed text-muted text-pretty">
-            Votre vidéo n&apos;est jamais téléversée : {PRODUCT.name} la découpe, la recadre et l&apos;exporte
-            pour TikTok, Reels et Shorts directement dans votre navigateur. Pour les sous-titres et les moments forts,
-            seul le son est envoyé, puis son texte est analysé. Pas d&apos;attente d&apos;envoi, pas de filigrane, même en
-            gratuit, et des clips qui restent sur votre ordinateur, sans date d&apos;expiration.
+            Vos vidéos restent sur votre ordinateur. Seul le son est envoyé, pour l&apos;IA. Sans filigrane.
           </p>
         </section>
 
         <FeatureShowcase />
-
-        <section className="mx-auto max-w-5xl px-4 py-20 sm:px-6" aria-labelledby="roadmap-title">
-          <h2 id="roadmap-title" className="font-display text-2xl font-bold tracking-tight">
-            Bientôt dans {PRODUCT.name}
-          </h2>
-          <ul className="mt-6 grid gap-x-10 sm:grid-cols-2">
-            {comingSoon.map((item) => (
-              <li key={item} className="flex items-center gap-3 border-b border-line py-3.5 text-[15px]">
-                <span
-                  aria-hidden="true"
-                  className="h-3.5 w-3.5 shrink-0 rounded-full border-[1.5px] border-dashed border-subtle"
-                />
-                <span className="text-fg">{item}</span>
-                <span className="ml-auto text-xs text-subtle">Bientôt</span>
-              </li>
-            ))}
-          </ul>
-        </section>
 
         <footer className="border-t border-line">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-[13px] text-subtle sm:px-6">

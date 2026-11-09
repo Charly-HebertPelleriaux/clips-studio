@@ -359,7 +359,7 @@ export default function Composer() {
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-raised text-muted">{icon}</span>
       <span className="min-w-0">
         <span className="block text-sm font-semibold text-fg">{label}</span>
-        <span className={`block text-xs ${c.dim}`}>{sub}</span>
+        {sub && <span className={`block text-xs ${c.dim}`}>{sub}</span>}
       </span>
     </button>
   );
@@ -495,7 +495,7 @@ export default function Composer() {
             onClick={() => void submit()}
             disabled={!canSubmit}
             aria-busy={running}
-            title={running ? undefined : "Analyser (Entrée dans le champ)"}
+            title={running ? undefined : "Analyser (Entrée)"}
             className={button("primary", "md", "ml-auto min-w-[6.5rem]")}
           >
             {running && progress ? (

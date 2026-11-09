@@ -59,8 +59,7 @@ export default function LoginDialog({
           Connexion
         </h2>
         <p className="mt-1 text-[13px] leading-relaxed text-muted">
-          {reason ?? "Retrouvez vos projets et utilisez l'IA."} Un lien de connexion vous est envoyé par e-mail : pas
-          de mot de passe.
+          {reason ?? "Recevez un lien de connexion par e-mail."}
         </p>
 
         {state.kind === "sent" ? (
@@ -70,8 +69,7 @@ export default function LoginDialog({
               Lien envoyé à {email.trim()}
             </p>
             <p className="mt-1.5 text-xs leading-relaxed text-muted">
-              Ouvrez l&apos;e-mail et cliquez sur le lien : cette page se connectera toute seule. Rien reçu ? Regardez
-              dans les courriers indésirables.
+              Cliquez sur le lien reçu. Pensez à vérifier les indésirables.
             </p>
             <button type="button" onClick={() => setState({ kind: "idle" })} className={button("ghost", "sm", "mt-2 -ml-3")}>
               Changer d&apos;adresse
@@ -109,7 +107,7 @@ export default function LoginDialog({
               className={button("primary", "md", "mt-3 w-full justify-center")}
             >
               {state.kind === "sending" && <IconSpinner className="h-4 w-4" />}
-              Recevoir le lien de connexion
+              Recevoir le lien
             </button>
           </form>
         )}

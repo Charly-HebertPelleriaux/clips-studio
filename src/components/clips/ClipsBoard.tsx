@@ -57,7 +57,6 @@ export default function ClipsBoard() {
       <EmptyState
         icon={<IconFilm className="h-5 w-5" />}
         title={t.studio.noVideoTitle}
-        text={t.studio.noVideoText}
         href="/"
         action={t.studio.noVideoAction}
       />
@@ -89,8 +88,7 @@ export default function ClipsBoard() {
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">{t.clips.title}</h1>
           <p className="mt-1 text-sm tabular-nums text-muted">
-            {clips.length} clip{clips.length > 1 ? "s" : ""} · {formatTime(total, false)} au total ·{" "}
-            {doneCount} prêt{doneCount > 1 ? "s" : ""} à télécharger
+            {clips.length} clip{clips.length > 1 ? "s" : ""} · {formatTime(total, false)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -123,8 +121,8 @@ export default function ClipsBoard() {
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">
           <p className="text-[13px] text-muted">
             {freeLeft > 0
-              ? "Sans compte, vous pouvez exporter 1 clip. Connectez-vous (gratuit) pour exporter sans limite et garder vos projets."
-              : "Vous avez utilisé votre export sans compte. Connectez-vous (gratuit) pour exporter vos autres clips."}
+              ? "Sans compte : 1 export."
+              : "Export gratuit utilisé."}
           </p>
           <button type="button" onClick={() => requireAccount()} className={button("secondary", "sm")}>
             Se connecter
@@ -134,13 +132,13 @@ export default function ClipsBoard() {
       {no1080 && (
         <p className="mt-4 flex items-start gap-2 text-[13px] text-warning">
           <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          Ce navigateur ne sait pas encoder en 1080p : les clips sont exportés en 720p.
+          1080p indisponible dans ce navigateur : export en 720p.
         </p>
       )}
       {caps?.lowMemory && (
         <p className="mt-4 flex items-start gap-2 text-[13px] text-warning">
           <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          Appareil avec peu de mémoire ({caps.memoryGb} Go) : préférez le 720p et exportez un clip à la fois.
+          Peu de mémoire ({caps.memoryGb} Go) : préférez le 720p.
         </p>
       )}
       {busy && <p className="mt-4 text-[13px] text-muted">{t.clips.keepTabOpen}</p>}
@@ -153,7 +151,6 @@ export default function ClipsBoard() {
             </span>
             <div>
               <p className="text-sm font-semibold text-fg">{t.clips.allReadyTitle}</p>
-              <p className="text-[13px] text-muted">{t.clips.allReadyText}</p>
             </div>
           </div>
           <Link href="/studio" onClick={() => select(null)} className={button("secondary", "sm")}>

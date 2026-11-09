@@ -72,15 +72,14 @@ export default function Offers() {
         <div className="mx-auto max-w-3xl">
           <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Offres</h1>
           <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-muted">
-            1 crédit = 1 minute de son transcrite par l&apos;IA. Les crédits reviennent le 1er de chaque mois.
-            L&apos;analyse des moments forts et l&apos;export ne consomment pas de crédit.
+            1 crédit = 1 minute de son analysée par l&apos;IA, chaque mois.
           </p>
 
           {status === "signed-in" && offer && (
             <p className="mt-5 inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1.5 text-[13px]">
               Votre offre : <strong className="font-semibold">{offer.planName}</strong>
               <span className="text-subtle">
-                · {Math.min(usedMinutes(offer), offer.monthlyMinutes)} / {offer.monthlyMinutes} min utilisées ce mois-ci
+                · {Math.min(usedMinutes(offer), offer.monthlyMinutes)} / {offer.monthlyMinutes} min
               </span>
             </p>
           )}
@@ -138,16 +137,11 @@ export default function Offers() {
                     {!premium && status === "signed-out" && (
                       <button
                         type="button"
-                        onClick={() => requireAccount("Créez votre compte gratuit : un lien vous est envoyé par e-mail.")}
+                        onClick={() => requireAccount()}
                         className="mt-6 h-10 w-full rounded-full bg-fg text-sm font-semibold text-canvas transition-opacity hover:opacity-90"
                       >
                         Créer un compte gratuit
                       </button>
-                    )}
-                    {premium && (
-                      <p className="mt-6 rounded-xl border border-dashed border-line px-3 py-2.5 text-xs leading-relaxed text-subtle">
-                        Premium n&apos;est pas encore en vente : le paiement ouvrira plus tard.
-                      </p>
                     )}
                   </section>
                 );
@@ -156,7 +150,7 @@ export default function Offers() {
           )}
 
           <p className="mt-8 text-[13px] text-subtle">
-            Sans compte : montage et 1 export, sans IA ni historique des projets.
+            Sans compte : 1 export, sans IA.
           </p>
         </div>
       </main>

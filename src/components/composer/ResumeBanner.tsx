@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { button } from "@/components/ui/button";
 import { IconAlert, IconClock } from "@/components/ui/icons";
+import { projectTitle } from "@/lib/project-history";
 import { canPickFiles, pickVideoFiles } from "@/lib/storage/file-handles";
 import { useProject } from "@/state/project";
 import { useVideoAnalysis } from "@/state/useVideoAnalysis";
@@ -50,11 +51,9 @@ export default function ResumeBanner() {
         <IconClock className="h-4 w-4" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-fg">Reprendre « {pendingResume.name} »</p>
+        <p className="truncate text-sm font-semibold text-fg">Reprendre « {projectTitle(pendingResume)} »</p>
         <p className="mt-0.5 text-[13px] leading-relaxed text-muted">
-          {pendingResumeReason ?? "Sélectionnez la vidéo pour retrouver votre montage."} {n} extrait
-          {n > 1 ? "s" : ""} enregistré{n > 1 ? "s" : ""} : ils reviendront avec leurs accroches, sous-titres et
-          réglages.
+          {pendingResumeReason ?? "Sélectionnez la vidéo pour retrouver le montage."} · {n} extrait{n > 1 ? "s" : ""}
         </p>
         {error && (
           <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-xs text-danger">
@@ -71,7 +70,7 @@ export default function ResumeBanner() {
             onClick={() => setPendingResume(null)}
             className="rounded text-[13px] font-semibold text-muted underline decoration-line-strong underline-offset-4 hover:text-fg"
           >
-            Annuler la reprise
+            Annuler
           </button>
         </div>
         <input

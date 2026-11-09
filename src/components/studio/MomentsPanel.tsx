@@ -46,16 +46,10 @@ export default function MomentsPanel({
   if (!available) return null;
 
   const launcher = !hasAudio ? (
-    <p className="text-[13px] text-subtle">
-      Cette vidéo n&apos;a pas de son : l&apos;IA a besoin des paroles pour trouver les moments forts.
-    </p>
+    <p className="text-[13px] text-subtle">Vidéo sans son.</p>
   ) : (
     <div className="animate-fade-in">
-      <p className="text-[13px] leading-snug text-muted">
-        L&apos;IA lit la transcription de la vidéo et propose les passages les plus prometteurs, avec une note, la
-        raison du choix et une accroche.
-      </p>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <div className="w-60">
           <Segmented<MomentLengthKey> label="Durée des clips" options={LENGTH_OPTIONS} value={length} onChange={setLength} />
         </div>
@@ -71,14 +65,7 @@ export default function MomentsPanel({
           Trouver les meilleurs moments
         </button>
       </div>
-      <p className="mt-2 text-xs text-subtle">
-        {offer &&
-          (offer.momentsPerAnalysis === 1
-            ? "Offre Gratuite : le meilleur moment de la vidéo (3 avec Premium). "
-            : `Offre ${offer.planName} : jusqu'à ${offer.momentsPerAnalysis} moments par analyse. `)}
-        Seul le son est envoyé pour la transcription, puis le texte est analysé. La vidéo ne quitte pas votre
-        ordinateur.
-      </p>
+      {offer?.momentsPerAnalysis === 1 && <p className="mt-2 text-xs text-subtle">1 moment proposé · 3 avec Premium</p>}
     </div>
   );
 
@@ -87,15 +74,15 @@ export default function MomentsPanel({
   if (!signedIn) {
     body = (
       <SignInPrompt
-        text="L'IA propose les passages les plus prometteurs de la vidéo : réservé aux comptes (gratuits)."
-        reason="Connectez-vous (gratuit) pour trouver les meilleurs moments de vos vidéos."
+        text="Compte requis."
+        reason="Connectez-vous pour les moments forts."
       />
     );
   } else if (analysis.status === "running") {
     body = (
       <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted" aria-live="polite">
         <IconSpinner className="h-4 w-4 text-accent" />
-        {analysis.step === "transcription" ? "Transcription de la vidéo…" : "Recherche des meilleurs moments…"}
+        {analysis.step === "transcription" ? "Transcription…" : "Analyse…"}
         <button type="button" onClick={cancelAnalysis} className={button("ghost", "sm")}>
           Annuler
         </button>
@@ -105,9 +92,9 @@ export default function MomentsPanel({
     body =
       analysis.moments.length === 0 ? (
         <p className="text-[13px] text-muted">
-          Aucun passage assez fort n&apos;a été trouvé.{" "}
+          Aucun moment trouvé.{" "}
           <button type="button" onClick={() => setChoosing(true)} className="font-semibold text-fg underline underline-offset-4">
-            Essayer une autre durée
+            Changer la durée
           </button>
         </p>
       ) : (

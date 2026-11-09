@@ -63,15 +63,14 @@ export default function AutoFraming({ clip, onChange }: { clip: Clip; onChange: 
         start: clip.start,
         end: clip.end,
       });
-      const time = `${found.seconds.toFixed(1).replace(".", ",")} s`;
       if (!result.ok) {
         setStatus({
           kind: "done",
           warn: true,
           text:
             result.reason === "no-face"
-              ? `Aucun visage net dans cet extrait : cadrage inchangé (${time}).`
-              : "La vidéo a déjà ce format : rien à recadrer.",
+              ? "Aucun visage net : cadrage inchangé."
+              : "Rien à recadrer.",
         });
         return;
       }
@@ -81,10 +80,8 @@ export default function AutoFraming({ clip, onChange }: { clip: Clip; onChange: 
         kind: "done",
         warn: seen < 60,
         text:
-          (result.moves === 0
-            ? "Visage repéré : cadre centré sur lui."
-            : `Visage suivi : ${plural(result.moves, "déplacement")} du cadre.`) +
-          ` Visible sur ${seen} % de l'extrait (${time}).`,
+          (result.moves === 0 ? "Visage centré." : `Visage suivi · ${plural(result.moves, "déplacement")}.`) +
+          (seen < 60 ? ` Visible ${seen} % du temps.` : ""),
       });
     } catch (e) {
       if (ctrl.signal.aborted) return;
@@ -108,8 +105,8 @@ export default function AutoFraming({ clip, onChange }: { clip: Clip; onChange: 
     return (
       <div className="mt-3">
         <SignInPrompt
-          text="Cadrage automatique sur les visages : réservé aux comptes (gratuits)."
-          reason="Connectez-vous (gratuit) pour utiliser le cadrage automatique."
+          text="Cadrage automatique : compte requis."
+          reason="Connectez-vous pour le cadrage automatique."
         />
       </div>
     );
@@ -118,7 +115,7 @@ export default function AutoFraming({ clip, onChange }: { clip: Clip; onChange: 
   if (offer && !offer.autoFraming) {
     return (
       <p className="mt-3 text-[13px] text-subtle">
-        Cadrage automatique sur les visages : inclus dans l&apos;offre Premium.{" "}
+        Cadrage automatique : Premium.{" "}
         <Link href="/offres" className="font-medium text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
           Voir les offres
         </Link>
@@ -132,7 +129,7 @@ export default function AutoFraming({ clip, onChange }: { clip: Clip; onChange: 
     return (
       <div aria-live="polite" className="mt-3">
         <div className="flex items-center justify-between gap-3 text-[13px] text-muted">
-          <span>{step === "loading" ? "Préparation du repérage des visages…" : "Repérage des visages…"}</span>
+          <span>{step === "loading" ? "Préparation…" : "Repérage des visages…"}</span>
           {step === "analysis" && <span className="tabular-nums text-subtle">{pct} %</span>}
         </div>
         <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-raised">
@@ -163,11 +160,6 @@ export default function AutoFraming({ clip, onChange }: { clip: Clip; onChange: 
         <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-xs text-danger">
           <IconAlert className="mt-px h-3.5 w-3.5 shrink-0" />
           {status.message}
-        </p>
-      )}
-      {status.kind === "idle" && (
-        <p className="mt-1.5 text-xs text-subtle">
-          Suit le visage principal. L&apos;analyse se fait sur votre ordinateur : rien n&apos;est envoyé.
         </p>
       )}
     </div>

@@ -186,7 +186,6 @@ export default function Studio() {
       <EmptyState
         icon={<IconFilm className="h-5 w-5" />}
         title={t.studio.noVideoTitle}
-        text={t.studio.noVideoText}
         href="/"
         action={t.studio.noVideoAction}
       />
@@ -224,11 +223,6 @@ export default function Studio() {
             </button>
             <p className="text-sm font-medium tabular-nums">
               {formatTime(time)} <span className="font-normal text-subtle">/ {formatTime(duration)}</span>
-            </p>
-            <p className="ml-auto hidden items-center gap-3 text-xs text-subtle md:flex">
-              <Shortcut keys="Espace" label="lecture" />
-              <Shortcut keys="I" label="début" />
-              <Shortcut keys="O" label="fin" />
             </p>
           </div>
           <Timeline
@@ -272,16 +266,5 @@ export default function Studio() {
         <ClipPicker clips={clips} activeId={activeId} onSelect={selectClip} />
       </aside>
     </main>
-  );
-}
-
-function Shortcut({ keys, label }: { keys: string; label: string }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <kbd className="rounded-md border border-line-strong bg-raised px-1.5 py-px text-[11px] font-semibold text-muted">
-        {keys}
-      </kbd>
-      {label}
-    </span>
   );
 }

@@ -6,7 +6,6 @@ import { IconAlert } from "@/components/ui/icons";
 import Segmented from "@/components/ui/Segmented";
 import { cuesInRange } from "@/lib/ai/transcript";
 import type { Clip, Subtitles } from "@/lib/edit-plan";
-import { LANGUAGES } from "@/lib/languages";
 import SignInPrompt from "@/components/auth/SignInPrompt";
 import { useAuth } from "@/state/auth";
 import { useTranscript } from "@/state/transcript";
@@ -41,18 +40,18 @@ export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChang
 
   let body;
   if (!available) {
-    body = <p className="text-[13px] text-subtle">Sous-titres indisponibles : le service de transcription n&apos;est pas configuré.</p>;
+    body = <p className="text-[13px] text-subtle">Sous-titres indisponibles.</p>;
   } else if (account !== "signed-in") {
     body = (
       <SignInPrompt
-        text="Sous-titres automatiques : réservés aux comptes (gratuits)."
-        reason="Connectez-vous (gratuit) pour générer les sous-titres."
+        text="Compte requis."
+        reason="Connectez-vous pour les sous-titres."
       />
     );
   } else if (!hasAudio) {
-    body = <p className="text-[13px] text-subtle">Cette vidéo n&apos;a pas de son : pas de sous-titres possibles.</p>;
+    body = <p className="text-[13px] text-subtle">Vidéo sans son.</p>;
   } else if (state.status === "loading") {
-    body = <p className="text-[13px] text-subtle">Recherche d&apos;une transcription déjà faite…</p>;
+    body = <p className="text-[13px] text-subtle">Chargement…</p>;
   } else if (state.status === "running") {
     const p = state.progress;
     const pct = Math.round((p.step === "audio" ? p.progress * 0.3 : 0.3 + p.progress * 0.7) * 100);
@@ -77,7 +76,6 @@ export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChang
       </div>
     );
   } else if (state.status === "done") {
-    const lang = state.transcript.language ? LANGUAGES[state.transcript.language].label.toLowerCase() : "autre langue";
     body = (
       <>
         <Segmented<Choice>
@@ -90,17 +88,11 @@ export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChang
           value={clip.subtitles?.style ?? "none"}
           onChange={choose}
         />
-        <p className="mt-1.5 text-xs text-subtle">
-          Langue détectée : {lang} · {state.transcript.words.length} mots transcrits
-        </p>
       </>
     );
   } else {
     body = (
       <>
-        <p className="text-[13px] leading-snug text-muted">
-          Transcription automatique, en français ou en anglais. Seul le son est envoyé ; il n&apos;est pas conservé.
-        </p>
         {state.status === "error" && (
           <p role="alert" className="mt-2 flex items-start gap-2 text-[13px] text-danger">
             <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -113,7 +105,7 @@ export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChang
             setRequested(true);
             start();
           }}
-          className={button("secondary", "sm", "mt-2.5")}
+          className={button("secondary", "sm", state.status === "error" ? "mt-2.5" : "")}
         >
           {state.status === "error" ? "Réessayer" : "Générer les sous-titres"}
         </button>

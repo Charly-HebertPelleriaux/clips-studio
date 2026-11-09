@@ -164,16 +164,10 @@ export default function ClipEditor({
             )}
           </div>
           {!canMoveX && !canMoveY && (
-            <p className="text-[13px] text-subtle">La vidéo a déjà ce format : rien à recadrer.</p>
+            <p className="text-[13px] text-subtle">Déjà au bon format.</p>
           )}
           {(canMoveX || canMoveY) && (
             <>
-              <p className="mt-1 text-xs text-subtle">
-                {animated
-                  ? "Le réglage modifie le point à la tête de lecture, ou en ajoute un."
-                  : "Vous pouvez aussi faire glisser la zone claire sur la vidéo."}
-              </p>
-
               {animated && (
                 <ul aria-label="Points de cadrage" className="mt-3 flex flex-wrap gap-1.5">
                   {keyframes.map((k) => {
@@ -223,11 +217,6 @@ export default function ClipEditor({
                   </button>
                 )}
               </div>
-              {!animated && (
-                <p className="mt-1.5 text-xs text-subtle">
-                  Ajoute un point à la tête de lecture ; le cadre glissera en douceur d&apos;un point à l&apos;autre.
-                </p>
-              )}
               <AutoFraming clip={clip} onChange={onChange} />
             </>
           )}
@@ -278,8 +267,7 @@ export default function ClipEditor({
         {clip.end - clip.start > LONG_CLIP_SECONDS && (
           <p className="flex items-start gap-2 text-[13px] leading-snug text-warning">
             <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            Extrait de plus de 3 minutes : l&apos;export sera plus long, et YouTube n&apos;accepte pas de Shorts au-delà
-            de 3 minutes.
+            Plus de 3 min : trop long pour YouTube Shorts.
           </p>
         )}
 

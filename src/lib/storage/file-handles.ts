@@ -72,14 +72,14 @@ export async function reopenFile(handle: Handle, expected: { name: string; size:
     if (permission !== "granted") {
       return {
         error: "permission",
-        message: `L'accès à « ${expected.name} » n'a pas été autorisé. Autorisez-le, ou sélectionnez la vidéo à nouveau.`,
+        message: "Accès refusé : sélectionnez la vidéo.",
       };
     }
     const file = await handle.getFile();
     if (file.size !== expected.size) {
       return {
         error: "changed",
-        message: `« ${expected.name} » a été modifiée depuis : sélectionnez la vidéo d'origine pour retrouver le montage.`,
+        message: "Vidéo modifiée depuis : sélectionnez l'originale.",
       };
     }
     return { file };
@@ -88,11 +88,11 @@ export async function reopenFile(handle: Handle, expected: { name: string; size:
     if (name === "NotFoundError" || name === "NotReadableError") {
       return {
         error: "missing",
-        message: `« ${expected.name} » est introuvable à son emplacement d'origine (déplacée, renommée ou supprimée). Sélectionnez-la à nouveau.`,
+        message: "Vidéo déplacée ou supprimée : sélectionnez-la.",
       };
     }
     console.error(e);
-    return { error: "unsupported", message: `Impossible de rouvrir « ${expected.name} » : sélectionnez-la à nouveau.` };
+    return { error: "unsupported", message: "Sélectionnez la vidéo pour retrouver le montage." };
   }
 }
 

@@ -28,7 +28,6 @@ export default function CreditMeter({ onNavigate }: { onNavigate?: () => void })
       <span className="mt-2 block h-1 overflow-hidden rounded-full bg-raised">
         <span className={`block h-full rounded-full ${tone}`} style={{ width: `${Math.max(2, ratio * 100)}%` }} />
       </span>
-      <span className="mt-1.5 block text-[11px] text-subtle">Remis à zéro le {reset}</span>
     </Link>
   );
 }

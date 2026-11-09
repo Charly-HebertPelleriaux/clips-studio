@@ -34,7 +34,7 @@ export default function ClipPicker({
 
       {clips.length === 0 ? (
         <p className="mt-2 text-[13px] leading-relaxed text-muted">
-          Réglez le début et la fin, puis « Ajouter à la liste ». Ajoutez-en autant que vous voulez.
+          Aucun extrait.
         </p>
       ) : (
         <ol className="mt-3 space-y-1">
