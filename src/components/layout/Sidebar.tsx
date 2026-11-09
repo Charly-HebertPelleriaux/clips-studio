@@ -7,6 +7,7 @@ import { iconButton } from "@/components/ui/button";
 import { IconClock, IconClose, IconPlus, IconSidebar, IconTrash } from "@/components/ui/icons";
 import { groupByRecency, type ProjectRecord } from "@/lib/project-history";
 import { formatTime } from "@/lib/time";
+import { useAuth } from "@/state/auth";
 import { useProject } from "@/state/project";
 
 interface Props {
@@ -18,12 +19,13 @@ interface Props {
 }
 
 /**
- * Barre latérale : nouveau projet + historique des projets de ce navigateur.
+ * Barre latérale : nouveau projet, historique des projets (avec un compte) et compte.
  * Cliquer sur un projet le rouvre (il faut resélectionner la vidéo, jamais stockée).
  */
 export default function Sidebar({ variant, collapsed = false, onToggleCollapse, onClose }: Props) {
   const router = useRouter();
   const { state, history, busy, close, setPendingResume, deleteFromHistory } = useProject();
+  const { status: account, user, available: accountsAvailable, requireAccount, signOut } = useAuth();
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => setNow(new Date()), [history]);
@@ -96,13 +98,31 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
       </div>
 
       <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-2.5 pb-4">
-        {history.length === 0 ? (
+        {account === "signed-out" ? (
           <div className="mx-1 rounded-xl border border-dashed border-line px-3 py-4">
-            <p className="text-[13px] font-medium text-fg">Aucun projet pour l&apos;instant</p>
+            <p className="text-[13px] font-medium text-fg">Gardez vos projets</p>
             <p className="mt-1 text-xs leading-relaxed text-subtle">
-              Vos projets apparaîtront ici dès votre premier extrait.
+              Connectez-vous (gratuit) pour retrouver ici vos projets, utiliser l&apos;IA et exporter sans limite.
             </p>
+            {accountsAvailable && (
+              <button
+                type="button"
+                onClick={() => requireAccount()}
+                className="mt-3 h-8 rounded-full bg-fg px-3.5 text-xs font-semibold text-canvas transition-opacity hover:opacity-90"
+              >
+                Se connecter
+              </button>
+            )}
           </div>
+        ) : history.length === 0 ? (
+          account === "signed-in" && (
+            <div className="mx-1 rounded-xl border border-dashed border-line px-3 py-4">
+              <p className="text-[13px] font-medium text-fg">Aucun projet pour l&apos;instant</p>
+              <p className="mt-1 text-xs leading-relaxed text-subtle">
+                Vos projets apparaîtront ici dès votre premier extrait.
+              </p>
+            </div>
+          )
         ) : (
           groups.map((g) => (
             <section key={g.label} className="mb-4">
@@ -177,9 +197,34 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
         )}
       </div>
 
-      <p className="border-t border-line px-4 py-3 text-[11px] leading-snug text-subtle">
-        Historique gardé dans ce navigateur. Les vidéos ne sont jamais enregistrées.
-      </p>
+      {account === "signed-in" && user ? (
+        <div className="flex items-center gap-2.5 border-t border-line px-4 py-3">
+          <span
+            aria-hidden="true"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent text-xs font-bold uppercase text-on-accent"
+          >
+            {user.email.slice(0, 1) || "?"}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] text-fg" title={user.email}>
+              {user.email}
+            </span>
+            <span className="block text-[11px] text-subtle">Les vidéos ne sont jamais enregistrées.</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            disabled={busy}
+            className="shrink-0 rounded-md px-1.5 py-1 text-[11px] text-muted transition-colors hover:bg-raised hover:text-fg disabled:opacity-50"
+          >
+            Se déconnecter
+          </button>
+        </div>
+      ) : (
+        <p className="border-t border-line px-4 py-3 text-[11px] leading-snug text-subtle">
+          Les vidéos ne sont jamais enregistrées.
+        </p>
+      )}
     </nav>
   );
 }

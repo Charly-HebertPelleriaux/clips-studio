@@ -37,6 +37,8 @@ import type { VideoInfo } from "@/lib/video/probe";
 import { keepScreenAwake } from "@/lib/video/capabilities";
 import { ExportError, exportClip } from "@/lib/video/export-clip";
 import { recordClipExported } from "@/lib/visit-history";
+import { anonymousExportsLeft, countAnonymousExport } from "@/lib/anonymous-usage";
+import { useAuth } from "@/state/auth";
 import {
   findMatching,
   loadProjects,
@@ -259,11 +261,19 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   stateRef.current = state;
   const controllers = useRef(new Map<string, AbortController>());
 
-  // ---------- Historique des projets (dans ce navigateur) ----------
+  // ---------- Historique des projets (dans ce navigateur, uniquement avec un compte) ----------
+  const { user, requireAccount } = useAuth();
+  const userId = user?.id ?? null;
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
   const [history, setHistory] = useState<ProjectRecord[]>([]);
   const historyRef = useRef(history);
   historyRef.current = history;
-  useEffect(() => setHistory(loadProjects()), []);
+  useEffect(() => {
+    const list = userId ? loadProjects(userId) : [];
+    historyRef.current = list;
+    setHistory(list);
+  }, [userId]);
 
   // Enregistre le projet ouvert dès qu'il a au moins un extrait, puis à chaque changement.
   // pendingSave permet d'enregistrer tout de suite quand on change de vidéo avant la fin du délai.
@@ -272,7 +282,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     pendingSave.current = null;
     const { source, projectId, clips, language, defaultAspect, resolution } = state;
-    if (!source || !projectId) return;
+    if (!source || !projectId || !userId) return;
     const existing = historyRef.current.find((p) => p.id === projectId);
     if (!existing && clips.length === 0) return;
     const save = () => {
@@ -293,7 +303,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       };
       const next = upsertProject(historyRef.current, record);
       historyRef.current = next; // à jour tout de suite pour la vidéo ouverte juste après
-      storeProjects(next);
+      storeProjects(userId, next);
       setHistory(next);
     };
     pendingSave.current = save;
@@ -308,11 +318,14 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     state.defaultAspect,
     state.resolution,
     doneCount,
+    userId,
   ]);
 
   const deleteFromHistory = useCallback((id: string) => {
+    const owner = userIdRef.current;
+    if (!owner) return;
     const next = removeProject(historyRef.current, id);
-    storeProjects(next);
+    storeProjects(owner, next);
     setHistory(next);
   }, []);
 
@@ -394,6 +407,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     const index = clips.findIndex((c) => c.id === id);
     const clip = clips[index];
     if (!source || !clip) return null;
+    // Sans compte : un seul export, puis on propose de se connecter (gratuit).
+    if (!userIdRef.current && anonymousExportsLeft() <= 0) {
+      requireAccount("Vous avez utilisé votre export sans compte. Connectez-vous (gratuit) pour exporter vos autres clips.");
+      return null;
+    }
 
     const controller = new AbortController();
     controllers.current.set(id, controller);
@@ -411,6 +429,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           dispatch({ type: "setExport", id, state: { status: "running", progress } }),
       });
       recordClipExported();
+      if (!userIdRef.current) countAnonymousExport();
       result = {
         status: "done",
         url: URL.createObjectURL(r.blob),
@@ -439,12 +458,13 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     }
     dispatch({ type: "setExport", id, state: result });
     return result;
-  }, []);
+  }, [requireAccount]);
 
   const exportAll = useCallback(async () => {
     for (const clip of stateRef.current.clips) {
       if (stateRef.current.exports[clip.id]?.status === "done") continue;
       const r = await exportOne(clip.id);
+      if (r === null && !userIdRef.current) break; // export refusé sans compte : fenêtre de connexion ouverte
       if (r?.status === "error" && r.message === "Export annulé.") break;
     }
   }, [exportOne]);

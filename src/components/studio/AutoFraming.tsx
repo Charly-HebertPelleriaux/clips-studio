@@ -6,6 +6,8 @@ import { IconAlert, IconSparkle } from "@/components/ui/icons";
 import { framingFromFaces } from "@/lib/ai/faces";
 import type { Clip } from "@/lib/edit-plan";
 import { detectFaces, type FaceDetectionProgress } from "@/lib/video/face-detection";
+import SignInPrompt from "@/components/auth/SignInPrompt";
+import { useAuth } from "@/state/auth";
 import { useProject } from "@/state/project";
 
 type Status =
@@ -22,6 +24,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
  */
 export default function AutoFraming({ clip, onChange }: { clip: Clip; onChange: (patch: Partial<Clip>) => void }) {
   const { state } = useProject();
+  const { status: account } = useAuth();
   const file = state.source?.file;
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const controller = useRef<AbortController | null>(null);
@@ -99,6 +102,17 @@ export default function AutoFraming({ clip, onChange }: { clip: Clip; onChange: 
     controller.current = null;
     setStatus({ kind: "idle" });
   };
+
+  if (account !== "signed-in") {
+    return (
+      <div className="mt-3">
+        <SignInPrompt
+          text="Cadrage automatique sur les visages : réservé aux comptes (gratuits)."
+          reason="Connectez-vous (gratuit) pour utiliser le cadrage automatique."
+        />
+      </div>
+    );
+  }
 
   if (status.kind === "running") {
     const { step, progress } = status.progress;

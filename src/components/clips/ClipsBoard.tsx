@@ -12,6 +12,8 @@ import { ASPECT_RATIOS, RESOLUTIONS, type Clip, type Resolution } from "@/lib/ed
 import { formatTime } from "@/lib/time";
 import { checkCapabilities, type Capabilities } from "@/lib/video/capabilities";
 import { isExportSupported } from "@/lib/video/export-clip";
+import { anonymousExportsLeft } from "@/lib/anonymous-usage";
+import { useAuth } from "@/state/auth";
 import { useProject, type ExportState } from "@/state/project";
 
 /**
@@ -30,6 +32,11 @@ export default function ClipsBoard() {
   useEffect(() => {
     checkCapabilities().then(setCaps).catch(() => setCaps(null));
   }, []);
+  // Sans compte : un seul export (compteur gardé dans ce navigateur).
+  const { status: account, requireAccount } = useAuth();
+  const [freeLeft, setFreeLeft] = useState<number | null>(null);
+  const doneSoFar = Object.values(state.exports).filter((e) => e.status === "done").length;
+  useEffect(() => setFreeLeft(anonymousExportsLeft()), [doneSoFar]);
   const no1080 = caps !== null && caps.h264720 && !caps.h2641080;
   // Export impossible dans ce navigateur (le bandeau du haut l'explique) : boutons désactivés.
   const exportBlocked = !supported || (caps !== null && !caps.h264720);
@@ -97,6 +104,18 @@ export default function ClipsBoard() {
         </div>
       </div>
 
+      {account === "signed-out" && freeLeft !== null && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">
+          <p className="text-[13px] text-muted">
+            {freeLeft > 0
+              ? "Sans compte, vous pouvez exporter 1 clip. Connectez-vous (gratuit) pour exporter sans limite et garder vos projets."
+              : "Vous avez utilisé votre export sans compte. Connectez-vous (gratuit) pour exporter vos autres clips."}
+          </p>
+          <button type="button" onClick={() => requireAccount()} className={button("secondary", "sm")}>
+            Se connecter
+          </button>
+        </div>
+      )}
       {no1080 && (
         <p className="mt-4 flex items-start gap-2 text-[13px] text-warning">
           <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />

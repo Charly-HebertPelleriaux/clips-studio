@@ -6,6 +6,8 @@ import { IconAlert, IconCheck, IconPlayFill, IconPlus, IconSparkle, IconSpinner 
 import Segmented from "@/components/ui/Segmented";
 import type { Moment, MomentLengthKey } from "@/lib/ai/moments";
 import { formatTime } from "@/lib/time";
+import SignInPrompt from "@/components/auth/SignInPrompt";
+import { useAuth } from "@/state/auth";
 import { useTranscript } from "@/state/transcript";
 
 const LENGTH_OPTIONS: { value: MomentLengthKey; label: string }[] = [
@@ -34,6 +36,7 @@ export default function MomentsPanel({
   isAdded: (m: Moment) => boolean;
 }) {
   const { analysis, available, hasAudio, findBestMoments, cancelAnalysis } = useTranscript();
+  const { status: account } = useAuth();
   const [length, setLength] = useState<MomentLengthKey>("medium");
   const [choosing, setChoosing] = useState(false);
 
@@ -72,8 +75,16 @@ export default function MomentsPanel({
     </div>
   );
 
+  const signedIn = account === "signed-in";
   let body;
-  if (analysis.status === "running") {
+  if (!signedIn) {
+    body = (
+      <SignInPrompt
+        text="L'IA propose les passages les plus prometteurs de la vidéo : réservé aux comptes (gratuits)."
+        reason="Connectez-vous (gratuit) pour trouver les meilleurs moments de vos vidéos."
+      />
+    );
+  } else if (analysis.status === "running") {
     body = (
       <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted" aria-live="polite">
         <IconSpinner className="h-4 w-4 text-accent" />
@@ -154,16 +165,16 @@ export default function MomentsPanel({
         <h2 id="moments-title" className="flex items-center gap-2 font-display text-base font-bold tracking-tight">
           <IconSparkle className="h-4 w-4 text-accent" />
           Moments forts
-          {analysis.status === "done" && !choosing && (
+          {signedIn && analysis.status === "done" && !choosing && (
             <span className="font-medium text-subtle">{analysis.moments.length}</span>
           )}
         </h2>
-        {analysis.status === "done" && !choosing && (
+        {signedIn && analysis.status === "done" && !choosing && (
           <button type="button" onClick={() => setChoosing(true)} className={button("ghost", "sm")}>
             Nouvelle analyse
           </button>
         )}
-        {choosing && (
+        {signedIn && choosing && (
           <button type="button" onClick={() => setChoosing(false)} className={button("ghost", "sm")}>
             Revenir aux résultats
           </button>

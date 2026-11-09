@@ -9,6 +9,7 @@ import type { Moment } from "@/lib/ai/moments";
 import { clamp, createClip, framingAt, setFramingAt } from "@/lib/edit-plan";
 import { formatTime } from "@/lib/time";
 import { useProject } from "@/state/project";
+import { useAuth } from "@/state/auth";
 import { useTranscript } from "@/state/transcript";
 import ClipEditor from "./ClipEditor";
 import ClipPicker from "./ClipPicker";
@@ -35,6 +36,7 @@ export default function Studio() {
   } = useProject();
   const { source, clips, draft, activeId } = state;
   const { state: transcript, analysis } = useTranscript();
+  const { status: account } = useAuth();
 
   // Sous-titres : quand on change le début ou la fin de l'extrait, on reprend ceux de la transcription.
   useEffect(() => {
@@ -208,7 +210,7 @@ export default function Studio() {
             activeId={activeId}
             onSeek={seek}
             onSelect={selectClip}
-            suggestions={analysis.status === "done" ? analysis.moments : []}
+            suggestions={account === "signed-in" && analysis.status === "done" ? analysis.moments : []}
           />
         </div>
         <MomentsPanel onPreview={(m) => playRange(m.start, m.end)} onAdd={addMoment} isAdded={isAdded} />

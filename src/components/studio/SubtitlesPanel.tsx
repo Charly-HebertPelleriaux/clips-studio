@@ -7,6 +7,8 @@ import Segmented from "@/components/ui/Segmented";
 import { cuesInRange } from "@/lib/ai/transcript";
 import type { Clip, Subtitles } from "@/lib/edit-plan";
 import { LANGUAGES } from "@/lib/languages";
+import SignInPrompt from "@/components/auth/SignInPrompt";
+import { useAuth } from "@/state/auth";
 import { useTranscript } from "@/state/transcript";
 
 type Choice = "none" | Subtitles["style"];
@@ -17,6 +19,7 @@ type Choice = "none" | Subtitles["style"];
  */
 export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChange: (patch: Partial<Clip>) => void }) {
   const { state, available, hasAudio, start, cancel } = useTranscript();
+  const { status: account } = useAuth();
   const [requested, setRequested] = useState(false);
 
   // Transcription demandée depuis cet extrait : on y active les sous-titres dès qu'elle est prête.
@@ -39,6 +42,13 @@ export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChang
   let body;
   if (!available) {
     body = <p className="text-[13px] text-subtle">Sous-titres indisponibles : le service de transcription n&apos;est pas configuré.</p>;
+  } else if (account !== "signed-in") {
+    body = (
+      <SignInPrompt
+        text="Sous-titres automatiques : réservés aux comptes (gratuits)."
+        reason="Connectez-vous (gratuit) pour générer les sous-titres."
+      />
+    );
   } else if (!hasAudio) {
     body = <p className="text-[13px] text-subtle">Cette vidéo n&apos;a pas de son : pas de sous-titres possibles.</p>;
   } else if (state.status === "loading") {

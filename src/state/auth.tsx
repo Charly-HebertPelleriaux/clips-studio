@@ -1,0 +1,112 @@
+"use client";
+
+/**
+ * Compte de l'utilisateur (connexion par lien envoyé par e-mail, sans mot de passe).
+ *
+ * Sans compte : montage et UN export. Avec un compte : historique des projets,
+ * fonctions d'IA, exports sans limite. `requireAccount(raison)` ouvre la fenêtre de connexion.
+ */
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import LoginDialog from "@/components/auth/LoginDialog";
+import { aiConfigured } from "@/lib/ai/config";
+import { authErrorMessage, getSupabase, isEmail, LOGIN_RETURN_PATH } from "@/lib/auth/client";
+
+export interface AccountUser {
+  id: string;
+  email: string;
+}
+
+type AuthStatus = "loading" | "signed-out" | "signed-in";
+
+interface AuthContextValue {
+  status: AuthStatus;
+  user: AccountUser | null;
+  /** Les comptes sont-ils utilisables (Supabase configuré) ? */
+  available: boolean;
+  /** Envoie le lien de connexion ; renvoie un message d'erreur ou null. */
+  sendLink: (email: string) => Promise<string | null>;
+  signOut: () => Promise<void>;
+  /** Jeton à joindre aux appels des fonctions serveur (null sans compte). */
+  getAccessToken: () => Promise<string | null>;
+  /** Ouvre la fenêtre de connexion, avec la raison affichée en tête. */
+  requireAccount: (reason?: string) => void;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<AuthStatus>("loading");
+  const [user, setUser] = useState<AccountUser | null>(null);
+  const [dialog, setDialog] = useState<{ open: boolean; reason?: string }>({ open: false });
+  const supabase = getSupabase();
+
+  useEffect(() => {
+    if (!supabase) {
+      setStatus("signed-out");
+      return;
+    }
+    const apply = (session: { user: { id: string; email?: string } } | null) => {
+      setUser(session ? { id: session.user.id, email: session.user.email ?? "" } : null);
+      setStatus(session ? "signed-in" : "signed-out");
+    };
+    supabase.auth.getSession().then(({ data }) => apply(data.session));
+    // Connexion faite dans un autre onglet (lien ouvert depuis l'e-mail) : cet onglet suit.
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => apply(session));
+    return () => data.subscription.unsubscribe();
+  }, [supabase]);
+
+  // Une fois connecté, la fenêtre se ferme d'elle-même.
+  useEffect(() => {
+    if (status === "signed-in") setDialog({ open: false });
+  }, [status]);
+
+  const sendLink = useCallback(
+    async (email: string) => {
+      if (!supabase) return "Les comptes ne sont pas configurés.";
+      if (!isEmail(email)) return "Cette adresse e-mail n'est pas valide.";
+      try {
+        const { error } = await supabase.auth.signInWithOtp({
+          email: email.trim(),
+          options: { emailRedirectTo: `${window.location.origin}${LOGIN_RETURN_PATH}`, shouldCreateUser: true },
+        });
+        return error ? authErrorMessage(error) : null;
+      } catch (e) {
+        console.error(e);
+        return authErrorMessage({ message: "network" });
+      }
+    },
+    [supabase],
+  );
+
+  const signOut = useCallback(async () => {
+    await supabase?.auth.signOut();
+  }, [supabase]);
+
+  const getAccessToken = useCallback(async () => {
+    if (!supabase) return null;
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token ?? null;
+  }, [supabase]);
+
+  const requireAccount = useCallback((reason?: string) => setDialog({ open: true, reason }), []);
+
+  const value = useMemo(
+    () => ({ status, user, available: aiConfigured, sendLink, signOut, getAccessToken, requireAccount }),
+    [status, user, sendLink, signOut, getAccessToken, requireAccount],
+  );
+
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      {dialog.open && (
+        <LoginDialog reason={dialog.reason} onSend={sendLink} onClose={() => setDialog({ open: false })} />
+      )}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth doit être utilisé dans <AuthProvider>.");
+  return ctx;
+}

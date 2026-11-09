@@ -1,5 +1,6 @@
 /**
- * Historique des projets, gardé UNIQUEMENT dans le navigateur (localStorage).
+ * Historique des projets, gardé dans le navigateur (localStorage), un par compte :
+ * sans compte, rien n'est gardé.
  *
  * On y enregistre le nom et la taille de la vidéo, ses extraits et ses réglages,
  * jamais la vidéo elle-même. Pour reprendre un projet, l'utilisateur
@@ -101,9 +102,12 @@ function isRecord(x: unknown): x is ProjectRecord {
   );
 }
 
-export function loadProjects(): ProjectRecord[] {
+const userKey = (userId: string) => `${STORE_KEY}:${userId}`;
+
+export function loadProjects(userId: string): ProjectRecord[] {
   try {
-    const raw = localStorage.getItem(STORE_KEY);
+    adoptLegacyProjects(userId);
+    const raw = localStorage.getItem(userKey(userId));
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed)
       ? parsed.filter(isRecord).sort((a, b) => b.updatedAt - a.updatedAt)
@@ -113,9 +117,20 @@ export function loadProjects(): ProjectRecord[] {
   }
 }
 
-export function storeProjects(list: ProjectRecord[]) {
+/**
+ * Avant les comptes, l'historique n'appartenait à personne : à la première connexion
+ * dans ce navigateur, il est rattaché au compte (puis l'ancien emplacement est vidé).
+ */
+function adoptLegacyProjects(userId: string) {
+  const legacy = localStorage.getItem(STORE_KEY);
+  if (legacy === null) return;
+  if (localStorage.getItem(userKey(userId)) === null) localStorage.setItem(userKey(userId), legacy);
+  localStorage.removeItem(STORE_KEY);
+}
+
+export function storeProjects(userId: string, list: ProjectRecord[]) {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(list.slice(0, MAX_PROJECTS)));
+    localStorage.setItem(userKey(userId), JSON.stringify(list.slice(0, MAX_PROJECTS)));
   } catch {
     /* stockage indisponible (navigation privée…) : l'historique ne sera pas gardé */
   }
