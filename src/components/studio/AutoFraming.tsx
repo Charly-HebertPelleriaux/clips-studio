@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import OffersLink from "@/components/ui/OffersLink";
 import { useEffect, useRef, useState } from "react";
 import { button } from "@/components/ui/button";
 import { IconAlert, IconSparkle } from "@/components/ui/icons";
@@ -115,10 +115,7 @@ export default function AutoFraming({ clip, onChange }: { clip: Clip; onChange: 
   if (offer && !offer.autoFraming) {
     return (
       <p className="mt-3 text-[13px] text-subtle">
-        Cadrage automatique : Premium.{" "}
-        <Link href="/offres" className="font-medium text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
-          Voir les offres
-        </Link>
+        Cadrage automatique : Premium. <OffersLink />
       </p>
     );
   }

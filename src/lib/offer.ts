@@ -27,6 +27,15 @@ export function offerFromRow(row: Record<string, unknown>): Offer {
   };
 }
 
+/**
+ * Refus lié à l'offre (crédits du mois épuisés, vidéo trop longue pour l'offre) :
+ * l'écran affiche alors le message avec un lien vers la page des offres.
+ */
+export class OfferLimitError extends Error {}
+
+/** Codes renvoyés par les fonctions serveur quand l'offre bloque la demande. */
+export const OFFER_LIMIT_CODES = new Set(["credits", "video-too-long"]);
+
 /** Minutes d'IA consommées ce mois-ci, arrondies à la minute supérieure. */
 export const usedMinutes = (o: Offer) => Math.ceil(o.usedSeconds / 60);
 export const remainingSeconds = (o: Offer) => Math.max(0, o.monthlyMinutes * 60 - o.usedSeconds);

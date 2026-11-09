@@ -3,6 +3,7 @@
  * puis envoyé à la fonction serveur « transcribe » (Groq Whisper).
  * Seul le son compressé quitte l'ordinateur ; la vidéo, jamais.
  */
+import { OFFER_LIMIT_CODES, OfferLimitError } from "../offer";
 import { extractAudioChunks } from "../video/extract-audio";
 import { aiConfigured, functionHeaders, functionUrl, SESSION_EXPIRED } from "./config";
 import { detectLanguage, mergeChunks, type ChunkResult, type Transcript } from "./transcript";
@@ -78,7 +79,9 @@ async function sendChunk(
   };
   if (res.status === 401) throw new TranscriptionError(SESSION_EXPIRED);
   // Offre : crédits du mois épuisés (402) ou vidéo trop longue (403) : message du serveur, sans nouvel essai.
-  if ((res.status === 402 || res.status === 403) && data.code && data.error) throw new TranscriptionError(data.error);
+  if ((res.status === 402 || res.status === 403) && data.code && data.error) {
+    throw OFFER_LIMIT_CODES.has(data.code) ? new OfferLimitError(data.error) : new TranscriptionError(data.error);
+  }
   if (res.status === 429 && data.code === "daily-limit" && data.error) throw new TranscriptionError(data.error);
   if (res.status === 429) {
     const seconds = Number(data.retryAfter ?? 20);

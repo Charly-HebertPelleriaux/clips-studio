@@ -7,6 +7,7 @@ import Segmented from "@/components/ui/Segmented";
 import { cuesInRange } from "@/lib/ai/transcript";
 import type { Clip, Subtitles } from "@/lib/edit-plan";
 import SignInPrompt from "@/components/auth/SignInPrompt";
+import OffersLink from "@/components/ui/OffersLink";
 import { useAuth } from "@/state/auth";
 import { useTranscript } from "@/state/transcript";
 
@@ -96,7 +97,15 @@ export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChang
         {state.status === "error" && (
           <p role="alert" className="mt-2 flex items-start gap-2 text-[13px] text-danger">
             <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            {state.message}
+            <span>
+              {state.message}
+              {state.offer && (
+                <>
+                  {" "}
+                  <OffersLink />
+                </>
+              )}
+            </span>
           </p>
         )}
         <button

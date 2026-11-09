@@ -175,6 +175,9 @@ export default function Studio() {
         }
         return canAdd ? addDraft() : false;
       },
+      // Suppr : retire l'extrait sélectionné (même fonction que le bouton « Supprimer »).
+      // Aucun extrait sélectionné (nouvel extrait en cours) : rien, la touche garde son effet normal.
+      removeClip: () => (activeId ? removeClip(activeId) : false),
       // Échap dans un champ (début, fin, accroche) : on en sort, les raccourcis reviennent.
       leaveField: (e) => (e.target as HTMLElement).blur(),
     },

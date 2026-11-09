@@ -8,7 +8,8 @@
  *
  * Règles communes : Ctrl sous Windows/Linux, ⌘ sous macOS ; aucun raccourci du navigateur
  * n'est remplacé ; rien ne se déclenche pendant la frappe dans un champ (sauf mention) ni
- * quand une fenêtre (connexion) est ouverte ; aucune action irréversible n'a de raccourci.
+ * quand une fenêtre (connexion) est ouverte. Seule exception aux actions irréversibles :
+ * Suppr / Delete retire l'extrait sélectionné (demande explicite), comme le bouton « Supprimer ».
  */
 
 export type ShortcutId =
@@ -18,6 +19,7 @@ export type ShortcutId =
   | "seekBack"
   | "seekForward"
   | "addClip"
+  | "removeClip"
   | "exportAll"
   | "focusImport"
   | "leaveField";
@@ -78,6 +80,14 @@ export const SHORTCUTS: Record<ShortcutId, ShortcutDef> = {
     aria: (mac) => (mac ? "Meta+Enter" : "Control+Enter"),
     match: (e, mac) => mod(e, mac) && e.key === "Enter",
     inFields: true,
+    onControls: true,
+  },
+  // Suppr ou Delete (Retour arrière, la touche « delete » des Mac) : retire l'extrait sélectionné.
+  // Jamais dans un champ (ces touches y effacent du texte), ni en touche maintenue (un seul extrait par appui).
+  removeClip: {
+    keys: ["Suppr"],
+    aria: () => "Delete Backspace",
+    match: (e) => noModifier(e) && !e.shiftKey && (e.key === "Delete" || e.key === "Backspace"),
     onControls: true,
   },
   exportAll: {

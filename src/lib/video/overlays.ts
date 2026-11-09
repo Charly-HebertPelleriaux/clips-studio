@@ -7,10 +7,10 @@
  *
  * Style inspiré des codes actuels de TikTok :
  * - sous-titres en TikTok Sans très gras, blanc cerné de noir avec une ombre douce ;
- *   un mot important par sous-titre en jaune ; en karaoké, le mot prononcé dans une pastille orange
+ *   en karaoké, le mot prononcé dans une pastille orange
  *   et des sous-titres courts (3 mots au plus) qui défilent au rythme de la voix ;
  * - apparition « pop » (léger rebond) et disparition en fondu ;
- * - accroche façon texte TikTok : bandeau blanc arrondi, texte noir, mot clé dans une pastille orange.
+ * - accroche façon texte TikTok : bandeau blanc arrondi, texte noir.
  * Les mots mal découpés par la transcription (« l' homme », « peut -être », ponctuation isolée…)
  * sont recollés à l'affichage, sans modifier la transcription enregistrée.
  */
@@ -22,9 +22,7 @@ const STYLE = {
   text: "#ffffff",
   outline: "#000000",
   shadow: "rgba(0, 0, 0, 0.55)",
-  /** Mot important d'un sous-titre. */
-  keyword: "#ffd60a",
-  /** Pastille du mot prononcé (karaoké) et du mot clé de l'accroche : l'orange de la marque. */
+  /** Pastille du mot prononcé (karaoké) : l'orange de la marque. */
   accent: "#ff5a36",
   hookBox: "#ffffff",
   hookText: "#111113",
@@ -178,56 +176,6 @@ export function cleanWords(words: { text: string; start: number; end: number }[]
     .filter((w) => w.text && !NOISE.test(w.text));
 }
 
-// ---------- Mots importants ----------
-
-/** Mots trop courants pour être mis en valeur (français et anglais, sans accents). */
-const STOP_WORDS = new Set(
-  (
-    "alors aussi autre autres avant avec avoir avait avaient bien cela celle celles celui cependant cest chez " +
-    "chose choses comme comment dans depuis deja donc dont elle elles encore enfin entre etaient etait etre " +
-    "faire fait faut genre ici jamais juste leur leurs mais meme moins notre nous parce pendant peut peux " +
-    "plus pour pourquoi puis quand quel quelle quelque quelques quoi sans sera sont sous suis tous tout toute " +
-    "toutes tres trop vais vers veut veux voila votre vous vraiment ouais apres aller allez " +
-    "about after also because been before being could does doing done from going have just know like " +
-    "maybe more much really should some that their them then there these they thing things think this " +
-    "those very want what when where which while will with would yeah your youre okay"
-  ).split(" "),
-);
-
-const bare = (word: string) =>
-  word
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/^(?:[cdjlmnst]|[a-z]*qu)’/, "")
-    .replace(/[^a-z0-9%€$]/g, "");
-
-/** Intérêt d'un mot pour la mise en valeur (0 = aucun). Les chiffres passent en premier. */
-export function keywordScore(word: string): number {
-  const b = bare(word);
-  if (!b) return 0;
-  if (/\d/.test(b)) return 20;
-  if (b.length < 4 || STOP_WORDS.has(b)) return 0;
-  let score = b.length;
-  if (/!$/.test(word)) score += 3;
-  if (word.length >= 3 && /\p{L}/u.test(word) && word === word.toUpperCase()) score += 4;
-  return score;
-}
-
-/** Mot le plus important d'un groupe (−1 si aucun ne mérite d'être mis en valeur). */
-export function keywordIndex(words: string[], minScore = 7): number {
-  let best = -1;
-  let bestScore = minScore - 1;
-  words.forEach((w, i) => {
-    const s = keywordScore(w);
-    if (s > bestScore) {
-      best = i;
-      bestScore = s;
-    }
-  });
-  return best;
-}
-
 // ---------- Sous-titres : découpage en « pages » ----------
 
 export interface CaptionPage {
@@ -235,8 +183,6 @@ export interface CaptionPage {
   /** Affichage, en secondes de la vidéo source. */
   start: number;
   end: number;
-  /** Mot mis en valeur (−1 : aucun). */
-  keyword: number;
 }
 
 /** Karaoké : 3 mots au plus, qui défilent au rythme de la voix ; classique : la phrase entière. */
@@ -260,7 +206,7 @@ function spreadText(cue: SubtitleCue) {
 
 const pagesCache = new WeakMap<SubtitleCue, Partial<Record<Subtitles["style"], CaptionPage[]>>>();
 
-/** Pages successives d'un sous-titre (mots nettoyés, minutage, mot clé). */
+/** Pages successives d'un sous-titre (mots nettoyés, minutage). */
 export function captionPages(cue: SubtitleCue, style: Subtitles["style"]): CaptionPage[] {
   const cached = pagesCache.get(cue)?.[style];
   if (cached) return cached;
@@ -295,7 +241,7 @@ export function captionPages(cue: SubtitleCue, style: Subtitles["style"]): Capti
     const start = i === 0 ? Math.min(cue.start, g[0].start) : g[0].start;
     const next = groups[i + 1];
     const end = next ? Math.max(start, next[0].start) : Math.max(start, cue.end);
-    return { words: g, start, end, keyword: keywordIndex(g.map((w) => w.text)) };
+    return { words: g, start, end };
   });
   pagesCache.set(cue, { ...pagesCache.get(cue), [style]: pages });
   return pages;
@@ -347,34 +293,18 @@ export function karaokeStates(words: { start: number; end: number }[], t: number
   return words.map((_, i) => (i < current ? "past" : i === current ? "active" : "future"));
 }
 
-// ---------- Accroche : mots clés ----------
-
-export interface HookWord {
-  text: string;
-  strong: boolean;
-}
+// ---------- Accroche : mots ----------
 
 /**
- * Mots de l'accroche et mise en valeur : les mots entourés d'astérisques (« *ça* ») sont mis
- * en valeur ; sans astérisque, le mot le plus fort est choisi automatiquement.
+ * Mots de l'accroche. Les astérisques (« *ça* ») servaient à colorer un mot : ils sont retirés
+ * pour que les accroches déjà saisies ainsi s'affichent proprement.
  */
-export function parseHook(text: string): HookWord[] {
-  const manual = /\*[^*\s][^*]*\*/.test(text);
-  const words: HookWord[] = [];
-  let strong = false;
-  for (const token of text.trim().split(/\s+/).filter(Boolean)) {
-    const opens = token.startsWith("*");
-    const closes = token.length > 1 && token.endsWith("*");
-    if (manual && opens) strong = true;
-    const clean = token.replace(/\*/g, "");
-    if (clean) words.push({ text: clean, strong: manual && strong });
-    if (manual && closes) strong = false;
-  }
-  if (!manual) {
-    const i = keywordIndex(words.map((w) => w.text));
-    if (i >= 0) words[i].strong = true;
-  }
-  return words;
+export function parseHook(text: string): string[] {
+  return text
+    .trim()
+    .split(/\s+/)
+    .map((token) => token.replace(/\*/g, ""))
+    .filter(Boolean);
 }
 
 // ---------- Dessin ----------
@@ -389,7 +319,7 @@ function roundRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: 
   ctx.closePath();
 }
 
-/** Accroche : bandeau blanc arrondi (une ligne par bandeau, lignes jointes), texte noir, mot clé en pastille. */
+/** Accroche : bandeau blanc arrondi (une ligne par bandeau, lignes jointes), texte noir. */
 function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, family: string) {
   const unit = Math.min(W, H);
   const words = parseHook(hook.text);
@@ -398,14 +328,12 @@ function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, fam
 
   // Taille réduite si besoin : 4 lignes au plus, aucun mot plus large que le bandeau.
   let size = unit * 0.066;
-  let lines: HookWord[][] = [];
+  let lines: string[][] = [];
   for (let attempt = 0; attempt < 6; attempt++) {
     ctx.font = `800 ${size}px ${family}`;
     const measure = (s: string) => ctx.measureText(s).width;
-    const wrapped = balancedLines(words.map((w) => w.text), maxW, measure);
-    let k = 0;
-    lines = wrapped.map((l) => l.map(() => words[k++]));
-    const widest = Math.max(...words.map((w) => measure(w.text)));
+    lines = balancedLines(words, maxW, measure);
+    const widest = Math.max(...words.map(measure));
     if (lines.length <= 4 && widest <= maxW) break;
     size *= 0.9;
   }
@@ -416,7 +344,7 @@ function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, fam
   const padX = size * 0.55;
   const total = lines.length * boxH;
   const top = hook.position === "center" ? (H - total) / 2 : H * (W < H ? 0.12 : 0.08);
-  const widths = lines.map((l) => l.reduce((s, w, j) => s + ctx.measureText(w.text).width + (j ? space : 0), 0));
+  const widths = lines.map((l) => l.reduce((s, w, j) => s + ctx.measureText(w).width + (j ? space : 0), 0));
 
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -439,34 +367,16 @@ function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, fam
   lines.forEach((line, i) => {
     const y = top + i * boxH + boxH / 2 + size * 0.03;
     let x = (W - widths[i]) / 2;
-    const placed = line.map((word) => {
-      const w = ctx.measureText(word.text).width;
-      const p = { word, x, w };
-      x += w + space;
-      return p;
-    });
-    // Pastilles : une seule pour des mots clés qui se suivent (« 3 erreurs »).
-    for (let j = 0; j < placed.length; j++) {
-      if (!placed[j].word.strong) continue;
-      let k = j;
-      while (k + 1 < placed.length && placed[k + 1].word.strong) k++;
-      const from = placed[j].x;
-      const to = placed[k].x + placed[k].w;
-      ctx.beginPath();
-      roundRectPath(ctx, from - size * 0.13, y - size * 0.53, to - from + size * 0.26, size * 1.0, size * 0.2);
-      ctx.fillStyle = STYLE.accent;
-      ctx.fill();
-      j = k;
-    }
-    for (const p of placed) {
-      ctx.fillStyle = p.word.strong ? STYLE.text : STYLE.hookText;
-      ctx.fillText(p.word.text, p.x, y);
+    ctx.fillStyle = STYLE.hookText;
+    for (const word of line) {
+      ctx.fillText(word, x, y);
+      x += ctx.measureText(word).width + space;
     }
   });
   ctx.restore();
 }
 
-/** Sous-titres : texte blanc très gras cerné de noir, mot important en jaune, mot prononcé en pastille (karaoké). */
+/** Sous-titres : texte blanc très gras cerné de noir, mot prononcé en pastille (karaoké). */
 function drawCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, style: Subtitles["style"], t: number, family: string) {
   const { page } = frame;
   const unit = Math.min(W, H);
@@ -548,10 +458,8 @@ function drawCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, style:
   ctx.shadowOffsetY = size * 0.07;
   for (const p of placed) if (p.k !== active) ctx.strokeText(texts[p.k], p.x, p.y);
   ctx.shadowColor = "transparent";
-  for (const p of placed) {
-    ctx.fillStyle = p.k === active ? STYLE.text : p.k === page.keyword ? STYLE.keyword : STYLE.text;
-    ctx.fillText(texts[p.k], p.x, p.y);
-  }
+  ctx.fillStyle = STYLE.text;
+  for (const p of placed) ctx.fillText(texts[p.k], p.x, p.y);
   ctx.restore();
 }
 

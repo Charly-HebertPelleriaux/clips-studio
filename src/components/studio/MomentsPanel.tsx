@@ -7,6 +7,7 @@ import Segmented from "@/components/ui/Segmented";
 import type { Moment, MomentLengthKey } from "@/lib/ai/moments";
 import { formatTime } from "@/lib/time";
 import SignInPrompt from "@/components/auth/SignInPrompt";
+import OffersLink from "@/components/ui/OffersLink";
 import { useAuth } from "@/state/auth";
 import { useTranscript } from "@/state/transcript";
 
@@ -65,7 +66,11 @@ export default function MomentsPanel({
           Trouver les meilleurs moments
         </button>
       </div>
-      {offer?.momentsPerAnalysis === 1 && <p className="mt-2 text-xs text-subtle">1 moment proposé · 3 avec Premium</p>}
+      {offer?.momentsPerAnalysis === 1 && (
+        <p className="mt-2 text-xs text-subtle">
+          1 moment proposé · 3 avec Premium. <OffersLink />
+        </p>
+      )}
     </div>
   );
 
@@ -152,7 +157,15 @@ export default function MomentsPanel({
         {analysis.status === "error" && (
           <p role="alert" className="mt-3 flex items-start gap-2 text-[13px] text-danger">
             <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            {analysis.message}
+            <span>
+              {analysis.message}
+              {analysis.offer && (
+                <>
+                  {" "}
+                  <OffersLink />
+                </>
+              )}
+            </span>
           </p>
         )}
       </>

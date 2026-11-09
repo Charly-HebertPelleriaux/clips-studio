@@ -8,7 +8,6 @@ import {
   captionPages,
   cleanWords,
   hookOpacity,
-  keywordIndex,
   parseHook,
   wrapText,
 } from "../src/lib/video/overlays";
@@ -146,13 +145,6 @@ test("nombres recollés : « 10 » « 000 » → « 10 000 »", () => {
   );
 });
 
-test("mot important : mots pleins et chiffres, pas les mots courants", () => {
-  assert.equal(keywordIndex(["Personne", "ne", "vous", "dit", "ça"]), 0);
-  assert.equal(keywordIndex(["on", "a", "gagné", "10", "000", "euros"]), 3, "les chiffres d'abord");
-  assert.equal(keywordIndex(["et", "donc", "vraiment", "alors"]), -1, "rien d'important");
-  assert.equal(keywordIndex(["c’est", "incroyable"]), 1);
-});
-
 test("karaoké : pages de 3 mots au plus, qui s'enchaînent sans trou", () => {
   const cue = {
     start: 10,
@@ -210,23 +202,9 @@ test("sous-titre : pas de fondu si le suivant commence tout de suite", () => {
   assert.equal(captionFrame(subs, 1.05)?.page.words[0].text, "Deux");
 });
 
-test("accroche : mots entourés d'astérisques, sinon mot clé automatique", () => {
-  assert.deepEqual(parseHook("Personne ne parle de *ça*"), [
-    { text: "Personne", strong: false },
-    { text: "ne", strong: false },
-    { text: "parle", strong: false },
-    { text: "de", strong: false },
-    { text: "ça", strong: true },
-  ]);
-  assert.deepEqual(
-    parseHook("*Trois erreurs* à éviter").map((x) => x.strong),
-    [true, true, false, false],
-    "plusieurs mots",
-  );
-  assert.deepEqual(
-    parseHook("Personne ne vous dit ça").map((x) => x.strong),
-    [true, false, false, false, false],
-    "automatique",
-  );
+test("accroche : mots sans mise en valeur, anciens astérisques retirés", () => {
+  assert.deepEqual(parseHook("Personne ne parle de *ça*"), ["Personne", "ne", "parle", "de", "ça"]);
+  assert.deepEqual(parseHook("*Trois erreurs* à éviter"), ["Trois", "erreurs", "à", "éviter"]);
+  assert.deepEqual(parseHook(" * "), []);
   assert.deepEqual(parseHook("   "), []);
 });

@@ -239,11 +239,6 @@ export default function ClipEditor({
             className="block w-full resize-none rounded-xl border border-line bg-raised/60 px-3 py-2.5 text-[15px] leading-snug text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent focus:bg-raised"
           />
           {hook.text.trim() && (
-            <p className="mt-1.5 text-xs text-subtle">
-              Mot en couleur : <span className="font-medium text-muted">*mot*</span>
-            </p>
-          )}
-          {hook.text.trim() && (
             <div className="mt-2.5 grid grid-cols-2 gap-2">
               <Segmented<Hook["position"]>
                 label="Position de l'accroche"
@@ -311,7 +306,13 @@ export default function ClipEditor({
               <IconPlus className="h-4 w-4" />
               Nouvel extrait
             </button>
-            <button type="button" onClick={onRemove} className={button("danger")}>
+            <button
+              type="button"
+              onClick={onRemove}
+              title={withShortcut("Supprimer l'extrait", "removeClip", mac)}
+              aria-keyshortcuts="Delete Backspace"
+              className={button("danger")}
+            >
               <IconTrash className="h-4 w-4" />
               Supprimer
             </button>

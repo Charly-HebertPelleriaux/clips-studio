@@ -12,7 +12,7 @@ import { transcribeFile, type TranscriptionProgress } from "@/lib/ai/transcribe"
 import { buildCues, type Transcript } from "@/lib/ai/transcript";
 import type { SubtitleCue } from "@/lib/edit-plan";
 import { loadTranscript, loadValue, saveTranscript, saveValue, transcriptKey } from "@/lib/storage/transcripts";
-import { transcriptionBlocker } from "@/lib/offer";
+import { OfferLimitError, transcriptionBlocker } from "@/lib/offer";
 import { useAuth } from "./auth";
 import { useProject } from "./project";
 
@@ -21,13 +21,14 @@ export type TranscriptState =
   | { status: "loading" }
   | { status: "running"; progress: TranscriptionProgress }
   | { status: "done"; transcript: Transcript; cues: SubtitleCue[] }
-  | { status: "error"; message: string };
+  /** offer : refus lié à l'offre (crédits, durée) ; l'écran propose alors « Voir les offres ». */
+  | { status: "error"; message: string; offer: boolean };
 
 export type AnalysisState =
   | { status: "idle" }
   | { status: "running"; step: "transcription" | "analysis" }
   | { status: "done"; moments: Moment[]; length: MomentLengthKey; createdAt: number }
-  | { status: "error"; message: string };
+  | { status: "error"; message: string; offer: boolean };
 
 interface SavedMoments {
   moments: Moment[];
@@ -69,7 +70,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
   const running = useRef<Promise<Transcript | null> | null>(null);
   const analysisController = useRef<AbortController | null>(null);
   /** Raison du dernier échec de transcription, reprise par l'analyse des moments forts. */
-  const lastError = useRef<string | null>(null);
+  const lastError = useRef<{ message: string; offer: boolean } | null>(null);
   const key = source ? transcriptKey(source.file, source.info.duration) : null;
   const hasAudio = Boolean(source?.info.hasAudio);
 
@@ -116,7 +117,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     const job = refreshOffer()
       .then((offer) => {
         const blocker = offer ? transcriptionBlocker(offer, videoSeconds) : null;
-        if (blocker) throw new Error(blocker);
+        if (blocker) throw new OfferLimitError(blocker);
       })
       .then(() => transcribeFile(source.file, {
       signal: ctrl.signal,
@@ -137,8 +138,8 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
       .catch((e) => {
         if (ctrl.signal.aborted) return null;
         console.error(e);
-        lastError.current = message(e, "La transcription a échoué.");
-        setState({ status: "error", message: lastError.current });
+        lastError.current = { message: message(e, "La transcription a échoué."), offer: e instanceof OfferLimitError };
+        setState({ status: "error", ...lastError.current });
         return null;
       })
       .finally(() => {
@@ -172,7 +173,8 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         if (!transcript) {
           setAnalysis({
             status: "error",
-            message: `La transcription n'a pas abouti : impossible d'analyser la vidéo.${lastError.current ? ` ${lastError.current}` : ""}`,
+            message: `La transcription n'a pas abouti : impossible d'analyser la vidéo.${lastError.current ? ` ${lastError.current.message}` : ""}`,
+            offer: lastError.current?.offer ?? false,
           });
           return;
         }
@@ -191,7 +193,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         .catch((e) => {
           if (ctrl.signal.aborted) return;
           console.error(e);
-          setAnalysis({ status: "error", message: message(e, "L'analyse a échoué.") });
+          setAnalysis({ status: "error", message: message(e, "L'analyse a échoué."), offer: e instanceof OfferLimitError });
         })
         .finally(() => {
           if (analysisController.current === ctrl) analysisController.current = null;

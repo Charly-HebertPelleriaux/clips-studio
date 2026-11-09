@@ -66,3 +66,19 @@ test("notation adaptée au système dans les infobulles", () => {
   assert.equal(withShortcut("Tout exporter", "exportAll", false), "Tout exporter (Ctrl+Entrée)");
   assert.equal(withShortcut("Lecture", "playPause", true), "Lecture (Espace)");
 });
+
+test("Suppr / Delete : supprime l'extrait sélectionné, jamais pendant la frappe", () => {
+  assert.ok(SHORTCUTS.removeClip.match(key("Delete"), false));
+  assert.ok(SHORTCUTS.removeClip.match(key("Delete"), true));
+  assert.ok(SHORTCUTS.removeClip.match(key("Backspace"), false), "Delete / Retour arrière");
+  assert.ok(SHORTCUTS.removeClip.match(key("Backspace"), true), "touche « delete » des Mac");
+  assert.ok(!SHORTCUTS.removeClip.match(key("Backspace", { metaKey: true }), true));
+  assert.ok(!allowedHere("removeClip", "editable", key("Backspace")), "dans un champ : efface du texte");
+  assert.ok(!SHORTCUTS.removeClip.match(key("Delete", { ctrlKey: true }), false));
+  assert.ok(!SHORTCUTS.removeClip.match(key("Delete", { shiftKey: true }), false));
+  assert.ok(allowedHere("removeClip", "page", key("Delete")));
+  assert.ok(allowedHere("removeClip", "control", key("Delete")), "après un clic sur l'extrait");
+  assert.ok(!allowedHere("removeClip", "editable", key("Delete")), "dans un champ : efface du texte");
+  assert.ok(!allowedHere("removeClip", "page", key("Delete", { repeat: true })), "touche maintenue : un seul");
+  assert.equal(formatShortcut("removeClip", false), "Suppr");
+});

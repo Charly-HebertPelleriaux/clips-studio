@@ -4,6 +4,7 @@
  * Les fonctions de cette partie sont « pures » (tests/moments.test.ts).
  */
 import type { LanguageCode } from "../languages";
+import { OFFER_LIMIT_CODES, OfferLimitError } from "../offer";
 import { aiConfigured, functionHeaders, functionUrl, SESSION_EXPIRED } from "./config";
 import { buildCues, type TranscriptWord } from "./transcript";
 
@@ -145,8 +146,12 @@ export async function findMoments(
     if (![500, 502, 503, 504].includes(res.status)) break;
   }
   if (!res) throw new MomentsError("Connexion impossible au service d'analyse. Vérifiez votre connexion Internet.");
-  const data = (await res.json().catch(() => ({}))) as { error?: string; moments?: unknown[] };
+  const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string; moments?: unknown[] };
   if (res.status === 401) throw new MomentsError(SESSION_EXPIRED);
+  // Offre : vidéo trop longue (403) ou crédits épuisés (402) : message du serveur, avec lien vers les offres.
+  if ((res.status === 402 || res.status === 403) && data.code && OFFER_LIMIT_CODES.has(data.code) && data.error) {
+    throw new OfferLimitError(data.error);
+  }
   if ([500, 502, 503, 504].includes(res.status)) {
     throw new MomentsError("Le service d'analyse est indisponible pour le moment (surcharge ou panne). Réessayez dans quelques minutes.");
   }
