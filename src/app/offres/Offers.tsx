@@ -57,7 +57,7 @@ export default function Offers() {
     { label: "Durée maximale d'une vidéo pour l'IA", value: (p) => hours(p.max_video_minutes) },
     {
       label: "Moments forts proposés par analyse",
-      value: (p) => (p.moments_per_analysis === 1 ? "1 (le meilleur)" : `jusqu'à ${p.moments_per_analysis}`),
+      value: (p) => (p.moments_per_analysis === 1 ? "1" : `jusqu'à ${p.moments_per_analysis}`),
     },
     { label: "Cadrage automatique sur les visages", value: (p) => p.auto_framing },
     { label: "Sous-titres automatiques (classique et karaoké)", value: () => true },
@@ -71,9 +71,6 @@ export default function Offers() {
       <main className="flex-1 px-4 pb-20 pt-10 sm:px-6 md:pt-16">
         <div className="mx-auto max-w-3xl">
           <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Offres</h1>
-          <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-muted">
-            1 crédit = 1 minute de son analysée par l&apos;IA, chaque mois.
-          </p>
 
           {status === "signed-in" && offer && (
             <p className="mt-5 inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1.5 text-[13px]">
