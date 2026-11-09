@@ -6,9 +6,8 @@ import { useEffect, useState } from "react";
 import { button } from "@/components/ui/button";
 import EmptyState from "@/components/ui/EmptyState";
 import { IconAlert, IconCheck, IconDownload, IconFilm, IconScissors } from "@/components/ui/icons";
-import Segmented from "@/components/ui/Segmented";
 import { t } from "@/i18n";
-import { ASPECT_RATIOS, RESOLUTIONS, type Clip, type Resolution } from "@/lib/edit-plan";
+import { ASPECT_RATIOS, type Clip } from "@/lib/edit-plan";
 import { formatTime } from "@/lib/time";
 import { checkCapabilities, type Capabilities } from "@/lib/video/capabilities";
 import { isExportSupported } from "@/lib/video/export-clip";
@@ -24,9 +23,8 @@ import { useProject, type ExportState } from "@/state/project";
  */
 export default function ClipsBoard() {
   const router = useRouter();
-  const { state, busy, exportOne, exportAll, cancelExport, removeClip, select, setResolution } =
-    useProject();
-  const { source, clips, exports, resolution } = state;
+  const { state, busy, exportOne, exportAll, cancelExport, removeClip, select } = useProject();
+  const { source, clips, exports } = state;
   const supported = typeof window === "undefined" || isExportSupported();
 
   // Garde-fous : ce que le navigateur sait encoder, mémoire de l'appareil.
@@ -39,12 +37,9 @@ export default function ClipsBoard() {
   const [freeLeft, setFreeLeft] = useState<number | null>(null);
   const doneSoFar = Object.values(state.exports).filter((e) => e.status === "done").length;
   useEffect(() => setFreeLeft(anonymousExportsLeft()), [doneSoFar]);
-  const no1080 = caps !== null && caps.h264720 && !caps.h2641080;
-  // Export impossible dans ce navigateur (le bandeau du haut l'explique) : boutons désactivés.
-  const exportBlocked = !supported || (caps !== null && !caps.h264720);
-  useEffect(() => {
-    if (no1080 && resolution === "1080p" && !busy) setResolution("720p");
-  }, [no1080, resolution, busy, setResolution]);
+  // Tous les exports sont en 1080p. Export impossible dans ce navigateur (le bandeau du haut
+  // l'explique) : boutons désactivés.
+  const exportBlocked = !supported || (caps !== null && !caps.h2641080);
 
   // Ctrl/⌘ + Entrée : « Exporter les clips », seulement quand ce bouton est affiché et actif.
   const mac = useIsMac();
@@ -92,15 +87,6 @@ export default function ClipsBoard() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <div className="w-40">
-            <Segmented<Resolution>
-              label="Qualité d'export"
-              options={RESOLUTIONS.map((r) => ({ value: r, label: r }))}
-              value={resolution}
-              onChange={setResolution}
-              disabled={busy}
-            />
-          </div>
           {!allDone && (
             <button
               type="button"
@@ -129,16 +115,10 @@ export default function ClipsBoard() {
           </button>
         </div>
       )}
-      {no1080 && (
-        <p className="mt-4 flex items-start gap-2 text-[13px] text-warning">
-          <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          1080p indisponible dans ce navigateur : export en 720p.
-        </p>
-      )}
       {caps?.lowMemory && (
         <p className="mt-4 flex items-start gap-2 text-[13px] text-warning">
           <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          Peu de mémoire ({caps.memoryGb} Go) : préférez le 720p.
+          Peu de mémoire ({caps.memoryGb} Go) : préférez des clips courts.
         </p>
       )}
       {busy && <p className="mt-4 text-[13px] text-muted">{t.clips.keepTabOpen}</p>}

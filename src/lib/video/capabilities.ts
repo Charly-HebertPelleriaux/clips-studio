@@ -10,7 +10,7 @@ export interface Capabilities {
   h2641080: boolean;
   /** Mémoire annoncée par le navigateur, en Go (Chrome et Edge seulement). */
   memoryGb: number | null;
-  /** Appareil modeste : on conseille le 720p et des clips courts. */
+  /** Appareil modeste : on conseille des clips courts. */
   lowMemory: boolean;
 }
 

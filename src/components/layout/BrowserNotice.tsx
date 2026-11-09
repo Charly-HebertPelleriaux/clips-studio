@@ -5,7 +5,7 @@ import { IconAlert } from "@/components/ui/icons";
 import { checkCapabilities, type Capabilities } from "@/lib/video/capabilities";
 
 /**
- * Bandeau affiché dès le montage quand ce navigateur ne pourra pas exporter en MP4 (H.264),
+ * Bandeau affiché dès le montage quand ce navigateur ne pourra pas exporter en MP4 (H.264, 1080p),
  * pour ne pas découvrir le problème seulement à la fin (cas de Firefox aujourd'hui).
  */
 export default function BrowserNotice() {
@@ -13,7 +13,7 @@ export default function BrowserNotice() {
   useEffect(() => {
     checkCapabilities().then(setCaps).catch(() => setCaps(null));
   }, []);
-  if (!caps || caps.h264720) return null;
+  if (!caps || caps.h2641080) return null;
 
   return (
     <div role="status" className="border-b border-warning/25 bg-warning/[0.08] px-4 py-2.5 sm:px-5">

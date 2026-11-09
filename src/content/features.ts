@@ -41,7 +41,7 @@ export const FEATURES: Feature[] = [
     key: "export",
     number: "03",
     title: "Exportation",
-    text: "MP4 en 720p ou 1080p, encodé directement dans votre navigateur. Aucun téléversement, aucun filigrane, aucune file d'attente.",
+    text: "MP4 en 1080p (Full HD), encodé directement dans votre navigateur. Aucun téléversement, aucun filigrane, aucune file d'attente.",
     status: "available",
     statusLabel: "Disponible",
     tech: ["Encodage local", "H.264 + AAC", "Sans filigrane"],

@@ -32,7 +32,7 @@ import {
   freeSlot,
   type AspectRatio,
   type Clip,
-  type Resolution,
+  EXPORT_RESOLUTION,
 } from "@/lib/edit-plan";
 import type { LanguageChoice } from "@/lib/languages";
 import type { VideoInfo } from "@/lib/video/probe";
@@ -98,7 +98,6 @@ export interface ProjectState {
   draft: Clip | null;
   /** Extrait sélectionné dans la liste (null = on règle le brouillon). */
   activeId: string | null;
-  resolution: Resolution;
   exports: Record<string, ExportState>;
   /** Dernière modification refusée (chevauchement) : message affiché sous les horaires. */
   notice: { id: number; text: string } | null;
@@ -114,7 +113,6 @@ const initialState: ProjectState = {
   clips: [],
   draft: null,
   activeId: null,
-  resolution: "1080p",
   exports: {},
   notice: null,
 };
@@ -128,7 +126,6 @@ function newProjectId(): string {
 type Action =
   | { type: "open"; source: Source; restore: ProjectRecord | null }
   | { type: "close" }
-  | { type: "setResolution"; resolution: Resolution }
   | { type: "setPendingResume"; id: string | null; reason?: string | null }
   | { type: "updateActive"; patch: Partial<Clip> }
   | { type: "addDraft" }
@@ -172,7 +169,6 @@ function reducer(state: ProjectState, action: Action): ProjectState {
         pendingResumeId: null,
         pendingResumeReason: null,
         defaultAspect: aspect,
-        resolution: r?.resolution ?? state.resolution,
         clips,
         activeId: null,
         exports: {},
@@ -192,8 +188,6 @@ function reducer(state: ProjectState, action: Action): ProjectState {
       };
     case "setPendingResume":
       return { ...state, pendingResumeId: action.id, pendingResumeReason: action.id ? (action.reason ?? null) : null };
-    case "setResolution":
-      return { ...state, resolution: action.resolution };
     case "updateActive": {
       const active = state.activeId
         ? state.clips.find((c) => c.id === state.activeId)
@@ -274,7 +268,6 @@ interface ProjectContextValue {
   busy: boolean;
   open: (source: Omit<Source, "url">) => void;
   close: () => void;
-  setResolution: (resolution: Resolution) => void;
   updateActive: (patch: Partial<Clip>) => void;
   addDraft: () => void;
   /** Ajoute un extrait déjà réglé (ex. : un moment proposé par l'IA), refusé s'il en chevauche un autre. */
@@ -382,7 +375,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const importsRef = useRef<ImportedVideo[]>([]);
   useEffect(() => {
     pendingSave.current = null;
-    const { source, projectId, clips, language, defaultAspect, resolution } = state;
+    const { source, projectId, clips, language, defaultAspect } = state;
     if (!source || !projectId) return;
     const importTitle = importsRef.current.find((v) => v.file === source.file)?.title;
     if (!userId) {
@@ -397,7 +390,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         duration: source.info.duration,
         language,
         defaultAspect,
-        resolution,
+        resolution: EXPORT_RESOLUTION,
         clips,
         exportedCount: doneCount,
         createdAt: now,
@@ -418,7 +411,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         duration: source.info.duration,
         language,
         defaultAspect,
-        resolution,
+        resolution: EXPORT_RESOLUTION,
         clips,
         exportedCount: Math.max(existing?.exportedCount ?? 0, doneCount),
         createdAt: existing?.createdAt ?? now,
@@ -444,7 +437,6 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     state.clips,
     state.language,
     state.defaultAspect,
-    state.resolution,
     doneCount,
     userId,
     sync,
@@ -562,7 +554,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   );
 
   const exportOne = useCallback(async (id: string): Promise<ExportState | null> => {
-    const { source, clips, resolution } = stateRef.current;
+    const { source, clips } = stateRef.current;
     const index = clips.findIndex((c) => c.id === id);
     const clip = clips[index];
     if (!source || !clip) return null;
@@ -582,7 +574,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         file: source.file,
         clip,
         clipNumber: index + 1,
-        resolution,
+        resolution: EXPORT_RESOLUTION,
         signal: controller.signal,
         onProgress: (progress) =>
           dispatch({ type: "setExport", id, state: { status: "running", progress } }),
@@ -669,7 +661,6 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       busy,
       open,
       close,
-      setResolution: (resolution) => dispatch({ type: "setResolution", resolution }),
       updateActive,
       addDraft: () => dispatch({ type: "addDraft" }),
       addClip: (clip: Clip, options?: { select?: boolean }) => dispatch({ type: "addClip", clip, select: options?.select }),

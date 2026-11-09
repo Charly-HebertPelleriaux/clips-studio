@@ -61,7 +61,7 @@ export default function Offers() {
     },
     { label: "Cadrage automatique sur les visages", value: (p) => p.auto_framing },
     { label: "Sous-titres automatiques (classique et karaoké)", value: () => true },
-    { label: "Export jusqu'en 1080p, sans limite", value: () => true },
+    { label: "Export en 1080p, sans limite", value: () => true },
     { label: "Historique des projets", value: () => true },
     { label: "Filigrane", value: () => "aucun" },
   ];

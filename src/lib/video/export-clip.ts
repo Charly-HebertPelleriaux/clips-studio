@@ -96,9 +96,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
 
   if (!(await m.canEncodeVideo("avc", { width: size.width, height: size.height }))) {
     throw new ExportError(
-      resolution === "1080p"
-        ? `Ce navigateur ne sait pas encoder en H.264 à ${size.width} × ${size.height}. Essayez le 720p, ou Chrome / Edge à jour.`
-        : `Ce navigateur ne sait pas encoder la vidéo en H.264 (format MP4). Utilisez Chrome ou Edge à jour.`,
+      `Ce navigateur ne sait pas encoder en H.264 à ${size.width} × ${size.height} (format MP4). Utilisez Chrome ou Edge à jour.`,
     );
   }
 

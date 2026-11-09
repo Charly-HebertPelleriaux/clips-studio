@@ -18,7 +18,8 @@ export const ASPECT_RATIOS: Record<
   "16:9": { w: 16, h: 9, label: "16:9", hint: "YouTube classique" },
 };
 
-export const RESOLUTIONS: Resolution[] = ["720p", "1080p"];
+/** Résolution de tous les exports : 1080p (Full HD), sans choix dans l'interface. */
+export const EXPORT_RESOLUTION: Resolution = "1080p";
 
 /** Durée minimale d'un extrait, en secondes. */
 export const MIN_CLIP_SECONDS = 1;
