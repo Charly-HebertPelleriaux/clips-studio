@@ -3,6 +3,8 @@
  * Mediabunny n'est chargé qu'au moment où on en a besoin (page d'accueil plus légère).
  */
 
+import { MIN_CLIP_SECONDS } from "@/lib/edit-plan";
+
 export interface VideoInfo {
   duration: number;
   /** Dimensions affichées (rotation des vidéos de téléphone déjà prise en compte). */
@@ -38,6 +40,9 @@ export async function probeVideo(file: File): Promise<VideoInfo> {
 
   if (!(duration > 0)) {
     throw new VideoReadError("Impossible de lire la durée de cette vidéo.");
+  }
+  if (duration < MIN_CLIP_SECONDS) {
+    throw new VideoReadError(`Vidéo trop courte : un clip doit durer au moins ${MIN_CLIP_SECONDS} s.`);
   }
 
   return { duration, width, height, hasAudio: audioTrack !== null };

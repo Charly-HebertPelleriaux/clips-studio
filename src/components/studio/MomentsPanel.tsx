@@ -33,13 +33,17 @@ export default function MomentsPanel({
   onAdd: (m: Moment) => void;
   isAdded: (m: Moment) => boolean;
 }) {
-  const { analysis, available, findBestMoments, cancelAnalysis } = useTranscript();
+  const { analysis, available, hasAudio, findBestMoments, cancelAnalysis } = useTranscript();
   const [length, setLength] = useState<MomentLengthKey>("medium");
   const [choosing, setChoosing] = useState(false);
 
   if (!available) return null;
 
-  const launcher = (
+  const launcher = !hasAudio ? (
+    <p className="text-[13px] text-subtle">
+      Cette vidéo n&apos;a pas de son : l&apos;IA a besoin des paroles pour trouver les moments forts.
+    </p>
+  ) : (
     <div className="animate-fade-in">
       <p className="text-[13px] leading-snug text-muted">
         L&apos;IA lit la transcription de la vidéo et propose les passages les plus prometteurs, avec une note, la

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildCues, cuesInRange, detectLanguage, mergeChunks, normalizeLanguage, type ChunkResult } from "../src/lib/ai/transcript";
+import { buildCues, cuesInRange, detectLanguage, mergeChunks, normalizeLanguage, type ChunkResult, suspiciousSegments } from "../src/lib/ai/transcript";
 
 const w = (word: string, start: number, end = start + 0.3) => ({ word, start, end });
 
@@ -72,4 +72,25 @@ test("sous-titres d'un extrait", () => {
     { start: 9, end: 11, text: "c" },
   ];
   assert.deepEqual(cuesInRange(cues, 3, 10).map((c) => c.text), ["b", "c"]);
+});
+
+test("phrases inventées par Whisper sur la musique ou une mire : écartées, la vraie parole gardée", () => {
+  const seg = (start: number, text: string, noSpeech = 0.1) => ({ start, end: start + 2, text, noSpeech });
+  const words = (start: number, text: string) =>
+    text.split(" ").map((w, i) => ({ word: w, start: start + 0.2 + i * 0.3, end: start + 0.4 + i * 0.3 }));
+  const merged = mergeChunks([
+    {
+      start: 0,
+      end: 20,
+      language: "en",
+      segments: [seg(0, " Thank you."), seg(2, " Thank you."), seg(4, "Bonjour à tous"), seg(6, " Thank you."), seg(8, " Merci.")],
+      words: [...words(0, "Thank you."), ...words(2, "Thank you."), ...words(4, "Bonjour à tous"), ...words(6, "Thank you."), ...words(8, "Merci.")],
+    },
+  ]);
+  // « Thank you. » répété 3 fois : inventé ; « Merci. » isolé et sûr : gardé (vraie fin de vidéo).
+  assert.deepEqual(merged.map((w) => w.text), ["Bonjour", "à", "tous", "Merci."]);
+  assert.equal(suspiciousSegments([seg(0, "Sous-titres réalisés par la communauté d'Amara.org", 0.5)]).length, 1);
+  assert.equal(suspiciousSegments([seg(0, "Merci.", 0.1)]).length, 0);
+  const loop = Array.from({ length: 5 }, (_, i) => seg(i * 2, "On y va"));
+  assert.equal(suspiciousSegments(loop).length, 5);
 });

@@ -28,11 +28,62 @@ export interface ChunkResult {
   end: number;
   language: string | null;
   words: { word: string; start: number; end: number }[];
-  segments: { start: number; end: number; noSpeech: number }[];
+  segments: { start: number; end: number; noSpeech: number; text?: string }[];
 }
 
 /** Au-delà, un passage est considéré comme du silence (Whisper y invente parfois des phrases). */
 const NO_SPEECH_THRESHOLD = 0.8;
+
+/**
+ * Phrases que Whisper invente sur la musique, les bruits ou le silence (« Thank you. » répété,
+ * crédits de sous-titrage…). Vérifié : 243 « Thank you » sur une heure de mire sans parole.
+ */
+const HALLUCINATIONS = [
+  "thank you",
+  "thanks for watching",
+  "thank you for watching",
+  "you",
+  "bye",
+  "merci",
+  "merci davoir regarde",
+  "abonnezvous",
+  "soustitrage st 501",
+  "soustitrage st501",
+  "soustitrage societe radiocanada",
+];
+const normalize = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9 ]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/(?<=sous) (?=titr)/g, "")
+    .replace(/abonnez vous/g, "abonnezvous")
+    .replace(/radio canada/g, "radiocanada");
+
+/**
+ * Passages à écarter : silence selon Whisper, phrase inventée connue (si elle se répète ou
+ * si Whisper doute qu'il y ait de la parole), ou même phrase répétée en boucle (5 fois ou plus).
+ */
+export function suspiciousSegments(segments: ChunkResult["segments"]): ChunkResult["segments"] {
+  const texts = segments.map((s) => normalize(s.text ?? ""));
+  const count = new Map<string, number>();
+  for (const t of texts) if (t) count.set(t, (count.get(t) ?? 0) + 1);
+  return segments.filter((s, i) => {
+    if (s.noSpeech > NO_SPEECH_THRESHOLD) return true;
+    const t = texts[i];
+    if (!t) return false;
+    const known = HALLUCINATIONS.includes(t) || t.includes("amaraorg");
+    if (known && ((count.get(t) ?? 0) >= 3 || s.noSpeech > 0.4)) return true;
+    // Boucle : la même phrase sur 5 passages d'affilée.
+    let run = 1;
+    for (let j = i - 1; j >= 0 && texts[j] === t; j--) run++;
+    for (let j = i + 1; j < texts.length && texts[j] === t; j++) run++;
+    return run >= 5;
+  });
+}
 
 /** « French » → « fr », « english » → « en » ; autre langue → null. */
 export function normalizeLanguage(raw: string | null | undefined): LanguageCode | null {
@@ -55,11 +106,12 @@ export function mergeChunks(chunks: ChunkResult[]): TranscriptWord[] {
     const next = sorted[i + 1];
     const from = prev ? (prev.end + chunk.start) / 2 : -Infinity;
     const to = next ? (chunk.end + next.start) / 2 : Infinity;
-    const silent = chunk.segments.filter((s) => s.noSpeech > NO_SPEECH_THRESHOLD);
+    const dropped = suspiciousSegments(chunk.segments);
     for (const w of chunk.words) {
       const text = w.word.trim();
       if (!text) continue;
-      if (silent.some((s) => w.start >= s.start && w.end <= s.end)) continue;
+      const middle = (w.start + w.end) / 2;
+      if (dropped.some((s) => middle >= s.start && middle <= s.end)) continue;
       const start = chunk.start + w.start;
       if (start < from || start >= to) continue;
       out.push({ text, start, end: Math.max(start, chunk.start + w.end) });

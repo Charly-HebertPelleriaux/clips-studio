@@ -97,6 +97,15 @@ export function snapToWords(m: Moment, words: TranscriptWord[], duration: number
 export class MomentsError extends Error {}
 
 /** Demande les meilleurs moments à la fonction serveur « analyze » (Gemini), puis les contrôle. */
+const pause = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(new MomentsError("Analyse annulée."));
+    });
+  });
+
 export async function findMoments(
   words: TranscriptWord[],
   options: { duration: number; language: LanguageCode | null; length: MomentLength; signal?: AbortSignal },
@@ -106,9 +115,8 @@ export async function findMoments(
   if (lines.length === 0) throw new MomentsError("La transcription est vide : aucune parole détectée.");
   const count = momentCount(options.duration);
 
-  let res: Response;
-  try {
-    res = await fetch(functionUrl("analyze"), {
+  const send = () =>
+    fetch(functionUrl("analyze"), {
       method: "POST",
       headers: { ...functionHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -121,11 +129,25 @@ export async function findMoments(
       }),
       signal: options.signal,
     });
-  } catch {
-    if (options.signal?.aborted) throw new MomentsError("Analyse annulée.");
-    throw new MomentsError("Connexion impossible au service d'analyse. Vérifiez votre connexion Internet.");
+
+  // Une seconde tentative après 3 s si la connexion a sauté ou si le service est surchargé.
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) await pause(3000, options.signal);
+    try {
+      res = await send();
+    } catch {
+      if (options.signal?.aborted) throw new MomentsError("Analyse annulée.");
+      res = null;
+      continue;
+    }
+    if (![500, 502, 503, 504].includes(res.status)) break;
   }
+  if (!res) throw new MomentsError("Connexion impossible au service d'analyse. Vérifiez votre connexion Internet.");
   const data = (await res.json().catch(() => ({}))) as { error?: string; moments?: unknown[] };
+  if ([500, 502, 503, 504].includes(res.status)) {
+    throw new MomentsError("Le service d'analyse est indisponible pour le moment (surcharge ou panne). Réessayez dans quelques minutes.");
+  }
   if (!res.ok) throw new MomentsError(data.error ?? `L'analyse a échoué (${res.status}).`);
   return sanitizeMoments(data.moments ?? [], options.duration, options.length, count).map((m) =>
     snapToWords(m, words, options.duration),

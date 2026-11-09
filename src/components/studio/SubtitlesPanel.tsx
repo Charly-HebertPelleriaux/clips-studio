@@ -16,7 +16,7 @@ type Choice = "none" | Subtitles["style"];
  * puis choix du style. Seul le son est envoyé au service de transcription.
  */
 export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChange: (patch: Partial<Clip>) => void }) {
-  const { state, available, start, cancel } = useTranscript();
+  const { state, available, hasAudio, start, cancel } = useTranscript();
   const [requested, setRequested] = useState(false);
 
   // Transcription demandée depuis cet extrait : on y active les sous-titres dès qu'elle est prête.
@@ -39,6 +39,8 @@ export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChang
   let body;
   if (!available) {
     body = <p className="text-[13px] text-subtle">Sous-titres indisponibles : le service de transcription n&apos;est pas configuré.</p>;
+  } else if (!hasAudio) {
+    body = <p className="text-[13px] text-subtle">Cette vidéo n&apos;a pas de son : pas de sous-titres possibles.</p>;
   } else if (state.status === "loading") {
     body = <p className="text-[13px] text-subtle">Recherche d&apos;une transcription déjà faite…</p>;
   } else if (state.status === "running") {

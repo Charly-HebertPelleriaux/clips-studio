@@ -15,6 +15,15 @@ export type TranscriptionProgress =
 
 /** Attente maximale acceptée quand le service demande de patienter (quota par minute). */
 const MAX_RETRY_WAIT_SECONDS = 25;
+/** Pannes passagères (connexion coupée, service surchargé) : nouvel essai après ces délais. */
+const RETRY_DELAYS_MS = [2000, 5000];
+const TRANSIENT_STATUS = new Set([500, 502, 503, 504]);
+
+/**
+ * Tranches déjà transcrites pendant cette visite : si la transcription échoue en route
+ * (coupure Internet), la relancer ne renvoie pas les tranches déjà faites (quota économisé).
+ */
+const doneChunks = new Map<string, Omit<ChunkResult, "start" | "end">>();
 
 const wait = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -33,7 +42,17 @@ async function sendChunk(blob: Blob, name: string, signal?: AbortSignal, attempt
     res = await fetch(functionUrl("transcribe"), { method: "POST", headers: functionHeaders(), body, signal });
   } catch {
     if (signal?.aborted) throw new TranscriptionError("Transcription annulée.");
-    throw new TranscriptionError("Connexion impossible au service de transcription. Vérifiez votre connexion Internet.");
+    if (attempt < RETRY_DELAYS_MS.length) {
+      await wait(RETRY_DELAYS_MS[attempt], signal);
+      return sendChunk(blob, name, signal, attempt + 1);
+    }
+    throw new TranscriptionError(
+      "Connexion impossible au service de transcription. Vérifiez votre connexion Internet, puis relancez : les parties déjà transcrites sont gardées.",
+    );
+  }
+  if (TRANSIENT_STATUS.has(res.status) && attempt < RETRY_DELAYS_MS.length) {
+    await wait(RETRY_DELAYS_MS[attempt], signal);
+    return sendChunk(blob, name, signal, attempt + 1);
   }
   const data = (await res.json().catch(() => ({}))) as {
     error?: string;
@@ -50,6 +69,11 @@ async function sendChunk(blob: Blob, name: string, signal?: AbortSignal, attempt
     }
     throw new TranscriptionError(
       "Le quota gratuit de transcription est atteint pour le moment. Réessayez un peu plus tard.",
+    );
+  }
+  if (TRANSIENT_STATUS.has(res.status)) {
+    throw new TranscriptionError(
+      "Le service de transcription est indisponible pour le moment (surcharge ou panne). Réessayez dans quelques minutes.",
     );
   }
   if (!res.ok) throw new TranscriptionError(data.error ?? `La transcription a échoué (${res.status}).`);
@@ -72,9 +96,12 @@ export async function transcribeFile(
   const results: ChunkResult[] = [];
   for (const [i, chunk] of chunks.entries()) {
     onProgress?.({ step: "transcription", progress: i / chunks.length, chunk: i + 1, chunks: chunks.length });
-    const r = await sendChunk(chunk.blob, `tranche-${i}.${chunk.extension}`, signal);
+    const id = `${file.name}|${file.size}|${file.lastModified}|${chunk.start}|${chunk.end}`;
+    const r = doneChunks.get(id) ?? (await sendChunk(chunk.blob, `tranche-${i}.${chunk.extension}`, signal));
+    doneChunks.set(id, r);
     results.push({ start: chunk.start, end: chunk.end, ...r });
   }
+  for (const chunk of chunks) doneChunks.delete(`${file.name}|${file.size}|${file.lastModified}|${chunk.start}|${chunk.end}`);
   onProgress?.({ step: "transcription", progress: 1, chunk: chunks.length, chunks: chunks.length });
 
   return {

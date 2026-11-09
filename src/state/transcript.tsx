@@ -38,6 +38,8 @@ interface TranscriptContextValue {
   analysis: AnalysisState;
   /** Les services d'IA sont-ils configurés ? */
   available: boolean;
+  /** La vidéo ouverte a-t-elle du son ? Sans son : ni sous-titres, ni moments forts. */
+  hasAudio: boolean;
   start: () => void;
   cancel: () => void;
   findBestMoments: (length: MomentLengthKey) => void;
@@ -63,7 +65,10 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
   /** Transcription en cours, partagée entre « sous-titres » et « meilleurs moments ». */
   const running = useRef<Promise<Transcript | null> | null>(null);
   const analysisController = useRef<AbortController | null>(null);
+  /** Raison du dernier échec de transcription, reprise par l'analyse des moments forts. */
+  const lastError = useRef<string | null>(null);
   const key = source ? transcriptKey(source.file, source.info.duration) : null;
+  const hasAudio = Boolean(source?.info.hasAudio);
 
   // Nouvelle vidéo : on arrête le travail en cours et on cherche ce qui a déjà été fait.
   useEffect(() => {
@@ -98,6 +103,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
 
     const ctrl = new AbortController();
     controller.current = ctrl;
+    lastError.current = null;
     setState({ status: "running", progress: { step: "audio", progress: 0 } });
     // La progression arrive des dizaines de fois par seconde : on ne redessine qu'à chaque pour-cent,
     // sinon l'affichage ralentit l'extraction du son.
@@ -120,7 +126,8 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
       .catch((e) => {
         if (ctrl.signal.aborted) return null;
         console.error(e);
-        setState({ status: "error", message: message(e, "La transcription a échoué.") });
+        lastError.current = message(e, "La transcription a échoué.");
+        setState({ status: "error", message: lastError.current });
         return null;
       })
       .finally(() => {
@@ -152,7 +159,10 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         const transcript = await transcribe();
         if (ctrl.signal.aborted) return;
         if (!transcript) {
-          setAnalysis({ status: "error", message: "La transcription n'a pas abouti : impossible d'analyser la vidéo." });
+          setAnalysis({
+            status: "error",
+            message: `La transcription n'a pas abouti : impossible d'analyser la vidéo.${lastError.current ? ` ${lastError.current}` : ""}`,
+          });
           return;
         }
         setAnalysis({ status: "running", step: "analysis" });
@@ -194,8 +204,8 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ state, analysis, available: aiConfigured, start, cancel, findBestMoments, cancelAnalysis }),
-    [state, analysis, start, cancel, findBestMoments, cancelAnalysis],
+    () => ({ state, analysis, available: aiConfigured, hasAudio, start, cancel, findBestMoments, cancelAnalysis }),
+    [state, analysis, hasAudio, start, cancel, findBestMoments, cancelAnalysis],
   );
   return <TranscriptContext.Provider value={value}>{children}</TranscriptContext.Provider>;
 }
