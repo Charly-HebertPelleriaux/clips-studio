@@ -37,6 +37,7 @@ import {
 } from "@/lib/edit-plan";
 import type { LanguageChoice } from "@/lib/languages";
 import type { VideoInfo } from "@/lib/video/probe";
+import { perPercent } from "@/lib/async";
 import { keepScreenAwake } from "@/lib/video/capabilities";
 import { ExportError, exportClip } from "@/lib/video/export-clip";
 import { allowedSubtitles, karaokeAllowed } from "@/lib/offer";
@@ -623,8 +624,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         clipNumber: index + 1,
         resolution: EXPORT_RESOLUTION,
         signal: controller.signal,
-        onProgress: (progress) =>
+        // Au pour-cent près : chaque mise à jour redessine toute l'application.
+        onProgress: perPercent((progress) =>
           dispatch({ type: "setExport", id, state: { status: "running", progress } }),
+        ),
       });
       recordClipExported();
       result = {

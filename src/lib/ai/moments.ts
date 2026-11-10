@@ -4,6 +4,7 @@
  * Le moteur éditorial (mesures, formats, notes) est dans ./editorial.ts.
  * Les fonctions de cette partie sont « pures » (tests/moments.test.ts, tests/editorial.test.ts).
  */
+import { abortableSleep } from "../async";
 import type { LanguageCode } from "../languages";
 import { OFFER_LIMIT_CODES, OfferLimitError } from "../offer";
 import { separateMoments } from "../journey";
@@ -296,13 +297,7 @@ export class MomentsError extends Error {}
 
 /** Demande les meilleurs moments à la fonction serveur « analyze » (Gemini), puis les contrôle. */
 const pause = (ms: number, signal?: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener("abort", () => {
-      clearTimeout(timer);
-      reject(new MomentsError("Analyse annulée."));
-    });
-  });
+  abortableSleep(ms, signal, () => new MomentsError("Analyse annulée."));
 
 export async function findMoments(
   words: TranscriptWord[],

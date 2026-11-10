@@ -250,7 +250,7 @@ export default function Studio() {
               aria-label={playing ? "Pause" : "Lecture"}
               title={withShortcut(playing ? "Pause" : "Lecture", "playPause", mac)}
               aria-keyshortcuts="Space"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-fg text-canvas transition-transform duration-150 hover:scale-105 active:scale-95"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-fg text-canvas transition-transform hover:scale-105 active:scale-95"
             >
               {playing ? <IconPauseFill className="h-3.5 w-3.5" /> : <IconPlayFill className="ml-0.5 h-3.5 w-3.5" />}
             </button>

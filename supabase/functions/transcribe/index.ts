@@ -6,11 +6,14 @@
  * Groq ne conserve pas le son par défaut ; cette fonction ne l'enregistre nulle part.
  */
 import { connectedUser, offerOf, planLabel, recordUsage, type Offer } from "../_shared/account.ts";
-import { corsHeaders, isAllowedOrigin, json, tooManyRequests } from "../_shared/http.ts";
+import { bodyTooLarge, corsHeaders, json, precheck, tooManyForUser } from "../_shared/http.ts";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
 const MODEL = "whisper-large-v3-turbo";
 const MAX_BYTES = 20 * 1024 * 1024;
+/** Corps complet accepté : la tranche de son + les champs du formulaire. */
+const MAX_BODY_BYTES = MAX_BYTES + 1024 * 1024;
+const PER_MINUTE = 30;
 
 interface GroqWord {
   word: string;
@@ -25,13 +28,12 @@ interface GroqSegment {
 }
 
 Deno.serve(async (req) => {
-  const origin = req.headers.get("Origin");
-  const headers = corsHeaders(origin);
-  if (req.method === "OPTIONS") return new Response("ok", { headers });
-  if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, headers);
-  if (!isAllowedOrigin(origin)) return json({ error: "Origine non autorisée." }, 403, headers);
-  if (tooManyRequests(req, 30)) {
-    return json({ error: "Trop de demandes en peu de temps. Réessayez dans une minute." }, 429, headers);
+  const headers = corsHeaders(req.headers.get("Origin"));
+  const tooMany = "Trop de demandes en peu de temps. Réessayez dans une minute.";
+  const refused = precheck(req, headers, { maxPerMinute: PER_MINUTE, tooManyMessage: tooMany });
+  if (refused) return refused;
+  if (bodyTooLarge(req, MAX_BODY_BYTES)) {
+    return json({ error: "Tranche de son trop lourde (20 Mo maximum)." }, 413, headers);
   }
 
   // Réservé aux comptes, dans la limite des crédits du mois.
@@ -39,6 +41,7 @@ Deno.serve(async (req) => {
   if (!userId) {
     return json({ error: "Connectez-vous pour utiliser la transcription.", code: "auth" }, 401, headers);
   }
+  if (tooManyForUser(userId, PER_MINUTE)) return json({ error: tooMany }, 429, headers);
   let offer: Offer;
   try {
     offer = await offerOf(userId);

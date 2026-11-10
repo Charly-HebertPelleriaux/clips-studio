@@ -15,6 +15,7 @@ import LoginDialog from "@/components/auth/LoginDialog";
 import { aiConfigured } from "@/lib/ai/config";
 import { authErrorMessage, getSupabase, isEmail, LOGIN_RETURN_PATH } from "@/lib/auth/client";
 import { offerFromRow, type Offer } from "@/lib/offer";
+import { usePresence } from "./usePresence";
 
 export interface AccountUser {
   id: string;
@@ -47,6 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [user, setUser] = useState<AccountUser | null>(null);
   const [dialog, setDialog] = useState<{ open: boolean; reason?: string }>({ open: false });
+  const login = usePresence(dialog.open);
   const [offer, setOffer] = useState<Offer | null>(null);
   const supabase = getSupabase();
 
@@ -103,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Une fois connecté, la fenêtre se ferme d'elle-même.
   useEffect(() => {
-    if (status === "signed-in") setDialog({ open: false });
+    if (status === "signed-in") setDialog((d) => ({ ...d, open: false }));
   }, [status]);
 
   const sendLink = useCallback(
@@ -135,6 +137,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [supabase]);
 
   const requireAccount = useCallback((reason?: string) => setDialog({ open: true, reason }), []);
+  // Fonction stable : la fenêtre ne reprend pas le focus à chaque mise à jour du compte (offre…).
+  // La raison reste affichée pendant l'animation de fermeture.
+  const closeDialog = useCallback(() => setDialog((d) => ({ ...d, open: false })), []);
 
   const value = useMemo(
     () => ({ status, user, available: aiConfigured, sendLink, signOut, getAccessToken, requireAccount, offer, refreshOffer }),
@@ -144,8 +149,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={value}>
       {children}
-      {dialog.open && (
-        <LoginDialog reason={dialog.reason} onSend={sendLink} onClose={() => setDialog({ open: false })} />
+      {login.mounted && (
+        <LoginDialog reason={dialog.reason} leaving={login.leaving} onSend={sendLink} onClose={closeDialog} />
       )}
     </AuthContext.Provider>
   );

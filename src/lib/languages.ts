@@ -43,11 +43,3 @@ export const LANGUAGES: Record<LanguageCode, LanguageDefinition> = {
   },
 };
 
-export const LANGUAGE_CHOICES: { value: LanguageChoice; label: string }[] = [
-  { value: "auto", label: "Automatique" },
-  ...Object.values(LANGUAGES).map((l) => ({ value: l.code, label: l.label })),
-];
-
-export function languageLabel(choice: LanguageChoice): string {
-  return choice === "auto" ? "Automatique" : LANGUAGES[choice].label;
-}

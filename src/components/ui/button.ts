@@ -13,7 +13,8 @@ export type ButtonSize = "sm" | "md" | "lg";
 
 const BASE =
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap " +
-  "transition-[background-color,border-color,color,transform,opacity] duration-150 " +
+  // Durée et courbe : valeurs communes de app/globals.css (150 ms, --ease-out-soft).
+  "transition-[background-color,border-color,color,transform,opacity] " +
   "active:scale-[0.97] disabled:pointer-events-none disabled:active:scale-100";
 
 const VARIANTS: Record<ButtonVariant, string> = {
@@ -38,7 +39,7 @@ export function button(variant: ButtonVariant, size: ButtonSize = "md", extra = 
 /** Bouton carré ne contenant qu'une icône (fermer, réduire, retirer…). */
 export function iconButton(size: "sm" | "md" = "md", extra = ""): string {
   const dim = size === "sm" ? "h-7 w-7" : "h-9 w-9";
-  return `grid ${dim} shrink-0 place-items-center rounded-lg text-muted transition-colors duration-150 hover:bg-raised hover:text-fg disabled:opacity-40 ${extra}`.trim();
+  return `grid ${dim} shrink-0 place-items-center rounded-lg text-muted transition-[color,background-color,opacity] hover:bg-raised hover:text-fg disabled:opacity-40 ${extra}`.trim();
 }
 
 /** Libellé de champ ou de groupe : petit, discret, sans majuscules. */

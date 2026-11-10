@@ -3,6 +3,7 @@
  * puis envoyé à la fonction serveur « transcribe » (Groq Whisper).
  * Seul le son compressé quitte l'ordinateur ; la vidéo, jamais.
  */
+import { abortableSleep } from "../async";
 import { OFFER_LIMIT_CODES, OfferLimitError } from "../offer";
 import { extractAudioChunks } from "../video/extract-audio";
 import { LoudnessMeter, type Loudness } from "../video/loudness";
@@ -28,13 +29,7 @@ const TRANSIENT_STATUS = new Set([500, 502, 503, 504]);
 const doneChunks = new Map<string, Omit<ChunkResult, "start" | "end">>();
 
 const wait = (ms: number, signal?: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener("abort", () => {
-      clearTimeout(timer);
-      reject(new TranscriptionError("Transcription annulée."));
-    });
-  });
+  abortableSleep(ms, signal, () => new TranscriptionError("Transcription annulée."));
 
 interface ChunkMeta {
   /** Durée de la vidéo et de la tranche : le serveur vérifie l'offre et les crédits restants. */

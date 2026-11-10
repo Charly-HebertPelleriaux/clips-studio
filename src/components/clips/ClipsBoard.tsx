@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { button } from "@/components/ui/button";
+import ProgressBar from "@/components/ui/ProgressBar";
 import EmptyState from "@/components/ui/EmptyState";
 import { IconAlert, IconCheck, IconDownload, IconFilm, IconScissors } from "@/components/ui/icons";
 import { t } from "@/i18n";
@@ -211,12 +212,7 @@ function ClipCard({
 
         {ex?.status === "running" && (
           <div>
-            <div className="h-1 overflow-hidden rounded-full bg-raised">
-              <div
-                className="h-full rounded-full bg-accent transition-[width] duration-300"
-                style={{ width: `${Math.round(ex.progress * 100)}%` }}
-              />
-            </div>
+            <ProgressBar value={ex.progress} />
             <p className="mt-1.5 text-xs tabular-nums text-muted">Export en cours… {Math.round(ex.progress * 100)} %</p>
           </div>
         )}

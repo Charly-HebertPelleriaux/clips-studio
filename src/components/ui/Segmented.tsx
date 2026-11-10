@@ -53,7 +53,7 @@ export default function Segmented<T extends string>({
             aria-checked={selected}
             disabled={disabled}
             onClick={() => onChange(o.value)}
-            className={`text-center transition-colors duration-150 disabled:opacity-50 ${shape}`}
+            className={`text-center transition-colors disabled:opacity-50 ${shape}`}
           >
             <span className={compact ? "" : "block font-display text-sm font-bold"}>{o.label}</span>
             {o.hint && (

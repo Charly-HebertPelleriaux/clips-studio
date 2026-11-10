@@ -7,20 +7,14 @@
  * de le sélectionner à nouveau. Les autres navigateurs n'ont pas cet accès : on y redemande
  * le fichier (même résultat, un clic de plus).
  */
+import { openStore } from "./idb";
 
 type Handle = FileSystemFileHandle;
 
 const DB_NAME = "clips-studio-files";
 const STORE = "handles";
 
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
+const openDb = () => openStore(DB_NAME, STORE);
 
 /** Clé d'une vidéo : nom et taille (comme l'historique des projets). */
 export const handleKey = (file: { name: string; size: number }) => `${file.name}|${file.size}`;

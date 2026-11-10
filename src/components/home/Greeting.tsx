@@ -39,7 +39,7 @@ export default function Greeting() {
       aria-live="polite"
     >
       <div
-        className={`transition-all duration-500 ease-out-soft ${
+        className={`transition-[opacity,transform] duration-300 ${
           greeting ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"
         }`}
       >
@@ -53,7 +53,7 @@ export default function Greeting() {
               {greeting.action && (
                 <Link
                   href={greeting.action.href}
-                  className="ml-2 inline-flex items-center gap-1 rounded font-semibold text-accent hover:text-accent-hover"
+                  className="ml-2 inline-flex items-center gap-1 rounded font-semibold text-accent transition-colors hover:text-accent-hover"
                 >
                   {greeting.action.label}
                   <IconArrowRight className="h-3.5 w-3.5" />

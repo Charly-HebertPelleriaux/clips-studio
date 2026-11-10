@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { button, fieldLabel } from "@/components/ui/button";
+import ProgressBar from "@/components/ui/ProgressBar";
 import { IconAlert } from "@/components/ui/icons";
 import Segmented from "@/components/ui/Segmented";
 import { cuesInRange } from "@/lib/ai/transcript";
@@ -77,9 +78,7 @@ export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChang
           <span>{label}</span>
           <span className="tabular-nums text-subtle">{pct} %</span>
         </div>
-        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-raised">
-          <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${pct}%` }} />
-        </div>
+        <ProgressBar className="mt-1.5" value={pct / 100} />
         <button type="button" onClick={cancel} className={button("ghost", "sm", "mt-2 -ml-3")}>
           Annuler
         </button>

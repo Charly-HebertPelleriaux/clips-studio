@@ -31,7 +31,7 @@ export default function Home() {
 
   return (
     <SidebarFrame header={header}>
-      <main className="@container flex flex-1 flex-col sm:h-[calc(100dvh-3.5rem)] sm:flex-none sm:overflow-y-auto lg:h-dvh">
+      <main className="@container flex flex-1 animate-page-in flex-col sm:h-[calc(100dvh-3.5rem)] sm:flex-none sm:overflow-y-auto lg:h-dvh">
         <section className="flex flex-1 items-center px-5 py-8 [--decalage-titre:calc(0.081_*_clamp(2rem,min(4.3vw,6vh),3.9rem))] sm:shrink-0 sm:px-8 sm:py-[clamp(12px,3vh,56px)] @6xl:px-14">
           <div className="mx-auto grid w-full max-w-6xl items-center gap-x-14 gap-y-10 @4xl:grid-cols-[minmax(0,1fr)_minmax(240px,380px)] @6xl:grid-cols-[minmax(0,1fr)_minmax(240px,440px)] @6xl:gap-x-20">
             <div className="min-w-0">

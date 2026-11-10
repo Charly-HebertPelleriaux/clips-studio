@@ -5,8 +5,7 @@
  * l'extrait, contours stables (bords d'une webcam incrustée).
  * Rien n'est envoyé : la vidéo ne quitte pas l'ordinateur.
  */
-import type { FaceBox } from "../ai/faces";
-import { FaceDetectionError, loadDetector } from "../video/face-detection";
+import { FaceDetectionError, facesIn, loadDetector } from "../video/face-detection";
 import { GRID_COLS, GRID_ROWS, type EdgeMap, type Observation } from "./analyze";
 
 export const OBSERVE_FPS = 3;
@@ -167,18 +166,7 @@ export async function observeClip(
         continue;
       }
       const { canvas } = wrapped;
-      const faces: FaceBox[] = [];
-      for (const d of detector.detect(canvas).detections) {
-        const b = d.boundingBox;
-        if (!b) continue;
-        faces.push({
-          cx: (b.originX + b.width / 2) / canvas.width,
-          cy: (b.originY + b.height / 2) / canvas.height,
-          w: b.width / canvas.width,
-          h: b.height / canvas.height,
-          score: d.categories[0]?.score ?? 0,
-        });
-      }
+      const faces = facesIn(detector, canvas);
       sctx.drawImage(canvas as CanvasImageSource, 0, 0, MOTION_W, MOTION_H);
       const lum = luminance(sctx.getImageData(0, 0, MOTION_W, MOTION_H).data);
       const { motion, diff } = motionBetween(previous, lum);

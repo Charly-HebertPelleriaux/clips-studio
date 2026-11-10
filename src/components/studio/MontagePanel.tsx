@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { button, fieldLabel } from "@/components/ui/button";
 import { IconAlert, IconSparkle, IconSpinner } from "@/components/ui/icons";
 import type { Clip, CompositionMode } from "@/lib/edit-plan";
+import { perPercent } from "@/lib/async";
 import { autoMontage } from "@/lib/montage/engine";
 import { camOf, retarget } from "@/lib/montage/geometry";
 import { KIND_LABELS, MODE_LABELS } from "@/lib/montage/labels";
@@ -58,7 +59,7 @@ export default function MontagePanel({
         words: done?.words,
         fresh,
         signal: ctrl.signal,
-        onProgress: (progress) => setStatus({ kind: "running", progress }),
+        onProgress: perPercent((progress) => setStatus({ kind: "running", progress })),
       });
       if (ctrl.signal.aborted) return;
       if (current.current === id) onChange({ composition: r.composition, aspect: "9:16" });

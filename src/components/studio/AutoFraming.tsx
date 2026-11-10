@@ -3,6 +3,7 @@
 import OffersLink from "@/components/ui/OffersLink";
 import { useEffect, useRef, useState } from "react";
 import { button } from "@/components/ui/button";
+import ProgressBar from "@/components/ui/ProgressBar";
 import { IconAlert, IconSparkle } from "@/components/ui/icons";
 import { framingFromFaces } from "@/lib/ai/faces";
 import type { Clip } from "@/lib/edit-plan";
@@ -129,12 +130,7 @@ export default function AutoFraming({ clip, onChange }: { clip: Clip; onChange: 
           <span>{step === "loading" ? "Préparation…" : "Repérage des visages…"}</span>
           {step === "analysis" && <span className="tabular-nums text-subtle">{pct} %</span>}
         </div>
-        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-raised">
-          <div
-            className={`h-full rounded-full bg-accent transition-[width] duration-300 ${step === "loading" ? "animate-pulse" : ""}`}
-            style={{ width: step === "loading" ? "8%" : `${pct}%` }}
-          />
-        </div>
+        <ProgressBar className="mt-1.5" value={step === "loading" ? 0.08 : pct / 100} pulse={step === "loading"} />
         <button type="button" onClick={cancel} className={button("ghost", "sm", "mt-2 -ml-3")}>
           Annuler
         </button>

@@ -64,74 +64,79 @@ export async function extractAudioChunks(file: File, options: ExtractAudioOption
   const m = await import("mediabunny");
 
   const input = new m.Input({ formats: m.ALL_FORMATS, source: new m.BlobSource(file) });
-  const audioTrack = await input.getPrimaryAudioTrack();
-  if (!audioTrack) throw new AudioExtractError("Cette vidéo n'a pas de son : rien à transcrire.");
-  const duration = await input.computeDuration();
+  try {
+    const audioTrack = await input.getPrimaryAudioTrack();
+    if (!audioTrack) throw new AudioExtractError("Cette vidéo n'a pas de son : rien à transcrire.");
+    const duration = await input.computeDuration();
 
-  // Opus (léger, 16 kHz suffisent pour la voix) ; sinon AAC, que tous les navigateurs savent produire.
-  const opus16 = await m.canEncodeAudio("opus", { numberOfChannels: 1, sampleRate: 16000 });
-  const opus48 = opus16 || (await m.canEncodeAudio("opus", { numberOfChannels: 1, sampleRate: 48000 }));
-  const useOpus = opus16 || opus48;
-  if (!useOpus && !(await m.canEncodeAudio("aac"))) {
-    const { registerAacEncoder } = await import("@mediabunny/aac-encoder");
-    registerAacEncoder();
-  }
-
-  const plans = planAudioChunks(duration, options.chunkSeconds, options.overlapSeconds);
-  const chunks: AudioChunk[] = [];
-
-  for (const plan of plans) {
-    if (signal?.aborted) throw new AudioExtractError("Extraction annulée.");
-    const output = new m.Output({
-      format: useOpus ? new m.WebMOutputFormat() : new m.Mp4OutputFormat(),
-      target: new m.BufferTarget(),
-    });
-    // Volume : les échantillons (déjà ramenés en mono) sont mesurés puis transmis tels quels à l'encodeur.
-    // Selon les cas, leurs instants partent de 0 ou du début de la tranche : on le vérifie au premier.
-    let offset: number | null = null;
-    const measure = meter
-      ? (sample: import("mediabunny").AudioSample) => {
-          try {
-            offset ??= Math.abs(sample.timestamp - plan.start) < Math.abs(sample.timestamp) ? 0 : plan.start;
-            const opts = { planeIndex: 0, format: "f32-planar" as const };
-            const data = new Float32Array(sample.allocationSize(opts) / 4);
-            sample.copyTo(data, opts);
-            meter.add(offset + sample.timestamp, data, sample.sampleRate);
-          } catch {
-            /* mesure impossible pour cet échantillon : sans conséquence sur la transcription */
-          }
-          return sample;
-        }
-      : undefined;
-    const conversion = await m.Conversion.init({
-      input,
-      output,
-      trim: { start: plan.start, end: plan.end },
-      video: { discard: true },
-      audio: useOpus
-        ? { codec: "opus", numberOfChannels: 1, sampleRate: opus16 ? 16000 : 48000, bitrate: 24_000, process: measure }
-        : { codec: "aac", numberOfChannels: 1, sampleRate: 44100, bitrate: 32_000, process: measure },
-    });
-    if (!conversion.isValid) {
-      const reasons = conversion.discardedTracks.map((d) => d.reason).join(", ");
-      throw new AudioExtractError(`Impossible d'extraire le son avec ce navigateur (${reasons}).`);
+    // Opus (léger, 16 kHz suffisent pour la voix) ; sinon AAC, que tous les navigateurs savent produire.
+    const opus16 = await m.canEncodeAudio("opus", { numberOfChannels: 1, sampleRate: 16000 });
+    const opus48 = opus16 || (await m.canEncodeAudio("opus", { numberOfChannels: 1, sampleRate: 48000 }));
+    const useOpus = opus16 || opus48;
+    if (!useOpus && !(await m.canEncodeAudio("aac"))) {
+      const { registerAacEncoder } = await import("@mediabunny/aac-encoder");
+      registerAacEncoder();
     }
-    const abort = () => void conversion.cancel();
-    signal?.addEventListener("abort", abort, { once: true });
-    conversion.onProgress = (p) => onProgress?.((plan.index + p) / plans.length);
-    try {
-      await conversion.execute();
-    } catch (error) {
+
+    const plans = planAudioChunks(duration, options.chunkSeconds, options.overlapSeconds);
+    const chunks: AudioChunk[] = [];
+
+    for (const plan of plans) {
       if (signal?.aborted) throw new AudioExtractError("Extraction annulée.");
-      throw error;
-    } finally {
-      signal?.removeEventListener("abort", abort);
+      const output = new m.Output({
+        format: useOpus ? new m.WebMOutputFormat() : new m.Mp4OutputFormat(),
+        target: new m.BufferTarget(),
+      });
+      // Volume : les échantillons (déjà ramenés en mono) sont mesurés puis transmis tels quels à l'encodeur.
+      // Selon les cas, leurs instants partent de 0 ou du début de la tranche : on le vérifie au premier.
+      let offset: number | null = null;
+      const measure = meter
+        ? (sample: import("mediabunny").AudioSample) => {
+            try {
+              offset ??= Math.abs(sample.timestamp - plan.start) < Math.abs(sample.timestamp) ? 0 : plan.start;
+              const opts = { planeIndex: 0, format: "f32-planar" as const };
+              const data = new Float32Array(sample.allocationSize(opts) / 4);
+              sample.copyTo(data, opts);
+              meter.add(offset + sample.timestamp, data, sample.sampleRate);
+            } catch {
+              /* mesure impossible pour cet échantillon : sans conséquence sur la transcription */
+            }
+            return sample;
+          }
+        : undefined;
+      const conversion = await m.Conversion.init({
+        input,
+        output,
+        trim: { start: plan.start, end: plan.end },
+        video: { discard: true },
+        audio: useOpus
+          ? { codec: "opus", numberOfChannels: 1, sampleRate: opus16 ? 16000 : 48000, bitrate: 24_000, process: measure }
+          : { codec: "aac", numberOfChannels: 1, sampleRate: 44100, bitrate: 32_000, process: measure },
+      });
+      if (!conversion.isValid) {
+        const reasons = conversion.discardedTracks.map((d) => d.reason).join(", ");
+        throw new AudioExtractError(`Impossible d'extraire le son avec ce navigateur (${reasons}).`);
+      }
+      const abort = () => void conversion.cancel();
+      signal?.addEventListener("abort", abort, { once: true });
+      conversion.onProgress = (p) => onProgress?.((plan.index + p) / plans.length);
+      try {
+        await conversion.execute();
+      } catch (error) {
+        if (signal?.aborted) throw new AudioExtractError("Extraction annulée.");
+        throw error;
+      } finally {
+        signal?.removeEventListener("abort", abort);
+      }
+      const buffer = output.target.buffer;
+      if (!buffer) throw new AudioExtractError("L'extraction du son n'a rien produit.");
+      const mimeType = useOpus ? "audio/webm" : "audio/mp4";
+      chunks.push({ ...plan, blob: new Blob([buffer], { type: mimeType }), mimeType, extension: useOpus ? "webm" : "m4a" });
     }
-    const buffer = output.target.buffer;
-    if (!buffer) throw new AudioExtractError("L'extraction du son n'a rien produit.");
-    const mimeType = useOpus ? "audio/webm" : "audio/mp4";
-    chunks.push({ ...plan, blob: new Blob([buffer], { type: mimeType }), mimeType, extension: useOpus ? "webm" : "m4a" });
+    onProgress?.(1);
+    return chunks;
+  } finally {
+    // Libère le lecteur et ses décodeurs (les tranches de son sont déjà en mémoire).
+    input.dispose();
   }
-  onProgress?.(1);
-  return chunks;
 }

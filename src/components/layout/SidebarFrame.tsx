@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { iconButton } from "@/components/ui/button";
 import { IconMenu } from "@/components/ui/icons";
 import { PRODUCT } from "@/config/product";
+import { usePresence } from "@/state/usePresence";
 import Sidebar from "./Sidebar";
 
 const SIDEBAR_KEY = `${PRODUCT.fileSlug}:sidebar`;
@@ -32,7 +33,11 @@ export default function SidebarFrame({
 }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  // La largeur ne s'anime qu'au clic : le choix mémorisé s'applique sans mouvement au chargement
+  // (sinon la barre se repliait sous les yeux à chaque changement de page).
+  const [animateWidth, setAnimateWidth] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const drawer = usePresence(mobileOpen);
 
   useEffect(() => {
     try {
@@ -42,7 +47,8 @@ export default function SidebarFrame({
     }
   }, []);
 
-  const toggleCollapsed = () =>
+  const toggleCollapsed = () => {
+    setAnimateWidth(true);
     setCollapsed((c) => {
       try {
         localStorage.setItem(SIDEBAR_KEY, c ? "open" : "collapsed");
@@ -51,6 +57,7 @@ export default function SidebarFrame({
       }
       return !c;
     });
+  };
 
   useEffect(() => setMobileOpen(false), [pathname]);
   useEffect(() => {
@@ -63,23 +70,31 @@ export default function SidebarFrame({
   return (
     <MenuContext.Provider value={() => setMobileOpen(true)}>
       <div data-theme={tone} className="flex min-h-screen bg-canvas text-fg">
+        {/* Le contenu prend tout de suite sa largeur finale ; la barre le découvre ou le recouvre
+            (pas de texte recomposé à chaque image pendant l'animation). */}
         <aside
-          className={`sticky top-0 hidden h-screen shrink-0 border-r border-line bg-surface/70 transition-[width] duration-200 ease-out-soft lg:block ${
-            collapsed ? "w-[60px]" : "w-[264px]"
-          }`}
+          className={`sticky top-0 hidden h-screen shrink-0 overflow-hidden border-r border-line bg-surface/70 lg:block ${
+            animateWidth ? "transition-[width] duration-200" : ""
+          } ${collapsed ? "w-[60px]" : "w-[264px]"}`}
         >
-          <Sidebar variant="desktop" collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
+          <div className={`h-full ${collapsed ? "w-[60px]" : "w-[264px]"}`}>
+            <Sidebar variant="desktop" collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
+          </div>
         </aside>
 
-        {mobileOpen && (
-          <div className="fixed inset-0 z-40 lg:hidden">
+        {drawer.mounted && (
+          <div className={`fixed inset-0 z-40 lg:hidden ${drawer.leaving ? "pointer-events-none" : ""}`}>
             <button
               type="button"
               aria-label="Fermer le menu"
               onClick={() => setMobileOpen(false)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-[2px] animate-fade-in"
+              className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${drawer.leaving ? "animate-fade-out" : "animate-fade-in"}`}
             />
-            <aside className="absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r border-line bg-surface shadow-[var(--shadow-pop)] animate-slide-in">
+            <aside
+              className={`absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r border-line bg-surface shadow-[var(--shadow-pop)] ${
+                drawer.leaving ? "animate-slide-out" : "animate-slide-in"
+              }`}
+            >
               <Sidebar variant="mobile" onClose={() => setMobileOpen(false)} />
             </aside>
           </div>

@@ -187,7 +187,7 @@ export default function Timeline({
               {...barHandlers(c.id, c)}
               onClick={(e) => e.preventDefault()}
               onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onSelect(c.id)}
-              className={`group absolute top-2 bottom-3 touch-none overflow-hidden rounded-md border text-left text-[11px] font-bold transition-colors duration-150 ${
+              className={`group absolute top-2 bottom-3 touch-none overflow-hidden rounded-md border text-left text-[11px] font-bold transition-colors ${
                 dragging && isActive ? (dragging === "move" ? "cursor-grabbing" : "cursor-ew-resize") : "cursor-grab"
               } ${
                 isActive

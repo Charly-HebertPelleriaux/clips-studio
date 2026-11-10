@@ -25,7 +25,59 @@
   /* Texte posé sur l'orange : foncé, pour un contraste suffisant (6:1 contre 3:1 en blanc). */
   --color-on-accent: #1a0c06;
 
+  /*
+   * Mouvement : une courbe pour entrer, une pour sortir, et peu de durées.
+   *   150 ms : survol, appui, changement de couleur (valeur par défaut de toutes les « transition-* ») ;
+   *   180-240 ms : apparition d'un menu, d'une fenêtre, d'un tiroir, d'une page ;
+   *   140 ms : disparition (toujours plus courte que l'apparition : le site répond tout de suite).
+   * Les disparitions sont pilotées par state/usePresence.ts (EXIT_MS = 140, à garder identique).
+   */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-soft: cubic-bezier(0.4, 0, 1, 1);
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: var(--ease-out-soft);
+
+  --animate-fade-in: fade-in 200ms var(--ease-out-soft);
+  --animate-fade-out: fade-out 140ms var(--ease-in-soft) forwards;
+  --animate-pop-in: pop-in 180ms var(--ease-out-soft);
+  --animate-pop-out: pop-out 140ms var(--ease-in-soft) forwards;
+  --animate-slide-in: slide-in-left 240ms var(--ease-out-soft);
+  --animate-slide-out: slide-out-left 140ms var(--ease-in-soft) forwards;
+  --animate-page-in: fade-in 180ms var(--ease-out-soft);
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  /* Menus, fenêtres, pastilles : léger glissement + mise à l'échelle (origine réglée par origin-*). */
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+  }
+  @keyframes pop-out {
+    to {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+  }
+  @keyframes slide-in-left {
+    from {
+      transform: translateX(-100%);
+    }
+  }
+  @keyframes slide-out-left {
+    to {
+      transform: translateX(-100%);
+    }
+  }
 }
 
 @theme inline {
@@ -133,7 +185,7 @@ input[type="range"]::-webkit-slider-thumb {
   border-radius: 999px;
   background: var(--fg);
   border: 3px solid var(--color-accent);
-  transition: transform 150ms;
+  transition: transform var(--default-transition-duration) var(--ease-out-soft);
 }
 input[type="range"]::-moz-range-thumb {
   height: 10px;
@@ -144,34 +196,6 @@ input[type="range"]::-moz-range-thumb {
 }
 input[type="range"]:active::-webkit-slider-thumb {
   transform: scale(1.15);
-}
-
-/* Apparition douce des menus et panneaux ouverts par l'utilisateur. */
-@keyframes pop-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.98);
-  }
-}
-@keyframes slide-in-left {
-  from {
-    transform: translateX(-100%);
-  }
-}
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-}
-.animate-pop-in {
-  animation: pop-in 160ms var(--ease-out-soft);
-  transform-origin: top left;
-}
-.animate-slide-in {
-  animation: slide-in-left 220ms var(--ease-out-soft);
-}
-.animate-fade-in {
-  animation: fade-in 200ms ease-out;
 }
 
 /*
@@ -201,16 +225,29 @@ input[type="range"]:active::-webkit-slider-thumb {
   animation: hero-rise 620ms var(--ease-out-soft) both;
 }
 .hero-link {
-  animation: hero-draw 500ms ease-out both;
+  animation: hero-draw 500ms var(--ease-out-soft) both;
 }
 
-/* Respect du réglage « réduire les animations » du système. */
+/*
+ * Respect du réglage « réduire les animations » du système : tout passe directement à l'état final.
+ * Les délais sont annulés aussi (sinon l'illustration de l'accueil restait invisible jusqu'à 1 s).
+ * Exception : l'indicateur de chargement continue de tourner, lentement (il signale une attente).
+ */
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   *,
   ::before,
   ::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+  .animate-spin {
+    animation-duration: 1.5s !important;
+    animation-iteration-count: infinite !important;
   }
 }

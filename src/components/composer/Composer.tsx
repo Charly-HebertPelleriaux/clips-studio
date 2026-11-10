@@ -32,6 +32,7 @@ import {
 } from "@/lib/youtube";
 import { useProject } from "@/state/project";
 import { useShortcuts } from "@/state/useShortcuts";
+import { usePresence } from "@/state/usePresence";
 import {
   canPickDirectory,
   canPickFiles,
@@ -85,6 +86,7 @@ export default function Composer() {
   const [text, setText] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menu = usePresence(menuOpen);
   const [dragOver, setDragOver] = useState(false);
   const [sampleLoading, setSampleLoading] = useState(false);
   const [canPickFolder, setCanPickFolder] = useState(false);
@@ -109,7 +111,8 @@ export default function Composer() {
       const el = textarea.current;
       if (!el || el.disabled) return false;
       el.focus();
-      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
     },
   });
   const menuRef = useRef<HTMLDivElement>(null);
@@ -416,7 +419,7 @@ export default function Composer() {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
         }}
         onDrop={onDrop}
-        className={`relative rounded-[22px] border transition-[border-color,box-shadow] duration-200 ${c.box}`}
+        className={`relative rounded-[22px] border transition-[border-color,box-shadow] ${c.box}`}
       >
         {dragOver && (
           <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-[22px] border-2 border-dashed border-accent bg-accent/10 backdrop-blur-[1px] animate-fade-in px-4 text-center text-sm font-semibold text-accent">
@@ -510,15 +513,17 @@ export default function Composer() {
               aria-expanded={menuOpen}
               disabled={running}
               onClick={() => setMenuOpen((o) => !o)}
-              className={`grid h-9 w-9 place-items-center rounded-full border transition-[background-color,border-color,transform] duration-150 active:scale-95 disabled:opacity-40 ${c.plus}`}
+              className={`grid h-9 w-9 place-items-center rounded-full border transition-[background-color,border-color,transform] active:scale-95 disabled:opacity-40 ${c.plus}`}
             >
               <IconPlus className={`h-5 w-5 transition-transform duration-200 ${menuOpen ? "rotate-45" : ""}`} />
             </button>
-            {menuOpen && (
+            {menu.mounted && (
               <div
                 role="menu"
                 aria-label={tx.add}
-                className={`absolute left-0 top-full z-30 mt-2 w-64 rounded-2xl border p-1.5 animate-pop-in ${c.menu}`}
+                className={`absolute left-0 top-full z-30 mt-2 w-64 origin-top-left rounded-2xl border p-1.5 ${
+                  menu.leaving ? "pointer-events-none animate-pop-out" : "animate-pop-in"
+                } ${c.menu}`}
               >
                 {menuItem(<IconFilm className="h-5 w-5" />, tx.addFiles, tx.addFilesHint, () => void chooseFiles())}
                 {canPickFolder &&

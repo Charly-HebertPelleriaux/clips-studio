@@ -20,7 +20,7 @@ export default function EmptyState({
 }) {
   return (
     <main className="grid flex-1 place-items-center px-6 py-20">
-      <div className="max-w-sm text-center animate-fade-in">
+      <div className="max-w-sm text-center">
         <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-line bg-surface text-muted">
           {icon}
         </span>

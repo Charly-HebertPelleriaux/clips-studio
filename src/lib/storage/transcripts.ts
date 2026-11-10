@@ -4,6 +4,7 @@
  * Une vidéo est reconnue par son nom, sa taille et sa durée (elle n'est jamais stockée).
  */
 import type { Transcript } from "../ai/transcript";
+import { openStore } from "./idb";
 
 const DB_NAME = "clips-studio";
 const STORE = "transcripts";
@@ -12,14 +13,7 @@ export function transcriptKey(file: { name: string; size: number }, duration: nu
   return `${file.name}|${file.size}|${Math.round(duration)}`;
 }
 
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
+const openDb = () => openStore(DB_NAME, STORE);
 
 /** Lit une valeur enregistrée (transcription, meilleurs moments…) ; null si absente ou illisible. */
 export async function loadValue<T>(key: string): Promise<T | null> {

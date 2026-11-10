@@ -1,5 +1,6 @@
 -- Vérification des règles d'accès (étape 5.3). À coller dans Supabase > SQL Editor, puis « Run ».
--- Ne modifie rien : chaque tentative interdite est annulée. Résultat : un tableau « OK / PROBLÈME ».
+-- Ne modifie rien : chaque tentative d'écriture est annulée, qu'elle réussisse ou non (la base
+-- revient à l'état d'avant). Résultat : un tableau « OK / PROBLÈME ».
 drop table if exists pg_temp.resultat;
 create temp table resultat (ordre int, test text, attendu text, obtenu text);
 grant all on resultat to authenticated, anon;
@@ -22,18 +23,31 @@ begin
   insert into resultat values (1, 'Projets visibles par un autre compte', '0', n::text);
   select count(*) into n from public.profiles;
   insert into resultat values (2, 'Profils visibles par un autre compte', '0', n::text);
+  -- Chaque tentative est faite dans un bloc toujours annulé (« annuler:n ») : rien n'est modifié,
+  -- même si la règle d'accès était défaillante. n = nombre de lignes touchées.
   begin
     insert into public.projects (user_id, id, name, size, duration) values (proprietaire, 'pirate', 'x', 0, 0);
-    insert into resultat values (3, 'Créer un projet chez quelqu''un d''autre', 'refusé', 'ACCEPTÉ');
+    raise exception 'annuler:1';
   exception when others then
-    insert into resultat values (3, 'Créer un projet chez quelqu''un d''autre', 'refusé', 'refusé');
+    insert into resultat values (3, 'Créer un projet chez quelqu''un d''autre', 'refusé',
+      case when sqlerrm = 'annuler:1' then 'ACCEPTÉ' else 'refusé' end);
   end;
-  update public.projects set name = 'pirate' where user_id = proprietaire;
-  get diagnostics n = row_count;
-  insert into resultat values (4, 'Modifier un projet d''un autre compte', '0', n::text);
-  delete from public.projects where user_id = proprietaire;
-  get diagnostics n = row_count;
-  insert into resultat values (5, 'Supprimer un projet d''un autre compte', '0', n::text);
+  begin
+    update public.projects set name = 'pirate' where user_id = proprietaire;
+    get diagnostics n = row_count;
+    raise exception 'annuler:%', n;
+  exception when others then
+    insert into resultat values (4, 'Modifier un projet d''un autre compte', '0',
+      case when sqlerrm like 'annuler:%' then substr(sqlerrm, 9) else '0' end);
+  end;
+  begin
+    delete from public.projects where user_id = proprietaire;
+    get diagnostics n = row_count;
+    raise exception 'annuler:%', n;
+  exception when others then
+    insert into resultat values (5, 'Supprimer un projet d''un autre compte', '0',
+      case when sqlerrm like 'annuler:%' then substr(sqlerrm, 9) else '0' end);
+  end;
   execute 'reset role';
 
   -- 2) Le propriétaire voit ses projets, mais ne peut ni changer son plan ni écrire sa consommation.
@@ -41,17 +55,37 @@ begin
   execute 'set local role authenticated';
   select count(*) into n from public.projects;
   insert into resultat values (6, 'Projets visibles par leur propriétaire', 'plus de 0', n::text);
+  -- « refusé » : erreur de droits, ou aucune ligne modifiée (règle RLS).
   begin
     update public.profiles set plan = 'premium' where id = proprietaire;
-    insert into resultat values (7, 'Se passer soi-même en Premium', 'refusé', 'ACCEPTÉ');
+    get diagnostics n = row_count;
+    raise exception 'annuler:%', n;
   exception when others then
-    insert into resultat values (7, 'Se passer soi-même en Premium', 'refusé', 'refusé');
+    insert into resultat values (7, 'Se passer soi-même en Premium', 'refusé',
+      case when sqlerrm like 'annuler:%' and sqlerrm <> 'annuler:0' then 'ACCEPTÉ' else 'refusé' end);
   end;
   begin
     insert into public.usage_events (user_id, kind, amount) values (proprietaire, 'analyze', 0);
-    insert into resultat values (8, 'Écrire soi-même sa consommation d''IA', 'refusé', 'ACCEPTÉ');
+    raise exception 'annuler:1';
   exception when others then
-    insert into resultat values (8, 'Écrire soi-même sa consommation d''IA', 'refusé', 'refusé');
+    insert into resultat values (8, 'Écrire soi-même sa consommation d''IA', 'refusé',
+      case when sqlerrm = 'annuler:1' then 'ACCEPTÉ' else 'refusé' end);
+  end;
+  begin
+    update public.profiles set developer = true where id = proprietaire;
+    get diagnostics n = row_count;
+    raise exception 'annuler:%', n;
+  exception when others then
+    insert into resultat values (10, 'S''attribuer soi-même l''accès développeur', 'refusé',
+      case when sqlerrm like 'annuler:%' and sqlerrm <> 'annuler:0' then 'ACCEPTÉ' else 'refusé' end);
+  end;
+  begin
+    update public.plans set monthly_minutes = 999999 where id = 'free';
+    get diagnostics n = row_count;
+    raise exception 'annuler:%', n;
+  exception when others then
+    insert into resultat values (11, 'Modifier les offres depuis le site', 'refusé',
+      case when sqlerrm like 'annuler:%' and sqlerrm <> 'annuler:0' then 'ACCEPTÉ' else 'refusé' end);
   end;
   execute 'reset role';
 

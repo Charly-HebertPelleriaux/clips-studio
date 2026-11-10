@@ -31,8 +31,18 @@ export default function AppShell({ children }: { children: ReactNode }) {
     >
       {/* Montage automatique de chaque extrait, sur toutes les pages de travail. */}
       <AutoMontage />
-      {children}
+      {/* Changement d'étape : la nouvelle page apparaît en fondu court (l'en-tête, lui, ne bouge pas). */}
+      <PageTransition>{children}</PageTransition>
     </SidebarFrame>
+  );
+}
+
+function PageTransition({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  return (
+    <div key={pathname} className="flex min-w-0 flex-1 flex-col animate-page-in">
+      {children}
+    </div>
   );
 }
 

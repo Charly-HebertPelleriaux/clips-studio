@@ -14,11 +14,16 @@
  * Le modèle se change sans toucher au code avec le secret GEMINI_MODEL.
  */
 import { connectedUser, DAILY_ANALYSES, offerOf, planLabel, recordUsage, usedToday, type Offer } from "../_shared/account.ts";
-import { corsHeaders, isAllowedOrigin, json, tooManyRequests } from "../_shared/http.ts";
+import { bodyTooLarge, corsHeaders, json, precheck, tooManyForUser } from "../_shared/http.ts";
 
 const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
 const MAX_LINES = 8000;
 const MAX_CHARS = 600_000;
+/** Corps JSON accepté (transcription de MAX_CHARS caractères + horodatage et candidats). */
+const MAX_BODY_BYTES = 4 * 1024 * 1024;
+/** Durée d'un passage demandé : bornée (elle est recopiée dans les consignes envoyées à l'IA). */
+const MAX_CLIP_SECONDS = 600;
+const PER_MINUTE = 6;
 
 interface Line {
   t: number;
@@ -187,6 +192,7 @@ function validBody(v: unknown): v is Body {
   const b = v as Body;
   return (
     !!b &&
+    (b.language === null || b.language === undefined || b.language === "fr" || b.language === "en") &&
     Number.isFinite(b.duration) &&
     b.duration > 0 &&
     Array.isArray(b.lines) &&
@@ -197,6 +203,7 @@ function validBody(v: unknown): v is Body {
     Number.isFinite(b.maxSeconds) &&
     b.minSeconds > 0 &&
     b.maxSeconds >= b.minSeconds &&
+    b.maxSeconds <= MAX_CLIP_SECONDS &&
     Number.isInteger(b.count) &&
     b.count >= 1 &&
     b.count <= 20 &&
@@ -216,18 +223,16 @@ function validBody(v: unknown): v is Body {
 }
 
 Deno.serve(async (req) => {
-  const origin = req.headers.get("Origin");
-  const headers = corsHeaders(origin);
-  if (req.method === "OPTIONS") return new Response("ok", { headers });
-  if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, headers);
-  if (!isAllowedOrigin(origin)) return json({ error: "Origine non autorisée." }, 403, headers);
-  if (tooManyRequests(req, 6)) {
-    return json({ error: "Trop d'analyses en peu de temps. Réessayez dans une minute." }, 429, headers);
-  }
+  const headers = corsHeaders(req.headers.get("Origin"));
+  const tooMany = "Trop d'analyses en peu de temps. Réessayez dans une minute.";
+  const refused = precheck(req, headers, { maxPerMinute: PER_MINUTE, tooManyMessage: tooMany });
+  if (refused) return refused;
+  if (bodyTooLarge(req, MAX_BODY_BYTES)) return json({ error: "Transcription trop longue." }, 413, headers);
 
   // Réservé aux comptes ; le nombre de moments proposés dépend de l'offre.
   const userId = await connectedUser(req);
   if (!userId) return json({ error: "Connectez-vous pour utiliser l'analyse.", code: "auth" }, 401, headers);
+  if (tooManyForUser(userId, PER_MINUTE)) return json({ error: tooMany }, 429, headers);
   let used: number;
   let offer: Offer;
   try {

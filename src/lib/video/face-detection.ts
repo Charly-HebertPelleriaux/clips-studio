@@ -26,6 +26,23 @@ export type Detector = {
 
 let detector: Promise<Detector> | null = null;
 
+/** Visages repérés dans une image, en fractions de sa taille (0 à 1). Commun au cadrage et au montage. */
+export function facesIn(detector: Detector, canvas: { width: number; height: number }): FaceBox[] {
+  const found: FaceBox[] = [];
+  for (const d of detector.detect(canvas).detections) {
+    const b = d.boundingBox;
+    if (!b) continue;
+    found.push({
+      cx: (b.originX + b.width / 2) / canvas.width,
+      cy: (b.originY + b.height / 2) / canvas.height,
+      w: b.width / canvas.width,
+      h: b.height / canvas.height,
+      score: d.categories[0]?.score ?? 0,
+    });
+  }
+  return found;
+}
+
 /**
  * MediaPipe écrit un message d'information (« INFO: Created TensorFlow Lite XNNPACK delegate
  * for CPU ») dans console.error lors du premier repérage, et Next.js l'affiche comme une erreur
@@ -127,21 +144,7 @@ export async function detectFaces(
         samples.push({ t, faces: [] });
         continue;
       }
-      const { canvas } = wrapped;
-      const result = faces.detect(canvas);
-      const found: FaceBox[] = [];
-      for (const d of result.detections) {
-        const b = d.boundingBox;
-        if (!b) continue;
-        found.push({
-          cx: (b.originX + b.width / 2) / canvas.width,
-          cy: (b.originY + b.height / 2) / canvas.height,
-          w: b.width / canvas.width,
-          h: b.height / canvas.height,
-          score: d.categories[0]?.score ?? 0,
-        });
-      }
-      samples.push({ t, faces: found });
+      samples.push({ t, faces: facesIn(faces, wrapped.canvas) });
       onProgress?.({ step: "analysis", progress: samples.length / times.length });
       // Laisse l'interface respirer (affichage de la progression, bouton Annuler).
       if (performance.now() - lastPause > 50) {

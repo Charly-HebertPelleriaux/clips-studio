@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import SignInPrompt from "@/components/auth/SignInPrompt";
 import ScoreExplanation from "@/components/studio/ScoreExplanation";
 import { button } from "@/components/ui/button";
+import ProgressBar from "@/components/ui/ProgressBar";
 import EmptyState from "@/components/ui/EmptyState";
 import {
   IconAlert,
@@ -47,6 +48,7 @@ import { useAuth } from "@/state/auth";
 import { useMomentClips } from "@/state/useMomentClips";
 import { useProject, type ExportState } from "@/state/project";
 import { useTranscript } from "@/state/transcript";
+import { usePresence } from "@/state/usePresence";
 
 const LENGTH_OPTIONS: { value: MomentLengthKey; label: string }[] = [
   { value: "short", label: "15–30 s" },
@@ -519,6 +521,7 @@ function ClipCard({
   const [progress, setProgress] = useState(0);
   /** « Pourquoi cette note ? » ouvert par-dessus l'aperçu (la page reste sans défilement). */
   const [why, setWhy] = useState(false);
+  const whyPanel = usePresence(why);
   const { state: transcriptState } = useTranscript();
   const transcript = transcriptState.status === "done" ? transcriptState.transcript : null;
   const [family, setFamily] = useState<string | null>(null);
@@ -674,11 +677,13 @@ function ClipCard({
             <div className="h-full bg-accent" style={{ width: `${progress * 100}%` }} />
           </div>
         </div>
-        {why && (
+        {whyPanel.mounted && (
           <div
             role="dialog"
             aria-label={`Pourquoi cette note : clip ${rank}`}
-            className="absolute inset-0 z-20 overflow-y-auto bg-surface/95 p-3 text-xs text-muted backdrop-blur animate-fade-in"
+            className={`absolute inset-0 z-20 overflow-y-auto bg-surface/95 p-3 text-xs text-muted backdrop-blur ${
+              whyPanel.leaving ? "pointer-events-none animate-fade-out" : "animate-fade-in"
+            }`}
           >
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="font-display text-sm font-bold text-fg">
@@ -726,9 +731,7 @@ function ClipCard({
 
         {running ? (
           <div className="flex items-center gap-2">
-            <div className="h-1 flex-1 overflow-hidden rounded-full bg-raised">
-              <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${Math.round(ex.progress * 100)}%` }} />
-            </div>
+            <ProgressBar className="flex-1" value={ex.progress} />
             <span className="text-[11px] tabular-nums text-muted">{Math.round(ex.progress * 100)} %</span>
           </div>
         ) : waiting ? (

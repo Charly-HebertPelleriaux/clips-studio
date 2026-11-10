@@ -1,8 +1,9 @@
 # Réglages Supabase du projet (lus par l'outil en ligne de commande « supabase »).
 project_id = "clips-studio"
 
-# Fonctions appelées depuis le site sans compte (en attendant la phase 5) :
-# la vérification est faite dans le code (adresse du site, taille, fréquence).
+# La passerelle Supabase ne vérifie pas le jeton (verify_jwt = false) : c'est le code de chaque
+# fonction qui le fait (_shared/account.ts, signature vérifiée par @supabase/server), en plus de
+# l'adresse du site, de la taille et de la fréquence (_shared/http.ts). Sans compte : refus 401.
 [functions.transcribe]
 verify_jwt = false
 

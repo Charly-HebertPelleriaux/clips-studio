@@ -10,10 +10,13 @@ import { IconAlert, IconCheck, IconClose, IconSpinner } from "@/components/ui/ic
  */
 export default function LoginDialog({
   reason,
+  leaving = false,
   onSend,
   onClose,
 }: {
   reason?: string;
+  /** Fermeture en cours (animation de sortie). */
+  leaving?: boolean;
   onSend: (email: string) => Promise<string | null>;
   onClose: () => void;
 }) {
@@ -39,18 +42,18 @@ export default function LoginDialog({
   };
 
   return (
-    <div data-theme="dark" className="fixed inset-0 z-50 grid place-items-center p-4">
+    <div data-theme="dark" className={`fixed inset-0 z-50 grid place-items-center p-4 ${leaving ? "pointer-events-none" : ""}`}>
       <button
         type="button"
         aria-label="Fermer"
         onClick={onClose}
-        className="absolute inset-0 bg-black/60 backdrop-blur-[2px] animate-fade-in"
+        className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${leaving ? "animate-fade-out" : "animate-fade-in"}`}
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="login-title"
-        className="relative w-full max-w-sm rounded-2xl border border-line bg-surface p-5 text-fg shadow-[var(--shadow-pop)] animate-pop-in"
+        className={`relative w-full max-w-sm rounded-2xl border border-line bg-surface p-5 text-fg shadow-[var(--shadow-pop)] ${leaving ? "animate-pop-out" : "animate-pop-in"}`}
       >
         <button type="button" aria-label="Fermer" onClick={onClose} className={iconButton("sm", "absolute right-3 top-3")}>
           <IconClose className="h-3.5 w-3.5" />

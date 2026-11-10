@@ -79,104 +79,109 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
   await ensureAacEncoder(m.canEncodeAudio);
 
   const input = new m.Input({ formats: m.ALL_FORMATS, source: new m.BlobSource(file) });
-  const videoTrack = await input.getPrimaryVideoTrack();
-  if (!videoTrack) throw new ExportError("Aucune piste vidéo dans ce fichier.");
-
-  const [srcWidth, srcHeight, duration, audioTrack] = await Promise.all([
-    videoTrack.getDisplayWidth(),
-    videoTrack.getDisplayHeight(),
-    input.computeDuration(),
-    input.getPrimaryAudioTrack(),
-  ]);
-
-  const problems = validateClip(clip, duration);
-  if (problems.length > 0) throw new ExportError(problems.join(" "));
-
-  // Montage automatique : sortie toujours en 9:16.
-  const aspect = clip.composition?.segments.length ? "9:16" : clip.aspect;
-  const crop = computeCrop(srcWidth, srcHeight, aspect, clip.framing.x, clip.framing.y);
-  const size = outputSize(aspect, resolution);
-  const composite = options.forceComposite || needsCompositing(clip);
-
-  if (!(await m.canEncodeVideo("avc", { width: size.width, height: size.height }))) {
-    throw new ExportError(
-      `Ce navigateur ne sait pas encoder en H.264 à ${size.width} × ${size.height} (format MP4). Utilisez Chrome ou Edge à jour.`,
-    );
-  }
-
-  const output = new m.Output({
-    format: new m.Mp4OutputFormat(),
-    target: new m.BufferTarget(),
-  });
-
-  const video = composite
-    ? {
-        codec: "avc" as const,
-        bitrate: m.QUALITY_HIGH,
-        forceTranscode: true,
-        processedWidth: size.width,
-        processedHeight: size.height,
-        process: await createFrameRenderer(clip, srcWidth, srcHeight, size.width, size.height),
-      }
-    : {
-        crop,
-        width: size.width,
-        height: size.height,
-        fit: "cover" as const,
-        codec: "avc" as const,
-        bitrate: m.QUALITY_HIGH,
-        forceTranscode: true,
-      };
-
-  const conversion = await m.Conversion.init({
-    input,
-    output,
-    trim: { start: clip.start, end: clip.end },
-    video,
-    audio: {
-      codec: "aac",
-      bitrate: m.QUALITY_HIGH,
-    },
-  });
-
-  const warnings: string[] = [];
-  for (const discarded of conversion.discardedTracks) {
-    if (discarded.track.type === "audio" && audioTrack) {
-      warnings.push(`Le son n'a pas pu être exporté (${discarded.reason}). Le clip est muet.`);
-    }
-  }
-  if (!conversion.isValid) {
-    const reasons = conversion.discardedTracks.map((d) => d.reason).join(", ");
-    throw new ExportError(`Export impossible avec ce navigateur (${reasons}).`);
-  }
-
-  const abort = () => void conversion.cancel();
-  signal?.addEventListener("abort", abort, { once: true });
-  conversion.onProgress = (p) => onProgress?.(p);
-
   try {
-    await conversion.execute();
-  } catch (error) {
-    if (signal?.aborted) throw new ExportError("Export annulé.");
-    throw error;
+    const videoTrack = await input.getPrimaryVideoTrack();
+    if (!videoTrack) throw new ExportError("Aucune piste vidéo dans ce fichier.");
+
+    const [srcWidth, srcHeight, duration, audioTrack] = await Promise.all([
+      videoTrack.getDisplayWidth(),
+      videoTrack.getDisplayHeight(),
+      input.computeDuration(),
+      input.getPrimaryAudioTrack(),
+    ]);
+
+    const problems = validateClip(clip, duration);
+    if (problems.length > 0) throw new ExportError(problems.join(" "));
+
+    // Montage automatique : sortie toujours en 9:16.
+    const aspect = clip.composition?.segments.length ? "9:16" : clip.aspect;
+    const crop = computeCrop(srcWidth, srcHeight, aspect, clip.framing.x, clip.framing.y);
+    const size = outputSize(aspect, resolution);
+    const composite = options.forceComposite || needsCompositing(clip);
+
+    if (!(await m.canEncodeVideo("avc", { width: size.width, height: size.height }))) {
+      throw new ExportError(
+        `Ce navigateur ne sait pas encoder en H.264 à ${size.width} × ${size.height} (format MP4). Utilisez Chrome ou Edge à jour.`,
+      );
+    }
+
+    const output = new m.Output({
+      format: new m.Mp4OutputFormat(),
+      target: new m.BufferTarget(),
+    });
+
+    const video = composite
+      ? {
+          codec: "avc" as const,
+          bitrate: m.QUALITY_HIGH,
+          forceTranscode: true,
+          processedWidth: size.width,
+          processedHeight: size.height,
+          process: await createFrameRenderer(clip, srcWidth, srcHeight, size.width, size.height),
+        }
+      : {
+          crop,
+          width: size.width,
+          height: size.height,
+          fit: "cover" as const,
+          codec: "avc" as const,
+          bitrate: m.QUALITY_HIGH,
+          forceTranscode: true,
+        };
+
+    const conversion = await m.Conversion.init({
+      input,
+      output,
+      trim: { start: clip.start, end: clip.end },
+      video,
+      audio: {
+        codec: "aac",
+        bitrate: m.QUALITY_HIGH,
+      },
+    });
+
+    const warnings: string[] = [];
+    for (const discarded of conversion.discardedTracks) {
+      if (discarded.track.type === "audio" && audioTrack) {
+        warnings.push(`Le son n'a pas pu être exporté (${discarded.reason}). Le clip est muet.`);
+      }
+    }
+    if (!conversion.isValid) {
+      const reasons = conversion.discardedTracks.map((d) => d.reason).join(", ");
+      throw new ExportError(`Export impossible avec ce navigateur (${reasons}).`);
+    }
+
+    const abort = () => void conversion.cancel();
+    signal?.addEventListener("abort", abort, { once: true });
+    conversion.onProgress = (p) => onProgress?.(p);
+
+    try {
+      await conversion.execute();
+    } catch (error) {
+      if (signal?.aborted) throw new ExportError("Export annulé.");
+      throw error;
+    } finally {
+      signal?.removeEventListener("abort", abort);
+    }
+
+    const buffer = output.target.buffer;
+    if (!buffer) throw new ExportError("L'export n'a produit aucun fichier.");
+
+    const base = file.name.replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "_").slice(0, 40) || "video";
+    const ratio = ASPECT_RATIOS[aspect].label.replace(":", "x");
+    return {
+      blob: new Blob([buffer], { type: "video/mp4" }),
+      fileName: `${base}_clip${clipNumber}_${ratio}_${resolution}.mp4`,
+      width: size.width,
+      height: size.height,
+      warnings,
+      mode: composite ? "composited" : "fast",
+      seconds: (performance.now() - startedAt) / 1000,
+    };
   } finally {
-    signal?.removeEventListener("abort", abort);
+    // Libère le lecteur et ses décodeurs (le fichier produit est déjà en mémoire).
+    input.dispose();
   }
-
-  const buffer = output.target.buffer;
-  if (!buffer) throw new ExportError("L'export n'a produit aucun fichier.");
-
-  const base = file.name.replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "_").slice(0, 40) || "video";
-  const ratio = ASPECT_RATIOS[aspect].label.replace(":", "x");
-  return {
-    blob: new Blob([buffer], { type: "video/mp4" }),
-    fileName: `${base}_clip${clipNumber}_${ratio}_${resolution}.mp4`,
-    width: size.width,
-    height: size.height,
-    warnings,
-    mode: composite ? "composited" : "fast",
-    seconds: (performance.now() - startedAt) / 1000,
-  };
 }
 
 /** Image telle que la fournit Mediabunny (VideoSample), réduite à ce dont on a besoin. */

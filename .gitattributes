@@ -9,3 +9,7 @@
 *.jpg binary
 *.ico binary
 *.woff2 binary
+*.mov binary
+*.MOV binary
+*.wasm binary
+*.tflite binary

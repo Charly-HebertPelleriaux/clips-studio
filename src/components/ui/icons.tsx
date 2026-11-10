@@ -90,15 +90,6 @@ export function IconPlay({ className = "h-5 w-5" }: IconProps) {
   );
 }
 
-export function IconLink({ className = "h-5 w-5" }: IconProps) {
-  return (
-    <svg {...base} className={className}>
-      <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
-      <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
-    </svg>
-  );
-}
-
 export function IconSpinner({ className = "h-4 w-4" }: IconProps) {
   return (
     <svg {...base} className={`${className} animate-spin`}>

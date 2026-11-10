@@ -8,6 +8,7 @@
     "dev": "next dev",
     "prebuild": "node scripts/copier-mediapipe.mjs",
     "build": "next build",
+    "postbuild": "node scripts/nettoyer-build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts"
   },
