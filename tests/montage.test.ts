@@ -413,3 +413,53 @@ test("écran partagé : l'écran du bas reste fixe pendant tout l'extrait, même
   const old = { ...splits[0], track: [{ t: 0, x: 0.2, y: 0.5 }, { t: 10, x: 0.6, y: 0.5 }] };
   assert.deepEqual(mainRectAt(old, 9), old.main);
 });
+
+// ---------- Écran partagé : le bas montre le centre de l'écran, jamais le streamer ----------
+
+const overlapArea = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+for (const [label, camFace, action] of [
+  ["webcam en bas à gauche, action juste à côté", face(0.1, 0.84, 0.09), [0.05, 0.4]],
+  ["webcam en bas à gauche, action au centre", face(0.1, 0.84, 0.09), [0.35, 0.65]],
+  ["webcam en haut à droite, action à droite", face(0.88, 0.16, 0.1), [0.6, 0.95]],
+  ["webcam en haut à gauche, action partout", face(0.12, 0.16, 0.1), [0, 1]],
+  ["grosse webcam en bas à droite", face(0.8, 0.78, 0.22), [0.2, 0.6]],
+] as const) {
+  test(`écran partagé, ${label} : le bas ne remontre pas la webcam et reste centré`, async () => {
+    const { retarget } = await import("../src/lib/montage/geometry");
+    const obs = observe(20, () => ({ faces: [camFace], motion: motionIn(action[0], action[1], 0.3, 0.9) }));
+    const traits = analyze(obs, 1920, 1080);
+    assert.equal(traits.kind, "live-webcam");
+    const { composition: c } = decide(traits, 0, 20);
+    const splits = c.segments.filter((s) => s.mode === "split");
+    assert.ok(splits.length > 0, c.segments.map((s) => s.mode).join(","));
+    for (const s of splits) {
+      // Ni la zone montrée en haut, ni la webcam repérée : le streamer n'apparaît qu'une fois.
+      assert.equal(overlapArea(s.main, s.cam!), 0, `bas ${JSON.stringify(s.main)} / haut ${JSON.stringify(s.cam)}`);
+      assert.equal(overlapArea(s.main, traits.cam!), 0, "le bas évite la webcam repérée");
+      // Partie centrale : aussi près du centre de l'image que la webcam le permet.
+      const cx = s.main.x + s.main.w / 2;
+      const camRight = c.cam!.x + c.cam!.w / 2 > 0.5;
+      const limit = camRight ? s.main.x : s.main.x + s.main.w; // côté opposé à la webcam
+      assert.ok(Math.abs(cx - 0.5) < 1e-6 || Math.abs(limit - (camRight ? 0 : 1)) > 1e-6, `centré au plus près : ${cx.toFixed(3)}`);
+    }
+    // Même cadre si l'écran partagé est choisi à la main depuis un autre plan.
+    const other = { ...splits[0], mode: "fit" as const, main: { x: 0, y: 0, w: 1, h: 1 }, cam: undefined, camShare: undefined };
+    assert.deepEqual(retarget(other, "split", 1920, 1080, c.cam!).main, splits[0].main, "même cadre à la main");
+  });
+}
+
+test("ancien montage qui montrait le streamer deux fois : recalculé automatiquement, sauf s'il a été modifié à la main", async () => {
+  const { needsAutoMontage, createClip, showsCamTwice } = await import("../src/lib/edit-plan");
+  const obs = observe(20, () => ({ faces: [face(0.1, 0.84, 0.09)], motion: motionIn(0.05, 0.4, 0.3, 0.9) }));
+  const { composition } = decide(analyze(obs, 1920, 1080), 0, 20);
+  const clip = { ...createClip(0, 20, "9:16"), composition };
+  assert.equal(needsAutoMontage(clip), false, "montage actuel : gardé");
+  assert.ok(!composition.segments.some(showsCamTwice));
+  // Même montage, mais avec le cadre du bas de l'ancienne version (collé à gauche, sur la webcam).
+  const old = { ...composition, segments: composition.segments.map((s) => (s.mode === "split" ? { ...s, main: { x: 0, y: 0, w: 0.545, h: 1 } } : s)) };
+  assert.ok(old.segments.some(showsCamTwice));
+  assert.equal(needsAutoMontage({ ...clip, composition: old }), true, "ancien montage automatique : recalculé");
+  assert.equal(needsAutoMontage({ ...clip, composition: { ...old, auto: false } }), false, "modifié à la main : jamais remplacé");
+});

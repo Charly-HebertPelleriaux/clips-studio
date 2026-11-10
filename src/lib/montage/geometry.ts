@@ -94,6 +94,54 @@ export const TRANSITION_SECONDS = 0.25;
 /** Part de la hauteur donnée à la webcam dans l'écran partagé (valeur par défaut). */
 export const SPLIT_SHARE = 0.42;
 
+/** Marge autour de la webcam que l'écran du bas ne montre jamais (part de sa taille). */
+export const SPLIT_CAM_MARGIN = 0.15;
+
+/**
+ * Écran partagé : cadre de l'écran du bas (jeu, logiciel, page montrée par le streamer).
+ * - il ne montre JAMAIS la webcam (`camView` = zone affichée en haut, plus une marge) :
+ *   le streamer n'apparaît qu'une fois ;
+ * - il est le plus grand possible (le moins de zoom) au format du panneau ;
+ * - il est placé au plus près du centre de l'image, là où se trouve ce que le streamer montre.
+ * La webcam étant hors du cadre, celui-ci tient entièrement d'un côté d'elle (à gauche, à droite,
+ * au-dessus ou au-dessous) : on essaie les quatre bandes libres et on garde la meilleure.
+ * Fixe pour tout le clip (ne dépend que de la webcam) : rien ne bouge ni ne saute.
+ * null : aucune place hors de la webcam (écran partagé impossible).
+ */
+export function splitScreenRect(camView: Rect, srcW: number, srcH: number, camShare = SPLIT_SHARE): Rect | null {
+  const max = largestWindow(1080 / (1920 * (1 - camShare)), srcW, srcH);
+  const ratio = max.w / max.h;
+  const m = { x: camView.w * SPLIT_CAM_MARGIN, y: camView.h * SPLIT_CAM_MARGIN };
+  const left = Math.max(0, camView.x - m.x);
+  const right = Math.min(1, camView.x + camView.w + m.x);
+  const top = Math.max(0, camView.y - m.y);
+  const bottom = Math.min(1, camView.y + camView.h + m.y);
+  const strips: Rect[] = [
+    { x: 0, y: 0, w: left, h: 1 },
+    { x: right, y: 0, w: 1 - right, h: 1 },
+    { x: 0, y: 0, w: 1, h: top },
+    { x: 0, y: bottom, w: 1, h: 1 - bottom },
+  ];
+  let best: Rect | null = null;
+  let bestScore = -1;
+  for (const strip of strips) {
+    if (strip.w <= 0 || strip.h <= 0) continue;
+    const h = Math.min(max.h, strip.h, strip.w / ratio);
+    const w = h * ratio;
+    const x = clampRange(0.5 - w / 2, strip.x, strip.x + strip.w - w);
+    const y = clampRange(0.5 - h / 2, strip.y, strip.y + strip.h - h);
+    // La taille d'abord (moins de zoom), puis la proximité du centre.
+    const off = Math.hypot(x + w / 2 - 0.5, y + h / 2 - 0.5);
+    const score = Math.round(w * h * 1e6) - off;
+    if (score > bestScore) {
+      bestScore = score;
+      best = { x, y, w, h };
+    }
+  }
+  // Webcam qui couvre toute l'image (cas théorique) : pas d'écran à montrer, pas d'écran partagé.
+  return best;
+}
+
 /** Bas du visage du streamer dans sa webcam (0 à 1), quand il n'a pas été mesuré : prudent. */
 export const CAM_FACE_BOTTOM_DEFAULT = 0.8;
 
@@ -114,14 +162,11 @@ export function retarget(
   const base = { start: seg.start, end: seg.end, mode, reason: "Choisi à la main" };
   if (mode === "fit") return { ...base, main: { x: 0, y: 0, w: 1, h: 1 } };
   if (mode === "split") {
-    if (!cam) return seg;
-    const win = largestWindow(1080 / (1920 * (1 - SPLIT_SHARE)), srcW, srcH);
-    // Le bas montre l'écran (jeu) : le cadre est placé du côté opposé à la webcam, pas sur elle
-    // (le plan d'origine peut être un gros plan sur la webcam).
-    const camLeft = cam.x + cam.w / 2 < 0.5;
-    const free = camLeft ? { from: cam.x + cam.w, to: 1 } : { from: 0, to: cam.x };
-    const x = free.to - free.from >= win.w ? (free.from + free.to) / 2 : camLeft ? 1 - win.w / 2 : win.w / 2;
-    return { ...base, main: rectAround(x, 0.5, win.w, win.h), cam, camShare: SPLIT_SHARE };
+    // Même cadre que le montage automatique : l'écran, sans la webcam (le plan d'origine peut être
+    // un gros plan sur la webcam).
+    const screen = cam && splitScreenRect(cam, srcW, srcH);
+    if (!cam || !screen) return seg;
+    return { ...base, main: screen, cam, camShare: SPLIT_SHARE };
   }
   const win = largestWindow(mode === "full" ? 9 / 16 : 1, srcW, srcH);
   return { ...base, main: rectAround(c.x, c.y, win.w, win.h), track: seg.track };

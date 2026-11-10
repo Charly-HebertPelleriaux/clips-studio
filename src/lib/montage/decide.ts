@@ -19,8 +19,8 @@
  */
 import type { Composition, CompositionMode, CompositionSegment, Rect } from "../edit-plan";
 import type { FaceBox } from "../ai/faces";
-import { camZone, cellsIn, type Moment, type Traits } from "./analyze";
-import { CAM_FACE_BOTTOM_DEFAULT, clampRect, fitAspect, largestWindow, rectAround } from "./geometry";
+import { cellsIn, type Moment, type Traits } from "./analyze";
+import { CAM_FACE_BOTTOM_DEFAULT, clampRect, fitAspect, largestWindow, rectAround, splitScreenRect } from "./geometry";
 
 /** Sortie 9:16 (pixels de l'export). */
 const OUT_W = 1080;
@@ -143,26 +143,15 @@ export function viewsAt(m: Moment, t: Traits): Record<CompositionMode, View | nu
     split: null,
   };
 
-  // Écran partagé : webcam en haut, écran (jeu, logiciel) en bas, centré sur l'action.
-  if (cam) {
-    const topH = Math.round(OUT_H * MONTAGE.splitShare);
-    const camPx = fitAspect(cam, OUT_W / topH, srcW, srcH);
-    const panelAspect = OUT_W / (OUT_H - topH);
-    const winBottom = largestWindow(panelAspect, srcW, srcH);
-    const ax = m.activity.energy > 0 ? m.activity.x : 0.5;
-    let bottom = rectAround(ax, m.activity.energy > 0 ? m.activity.y : 0.5, winBottom.w, winBottom.h);
-    // La webcam est déjà en haut : on écarte le cadre du jeu de l'incrustation (pas de streamer
-    // en double), tant que le centre de l'action reste bien dans le cadre.
-    const margin = winBottom.w * 0.15;
-    const zone = camZone(cam);
-    const camLeft = cam.x + cam.w / 2 < 0.5;
-    const shifted = camLeft
-      ? { ...bottom, x: Math.max(bottom.x, zone.x + zone.w) }
-      : { ...bottom, x: Math.min(bottom.x, zone.x - bottom.w) };
-    if (shifted.x >= 0 && shifted.x + shifted.w <= 1 && ax >= shifted.x + margin && ax <= shifted.x + shifted.w - margin) bottom = shifted;
+  // Écran partagé : webcam en haut, écran (jeu, logiciel) en bas. Le bas montre le centre de
+  // l'écran sans jamais remontrer la webcam (voir splitScreenRect).
+  const topH = Math.round(OUT_H * MONTAGE.splitShare);
+  const camView = cam && toFraction(fitAspect(cam, OUT_W / topH, srcW, srcH), srcW, srcH);
+  const bottom = camView && splitScreenRect(camView, srcW, srcH, MONTAGE.splitShare);
+  if (camView && bottom) {
     views.split = {
       parts: [
-        { rect: toFraction(camPx, srcW, srcH), outW: OUT_W, outH: topH, role: "cam" },
+        { rect: camView, outW: OUT_W, outH: topH, role: "cam" },
         { rect: bottom, outW: OUT_W, outH: OUT_H - topH, role: "screen" },
       ],
     };
@@ -479,7 +468,8 @@ export function decide(
       seg.cam = first[0].rect;
       seg.camShare = MONTAGE.splitShare;
     }
-    // Suivi du sujet en plein écran et en carré. Pas en écran partagé : l'écran du bas reste fixe.
+    // Suivi du sujet en plein écran et en carré. Pas en écran partagé : l'écran du bas reste fixe
+    // (son cadre ne dépend que de la webcam, identique sur tout le clip).
     if (run.mode === "full" || run.mode === "square") {
       const centers = inRun.map((s, i) => {
         const r = views[i].parts[0].rect;
@@ -490,19 +480,6 @@ export function decide(
     }
     return seg;
   });
-
-  // Écran partagé : un seul cadre fixe pour l'écran du bas sur TOUT le clip (même s'il y a
-  // plusieurs plans en écran partagé), celui qui couvre le mieux l'action en moyenne : la
-  // médiane des cadres de chaque instant (déjà écartés de la webcam). Rien ne bouge ni ne saute.
-  const splitRuns = runs.filter((r) => r.mode === "split");
-  if (splitRuns.length) {
-    const rects = splitRuns.flatMap((r) => steps.slice(r.from, r.to + 1).map((s) => viewsAt(nearest(moments, s.t), traits).split!.parts[1].rect));
-    const mid = (v: number[]) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
-    const w = rects[0].w;
-    const h = rects[0].h;
-    const fixed = rectAround(mid(rects.map((r) => r.x + r.w / 2)), mid(rects.map((r) => r.y + r.h / 2)), w, h);
-    for (const seg of segments) if (seg.mode === "split") seg.main = fixed;
-  }
 
   // Webcam (même si l'écran partagé n'a pas été choisi : activable à la main) et bas du visage du
   // streamer dans la zone montrée en haut, pour placer l'accroche en dessous.
