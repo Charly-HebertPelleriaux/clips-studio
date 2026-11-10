@@ -1,0 +1,4 @@
+# Version de test : aucun moteur de recherche ne doit parcourir le site.
+# À remplacer à l'ouverture au public (avec la ligne X-Robots-Tag de public/_headers).
+User-agent: *
+Disallow: /

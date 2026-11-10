@@ -53,3 +53,22 @@ tests/                 tests unitaires
 ## Navigateurs
 
 L'export utilise WebCodecs : Chrome et Edge récents recommandés. Firefox et Safari restent à tester.
+
+## Mise en ligne de test (Cloudflare Pages, gratuit)
+
+Le site est statique : Cloudflare Pages le construit à chaque envoi sur GitHub (branche `main`).
+
+| Réglage Cloudflare Pages | Valeur |
+| --- | --- |
+| Commande de construction | `npm run build` |
+| Dossier de sortie | `out` |
+| Version de Node | fichier `.node-version` (22.23.4, celle de Cloudflare par défaut) |
+| Variables (valeurs PUBLIQUES de `.env.local`) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
+
+Côté Supabase, la même adresse est ajoutée :
+- Authentication › URL Configuration › Redirect URLs : `https://<adresse>.pages.dev/**` ;
+- Edge Functions › Secrets : `ALLOWED_ORIGINS` = `http://localhost:3000,https://<adresse>.pages.dev`.
+
+Version de test, non indexée (`public/robots.txt` et `X-Robots-Tag` dans `public/_headers`) :
+à retirer à l'ouverture au public, qui demande d'abord la structure juridique, Gemini payant,
+un service d'envoi d'e-mails et les mentions légales.
