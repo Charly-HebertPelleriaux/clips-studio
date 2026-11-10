@@ -108,36 +108,6 @@ export function extractLinks(text: string): {
   return { links, rejected, rest: rest.join(" ") };
 }
 
-/** Résultat de la vérification d'un lien saisi dans « Importer depuis YouTube ». */
-export type YouTubeInputCheck =
-  | { ok: true; link: YouTubeLink }
-  | { ok: false; reason: "empty" | "not-a-link" | "not-youtube" | "not-a-video" | "incomplete" };
-
-/**
- * Vérifie un lien collé dans le champ « Importer depuis YouTube » et dit précisément ce qui ne va pas :
- * vide, pas un lien, autre site, lien YouTube qui n'est pas une vidéo (chaîne, playlist),
- * ou lien de vidéo incomplet (identifiant tronqué).
- */
-export function checkYouTubeInput(raw: string): YouTubeInputCheck {
-  const text = raw.trim();
-  if (!text) return { ok: false, reason: "empty" };
-  const link = parseYouTubeUrl(text);
-  if (link) return { ok: true, link };
-  const url = toUrl(text);
-  if (!url || !/\./.test(url.hostname) || /\s/.test(text)) return { ok: false, reason: "not-a-link" };
-  if (!YOUTUBE_HOSTS.has(url.hostname.toLowerCase())) return { ok: false, reason: "not-youtube" };
-  const parts = url.pathname.split("/").filter(Boolean);
-  const host = url.hostname.toLowerCase();
-  const candidate = host.endsWith("youtu.be")
-    ? parts[0]
-    : parts[0] === "watch"
-      ? url.searchParams.get("v")
-      : ["shorts", "live", "embed", "v"].includes(parts[0] ?? "")
-        ? parts[1]
-        : null;
-  return { ok: false, reason: candidate !== null && candidate !== undefined ? "incomplete" : "not-a-video" };
-}
-
 /** Page de la vidéo dans YouTube Studio : son créateur peut l'y télécharger (menu ⋮ › Télécharger). */
 export function youtubeStudioUrl(id: string): string {
   return `https://studio.youtube.com/video/${id}/edit`;

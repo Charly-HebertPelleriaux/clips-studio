@@ -42,6 +42,8 @@ export interface Moment {
   hook: string;
   /** Analyse éditoriale (absente des analyses faites avant le moteur éditorial). */
   editorial?: Editorial;
+  /** « sound » : passage choisi d'après l'intensité du son (vidéo sans parole exploitable). */
+  origin?: "sound";
 }
 
 export interface Editorial {
@@ -86,9 +88,16 @@ export const MOMENT_LENGTHS = {
 } as const satisfies Record<string, MomentLength>;
 export type MomentLengthKey = keyof typeof MOMENT_LENGTHS;
 
-/** Nombre de moments demandés selon la durée : 3 pour une vidéo courte, jusqu'à 10 pour 1 h et plus. */
-export function momentCount(duration: number): number {
-  return Math.min(10, Math.max(3, Math.ceil(duration / 300)));
+/**
+ * Nombre de moments demandés au plus : selon la durée (3 pour une vidéo courte, 1 par tranche
+ * de 5 min ensuite, jusqu'à 10), sans dépasser ce que la vidéo peut contenir sans chevauchement.
+ * C'est un plafond : l'IA en propose moins s'il n'y a pas assez de bons passages, et l'offre
+ * du compte peut le réduire (côté serveur).
+ */
+export function momentCount(duration: number, length?: MomentLength): number {
+  const byDuration = Math.min(10, Math.max(3, Math.ceil(duration / 300)));
+  const fits = length ? Math.max(1, Math.floor(duration / Math.max(1, length.min))) : byDuration;
+  return Math.max(1, Math.min(byDuration, fits));
 }
 
 /** Transcription en lignes horodatées (phrases regroupées : moins de texte à envoyer). */
@@ -308,7 +317,7 @@ export async function findMoments(
   if (!aiConfigured) throw new MomentsError("Le service d'analyse n'est pas configuré.");
   const lines = transcriptLines(words);
   if (lines.length === 0) throw new MomentsError("La transcription est vide : aucune parole détectée.");
-  const count = momentCount(options.duration);
+  const count = momentCount(options.duration, options.length);
   // Préclassement mesurable (gratuit, dans le navigateur) : guide l'IA, qui reste libre d'en sortir.
   const candidates = candidatePayload(words, options.length, count, options.loudness);
 

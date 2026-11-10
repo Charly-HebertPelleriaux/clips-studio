@@ -391,3 +391,25 @@ test("activations et désactivations successives (éditeur) : rendu stable et ac
   // Clip raccourci : le montage automatique est recalculé pour les nouvelles bornes.
   assert.equal(needsAutoMontage({ ...clip, end: 15 }), true);
 });
+
+test("écran partagé : l'écran du bas reste fixe pendant tout l'extrait, même si l'action se déplace", async () => {
+  const { mainRectAt } = await import("../src/lib/montage/geometry");
+  // L'action parcourt le jeu de gauche à droite pendant 20 s ; webcam en haut à droite.
+  const obs = observe(20, (t) => {
+    const x = 0.05 + (0.55 * t) / 20;
+    return { faces: [face(0.85, 0.18, 0.12)], motion: motionIn(x, x + 0.15, 0.4, 0.9, 0.08, 0.002) };
+  });
+  const { composition: c } = decide(analyze(obs, 1920, 1080), 0, 20);
+  const splits = c.segments.filter((s) => s.mode === "split");
+  assert.ok(splits.length > 0, c.segments.map((s) => s.mode).join(","));
+  const ref = splits[0].main;
+  for (const s of splits) {
+    assert.equal(s.track, undefined, "pas de suivi en écran partagé");
+    assert.deepEqual(s.main, ref, "même cadre pour tous les plans en écran partagé");
+    for (let t = s.start; t <= s.end; t += 0.25) assert.deepEqual(mainRectAt(s, t), ref, `t = ${t}`);
+  }
+  assert.ok(ref.x + ref.w <= c.cam!.x + 1e-9, "le cadre fixe reste à côté de la webcam");
+  // Montage enregistré avant ce correctif (avec suivi) : rendu fixe lui aussi.
+  const old = { ...splits[0], track: [{ t: 0, x: 0.2, y: 0.5 }, { t: 10, x: 0.6, y: 0.5 }] };
+  assert.deepEqual(mainRectAt(old, 9), old.main);
+});

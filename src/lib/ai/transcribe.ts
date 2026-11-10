@@ -5,7 +5,7 @@
  */
 import { OFFER_LIMIT_CODES, OfferLimitError } from "../offer";
 import { extractAudioChunks } from "../video/extract-audio";
-import { LoudnessMeter } from "../video/loudness";
+import { LoudnessMeter, type Loudness } from "../video/loudness";
 import { aiConfigured, functionHeaders, functionUrl, SESSION_EXPIRED } from "./config";
 import { detectLanguage, mergeChunks, type ChunkResult, type Transcript } from "./transcript";
 
@@ -101,6 +101,20 @@ async function sendChunk(
   }
   if (!res.ok) throw new TranscriptionError(data.error ?? `La transcription a échoué (${res.status}).`);
   return { language: data.language ?? null, words: data.words ?? [], segments: data.segments ?? [] };
+}
+
+/**
+ * Mesure seulement le volume sonore (sans rien envoyer, sans crédit) : pour les transcriptions
+ * enregistrées avant la mesure du volume, quand la vidéo n'a pas de parole et que les moments
+ * forts doivent être choisis au son.
+ */
+export async function measureLoudness(
+  file: File,
+  options: { onProgress?: (p: number) => void; signal?: AbortSignal } = {},
+): Promise<Loudness> {
+  const meter = new LoudnessMeter();
+  await extractAudioChunks(file, { signal: options.signal, meter, onProgress: options.onProgress });
+  return meter.envelope();
 }
 
 export async function transcribeFile(

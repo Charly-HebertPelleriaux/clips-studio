@@ -81,6 +81,9 @@ export function trackCenter(seg: CompositionSegment, t: number): { x: number; y:
 
 /** Cadre principal du segment à l'instant t (le suivi déplace le cadre, pas sa taille). */
 export function mainRectAt(seg: CompositionSegment, t: number): Rect {
+  // Écran partagé : l'écran du bas reste fixe pendant tout le plan (pas de suivi), même pour un
+  // montage enregistré avant ce choix.
+  if (seg.mode === "split") return seg.main;
   const c = trackCenter(seg, t);
   return rectAround(c.x, c.y, seg.main.w, seg.main.h);
 }

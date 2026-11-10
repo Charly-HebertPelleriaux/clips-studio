@@ -20,6 +20,10 @@ export interface Offer {
   usedSeconds: number;
   maxVideoMinutes: number;
   momentsPerAnalysis: number;
+  /** Sous-titres karaoké inclus dans l'offre. */
+  karaoke: boolean;
+  /** Compte développeur : droits Premium pour les tests (marqueur posé dans Supabase). */
+  developer: boolean;
 }
 
 export async function offerOf(userId: string): Promise<Offer> {
@@ -33,6 +37,8 @@ export async function offerOf(userId: string): Promise<Offer> {
     usedSeconds: Number(row.used_seconds),
     maxVideoMinutes: Number(row.max_video_minutes),
     momentsPerAnalysis: Number(row.moments_per_analysis),
+    karaoke: Boolean(row.karaoke),
+    developer: Boolean(row.developer),
   };
 }
 

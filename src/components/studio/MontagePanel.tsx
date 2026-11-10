@@ -24,12 +24,15 @@ export default function MontagePanel({
   time,
   onChange,
   onSeek,
+  disabled = false,
 }: {
   clip: Clip;
   info: VideoInfo;
   time: number;
   onChange: (patch: Partial<Clip>) => void;
   onSeek: (time: number) => void;
+  /** Aucun extrait sélectionné (brouillon) : le montage intelligent n'est pas utilisable. */
+  disabled?: boolean;
 }) {
   const { state } = useProject();
   const { state: transcript } = useTranscript();
@@ -75,13 +78,24 @@ export default function MontagePanel({
     onChange({ composition: { ...c, segments, auto: false } });
   };
   const running = status.kind === "running";
+  if (disabled) {
+    return (
+      <div aria-disabled="true">
+        <p className={fieldLabel}>Montage intelligent</p>
+        <p className="mt-2 text-[13px] leading-snug text-subtle" data-testid="montage-disabled">
+          Sélectionnez un extrait (ou ajoutez celui-ci à la liste) pour utiliser le montage intelligent : il
+          s&apos;applique alors automatiquement.
+        </p>
+      </div>
+    );
+  }
   // Pas encore de montage : le montage automatique de l'extrait est en cours (useAutoMontage).
   const pending = clip.composition === undefined && Boolean(state.source) && !running;
 
   return (
     <div>
       <div className="mb-2 flex items-baseline justify-between gap-2">
-        <p className={fieldLabel}>Montage automatique</p>
+        <p className={fieldLabel}>Montage intelligent</p>
         {c && (
           <span className="text-xs text-subtle">
             {KIND_LABELS[c.kind]} · {c.segments.length} plan{c.segments.length > 1 ? "s" : ""}

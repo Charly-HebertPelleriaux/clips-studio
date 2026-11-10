@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { button, iconButton } from "@/components/ui/button";
-import { IconClose, IconFilm, IconFolder, IconLink, IconPlay, IconPlus, IconSpinner } from "@/components/ui/icons";
+import { IconClose, IconFilm, IconFolder, IconPlay, IconPlus, IconSpinner } from "@/components/ui/icons";
 import { t } from "@/i18n";
 import {
   collectDroppedFiles,
@@ -23,7 +23,6 @@ import {
   VIDEO_ACCEPT,
 } from "@/lib/video-files";
 import {
-  checkYouTubeInput,
   extractLinks,
   fetchYouTubeInfo,
   youtubeStudioUrl,
@@ -68,8 +67,8 @@ type LinkedVideo = { title: string; author: string };
 
 /**
  * Barre d'import, sur le modèle des barres de saisie des assistants IA :
- * liens YouTube collés dans le champ ou via « + › Importer depuis YouTube », fichiers et dossiers
- * via « + » ou glisser-déposer, et « Analyser les vidéos » à droite.
+ * liens YouTube collés dans le champ, fichiers, dossiers et vidéo test via « + » ou
+ * glisser-déposer, et « Analyser les vidéos » à droite.
  *
  * YouTube : le lien est vérifié (service officiel oEmbed), mais YouTube interdit aux sites de récupérer
  * ses vidéos. Le créateur télécharge donc sa vidéo depuis YouTube Studio et l'ajoute ici : elle suit
@@ -90,13 +89,8 @@ export default function Composer() {
   const [sampleLoading, setSampleLoading] = useState(false);
   const [canPickFolder, setCanPickFolder] = useState(false);
   const [wide, setWide] = useState(true);
-  // « Importer depuis YouTube » : champ du lien et erreur éventuelle.
-  const [ytOpen, setYtOpen] = useState(false);
-  const [ytValue, setYtValue] = useState("");
-  const [ytError, setYtError] = useState<string | null>(null);
   /** Fichiers rattachés à une vidéo YouTube (clé : fileKey). */
   const [linked, setLinked] = useState<Record<string, LinkedVideo>>({});
-  const ytInput = useRef<HTMLInputElement>(null);
   const ytFileInput = useRef<HTMLInputElement>(null);
   /** Vidéo YouTube dont on attend le fichier téléchargé. */
   const attachFor = useRef<LinkItem | null>(null);
@@ -135,9 +129,6 @@ export default function Composer() {
     };
   }, []);
 
-  useEffect(() => {
-    if (ytOpen) ytInput.current?.focus();
-  }, [ytOpen]);
 
   // L'attribut « dossier » n'existe pas dans React : on le pose à la main.
   useEffect(() => {
@@ -254,26 +245,6 @@ export default function Composer() {
     const next = linksRef.current.filter((l) => l.link.id !== id);
     linksRef.current = next;
     setLinks(next);
-  };
-
-  /** « Importer » : vérifie le lien saisi, puis l'ajoute (la vidéo est alors vérifiée auprès de YouTube). */
-  const importYouTube = () => {
-    const r = checkYouTubeInput(ytValue);
-    if (!r.ok) {
-      setYtError(tx.youtubeInvalid[r.reason]);
-      return;
-    }
-    const duplicates = addLinks([r.link]);
-    setYtValue("");
-    setYtError(null);
-    setYtOpen(false);
-    setNotice(duplicates ? { kind: "info", text: tx.duplicateLink } : null);
-  };
-
-  const closeYouTube = () => {
-    setYtOpen(false);
-    setYtError(null);
-    setYtValue("");
   };
 
   /** Le fichier téléchargé depuis YouTube Studio remplace le lien, en gardant le titre YouTube. */
@@ -505,55 +476,6 @@ export default function Composer() {
           </ul>
         )}
 
-        {ytOpen && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              importYouTube();
-            }}
-            className="flex items-center gap-2 border-b border-line px-3 py-2.5 animate-fade-in"
-          >
-            <IconLink className="h-4 w-4 shrink-0 text-muted" />
-            <label htmlFor="youtube-input" className="sr-only">
-              {tx.youtubeField}
-            </label>
-            <input
-              id="youtube-input"
-              ref={ytInput}
-              type="url"
-              inputMode="url"
-              autoComplete="off"
-              value={ytValue}
-              onChange={(e) => {
-                setYtValue(e.target.value);
-                setYtError(null);
-              }}
-              onKeyDown={(e) => e.key === "Escape" && closeYouTube()}
-              placeholder={tx.youtubeFieldPlaceholder}
-              aria-invalid={ytError !== null}
-              aria-describedby={ytError ? "youtube-error" : undefined}
-              className={`min-w-0 flex-1 bg-transparent text-sm outline-none ${c.text}`}
-            />
-            <button type="submit" className={button("secondary", "sm")}>
-              {tx.youtubeImportButton}
-            </button>
-            <button
-              type="button"
-              aria-label={`Fermer « ${tx.youtubeImport} »`}
-              title="Fermer"
-              onClick={closeYouTube}
-              className={iconButton("sm", "rounded-full")}
-            >
-              <IconClose className="h-3.5 w-3.5" />
-            </button>
-          </form>
-        )}
-        {ytOpen && ytError && (
-          <p id="youtube-error" role="alert" className={`px-4 pt-2 text-[13px] ${c.error}`}>
-            {ytError}
-          </p>
-        )}
-
         <label htmlFor="composer-input" className="sr-only">
           {tx.placeholder}
         </label>
@@ -601,7 +523,6 @@ export default function Composer() {
                 {menuItem(<IconFilm className="h-5 w-5" />, tx.addFiles, tx.addFilesHint, () => void chooseFiles())}
                 {canPickFolder &&
                   menuItem(<IconFolder />, tx.addFolder, tx.addFolderHint, () => void chooseFolder())}
-                {menuItem(<IconLink />, tx.youtubeImport, tx.youtubeImportHint, () => setYtOpen(true))}
                 {menuItem(<IconPlay />, tx.addSample, tx.addSampleHint, () => void addSample())}
               </div>
             )}

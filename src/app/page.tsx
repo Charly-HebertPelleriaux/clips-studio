@@ -16,13 +16,16 @@ export default function Home() {
     </header>
   );
 
+  // Ordinateur et tablette : tout tient sur un écran (hauteur de la fenêtre, tailles qui suivent
+  // la hauteur disponible). Défilement seulement si le contenu grandit (beaucoup de vidéos ajoutées).
+  // Téléphone : défilement normal.
   return (
     <SidebarFrame header={header}>
-      <main className="flex-1">
-        <section className="px-4 pb-20 pt-[calc(31.25px_+_var(--decalage-titre))] [--decalage-titre:calc(0.081_*_clamp(2.4rem,6.2vw,4.25rem))] sm:px-6 md:pt-[calc(59.25px_+_var(--decalage-titre))]">
+      <main className="flex flex-1 flex-col sm:h-[calc(100dvh-3.5rem)] sm:flex-none sm:overflow-y-auto lg:h-dvh">
+        <section className="flex flex-col justify-center px-4 pb-10 pt-8 [--decalage-titre:calc(0.081_*_clamp(2rem,min(5.6vw,6.3vh),4.25rem))] sm:flex-1 sm:shrink-0 sm:px-6 sm:py-[clamp(8px,2.4vh,40px)]">
           <div className="mx-auto max-w-3xl text-center">
             <Greeting />
-            <h1 className="font-display text-[clamp(2.4rem,6.2vw,4.25rem)] font-extrabold leading-[1.03] tracking-[-0.035em] text-balance">
+            <h1 className="font-display text-[clamp(2rem,min(5.6vw,6.3vh),4.25rem)] font-extrabold leading-[1.03] tracking-[-0.035em] text-balance">
               Une vidéo longue.
               <br />
               <span className="text-accent">Des clips courts</span>
@@ -30,26 +33,24 @@ export default function Home() {
             </h1>
           </div>
 
-          <div id="importer" className="mx-auto mt-10 max-w-2xl scroll-mt-6">
+          <div id="importer" className="mx-auto mt-[clamp(14px,3vh,40px)] w-full max-w-2xl scroll-mt-6">
             <ResumeBanner />
             <Composer />
           </div>
 
-          <p className="mx-auto mt-10 max-w-xl text-center text-[15px] leading-relaxed text-muted text-pretty">
+          <p className="mx-auto mt-[clamp(8px,1.8vh,28px)] max-w-xl text-center text-[14px] leading-relaxed text-muted text-pretty">
             Vos vidéos restent sur votre ordinateur. Seul le son est envoyé, pour l&apos;IA. Sans filigrane.
           </p>
         </section>
 
-        <FeatureShowcase />
-
-        <footer className="border-t border-line">
-          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-[13px] text-subtle sm:px-6">
-            <Logo small />
-            <span>
+        {/* Pied de page (mentions) sur la ligne de titre des étapes : une ligne de moins, même contenu. */}
+        <FeatureShowcase
+          aside={
+            <footer className="text-[12px] text-subtle">
               © {new Date().getFullYear()} {PRODUCT.name} · nom provisoire
-            </span>
-          </div>
-        </footer>
+            </footer>
+          }
+        />
       </main>
     </SidebarFrame>
   );

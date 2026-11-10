@@ -263,6 +263,9 @@ export function interestScore(m: Measures): number {
   return Math.max(0, Math.min(100, s));
 }
 
+/** Taille d'une partie de la vidéo pour la répartition des candidats. */
+const ZONE_SECONDS = 300;
+
 const overlapShare = (a: { start: number; end: number }, b: { start: number; end: number }) =>
   Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start)) / Math.max(0.1, Math.min(a.end - a.start, b.end - b.start));
 
@@ -298,11 +301,25 @@ export function preselect(
   }
   pool.sort((a, b) => b.interest - a.interest || a.start - b.start);
   const kept: Candidate[] = [];
-  for (const c of pool) {
-    if (kept.some((k) => overlapShare(k, c) > 0.3)) continue;
+  const add = (c: Candidate) => {
+    if (kept.length >= limit || kept.some((k) => overlapShare(k, c) > 0.3)) return;
     kept.push(c);
-    if (kept.length >= limit) break;
+  };
+  // Toute la vidéo est représentée : d'abord le meilleur passage de chaque partie (tranches de
+  // 5 min environ, autant que de candidats possibles), puis les plus intéressants, où qu'ils soient.
+  // Sans cela, une vidéo longue voit ses candidats regroupés là où les mesures sont les plus fortes.
+  const total = words[words.length - 1].end;
+  const zones = Math.max(1, Math.min(limit, Math.round(total / ZONE_SECONDS)));
+  if (zones > 1) {
+    for (let z = 0; z < zones; z++) {
+      const from = (total * z) / zones;
+      const to = (total * (z + 1)) / zones;
+      const best = pool.find((c) => c.start >= from && c.start < to && !kept.some((k) => overlapShare(k, c) > 0.3));
+      if (best) add(best);
+    }
   }
+  for (const c of pool) add(c);
+  kept.sort((a, b) => b.interest - a.interest || a.start - b.start);
   return kept.map((c, i) => ({ ...c, id: `c${i + 1}` }));
 }
 

@@ -9,12 +9,17 @@ import { useCallback } from "react";
 import type { Moment } from "@/lib/ai/moments";
 import { overlapError, validateClip, type Clip, type Composition } from "@/lib/edit-plan";
 import { clipFromMoment, momentAction } from "@/lib/journey";
+import { karaokeAllowed } from "@/lib/offer";
+import { useAuth } from "./auth";
 import { useProject } from "./project";
 import { useTranscript } from "./transcript";
 
 export function useMomentClips() {
   const { state, addClip, select } = useProject();
   const { state: transcript } = useTranscript();
+  const { offer } = useAuth();
+  /** Karaoké : offre Premium seulement (sinon sous-titres classiques). */
+  const karaoke = karaokeAllowed(offer);
   const aspect = state.draft?.aspect ?? state.defaultAspect;
   const cues = transcript.status === "done" ? transcript.cues : null;
 
@@ -30,9 +35,9 @@ export function useMomentClips() {
     (m: Moment): Clip => {
       const action = momentAction(m, state.clips);
       if (action.kind !== "create") return state.clips.find((c) => c.id === action.clipId)!;
-      return clipFromMoment(m, aspect, cues);
+      return clipFromMoment(m, aspect, cues, karaoke);
     },
-    [state.clips, aspect, cues],
+    [state.clips, aspect, cues, karaoke],
   );
 
   /**
@@ -46,14 +51,14 @@ export function useMomentClips() {
         if (options.select) select(action.clipId);
         return action.clipId;
       }
-      const clip = clipFromMoment(m, aspect, cues);
+      const clip = clipFromMoment(m, aspect, cues, karaoke);
       if (options.composition) clip.composition = options.composition;
       const duration = state.source?.info.duration ?? 0;
       if (validateClip(clip, duration).length > 0 || overlapError(clip, state.clips)) return null;
       addClip(clip, { select: options.select });
       return clip.id;
     },
-    [state.clips, state.source, aspect, cues, addClip, select],
+    [state.clips, state.source, aspect, cues, karaoke, addClip, select],
   );
 
   /**

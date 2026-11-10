@@ -88,6 +88,30 @@ export function suspiciousSegments(segments: ChunkResult["segments"]): ChunkResu
   });
 }
 
+/** Mots des phrases inventées connues (« Thank you », « Merci »…). */
+const HALLUCINATION_WORDS = new Set(HALLUCINATIONS.flatMap((h) => h.split(" ")).concat(["thanks", "for", "watching"]));
+
+/** Parole réelle minimale pour chercher des moments forts dans le texte (sinon : vidéo sans parole). */
+export const MIN_SPEECH_WORDS = 8;
+
+/**
+ * Nettoie une transcription déjà enregistrée : celles faites avant le filtre des phrases
+ * inventées peuvent ne contenir que « Thank you. » répété (vidéo sans parole). Si ces mots
+ * forment l'essentiel du texte, ils sont retirés ; une vraie parole n'est jamais touchée.
+ */
+export function dropHallucinatedWords(words: TranscriptWord[]): TranscriptWord[] {
+  if (!words.length) return words;
+  const fake = (w: TranscriptWord) => {
+    const n = normalize(w.text);
+    return !n || HALLUCINATION_WORDS.has(n);
+  };
+  const share = words.filter(fake).length / words.length;
+  return share >= 0.6 ? words.filter((w) => !fake(w)) : words;
+}
+
+/** La vidéo contient-elle assez de parole pour une sélection par le texte ? */
+export const hasSpeech = (words: TranscriptWord[]) => words.length >= MIN_SPEECH_WORDS;
+
 /** « French » → « fr », « english » → « en » ; autre langue → null. */
 export function normalizeLanguage(raw: string | null | undefined): LanguageCode | null {
   const v = (raw ?? "").trim().toLowerCase();

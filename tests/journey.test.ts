@@ -72,7 +72,7 @@ test("extrait prérempli : bornes, accroche, sous-titres karaoké du passage", (
     { start: 38, end: 42, text: "à cheval" },
     { start: 45, end: 48, text: "après" },
   ];
-  const clip = clipFromMoment({ start: 10, end: 40, hook: "  Le premier jour personne n’est venu " }, "9:16", cues);
+  const clip = clipFromMoment({ start: 10, end: 40, hook: "  Le premier jour personne n’est venu " }, "9:16", cues, true);
   assert.equal(clip.start, 10);
   assert.equal(clip.end, 40);
   assert.equal(clip.aspect, "9:16");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkYouTubeInput, extractLinks, infoFromStatus, parseYouTubeUrl, youtubeStudioUrl } from "../src/lib/youtube";
+import { extractLinks, infoFromStatus, parseYouTubeUrl, youtubeStudioUrl } from "../src/lib/youtube";
 
 const ID = "dQw4w9WgXcQ";
 
@@ -56,18 +56,6 @@ https://vimeo.com/1 https://www.youtube.com/playlist?list=PL1 merci`;
     { text: "https://www.youtube.com/playlist?list=PL1", reason: "not-a-video" },
   ]);
   assert.equal(r.rest, "Voici : merci");
-});
-
-test("« Importer depuis YouTube » : message précis pour chaque lien refusé", () => {
-  assert.deepEqual(checkYouTubeInput("  "), { ok: false, reason: "empty" });
-  assert.deepEqual(checkYouTubeInput("bonjour"), { ok: false, reason: "not-a-link" });
-  assert.deepEqual(checkYouTubeInput("https://vimeo.com/12345"), { ok: false, reason: "not-youtube" });
-  assert.deepEqual(checkYouTubeInput("https://www.youtube.com/@chaine"), { ok: false, reason: "not-a-video" });
-  assert.deepEqual(checkYouTubeInput("https://www.youtube.com/playlist?list=PL123"), { ok: false, reason: "not-a-video" });
-  assert.deepEqual(checkYouTubeInput("https://www.youtube.com/watch?v=dQw4w9"), { ok: false, reason: "incomplete" });
-  assert.deepEqual(checkYouTubeInput("https://youtu.be/dQw4"), { ok: false, reason: "incomplete" });
-  const ok = checkYouTubeInput(` https://youtu.be/${ID}?si=x `);
-  assert.ok(ok.ok && ok.link.id === ID);
 });
 
 test("disponibilité d'une vidéo selon la réponse de YouTube", () => {

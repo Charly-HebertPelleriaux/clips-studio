@@ -479,10 +479,10 @@ export function decide(
       seg.cam = first[0].rect;
       seg.camShare = MONTAGE.splitShare;
     }
-    if (run.mode === "full" || run.mode === "square" || run.mode === "split") {
-      const part = run.mode === "split" ? 1 : 0;
+    // Suivi du sujet en plein écran et en carré. Pas en écran partagé : l'écran du bas reste fixe.
+    if (run.mode === "full" || run.mode === "square") {
       const centers = inRun.map((s, i) => {
-        const r = views[i].parts[part].rect;
+        const r = views[i].parts[0].rect;
         return { t: s.t, x: r.x + r.w / 2, y: r.y + r.h / 2, cut: nearest(moments, s.t).cut };
       });
       const track = trackPoints(centers);
@@ -490,6 +490,19 @@ export function decide(
     }
     return seg;
   });
+
+  // Écran partagé : un seul cadre fixe pour l'écran du bas sur TOUT le clip (même s'il y a
+  // plusieurs plans en écran partagé), celui qui couvre le mieux l'action en moyenne : la
+  // médiane des cadres de chaque instant (déjà écartés de la webcam). Rien ne bouge ni ne saute.
+  const splitRuns = runs.filter((r) => r.mode === "split");
+  if (splitRuns.length) {
+    const rects = splitRuns.flatMap((r) => steps.slice(r.from, r.to + 1).map((s) => viewsAt(nearest(moments, s.t), traits).split!.parts[1].rect));
+    const mid = (v: number[]) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
+    const w = rects[0].w;
+    const h = rects[0].h;
+    const fixed = rectAround(mid(rects.map((r) => r.x + r.w / 2)), mid(rects.map((r) => r.y + r.h / 2)), w, h);
+    for (const seg of segments) if (seg.mode === "split") seg.main = fixed;
+  }
 
   // Webcam (même si l'écran partagé n'a pas été choisi : activable à la main) et bas du visage du
   // streamer dans la zone montrée en haut, pour placer l'accroche en dessous.

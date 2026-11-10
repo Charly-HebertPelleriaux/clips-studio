@@ -17,6 +17,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import SignInPrompt from "@/components/auth/SignInPrompt";
+import ScoreExplanation from "@/components/studio/ScoreExplanation";
 import { button } from "@/components/ui/button";
 import EmptyState from "@/components/ui/EmptyState";
 import {
@@ -299,7 +300,34 @@ export default function ResultsBoard() {
       </div>
     );
   } else if (analysis.status === "done" && moments.length === 0) {
-    status = <StatusLine icon={<IconAlert className="h-4 w-4 text-muted" />} text="Aucun passage assez fort trouvé pour cette durée. Essayez une autre durée, ou montez la vidéo à la main." />;
+    // Chaque cas propose une suite : autre durée (avec un compte), ou montage à la main.
+    const canRelaunch = signedIn && hasAudio && available;
+    status = (
+      <div className="flex flex-wrap items-center gap-3">
+        <StatusLine
+          icon={<IconAlert className="h-4 w-4 text-muted" />}
+          text={
+            analysis.basis === "sound"
+              ? "Aucune parole et aucun passage qui se détache au son : montez la vidéo à la main."
+              : canRelaunch
+                ? "Aucun passage assez fort trouvé pour cette durée : essayez une autre durée, ou montez la vidéo à la main."
+                : "Aucun passage assez fort trouvé : montez la vidéo à la main."
+          }
+        />
+        {canRelaunch && analysis.basis !== "sound" && (
+          <button type="button" onClick={() => setChoosing(true)} className={button("secondary", "sm")}>
+            Choisir une autre durée
+          </button>
+        )}
+      </div>
+    );
+  } else if (analysis.status === "done" && analysis.basis === "sound") {
+    status = (
+      <StatusLine
+        icon={<IconAlert className="h-4 w-4 text-muted" />}
+        text="Aucune parole détectée : passages choisis d'après l'intensité du son (action, réactions). Pas d'accroche ni de sous-titres automatiques."
+      />
+    );
   }
 
   const showRelaunch = signedIn && hasAudio && available && (analysis.status === "done" || analysis.status === "error");
@@ -489,6 +517,10 @@ function ClipCard({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
+  /** « Pourquoi cette note ? » ouvert par-dessus l'aperçu (la page reste sans défilement). */
+  const [why, setWhy] = useState(false);
+  const { state: transcriptState } = useTranscript();
+  const transcript = transcriptState.status === "done" ? transcriptState.transcript : null;
   const [family, setFamily] = useState<string | null>(null);
   const length = clip.end - clip.start;
   const format = m.editorial?.formats[0];
@@ -642,6 +674,23 @@ function ClipCard({
             <div className="h-full bg-accent" style={{ width: `${progress * 100}%` }} />
           </div>
         </div>
+        {why && (
+          <div
+            role="dialog"
+            aria-label={`Pourquoi cette note : clip ${rank}`}
+            className="absolute inset-0 z-20 overflow-y-auto bg-surface/95 p-3 text-xs text-muted backdrop-blur animate-fade-in"
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="font-display text-sm font-bold text-fg">
+                Pourquoi {m.score}/100 ?
+              </p>
+              <button type="button" onClick={() => setWhy(false)} className={button("ghost", "sm")}>
+                Fermer
+              </button>
+            </div>
+            <ScoreExplanation moment={m} transcript={transcript} />
+          </div>
+        )}
       </div>
 
       <div className="flex shrink-0 flex-col gap-1.5 p-3">
@@ -658,6 +707,15 @@ function ClipCard({
         <p className="text-[11px] tabular-nums text-subtle">
           {formatTime(clip.start, false)} – {formatTime(clip.end, false)} · {Math.round(length)} s
           {clip.composition && ` · montage auto, ${clip.composition.segments.length} plan${clip.composition.segments.length > 1 ? "s" : ""}`}
+          {" · "}
+          <button
+            type="button"
+            onClick={() => setWhy((w) => !w)}
+            aria-expanded={why}
+            className="font-semibold text-fg underline-offset-4 hover:underline"
+          >
+            Pourquoi cette note ?
+          </button>
         </p>
         {m.reason && (
           <p className="line-clamp-2 text-xs leading-snug text-muted" title={m.reason}>

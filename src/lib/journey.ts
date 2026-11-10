@@ -106,10 +106,11 @@ export function momentAction(
  * Extrait prérempli à partir d'un moment : bornes, accroche (en haut, tout le clip) et, si la
  * transcription est là, sous-titres karaoké du passage.
  */
-export function clipFromMoment(m: MomentLike, aspect: AspectRatio, cues: SubtitleCue[] | null): Clip {
+export function clipFromMoment(m: MomentLike, aspect: AspectRatio, cues: SubtitleCue[] | null, karaoke = false): Clip {
   const clip = createClip(m.start, m.end, aspect);
   if (m.hook.trim()) clip.hook = { text: m.hook.trim().slice(0, HOOK_MAX_LENGTH), position: "top", duration: null };
-  if (cues) clip.subtitles = { style: "karaoke", cues: cues.filter((c) => c.end > m.start && c.start < m.end) };
+  // Karaoké : offre Premium seulement ; sinon sous-titres classiques.
+  if (cues) clip.subtitles = { style: karaoke ? "karaoke" : "classic", cues: cues.filter((c) => c.end > m.start && c.start < m.end) };
   return clip;
 }
 

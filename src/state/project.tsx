@@ -39,6 +39,7 @@ import type { LanguageChoice } from "@/lib/languages";
 import type { VideoInfo } from "@/lib/video/probe";
 import { keepScreenAwake } from "@/lib/video/capabilities";
 import { ExportError, exportClip } from "@/lib/video/export-clip";
+import { allowedSubtitles, karaokeAllowed } from "@/lib/offer";
 import { autoMontage } from "@/lib/montage/engine";
 import { recordClipExported } from "@/lib/visit-history";
 import { useAuth } from "@/state/auth";
@@ -133,6 +134,8 @@ type Action =
   | { type: "addClip"; clip: Clip; select?: boolean }
   | { type: "removeClip"; id: string }
   | { type: "setComposition"; id: string; composition: Clip["composition"] }
+  /** Offre sans karaoké : les sous-titres karaoké passent en style classique. */
+  | { type: "withoutKaraoke" }
   | { type: "select"; id: string | null }
   | { type: "setExport"; id: string; state: ExportState | null };
 
@@ -226,7 +229,8 @@ function reducer(state: ProjectState, action: Action): ProjectState {
         ...state,
         clips,
         notice: null,
-        activeId: action.select ? action.clip.id : state.activeId,
+        // Le dernier extrait ajouté est sélectionné (le brouillon reste visible, plus loin).
+        activeId: action.select === false ? state.activeId : action.clip.id,
         // Le nouvel extrait proposé ne doit pas tomber sur celui qu'on vient d'ajouter.
         draft:
           state.draft && overlapError(state.draft, clips)
@@ -241,7 +245,14 @@ function reducer(state: ProjectState, action: Action): ProjectState {
       const next = nextDraft([...state.clips, draft], draft.end, duration, draft.aspect);
       // Le nouvel extrait garde la position du cadre, mais ni les points de cadrage ni l'accroche.
       next.framing = { mode: draft.framing.mode, x: draft.framing.x, y: draft.framing.y };
-      return { ...state, clips: [...state.clips, draft], draft: next };
+      // L'extrait ajouté est sélectionné ; le brouillon (zone en pointillés) se décale dans le
+      // passage libre suivant et reste visible pour ajouter le prochain.
+      return { ...state, clips: [...state.clips, draft], draft: next, activeId: draft.id, notice: null };
+    }
+    case "withoutKaraoke": {
+      const fix = (c: Clip): Clip => (c.subtitles?.style === "karaoke" ? { ...c, subtitles: allowedSubtitles(c.subtitles, false) } : c);
+      if (!state.clips.some((c) => c.subtitles?.style === "karaoke") && state.draft?.subtitles?.style !== "karaoke") return state;
+      return { ...state, clips: state.clips.map(fix), draft: state.draft ? fix(state.draft) : state.draft };
     }
     case "setComposition":
       // Montage automatique ajouté à un extrait existant (sortie 9:16).
@@ -324,7 +335,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const controllers = useRef(new Map<string, AbortController>());
 
   // ---------- Historique des projets (sur le compte ; sans compte, rien n'est gardé) ----------
-  const { user, requireAccount } = useAuth();
+  const { user, requireAccount, offer, refreshOffer } = useAuth();
+  const offerRef = useRef(offer);
+  offerRef.current = offer;
   const userId = user?.id ?? null;
   const userIdRef = useRef(userId);
   userIdRef.current = userId;
@@ -601,6 +614,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           console.error(e);
         }
       }
+      // Karaoké réservé à Premium : vérifié aussi à l'export (offre relue si besoin).
+      const currentOffer = offerRef.current ?? (await refreshOffer());
+      clip = { ...clip, subtitles: allowedSubtitles(clip.subtitles, karaokeAllowed(currentOffer)) };
       const r = await exportClip({
         file: source.file,
         clip,
@@ -639,7 +655,13 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     }
     dispatch({ type: "setExport", id, state: result });
     return result;
-  }, [requireAccount]);
+  }, [requireAccount, refreshOffer]);
+
+  // Offre connue et sans karaoké : les sous-titres karaoké passent en classique (aperçu = export).
+  const karaokeOk = karaokeAllowed(offer);
+  useEffect(() => {
+    if (user && offer && !karaokeOk) dispatch({ type: "withoutKaraoke" });
+  }, [user, offer, karaokeOk, state.clips.length]);
 
   const exportAll = useCallback(async () => {
     for (const clip of stateRef.current.clips) {

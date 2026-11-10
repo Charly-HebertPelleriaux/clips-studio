@@ -15,7 +15,7 @@ import { decide, type Decision } from "./decide";
 import { observeClip } from "./observe";
 
 /** Changer ce numéro invalide les montages gardés (nouvelle version du moteur). */
-const ENGINE_VERSION = 5;
+const ENGINE_VERSION = 6;
 
 export interface MontageResult {
   composition: Composition;

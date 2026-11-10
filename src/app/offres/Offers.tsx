@@ -5,7 +5,6 @@ import Logo from "@/components/Logo";
 import SidebarFrame, { MenuButton } from "@/components/layout/SidebarFrame";
 import { IconCheck, IconClose } from "@/components/ui/icons";
 import { getSupabase } from "@/lib/auth/client";
-import { usedMinutes } from "@/lib/offer";
 import { useAuth } from "@/state/auth";
 
 /**
@@ -20,6 +19,8 @@ interface PlanRow {
   max_video_minutes: number;
   moments_per_analysis: number;
   auto_framing: boolean;
+  /** Absent tant que la migration du 10 novembre n'est pas appliquée. */
+  karaoke?: boolean;
 }
 
 const hours = (minutes: number) => (minutes >= 60 && minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`);
@@ -37,7 +38,8 @@ export default function Offers() {
     }
     supabase
       .from("plans")
-      .select("id, name, monthly_minutes, max_video_minutes, moments_per_analysis, auto_framing")
+      // « * » : la page fonctionne avant comme après l'ajout de la colonne karaoke.
+      .select("*")
       .order("monthly_minutes")
       .then(({ data, error }) => {
         if (error || !data) setFailed(true);
@@ -60,7 +62,8 @@ export default function Offers() {
       value: (p) => (p.moments_per_analysis === 1 ? "1" : `jusqu'à ${p.moments_per_analysis}`),
     },
     { label: "Cadrage automatique sur les visages", value: (p) => p.auto_framing },
-    { label: "Sous-titres automatiques (classique et karaoké)", value: () => true },
+    { label: "Sous-titres automatiques classiques", value: () => true },
+    { label: "Sous-titres karaoké (mot par mot)", value: (p) => p.karaoke ?? p.id === "premium" },
     { label: "Export en 1080p, sans limite", value: () => true },
     { label: "Historique des projets", value: () => true },
     { label: "Filigrane", value: () => "aucun" },
@@ -68,18 +71,10 @@ export default function Offers() {
 
   return (
     <SidebarFrame header={header}>
-      <main className="flex-1 px-4 pb-20 pt-10 sm:px-6 md:pt-16">
-        <div className="mx-auto max-w-3xl">
+      {/* Ordinateur et tablette : tout sur un écran (défilement seulement si l'écran est trop bas). */}
+      <main className="flex flex-1 flex-col px-4 pb-10 pt-8 sm:h-[calc(100dvh-3.5rem)] sm:flex-none sm:overflow-y-auto sm:px-6 sm:py-[clamp(12px,3vh,40px)] lg:h-dvh">
+        <div className="mx-auto my-auto w-full max-w-3xl">
           <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Offres</h1>
-
-          {status === "signed-in" && offer && (
-            <p className="mt-5 inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1.5 text-[13px]">
-              Votre offre : <strong className="font-semibold">{offer.planName}</strong>
-              <span className="text-subtle">
-                · {Math.min(usedMinutes(offer), offer.monthlyMinutes)} / {offer.monthlyMinutes} min
-              </span>
-            </p>
-          )}
 
           {failed && (
             <p role="alert" className="mt-6 text-sm text-danger">
@@ -88,7 +83,7 @@ export default function Offers() {
           )}
 
           {plans && (
-            <div className="mt-8 grid gap-4 sm:grid-cols-2">
+            <div className="mt-[clamp(14px,3vh,32px)] grid gap-4 sm:grid-cols-2">
               {plans.map((p) => {
                 const premium = p.id === "premium";
                 const current = offer?.plan === p.id;
@@ -96,7 +91,7 @@ export default function Offers() {
                   <section
                     key={p.id}
                     aria-labelledby={`plan-${p.id}`}
-                    className={`rounded-2xl border bg-surface p-5 ${premium ? "border-accent/60" : "border-line"}`}
+                    className={`rounded-2xl border bg-surface p-[clamp(14px,2.4vh,20px)] ${premium ? "border-accent/60" : "border-line"}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <h2 id={`plan-${p.id}`} className="font-display text-xl font-bold tracking-tight">
@@ -109,7 +104,7 @@ export default function Offers() {
                       )}
                     </div>
                     <p className="mt-1 text-sm text-muted">{premium ? "Bientôt disponible" : "0 €, sans carte bancaire"}</p>
-                    <ul className="mt-5 space-y-3">
+                    <ul className="mt-[clamp(10px,2vh,20px)] space-y-[clamp(5px,1.2vh,12px)]">
                       {rows.map((r) => {
                         const v = r.value(p);
                         return (
@@ -135,7 +130,7 @@ export default function Offers() {
                       <button
                         type="button"
                         onClick={() => requireAccount()}
-                        className="mt-6 h-10 w-full rounded-full bg-fg text-sm font-semibold text-canvas transition-opacity hover:opacity-90"
+                        className="mt-[clamp(12px,2.4vh,24px)] h-10 w-full rounded-full bg-fg text-sm font-semibold text-canvas transition-opacity hover:opacity-90"
                       >
                         Créer un compte gratuit
                       </button>
@@ -146,7 +141,7 @@ export default function Offers() {
             </div>
           )}
 
-          <p className="mt-8 text-[13px] text-subtle">
+          <p className="mt-[clamp(12px,2.6vh,32px)] text-[13px] text-subtle">
             Sans compte : analyse et consultation des résultats ; montage, IA et export avec un compte gratuit.
           </p>
         </div>

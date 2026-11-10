@@ -5,7 +5,9 @@ import { button } from "@/components/ui/button";
 import { IconAlert, IconCheck, IconPlayFill, IconPlus, IconSparkle, IconSpinner } from "@/components/ui/icons";
 import Segmented from "@/components/ui/Segmented";
 import type { Moment, MomentLengthKey, VideoInsight } from "@/lib/ai/moments";
-import { CRITERIA, FORMATS } from "@/lib/ai/editorial";
+import { FORMATS } from "@/lib/ai/editorial";
+import ScoreExplanation from "./ScoreExplanation";
+import type { Transcript } from "@/lib/ai/transcript";
 import { formatTime } from "@/lib/time";
 import SignInPrompt from "@/components/auth/SignInPrompt";
 import OffersLink from "@/components/ui/OffersLink";
@@ -41,7 +43,8 @@ export default function MomentsPanel({
   /** Numéro de l'extrait que ce moment chevaucherait (ajout impossible), sinon null. */
   conflictOf: (m: Moment) => number | null;
 }) {
-  const { analysis, available, hasAudio, findBestMoments, cancelAnalysis } = useTranscript();
+  const { state: transcriptState, analysis, available, hasAudio, findBestMoments, cancelAnalysis } = useTranscript();
+  const transcript = transcriptState.status === "done" ? transcriptState.transcript : null;
   const { status: account, offer } = useAuth();
   const [length, setLength] = useState<MomentLengthKey>("medium");
   const [choosing, setChoosing] = useState(false);
@@ -68,9 +71,9 @@ export default function MomentsPanel({
           Trouver les meilleurs moments
         </button>
       </div>
-      {offer?.momentsPerAnalysis === 1 && (
+      {offer && offer.plan !== "premium" && (
         <p className="mt-2 text-xs text-subtle">
-          1 moment proposé · 3 avec Premium. <OffersLink />
+          Jusqu&apos;à {offer.momentsPerAnalysis} moments par analyse · 10 avec Premium. <OffersLink />
         </p>
       )}
     </div>
@@ -107,6 +110,11 @@ export default function MomentsPanel({
       ) : (
         <>
         {analysis.video && <VideoSummary video={analysis.video} />}
+        {analysis.basis === "sound" && (
+          <p className="mb-2 text-[12px] text-subtle">
+            Aucune parole détectée : passages choisis d&apos;après l&apos;intensité du son.
+          </p>
+        )}
         <ol className="grid gap-2 sm:grid-cols-2">
           {analysis.moments.map((m) => {
             const added = isAdded(m);
@@ -133,7 +141,7 @@ export default function MomentsPanel({
                 {m.editorial?.hookRejected && !m.hook && (
                   <p className="mt-1.5 text-xs text-subtle">Accroche proposée écartée : ce n&apos;était pas une citation exacte.</p>
                 )}
-                {m.editorial && <MomentDetails moment={m} />}
+                <MomentDetails moment={m} transcript={transcript} />
                 <div className="mt-auto flex gap-1.5 pt-3">
                   <button type="button" onClick={() => onPreview(m)} className={button("secondary", "sm")}>
                     <IconPlayFill className="h-3 w-3" />
@@ -244,74 +252,15 @@ function MomentTags({ moment }: { moment: Moment }) {
   );
 }
 
-/** Détail de la note : public, grille, pénalités, mesures, construction. */
-function MomentDetails({ moment }: { moment: Moment }) {
-  const e = moment.editorial!;
-  const a = e.audience;
-  const row = "flex items-baseline justify-between gap-3";
+/** « Pourquoi cette note ? » sur chaque moment, quelle que soit l'analyse. */
+function MomentDetails({ moment, transcript }: { moment: Moment; transcript: Transcript | null }) {
   return (
     <details className="mt-2 text-xs text-muted">
       <summary className="cursor-pointer select-none font-semibold text-fg underline-offset-4 hover:underline">
-        Pourquoi cette note
+        Pourquoi cette note ?
       </summary>
-      <div className="mt-2 space-y-2.5 leading-snug">
-        {(a.interests.length > 0 || a.connivance) && (
-          <div>
-            <p className="font-semibold text-fg">Public visé</p>
-            {a.interests.length > 0 && <p>Intérêts : {a.interests.join(", ")}</p>}
-            {a.prerequisites && <p>Prérequis : {a.prerequisites}</p>}
-            {a.motivation && <p>Attente : {a.motivation}</p>}
-            {a.connivance && <p>Connivence : {a.connivance}</p>}
-          </div>
-        )}
-        <div>
-          <p className="font-semibold text-fg">Note</p>
-          <ul className="tabular-nums">
-            {CRITERIA.map((c) => (
-              <li key={c.id} className={row}>
-                <span>
-                  {c.label}
-                  {c.source === "ia" && <span className="text-subtle"> · estimé</span>}
-                </span>
-                <span>
-                  {Math.round((e.scores[c.id] / 10) * c.weight)}/{c.weight}
-                </span>
-              </li>
-            ))}
-            {e.penalties.map((p) => (
-              <li key={p.label} className={`${row} text-warning`}>
-                <span>
-                  {p.label}
-                  <span className="text-subtle"> · {p.source === "mesure" ? "mesuré" : "estimé"}</span>
-                </span>
-                <span>−{p.points}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <p className="font-semibold text-fg">Mesuré</p>
-          <p>{e.measured.join(" · ")}</p>
-        </div>
-        {e.progression && (
-          <div>
-            <p className="font-semibold text-fg">Progression</p>
-            <p>{e.progression}</p>
-          </div>
-        )}
-        {e.cuts.length > 0 && (
-          <div>
-            <p className="font-semibold text-fg">Coupes suggérées</p>
-            <ul>
-              {e.cuts.map((c) => (
-                <li key={`${c.start}-${c.end}`} className="tabular-nums">
-                  {formatTime(c.start, false)} – {formatTime(c.end, false)} · {c.reason}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-0.5 text-subtle">À retirer à la main pour l&apos;instant.</p>
-          </div>
-        )}
+      <div className="mt-2">
+        <ScoreExplanation moment={moment} transcript={transcript} />
       </div>
     </details>
   );

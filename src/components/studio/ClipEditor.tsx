@@ -112,7 +112,8 @@ export default function ClipEditor({
           </p>
         )}
 
-        <MontagePanel clip={clip} info={info} time={time} onChange={onChange} onSeek={onSeek} />
+        {/* Montage intelligent : seulement sur un extrait de la liste (pas sur le brouillon). */}
+        <MontagePanel clip={clip} info={info} time={time} onChange={onChange} onSeek={onSeek} disabled={clipNumber === null} />
 
         {/* Recadrage simple (réglé à la main) : seulement sans montage automatique. */}
         {!clip.composition && (

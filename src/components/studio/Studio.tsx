@@ -266,6 +266,7 @@ export default function Studio() {
             activeId={activeId}
             onSeek={seek}
             onSelect={selectClip}
+            onSelectDraft={() => select(null)}
             onEdit={(id, patch) => {
               if (id !== activeId) select(id);
               updateActive(patch);

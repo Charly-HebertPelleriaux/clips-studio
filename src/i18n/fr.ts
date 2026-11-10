@@ -30,18 +30,6 @@ export const fr = {
     youtubeChecking: "Vérification…",
     youtubePrivate: "Vidéo privée",
     youtubeNotFound: "Vidéo introuvable ou supprimée",
-    youtubeImport: "Importer depuis YouTube",
-    youtubeImportHint: "Coller un lien",
-    youtubeField: "Lien de la vidéo YouTube",
-    youtubeFieldPlaceholder: "https://www.youtube.com/watch?v=…",
-    youtubeImportButton: "Importer",
-    youtubeInvalid: {
-      empty: "Collez le lien d'une vidéo YouTube.",
-      "not-a-link": "Ce texte n'est pas un lien.",
-      "not-youtube": "Ce lien n'est pas un lien YouTube.",
-      "not-a-video": "Ce lien mène à une chaîne ou une playlist, pas à une vidéo.",
-      incomplete: "Lien incomplet : l'identifiant de la vidéo est tronqué. Copiez à nouveau le lien entier.",
-    },
     youtubeWhy:
       "YouTube ne permet pas aux sites de récupérer ses vidéos (conditions d'utilisation) : le fichier doit venir de vous.",
     youtubeOwn: "Votre vidéo :",

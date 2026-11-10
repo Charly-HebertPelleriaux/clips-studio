@@ -11,9 +11,9 @@ import { useProject } from "@/state/project";
  * Phrase d'accueil personnalisée, calculée dans le navigateur à l'ouverture.
  * La place est réservée dès le départ pour éviter que la page « saute ».
  *
- * Elle est centrée verticalement entre le haut de la page et le grand titre : la marge du bas
- * retranche `--decalage-titre` (défini dans app/page.tsx), l'espace vide que la police du titre
- * laisse au-dessus des lettres, qui grandit avec la taille du titre.
+ * L'écart avec le grand titre suit la hauteur de l'écran (page d'accueil sur un seul écran) ; la
+ * marge retranche `--decalage-titre` (défini dans app/page.tsx), l'espace vide que la police du
+ * titre laisse au-dessus des lettres, qui grandit avec la taille du titre.
  */
 export default function Greeting() {
   const { state } = useProject();
@@ -35,7 +35,7 @@ export default function Greeting() {
 
   return (
     <div
-      className="mb-[calc(36.75px_-_var(--decalage-titre,0px))] min-h-12 md:mb-[calc(64.75px_-_var(--decalage-titre,0px))]"
+      className="mb-[calc(clamp(12px,3vh,40px)_-_var(--decalage-titre,0px))] min-h-6"
       aria-live="polite"
     >
       <div
@@ -45,8 +45,10 @@ export default function Greeting() {
       >
         {greeting && (
           <>
-            <p className="font-display text-base font-semibold text-fg">{greeting.title}</p>
-            <p className="mt-1 text-sm text-muted">
+            {/* Titre et sous-titre sur une ligne (accueil sur un seul écran) ; ils passent à la ligne si besoin. */}
+            <p className="flex flex-wrap items-baseline justify-center gap-x-2 gap-y-0.5">
+              <span className="font-display text-base font-semibold text-fg">{greeting.title}</span>
+              <span className="text-sm text-muted">
               {greeting.subtitle}
               {greeting.action && (
                 <Link
@@ -57,6 +59,7 @@ export default function Greeting() {
                   <IconArrowRight className="h-3.5 w-3.5" />
                 </Link>
               )}
+              </span>
             </p>
           </>
         )}

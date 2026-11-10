@@ -12,6 +12,8 @@ interface Props {
   activeId: string | null;
   onSeek: (time: number) => void;
   onSelect: (id: string) => void;
+  /** Clic sur le brouillon (zone en pointillés) : le sélectionner pour le régler. */
+  onSelectDraft?: () => void;
   /** Extrait déplacé ou redimensionné à la souris (id null = nouvel extrait en cours de réglage). */
   onEdit: (id: string | null, patch: Partial<Clip>) => void;
   /** Moments forts proposés par l'IA, signalés par un trait en haut de la piste. */
@@ -46,6 +48,7 @@ export default function Timeline({
   activeId,
   onSeek,
   onSelect,
+  onSelectDraft,
   onEdit,
   suggestions = [],
 }: Props) {
@@ -117,7 +120,11 @@ export default function Timeline({
     const d = drag.current;
     drag.current = null;
     setDragging(null);
-    if (d && !d.moved && d.id) onSelect(d.id); // clic simple : sélection, comme avant
+    // Clic simple : sélection de l'extrait, ou du brouillon.
+    if (d && !d.moved) {
+      if (d.id) onSelect(d.id);
+      else if (activeId !== null) onSelectDraft?.();
+    }
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
@@ -194,13 +201,19 @@ export default function Timeline({
             </button>
           );
         })}
-        {draft && activeId === null && (
+        {/* Brouillon du prochain extrait : toujours visible, plus discret quand un extrait est sélectionné. */}
+        {draft && (
           <div
-            title="Nouvel extrait : glissez pour le déplacer, ou tirez un bord pour changer le début ou la fin"
+            title={
+              activeId === null
+                ? "Nouvel extrait : glissez pour le déplacer, ou tirez un bord pour changer le début ou la fin"
+                : "Prochain extrait : cliquez pour le régler, ou glissez pour le déplacer"
+            }
+            data-testid="timeline-draft"
             {...barHandlers(null, draft)}
-            className={`group absolute top-2 bottom-3 touch-none rounded-md border-2 border-dashed border-fg/55 bg-fg/[0.07] ${
-              dragging ? (dragging === "move" ? "cursor-grabbing" : "cursor-ew-resize") : "cursor-grab"
-            }`}
+            className={`group absolute top-2 bottom-3 touch-none rounded-md border-2 border-dashed ${
+              activeId === null ? "border-fg/55 bg-fg/[0.07]" : "border-fg/25 bg-transparent hover:border-fg/45"
+            } ${dragging && activeId === null ? (dragging === "move" ? "cursor-grabbing" : "cursor-ew-resize") : "cursor-grab"}`}
             style={{ left: pct(draft.start), width: `max(6px, ${pct(draft.end - draft.start)})` }}
           >
             {handles}

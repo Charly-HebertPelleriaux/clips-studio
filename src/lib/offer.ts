@@ -12,6 +12,10 @@ export interface Offer {
   momentsPerAnalysis: number;
   autoFraming: boolean;
   resetsAt: number;
+  /** Sous-titres karaoké inclus (offre Premium). */
+  karaoke: boolean;
+  /** Compte développeur : droits Premium pour les tests, posés dans Supabase (voir supabase/acces-developpeur.sql). */
+  developer: boolean;
 }
 
 export function offerFromRow(row: Record<string, unknown>): Offer {
@@ -24,8 +28,26 @@ export function offerFromRow(row: Record<string, unknown>): Offer {
     momentsPerAnalysis: Number(row.moments_per_analysis),
     autoFraming: Boolean(row.auto_framing),
     resetsAt: Date.parse(String(row.resets_at)),
+    // Base pas encore mise à jour (colonne absente) : le karaoké suit l'offre Premium.
+    karaoke: row.karaoke === undefined || row.karaoke === null ? String(row.plan) === "premium" : Boolean(row.karaoke),
+    developer: Boolean(row.developer),
   };
 }
+
+/**
+ * Sous-titres karaoké permis ? Offre Premium (ou compte développeur) uniquement.
+ * Sans compte ou offre pas encore connue : non (affichage et export en style classique).
+ */
+export const karaokeAllowed = (o: Offer | null | undefined): boolean => Boolean(o?.karaoke);
+
+/** Style de sous-titres réellement utilisé : le karaoké devient classique hors Premium. */
+export function allowedSubtitles<T extends { style: "classic" | "karaoke" }>(subtitles: T | undefined, karaoke: boolean): T | undefined {
+  if (!subtitles || karaoke || subtitles.style !== "karaoke") return subtitles;
+  return { ...subtitles, style: "classic" };
+}
+
+/** Message affiché quand le karaoké est verrouillé. */
+export const KARAOKE_LOCKED = "Sous-titres karaoké : réservés à l'offre Premium.";
 
 /**
  * Refus lié à l'offre (crédits du mois épuisés, vidéo trop longue pour l'offre) :

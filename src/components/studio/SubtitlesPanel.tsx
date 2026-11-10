@@ -8,6 +8,7 @@ import { cuesInRange } from "@/lib/ai/transcript";
 import type { Clip, Subtitles } from "@/lib/edit-plan";
 import SignInPrompt from "@/components/auth/SignInPrompt";
 import OffersLink from "@/components/ui/OffersLink";
+import { KARAOKE_LOCKED, karaokeAllowed } from "@/lib/offer";
 import { useAuth } from "@/state/auth";
 import { useTranscript } from "@/state/transcript";
 
@@ -19,8 +20,11 @@ type Choice = "none" | Subtitles["style"];
  */
 export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChange: (patch: Partial<Clip>) => void }) {
   const { state, available, hasAudio, start, cancel } = useTranscript();
-  const { status: account } = useAuth();
+  const { status: account, offer } = useAuth();
   const [requested, setRequested] = useState(false);
+  /** Karaoké : offre Premium (ou compte développeur) uniquement. */
+  const karaoke = karaokeAllowed(offer);
+  const [lockedHint, setLockedHint] = useState(false);
 
   // Transcription demandée depuis cet extrait : on y active les sous-titres dès qu'elle est prête.
   useEffect(() => {
@@ -34,6 +38,11 @@ export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChang
 
   const choose = (choice: Choice) => {
     if (state.status !== "done") return;
+    if (choice === "karaoke" && !karaoke) {
+      setLockedHint(true);
+      return;
+    }
+    setLockedHint(false);
     onChange({
       subtitles: choice === "none" ? undefined : { style: choice, cues: cuesInRange(state.cues, clip.start, clip.end) },
     });
@@ -84,11 +93,16 @@ export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChang
           options={[
             { value: "none", label: "Aucun" },
             { value: "classic", label: "Classique" },
-            { value: "karaoke", label: "Karaoké" },
+            { value: "karaoke", label: karaoke ? "Karaoké" : "Karaoké · Premium" },
           ]}
           value={clip.subtitles?.style ?? "none"}
           onChange={choose}
         />
+        {!karaoke && lockedHint && (
+          <p role="status" className="mt-2 text-xs text-muted">
+            {KARAOKE_LOCKED} <OffersLink />
+          </p>
+        )}
       </>
     );
   } else {

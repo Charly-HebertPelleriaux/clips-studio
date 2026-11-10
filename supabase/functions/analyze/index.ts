@@ -166,7 +166,8 @@ ${formats}
 Règles :
 - Chaque passage dure entre ${b.minSeconds} et ${b.maxSeconds} secondes ; start et end sont en secondes, au début et à la fin de phrases de la transcription.
 - Aucun chevauchement entre passages.
-- Au plus ${b.count} passages, du meilleur au moins bon. Moins s'il n'y a pas assez de bons passages.
+- Au plus ${b.count} passages, du meilleur au moins bon. Moins s'il n'y a pas assez de bons passages : ne retiens jamais un passage faible pour atteindre ce nombre.
+- Lis la transcription EN ENTIER, du début à la fin : un bon passage peut se trouver n'importe où, y compris au milieu ou à la fin d'une vidéo longue. Les passages présélectionnés couvrent toute la durée.
 - À éviter : introductions, remerciements, publicités, passages qui n'ont de sens qu'avec le reste de la vidéo.
 - title : 3 à 8 mots. Rédige title, video, audience, progression, cuts et justification en ${lang}. Le hook reste dans la langue de la vidéo.`;
 }
@@ -263,8 +264,9 @@ Deno.serve(async (req) => {
       headers,
     );
   }
-  // Nombre de moments fixé par l'offre, quoi que demande l'application.
-  body.count = offer.momentsPerAnalysis;
+  // Nombre de moments : celui demandé par l'application (selon la durée de la vidéo), plafonné
+  // par l'offre. L'IA en propose moins s'il n'y a pas assez de bons passages.
+  body.count = Math.max(1, Math.min(body.count, offer.momentsPerAnalysis));
   const transcript = body.lines.map((l) => `[${l.t.toFixed(1)}] ${l.text}`).join("\n");
   if (transcript.length > MAX_CHARS) return json({ error: "Transcription trop longue." }, 413, headers);
   const candidatesText = body.candidates?.length
@@ -286,7 +288,8 @@ Deno.serve(async (req) => {
             parts: [{ text: `Durée totale : ${body.duration.toFixed(1)} s.\n\n${candidatesText}Transcription :\n${transcript}` }],
           },
         ],
-        generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA },
+        // Jusqu'à 10 passages détaillés : réponse longue, à ne pas tronquer (JSON illisible sinon).
+        generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, maxOutputTokens: 32768 },
       }),
     });
   } catch {
