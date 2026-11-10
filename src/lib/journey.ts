@@ -12,6 +12,7 @@
  *
  * Toutes les fonctions ici sont « pures » (tests/journey.test.ts).
  */
+import { pickHook } from "./ai/hooks";
 import { createClip, HOOK_MAX_LENGTH, overlappingClip, type AspectRatio, type Clip, type SubtitleCue } from "./edit-plan";
 
 export type AccountStatus = "loading" | "signed-out" | "signed-in";
@@ -81,6 +82,8 @@ export interface MomentLike {
   start: number;
   end: number;
   hook: string;
+  /** Accroches rédigées par l'IA (de la meilleure à la moins bonne). */
+  hooks?: string[];
 }
 
 /** Même passage qu'un extrait existant (à 50 ms près). */
@@ -108,7 +111,10 @@ export function momentAction(
  */
 export function clipFromMoment(m: MomentLike, aspect: AspectRatio, cues: SubtitleCue[] | null, karaoke = false): Clip {
   const clip = createClip(m.start, m.end, aspect);
-  if (m.hook.trim()) clip.hook = { text: m.hook.trim().slice(0, HOOK_MAX_LENGTH), position: "top", duration: null };
+  // Accroche : celle de l'IA qui tient le mieux à l'écran dans ce format ; les autres restent
+  // proposées dans l'éditeur.
+  const ideas = [...new Set((m.hooks?.length ? m.hooks : [m.hook]).map((h) => h.trim().slice(0, HOOK_MAX_LENGTH)).filter(Boolean))];
+  if (ideas.length) clip.hook = { text: pickHook(ideas, aspect), duration: null, ...(ideas.length > 1 ? { ideas } : {}) };
   // Karaoké : offre Premium seulement ; sinon sous-titres classiques.
   if (cues) clip.subtitles = { style: karaoke ? "karaoke" : "classic", cues: cues.filter((c) => c.end > m.start && c.start < m.end) };
   return clip;

@@ -35,7 +35,7 @@ test("lignes équilibrées : pas de mot seul sur la dernière ligne", () => {
 });
 
 test("accroche : visible dès la première image, fondu en fin d'affichage", () => {
-  const hook = { text: "Regardez bien", position: "top" as const, duration: 3 };
+  const hook = { text: "Regardez bien", duration: 3 };
   assert.equal(hookOpacity(hook, 10, 40, 10), 1, "première image");
   assert.equal(hookOpacity(hook, 10, 40, 12), 1);
   assert.ok(hookOpacity(hook, 10, 40, 12.9) < 1, "fondu");
@@ -92,8 +92,8 @@ test("cadrage animé : ajout, modification et retrait de points", () => {
 test("rendu image par image seulement quand il est utile", () => {
   const clip = createClip(0, 10);
   assert.equal(needsCompositing(clip), false);
-  assert.equal(needsCompositing({ ...clip, hook: { text: " ", position: "top", duration: null } }), false);
-  assert.equal(needsCompositing({ ...clip, hook: { text: "Hey", position: "top", duration: null } }), true);
+  assert.equal(needsCompositing({ ...clip, hook: { text: " ", duration: null } }), false);
+  assert.equal(needsCompositing({ ...clip, hook: { text: "Hey", duration: null } }), true);
   assert.equal(needsCompositing({ ...clip, framing: addKeyframe(clip.framing, 0, 5) }), true);
 });
 
@@ -223,7 +223,7 @@ test("accroche en écran partagé : centrée sur la jonction, jamais sur le visa
   });
   const clip = {
     ...createClip(10, 30, "9:16"),
-    hook: { text: "Il ne s'attendait pas à ça", position: "top" as const, duration: 4 },
+    hook: { text: "Il ne s'attendait pas à ça", duration: 4 },
     composition: { version: 1 as const, kind: "live-webcam" as const, auto: true, camFaceBottom: 0.6, segments: [seg(10, 20, "split"), seg(20, 30, "full")] },
   };
   const W = 1080;
@@ -231,8 +231,8 @@ test("accroche en écran partagé : centrée sur la jonction, jamais sur le visa
   const total = 220;
 
   // Sans écran partagé : position habituelle, inchangée.
-  assert.equal(hookTop(total, W, H, "top", null), H * 0.12);
-  assert.equal(hookTop(total, W, H, "center", null), (H - total) / 2);
+  assert.equal(hookTop(total, W, H, null), H * 0.12);
+  assert.equal(hookTop(total, 1920, 1080, null), 1080 * 0.08, "paysage");
   assert.equal(splitHookLayout({ ...clip, composition: undefined }, 12), null);
   assert.equal(splitHookLayout({ ...clip, composition: null }, 12), null);
 
@@ -241,16 +241,14 @@ test("accroche en écran partagé : centrée sur la jonction, jamais sur le visa
   assert.equal(layout.weight, 1);
   assert.equal(layout.sep, 0.42);
   assert.ok(Math.abs(layout.faceBottom - 0.42 * 0.6) < 1e-9);
-  const top = hookTop(total, W, H, "top", layout);
+  const top = hookTop(total, W, H, layout);
   assert.ok(Math.abs(top + total / 2 - 0.42 * H) < 1e-6, "centrée sur la jonction");
-  for (const position of ["top", "center"] as const)
-    assert.equal(hookTop(total, W, H, position, layout), top, "même place quel que soit le réglage");
 
   // Visage bas dans la webcam ou accroche très haute : l'accroche descend sous le visage.
   for (const faceBottom of [0, 0.5, 0.8, 1])
     for (const t of [80, 220, 400]) {
       const l = { weight: 1, sep: 0.42, faceBottom: 0.42 * faceBottom };
-      assert.ok(hookTop(t, W, H, "top", l) >= l.faceBottom * H + 0.02 * H - 1e-6, `visage ${faceBottom}, accroche ${t}px`);
+      assert.ok(hookTop(t, W, H, l) >= l.faceBottom * H + 0.02 * H - 1e-6, `visage ${faceBottom}, accroche ${t}px`);
     }
 
   // Après l'écran partagé : retour en douceur à la position habituelle, puis position habituelle.
@@ -278,4 +276,98 @@ test("montage automatique à (re)calculer : jamais calculé, ou bornes changées
   assert.equal(needsAutoMontage({ ...base, composition: comp(true) }), false, "à jour");
   assert.equal(needsAutoMontage({ ...base, composition: comp(true, 10, 25) }), true, "clip raccourci");
   assert.equal(needsAutoMontage({ ...base, composition: comp(false, 10, 25) }), false, "modifié à la main : gardé");
+});
+
+// ---------- Accroche déplacée à la souris : position libre, repères, aimantation ----------
+
+/** Contexte de dessin minimal : largeur d'un texte = nombre de caractères × 0,55 × taille de police. */
+function measuringCtx() {
+  const ctx = {
+    font: "800 10px x",
+    measureText(s: string) {
+      const size = Number(/(\d+(?:\.\d+)?)px/.exec(ctx.font)?.[1] ?? 10);
+      return { width: s.length * size * 0.55 };
+    },
+  };
+  return ctx as unknown as CanvasRenderingContext2D;
+}
+
+const splitClip = () => ({
+  ...createClip(10, 30, "9:16"),
+  hook: { text: "Il ne s'attendait pas à ça", duration: null },
+  composition: {
+    version: 1 as const,
+    kind: "live-webcam" as const,
+    auto: true,
+    camFaceBottom: 0.6,
+    segments: [{ start: 10, end: 30, mode: "split" as const, main: { x: 0.3, y: 0, w: 0.55, h: 1 }, cam: { x: 0, y: 0.6, w: 0.27, h: 0.36 }, camShare: 0.42, reason: "" }],
+  },
+});
+
+test("accroche automatique en écran partagé : son centre est exactement sur la jonction webcam / écran", async () => {
+  const { hookRectAt } = await import("../src/lib/video/overlays");
+  const r = hookRectAt(measuringCtx(), 1080, 1920, splitClip(), 12, "x")!;
+  assert.ok(Math.abs(r.y + r.h / 2 - 0.42 * 1920) < 1e-6, `centre à ${r.y + r.h / 2} px`);
+  assert.ok(Math.abs(r.x + r.w / 2 - 540) < 1e-6, "centrée horizontalement");
+});
+
+test("accroche à position libre : centrée sur le point choisi, toujours entière dans l'image", async () => {
+  const { hookRectAt } = await import("../src/lib/video/overlays");
+  const ctx = measuringCtx();
+  const clip = splitClip();
+  const at = (place: { x: number; y: number }) => hookRectAt(ctx, 1080, 1920, { ...clip, hook: { ...clip.hook, place } }, 12, "x")!;
+  const r = at({ x: 0.4, y: 0.3 });
+  assert.ok(Math.abs(r.x + r.w / 2 - 0.4 * 1080) < 1e-6 && Math.abs(r.y + r.h / 2 - 0.3 * 1920) < 1e-6);
+  for (const place of [{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 0.02, y: 0.99 }]) {
+    const b = at(place);
+    assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= 1080 && b.y + b.h <= 1920, JSON.stringify(b));
+  }
+  // Même position relative à une autre taille d'image (aperçu ou export) : le rendu est proportionnel.
+  const small = hookRectAt(ctx, 540, 960, { ...clip, hook: { ...clip.hook, place: { x: 0.4, y: 0.3 } } }, 12, "x")!;
+  assert.ok(Math.abs(small.y * 2 - r.y) < 1e-6 && Math.abs(small.x * 2 - r.x) < 1e-6);
+});
+
+test("repères : centre et marges ; en écran partagé, la jonction, juste sous la webcam et sous le visage ; au-dessus des sous-titres", async () => {
+  const { hookGuides } = await import("../src/lib/video/overlays");
+  const clip = splitClip();
+  const g = hookGuides(clip, 12, 1080, 1920);
+  assert.ok(g.x.some((x) => x.at === 540 && x.anchor === "center"));
+  assert.ok(g.y.some((y) => y.at === 960 && y.anchor === "center"));
+  const seam = 0.42 * 1920;
+  assert.ok(g.y.some((y) => Math.abs(y.at - seam) < 1e-6 && y.anchor === "center" && y.label === "Jonction webcam / écran"));
+  assert.ok(g.y.some((y) => Math.abs(y.at - seam) < 1e-6 && y.anchor === "start"));
+  assert.ok(g.y.some((y) => y.label === "Sous le visage" && Math.abs(y.at - (0.42 * 0.6 + 0.02) * 1920) < 1e-6));
+  // Hors écran partagé : pas de repère de jonction.
+  const plain = hookGuides({ ...clip, composition: undefined }, 12, 1080, 1920);
+  assert.ok(!plain.y.some((y) => y.label?.includes("webcam")));
+  // Sous-titres présents : repère juste au-dessus.
+  const subs = hookGuides({ ...clip, subtitles: { style: "classic" as const, cues: [{ start: 10, end: 12, text: "salut" }] } }, 12, 1080, 1920);
+  const above = subs.y.find((y) => y.label === "Au-dessus des sous-titres")!;
+  assert.ok(above.anchor === "end" && above.at < 0.7 * 1920);
+});
+
+test("aimantation : le repère le plus proche sous le seuil, sur chaque axe ; rien au-delà", async () => {
+  const { snapHook } = await import("../src/lib/video/overlays");
+  const guides = {
+    x: [{ at: 540, anchor: "center" as const }],
+    y: [{ at: 806.4, anchor: "center" as const, label: "Jonction webcam / écran" }, { at: 960, anchor: "center" as const }],
+  };
+  // Bloc de 600 × 200 dont le centre est à (543, 800) : recalé sur (540, 806,4).
+  const s = snapHook({ x: 243, y: 700, w: 600, h: 200 }, guides, 12);
+  assert.equal(s.dx, -3);
+  assert.ok(Math.abs(s.dy - 6.4) < 1e-9);
+  assert.equal(s.y?.label, "Jonction webcam / écran");
+  // Trop loin : aucun recalage.
+  const far = snapHook({ x: 100, y: 300, w: 600, h: 200 }, guides, 12);
+  assert.deepEqual([far.dx, far.dy, far.x, far.y], [0, 0, null, null]);
+  // Deux repères à portée : le plus proche gagne.
+  const near = snapHook({ x: 240, y: 858, w: 600, h: 200 }, guides, 200);
+  assert.equal(near.y?.at, 960);
+});
+
+test("position libre : refusée hors de l'image (données abîmées)", async () => {
+  const { validateClip } = await import("../src/lib/edit-plan");
+  const clip = splitClip();
+  assert.deepEqual(validateClip({ ...clip, hook: { ...clip.hook, place: { x: 0.5, y: 0.42 } } }, 60), []);
+  assert.ok(validateClip({ ...clip, hook: { ...clip.hook, place: { x: 2, y: 0.42 } } }, 60).length > 0);
 });

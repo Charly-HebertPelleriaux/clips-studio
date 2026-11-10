@@ -217,6 +217,10 @@ export default function Studio() {
   const duration = source.info.duration;
   // Instant où s'applique un réglage de cadrage : la tête de lecture, ramenée dans l'extrait.
   const framingTime = clamp(time, activeClip.start, activeClip.end);
+  // Accroche déplacée à la souris dans l'aperçu.
+  const placeHook = (place: { x: number; y: number }) => {
+    if (activeClip.hook) updateActive({ hook: { ...activeClip.hook, place } });
+  };
 
   return (
     <main className="grid flex-1 content-start gap-3 p-3 sm:gap-4 sm:p-4 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -229,6 +233,7 @@ export default function Studio() {
             time={time}
             videoRef={videoRef}
             onPlayingChange={setPlaying}
+            onHookPlace={placeHook}
           />
         ) : (
                   <PreviewStage
@@ -240,6 +245,7 @@ export default function Studio() {
             time={time}
             videoRef={videoRef}
             onPlayingChange={setPlaying}
+            onHookPlace={placeHook}
           />
         )}
         <div className="rounded-2xl border border-line bg-surface p-3 sm:p-4">

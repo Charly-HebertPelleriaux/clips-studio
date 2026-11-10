@@ -4,6 +4,7 @@ import { useState } from "react";
 import { button } from "@/components/ui/button";
 import { IconAlert, IconCheck, IconPlayFill, IconPlus, IconSparkle, IconSpinner } from "@/components/ui/icons";
 import Segmented from "@/components/ui/Segmented";
+import { HOOK_ANGLES } from "@/lib/ai/hooks";
 import type { Moment, MomentLengthKey, VideoInsight } from "@/lib/ai/moments";
 import { FORMATS } from "@/lib/ai/editorial";
 import ScoreExplanation from "./ScoreExplanation";
@@ -137,9 +138,21 @@ export default function MomentsPanel({
                 </div>
                 {m.editorial && <MomentTags moment={m} />}
                 {m.reason && <p className="mt-2 text-[13px] leading-snug text-muted">{m.reason}</p>}
-                {m.hook && <p className="mt-1.5 text-[13px] leading-snug text-fg">« {m.hook} »</p>}
+                {m.hook &&
+                  (m.hooks?.length ? (
+                    <p className="mt-1.5 text-[13px] leading-snug text-fg">
+                      <span className="mr-1.5 rounded bg-raised px-1 py-px text-[11px] font-semibold text-muted">
+                        Accroche{m.hookAngle ? ` · ${HOOK_ANGLES[m.hookAngle]}` : ""}
+                      </span>
+                      {m.hook}
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-[13px] leading-snug text-fg">« {m.hook} »</p>
+                  ))}
                 {m.editorial?.hookRejected && !m.hook && (
-                  <p className="mt-1.5 text-xs text-subtle">Accroche proposée écartée : ce n&apos;était pas une citation exacte.</p>
+                  <p className="mt-1.5 text-xs text-subtle">
+                    Accroche proposée écartée : {m.editorial.hookIssues?.[0] ?? "ce n'était pas une citation exacte"}.
+                  </p>
                 )}
                 <MomentDetails moment={m} transcript={transcript} />
                 <div className="mt-auto flex gap-1.5 pt-3">

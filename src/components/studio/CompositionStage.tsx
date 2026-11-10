@@ -6,16 +6,25 @@
  * La vidéo d'origine reste dessous (invisible) : lecture, timeline et raccourcis inchangés.
  */
 import { useEffect, useRef, useState, type RefObject } from "react";
-import type { Clip } from "@/lib/edit-plan";
+import type { Clip, Hook } from "@/lib/edit-plan";
 import { segmentIndexAt } from "@/lib/montage/geometry";
 import { MODE_LABELS } from "@/lib/montage/labels";
 import { createScratch, drawComposition, videoDraw, type Scratch } from "@/lib/montage/render";
 import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
 import type { VideoInfo } from "@/lib/video/probe";
+import HookHandle from "./HookHandle";
 
 /** Taille de dessin de l'aperçu (moitié de l'export 1080 × 1920 ; tout est proportionnel). */
 const W = 540;
 const H = 960;
+/** Taille de l'export : l'accroche y est placée au pixel près. */
+const EXPORT_W = 1080;
+const EXPORT_H = 1920;
+
+/** Le clip avec l'accroche à une autre position (pendant un déplacement à la souris). */
+export function withHookPlace(clip: Clip, place: Hook["place"] | null): Clip {
+  return place && clip.hook ? { ...clip, hook: { ...clip.hook, place } } : clip;
+}
 
 export default function CompositionStage({
   url,
@@ -24,6 +33,7 @@ export default function CompositionStage({
   time,
   videoRef,
   onPlayingChange,
+  onHookPlace,
 }: {
   url: string;
   info: VideoInfo;
@@ -31,8 +41,12 @@ export default function CompositionStage({
   time: number;
   videoRef: RefObject<HTMLVideoElement | null>;
   onPlayingChange: (playing: boolean) => void;
+  /** Accroche déplacée à la souris (centre du bloc, fractions de l'image). */
+  onHookPlace: (place: NonNullable<Hook["place"]>) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [preview, setPreview] = useState<Hook["place"] | null>(null);
+  const shown = withHookPlace(clip, preview);
   const scratch = useRef<Scratch | null>(null);
   const [family, setFamily] = useState<string | null>(null);
   useEffect(() => {
@@ -43,16 +57,16 @@ export default function CompositionStage({
   const draw = () => {
     const v = videoRef.current;
     const ctx = canvasRef.current?.getContext("2d");
-    if (!v || !ctx || !family || !clip.composition || v.readyState < 2) return;
-    const t = Math.min(Math.max(v.currentTime, clip.start), clip.end);
-    drawComposition(ctx, W, H, videoDraw(v), info.width, info.height, clip.composition, t, scratch.current);
-    drawOverlays(ctx, W, H, clip, t, family);
+    if (!v || !ctx || !family || !shown.composition || v.readyState < 2) return;
+    const t = Math.min(Math.max(v.currentTime, shown.start), shown.end);
+    drawComposition(ctx, W, H, videoDraw(v), info.width, info.height, shown.composition, t, scratch.current);
+    drawOverlays(ctx, W, H, shown, t, family);
   };
   const drawRef = useRef(draw);
   drawRef.current = draw;
 
   // Redessin à chaque position (lecture : la tête avance à chaque image) et après un saut.
-  useEffect(() => drawRef.current(), [time, clip, family]);
+  useEffect(() => drawRef.current(), [time, shown, family]);
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -90,6 +104,7 @@ export default function CompositionStage({
         aria-label="Aperçu du montage automatique, tel qu'il sera exporté"
         className="absolute inset-0 h-full w-full"
       />
+      <HookHandle clip={clip} time={time} frameW={EXPORT_W} frameH={EXPORT_H} onPreview={setPreview} onCommit={onHookPlace} />
       {seg && (
         <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
           9:16 · {MODE_LABELS[seg.mode].label}

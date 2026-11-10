@@ -5,7 +5,9 @@
  * faites dans le navigateur (débit, silences, questions, chiffres, intensité de la voix).
  * Demande à Gemini, en un seul appel : ce que dit la vidéo, puis pour chaque passage retenu
  * le public visé, les formats éditoriaux adaptés, des sous-notes sur 10, les pénalités,
- * une accroche citée mot pour mot, la construction du clip et un niveau de confiance.
+ * une accroche à l'écran (rédigée, avec la phrase dite sur laquelle elle repose et des émojis),
+ * la construction du clip et un niveau de confiance.
+ * L'application contrôle les accroches (chiffres, noms, formules creuses) avant de les utiliser.
  * La note finale est recalculée par l'application (mesures + grille) ; une note indicative
  * est aussi renvoyée pour les versions plus anciennes de l'application.
  *
@@ -113,7 +115,25 @@ const SCHEMA = {
             propertyOrdering: ["formatFit", "audience", "hook", "narrative", "originality", "trends"],
           },
           penalties: { type: "ARRAY", items: STR },
-          hook: STR,
+          hookPlan: {
+            type: "OBJECT",
+            properties: {
+              idea: STR,
+              angle: STR,
+              basis: STR,
+              variants: {
+                type: "ARRAY",
+                items: {
+                  type: "OBJECT",
+                  properties: { text: STR, emojis: { type: "ARRAY", items: STR } },
+                  required: ["text", "emojis"],
+                  propertyOrdering: ["text", "emojis"],
+                },
+              },
+            },
+            required: ["idea", "angle", "basis", "variants"],
+            propertyOrdering: ["idea", "angle", "basis", "variants"],
+          },
           progression: STR,
           cuts: {
             type: "ARRAY",
@@ -129,11 +149,11 @@ const SCHEMA = {
         },
         required: [
           "start", "end", "candidate", "title", "audience", "formats", "scores",
-          "penalties", "hook", "progression", "cuts", "justification", "confidence",
+          "penalties", "hookPlan", "progression", "cuts", "justification", "confidence",
         ],
         propertyOrdering: [
           "start", "end", "candidate", "title", "audience", "formats", "scores",
-          "penalties", "hook", "progression", "cuts", "justification", "confidence",
+          "penalties", "hookPlan", "progression", "cuts", "justification", "confidence",
         ],
       },
     },
@@ -162,7 +182,18 @@ ${formats}
   hook = force des premières secondes telles qu'elles sont dites ; narrative = le passage se comprend seul, avec un début, une progression et une fin ;
   originality = point de vue ou information peu commune ; trends = lien naturel avec un sujet qui intéresse largement en ce moment ou durablement (0 à 3 s'il n'y en a pas ; n'invente aucune tendance).
 - penalties : uniquement si c'est le cas, parmi incomprehensible (difficile à comprendre), missing_context (nécessite un contexte absent du clip), repetitive (redit la même idée). Liste vide sinon.
-- hook : le morceau le plus accrocheur du passage, de 3 à 12 mots, COPIÉ MOT POUR MOT depuis la transcription, sans rien ajouter, retirer ni reformuler. Il est vérifié automatiquement : une accroche reformulée est rejetée.
+- hookPlan : le texte d'accroche affiché à l'écran dès la première seconde du clip. Ce n'est PAS forcément une citation : c'est un hook court et percutant, rédigé pour arrêter le défilement sur TikTok, Reels et Shorts, et donner envie de regarder la suite.
+  - idea : en quelques mots, l'idée, l'émotion ou l'information la plus accrocheuse du passage.
+  - angle : celui qui sert le mieux ce passage, parmi curiosity (créer un manque : on veut la réponse), surprise (fait inattendu), provocation (seulement si l'intervenant prend lui-même une position tranchée), emotion, information (chiffre, révélation), humor.
+  - basis : la phrase du passage sur laquelle repose l'accroche, COPIÉE MOT POUR MOT depuis la transcription (3 à 20 mots). Elle est vérifiée automatiquement : une accroche sans appui réel est rejetée.
+  - variants : 3 formulations, de la meilleure à la moins bonne, chacune avec text et emojis :
+    1. la meilleure, de 4 à 9 mots (45 caractères au plus) ;
+    2. une version très courte, de 2 à 6 mots (28 caractères au plus) ;
+    3. un autre angle ou une autre formulation (45 caractères au plus).
+  - text : dans la langue de la vidéo et dans son registre (tutoiement, vouvoiement, familier) ; peut reformuler, résumer, poser une question ou annoncer ce qui va se passer, tant que c'est fidèle à ce qui est dit dans le passage. Majuscule en début de phrase seulement (jamais tout en majuscules), sans émoji, sans hashtag, sans guillemets, sans point final.
+  - Interdit dans text : inventer ou exagérer un fait, un chiffre, un nom, un résultat ou une promesse absents du passage (tout chiffre et tout nom propre sont vérifiés automatiquement) ; dévoiler la chute ; les formules creuses qui vont sur n'importe quelle vidéo (« Vous n'allez pas y croire », « Regardez jusqu'à la fin », « Incroyable », « Personne n'en parle », « Partie 1 »…).
+    Exemple, passage où une boulangère raconte qu'une cliente l'a encouragée le jour où personne n'est venu : mauvais « Vous n'allez pas croire cette histoire » (creux) ou « Elle a gagné 1 million » (inventé) ; bons « Personne n'est venu le premier jour », « Ce qu'une cliente m'a dit ce soir-là ».
+  - emojis : 0 à 2 émojis qui renforcent le sens ou l'émotion et respectent les codes des réseaux (ex. 😳 surprise, 😂 humour, 🤯 révélation, 👀 curiosité, 💸 argent, ❤️ émotion, 🔥 tension). Jamais le même émoji deux fois. Aucun émoji si le sujet est grave (deuil, maladie, violence, accident, drame) ou si aucun ne renforce le message.
 - Construction : start au début de la première phrase utile (pas d'introduction inutile, pas de salutation, pas de mot de liaison qui suppose ce qui précède) ; end à la fin d'une phrase qui conclut naturellement (pas de conclusion artificielle). progression : la progression en quelques mots (ex. « question → anecdote → chute »). cuts : passages à retirer à l'intérieur (longue hésitation, digression, répétition), avec start, end et raison ; liste vide sinon.
 - justification : une ou deux phrases qui distinguent ce qui est observé dans la transcription de ce qui est estimé.
 - confidence : low, medium ou high (transcription ambiguë ou contexte incertain → low).
@@ -174,7 +205,7 @@ Règles :
 - Au plus ${b.count} passages, du meilleur au moins bon. Moins s'il n'y a pas assez de bons passages : ne retiens jamais un passage faible pour atteindre ce nombre.
 - Lis la transcription EN ENTIER, du début à la fin : un bon passage peut se trouver n'importe où, y compris au milieu ou à la fin d'une vidéo longue. Les passages présélectionnés couvrent toute la durée.
 - À éviter : introductions, remerciements, publicités, passages qui n'ont de sens qu'avec le reste de la vidéo.
-- title : 3 à 8 mots. Rédige title, video, audience, progression, cuts et justification en ${lang}. Le hook reste dans la langue de la vidéo.`;
+- title : 3 à 8 mots. Rédige title, video, audience, progression, cuts et justification en ${lang}. hookPlan.idea en ${lang} ; hookPlan.basis et hookPlan.variants restent dans la langue de la vidéo.`;
 }
 
 const clamp10 = (v: unknown) => Math.min(10, Math.max(0, Math.round(Number(v) || 0)));
@@ -317,8 +348,15 @@ Deno.serve(async (req) => {
     await recordUsage(userId, "analyze", 1);
     const moments = (Array.isArray(parsed.moments) ? parsed.moments : []).map((raw) => {
       const m = (raw ?? {}) as Record<string, unknown>;
-      // Champs des anciennes versions de l'application : note indicative et raison.
-      return { ...m, score: indicativeScore(m), reason: typeof m.justification === "string" ? m.justification : "" };
+      // Champs des anciennes versions de l'application : note indicative, raison et accroche
+      // citée mot pour mot (la phrase d'appui de l'accroche rédigée).
+      const plan = (m.hookPlan ?? {}) as Record<string, unknown>;
+      return {
+        ...m,
+        score: indicativeScore(m),
+        reason: typeof m.justification === "string" ? m.justification : "",
+        hook: typeof plan.basis === "string" ? plan.basis : "",
+      };
     });
     return json({ model: MODEL, video: parsed.video ?? null, moments }, 200, headers);
   } catch {

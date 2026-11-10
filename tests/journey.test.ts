@@ -76,7 +76,7 @@ test("extrait prérempli : bornes, accroche, sous-titres karaoké du passage", (
   assert.equal(clip.start, 10);
   assert.equal(clip.end, 40);
   assert.equal(clip.aspect, "9:16");
-  assert.deepEqual(clip.hook, { text: "Le premier jour personne n’est venu", position: "top", duration: null });
+  assert.deepEqual(clip.hook, { text: "Le premier jour personne n’est venu", duration: null });
   assert.equal(clip.subtitles?.style, "karaoke");
   assert.deepEqual(clip.subtitles?.cues.map((c) => c.text), ["dedans", "à cheval"]);
   const bare = clipFromMoment({ start: 10, end: 40, hook: "" }, "1:1", null);

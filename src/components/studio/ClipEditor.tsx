@@ -39,7 +39,7 @@ interface Props {
   onSeek: (time: number) => void;
 }
 
-const DEFAULT_HOOK: Hook = { text: "", position: "top", duration: null };
+const DEFAULT_HOOK: Hook = { text: "", duration: null };
 /** Au-delà, on prévient : export plus long, et YouTube limite les Shorts à 3 minutes. */
 const LONG_CLIP_SECONDS = 180;
 
@@ -229,17 +229,33 @@ export default function ClipEditor({
             placeholder="Ex. : Personne ne vous dit ça avant de vous lancer"
             className="block w-full resize-none rounded-xl border border-line bg-raised/60 px-3 py-2.5 text-[15px] leading-snug text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent focus:bg-raised"
           />
+          {hook.ideas && hook.ideas.length > 1 && (
+            <div className="mt-2.5">
+              <p id="hook-ideas" className="mb-1.5 text-xs text-subtle">
+                Accroches proposées par l&apos;IA
+              </p>
+              <div role="group" aria-labelledby="hook-ideas" className="flex flex-wrap gap-1.5">
+                {hook.ideas.map((idea) => {
+                  const active = idea === hook.text;
+                  return (
+                    <button
+                      key={idea}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setHook({ text: idea })}
+                      className={`max-w-full rounded-lg border px-2.5 py-1.5 text-left text-[13px] leading-snug transition-colors ${
+                        active ? "border-accent bg-accent/10 text-fg" : "border-line text-muted hover:border-line-strong hover:text-fg"
+                      }`}
+                    >
+                      {idea}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {hook.text.trim() && (
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
-              <Segmented<Hook["position"]>
-                label="Position de l'accroche"
-                options={[
-                  { value: "top", label: "En haut" },
-                  { value: "center", label: "Au centre" },
-                ]}
-                value={hook.position}
-                onChange={(position) => setHook({ position })}
-              />
+            <div className="mt-2.5 space-y-2">
               <Segmented<"full" | "start">
                 label="Durée d'affichage de l'accroche"
                 options={[
@@ -249,6 +265,22 @@ export default function ClipEditor({
                 value={hook.duration === null ? "full" : "start"}
                 onChange={(v) => setHook({ duration: v === "full" ? null : 3 })}
               />
+              <p className="text-xs leading-snug text-subtle">
+                {hook.place ? (
+                  <>
+                    Déplacée à la souris.{" "}
+                    <button
+                      type="button"
+                      onClick={() => setHook({ place: undefined })}
+                      className="rounded font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
+                    >
+                      Replacer automatiquement
+                    </button>
+                  </>
+                ) : (
+                  "Placée automatiquement : sur la jonction webcam / écran en écran partagé, en haut sinon. Glissez-la dans l'aperçu pour la déplacer."
+                )}
+              </p>
             </div>
           )}
         </div>

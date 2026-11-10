@@ -15,6 +15,7 @@
  * sont recollés à l'affichage, sans modifier la transcription enregistrée.
  */
 import type { Clip, Hook, SubtitleCue, Subtitles } from "../edit-plan";
+import { emojiOnly } from "../emoji";
 import { CAM_FACE_BOTTOM_DEFAULT, SPLIT_SHARE, segmentIndexAt, TRANSITION_SECONDS } from "../montage/geometry";
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -147,14 +148,14 @@ export function splitHookLayout(clip: Clip, t: number): SplitHookLayout | null {
 }
 
 /**
- * Haut de l'accroche (pixels), pour un bloc de `total` pixels de haut.
- * - Habituellement : en haut (12 % de la hauteur) ou au centre, selon le réglage.
+ * Haut de l'accroche placée automatiquement (pixels), pour un bloc de `total` pixels de haut.
+ * - Habituellement : en haut (12 % de la hauteur ; 8 % en paysage).
  * - En écran partagé : centrée sur la jonction webcam / écran, et toujours SOUS le visage du
  *   streamer (jamais sur sa tête) ; transition douce avec la position habituelle.
  * Toujours centrée horizontalement (dessin). Les sous-titres ne sont pas concernés.
  */
-export function hookTop(total: number, W: number, H: number, position: Hook["position"], split: SplitHookLayout | null): number {
-  const usual = position === "center" ? (H - total) / 2 : H * (W < H ? 0.12 : 0.08);
+export function hookTop(total: number, W: number, H: number, split: SplitHookLayout | null): number {
+  const usual = H * (W < H ? 0.12 : 0.08);
   if (!split) return usual;
   const below = (split.faceBottom + HOOK_FACE_GAP) * H;
   const centered = split.sep * H - total / 2;
@@ -360,11 +361,19 @@ export function karaokeStates(words: { start: number; end: number }[], t: number
  * pour que les accroches déjà saisies ainsi s'affichent proprement.
  */
 export function parseHook(text: string): string[] {
-  return text
+  const tokens = text
     .trim()
     .split(/\s+/)
     .map((token) => token.replace(/\*/g, ""))
     .filter(Boolean);
+  // Un émoji reste collé au mot qui le précède (jamais seul en début de ligne).
+  const out: string[] = [];
+  for (const token of tokens) {
+    if (out.length && emojiOnly(token)) out[out.length - 1] += ` ${token}`;
+    else out.push(token);
+  }
+  if (out.length > 1 && emojiOnly(out[0])) out.splice(0, 2, `${out[0]} ${out[1]}`);
+  return out;
 }
 
 // ---------- Dessin ----------
@@ -379,15 +388,44 @@ function roundRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: 
   ctx.closePath();
 }
 
-/** Accroche : bandeau blanc arrondi (une ligne par bandeau, lignes jointes), texte noir. */
-function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, family: string, split: SplitHookLayout | null) {
+/** Mise en page de l'accroche : lignes, taille, et bloc occupé (pixels de l'image). */
+export interface HookLayout {
+  size: number;
+  lines: string[][];
+  widths: number[];
+  boxH: number;
+  space: number;
+  /** Centre horizontal du bloc. */
+  cx: number;
+  /** Bloc occupé par les bandeaux. */
+  rect: { x: number; y: number; w: number; h: number };
+}
+
+/** Marge que l'accroche garde avec les bords de l'image (part du petit côté). */
+const HOOK_EDGE_MARGIN = 0.02;
+/**
+ * Taille du texte de l'accroche (fraction du petit côté de l'image) et largeur maximale du
+ * bandeau (fraction de la largeur). Servent aussi à choisir une accroche qui tient à l'écran
+ * (`hookCharBudget`, lib/ai/hooks.ts).
+ */
+export const HOOK_TEXT_SIZE = 0.066;
+export const hookMaxWidth = (W: number, H: number) => W * (W < H ? 0.8 : 0.64);
+
+/**
+ * Mise en page de l'accroche sur une image W × H : même calcul pour le dessin (aperçu, export)
+ * et pour la saisie à la souris dans l'aperçu.
+ * - position choisie à la souris (`hook.place`) : le bloc y est centré ;
+ * - sinon automatique (`hookTop`) : en haut, ou sur la jonction en écran partagé.
+ * Le bloc reste toujours entièrement dans l'image.
+ */
+export function layoutHook(ctx: Ctx, W: number, H: number, hook: Hook, family: string, split: SplitHookLayout | null): HookLayout | null {
   const unit = Math.min(W, H);
   const words = parseHook(hook.text);
-  if (!words.length) return;
-  const maxW = W * (W < H ? 0.8 : 0.64);
+  if (!words.length) return null;
+  const maxW = hookMaxWidth(W, H);
 
   // Taille réduite si besoin : 4 lignes au plus, aucun mot plus large que le bandeau.
-  let size = unit * 0.066;
+  let size = unit * HOOK_TEXT_SIZE;
   let lines: string[][] = [];
   for (let attempt = 0; attempt < 6; attempt++) {
     ctx.font = `800 ${size}px ${family}`;
@@ -403,8 +441,22 @@ function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, fam
   const boxH = size * 1.4;
   const padX = size * 0.55;
   const total = lines.length * boxH;
-  const top = hookTop(total, W, H, hook.position, split);
   const widths = lines.map((l) => l.reduce((s, w, j) => s + ctx.measureText(w).width + (j ? space : 0), 0));
+  const blockW = Math.max(...widths) + padX * 2;
+  const m = unit * HOOK_EDGE_MARGIN;
+  const fit = (v: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
+  const cx = fit(hook.place ? hook.place.x * W : W / 2, blockW / 2 + m, W - blockW / 2 - m);
+  const top = fit(hook.place ? hook.place.y * H - total / 2 : hookTop(total, W, H, split), m, H - total - m);
+  return { size, lines, widths, boxH, space, cx, rect: { x: cx - blockW / 2, y: top, w: blockW, h: total } };
+}
+
+/** Accroche : bandeau blanc arrondi (une ligne par bandeau, lignes jointes), texte noir. */
+function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, family: string, split: SplitHookLayout | null) {
+  const layout = layoutHook(ctx, W, H, hook, family, split);
+  if (!layout) return;
+  const { size, lines, widths, boxH, space, cx, rect } = layout;
+  const padX = size * 0.55;
+  const top = rect.y;
 
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -413,7 +465,7 @@ function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, fam
   ctx.beginPath();
   lines.forEach((_, i) => {
     const w = widths[i] + padX * 2;
-    roundRectPath(ctx, (W - w) / 2, top + i * boxH - (i ? size * 0.02 : 0), w, boxH + (i ? size * 0.02 : 0), size * 0.32);
+    roundRectPath(ctx, cx - w / 2, top + i * boxH - (i ? size * 0.02 : 0), w, boxH + (i ? size * 0.02 : 0), size * 0.32);
   });
   ctx.shadowColor = "rgba(0, 0, 0, 0.28)";
   ctx.shadowBlur = size * 0.5;
@@ -426,7 +478,7 @@ function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, fam
   ctx.textBaseline = "middle";
   lines.forEach((line, i) => {
     const y = top + i * boxH + boxH / 2 + size * 0.03;
-    let x = (W - widths[i]) / 2;
+    let x = cx - widths[i] / 2;
     ctx.fillStyle = STYLE.hookText;
     for (const word of line) {
       ctx.fillText(word, x, y);
@@ -434,6 +486,86 @@ function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, fam
     }
   });
   ctx.restore();
+}
+
+/** Bloc de l'accroche affichée à l'instant `t` (pixels d'une image W × H), ou null si elle n'est pas visible. */
+export function hookRectAt(ctx: Ctx, W: number, H: number, clip: Clip, t: number, family: string) {
+  if (!clip.hook || hookOpacity(clip.hook, clip.start, clip.end, t) <= 0) return null;
+  return layoutHook(ctx, W, H, clip.hook, family, splitHookLayout(clip, t))?.rect ?? null;
+}
+
+// ---------- Repères pour placer l'accroche à la souris ----------
+
+/** Repère d'alignement : une ligne (pixels) sur laquelle le bord ou le centre du bloc s'aimante. */
+export interface HookGuide {
+  /** Position de la ligne : x pour un repère vertical, y pour un repère horizontal. */
+  at: number;
+  /** Partie du bloc alignée : début (gauche / haut), centre ou fin (droite / bas). */
+  anchor: "start" | "center" | "end";
+  /** Nom affiché pendant l'alignement (repères de l'écran partagé, sous-titres). */
+  label?: string;
+}
+
+/** Marge de sécurité horizontale (interface de TikTok, Reels, Shorts sur les côtés). */
+const SAFE_SIDE = 0.06;
+
+/**
+ * Repères disponibles à l'instant `t` pour une image W × H :
+ * - verticaux : centre de l'image, marges de sécurité gauche et droite ;
+ * - horizontaux : centre, haut habituel ; en écran partagé, la jonction webcam / écran (bloc
+ *   centré dessus, ou juste en dessous) et le bas du visage du streamer ; au-dessus des sous-titres.
+ */
+export function hookGuides(clip: Clip, t: number, W: number, H: number): { x: HookGuide[]; y: HookGuide[] } {
+  const x: HookGuide[] = [
+    { at: W / 2, anchor: "center" },
+    { at: W * SAFE_SIDE, anchor: "start", label: "Marge" },
+    { at: W * (1 - SAFE_SIDE), anchor: "end", label: "Marge" },
+  ];
+  const y: HookGuide[] = [
+    { at: H / 2, anchor: "center" },
+    { at: H * (W < H ? 0.12 : 0.08), anchor: "start", label: "Haut" },
+  ];
+  const split = splitHookLayout(clip, t);
+  if (split && split.weight >= 1) {
+    y.push({ at: split.sep * H, anchor: "center", label: "Jonction webcam / écran" });
+    y.push({ at: split.sep * H, anchor: "start", label: "Juste sous la webcam" });
+    const face = (split.faceBottom + HOOK_FACE_GAP) * H;
+    if (Math.abs(face - split.sep * H) > H * 0.01) y.push({ at: face, anchor: "start", label: "Sous le visage" });
+  }
+  if (clip.subtitles?.cues.length) {
+    // Sous-titres : centrés à 70 % (80 % en paysage), deux lignes au plus.
+    const unit = Math.min(W, H);
+    const lineH = unit * (clip.subtitles.style === "karaoke" ? 0.084 : 0.068) * 1.22;
+    y.push({ at: H * (W < H ? 0.7 : 0.8) - lineH - unit * 0.02, anchor: "end", label: "Au-dessus des sous-titres" });
+  }
+  return { x, y };
+}
+
+/**
+ * Aimantation : le bloc `rect` est recalé sur le repère le plus proche de chaque axe, s'il est à
+ * moins de `threshold` pixels. Renvoie le décalage à appliquer et les repères retenus.
+ */
+export function snapHook(
+  rect: { x: number; y: number; w: number; h: number },
+  guides: { x: HookGuide[]; y: HookGuide[] },
+  threshold: number,
+): { dx: number; dy: number; x: HookGuide | null; y: HookGuide | null } {
+  const pick = (list: HookGuide[], start: number, size: number) => {
+    let best: HookGuide | null = null;
+    let delta = 0;
+    for (const g of list) {
+      const p = g.anchor === "start" ? start : g.anchor === "center" ? start + size / 2 : start + size;
+      const d = g.at - p;
+      if (Math.abs(d) <= threshold && (!best || Math.abs(d) < Math.abs(delta))) {
+        best = g;
+        delta = d;
+      }
+    }
+    return { guide: best, delta };
+  };
+  const sx = pick(guides.x, rect.x, rect.w);
+  const sy = pick(guides.y, rect.y, rect.h);
+  return { dx: sx.delta, dy: sy.delta, x: sx.guide, y: sy.guide };
 }
 
 /** Sous-titres : texte blanc très gras cerné de noir, mot prononcé en pastille (karaoké). */
@@ -536,7 +668,10 @@ export async function loadOverlayFont(): Promise<string> {
   const css = getComputedStyle(document.documentElement);
   const captions = css.getPropertyValue("--font-captions").trim();
   const app = css.getPropertyValue("--font-jakarta").trim();
-  const family = [captions, app, "system-ui", "sans-serif"].filter(Boolean).join(", ");
+  // Polices d'émojis en dernier : couleur sur tous les systèmes (accroches avec émojis).
+  const family = [captions, app, "system-ui", "sans-serif", '"Apple Color Emoji"', '"Segoe UI Emoji"', '"Noto Color Emoji"']
+    .filter(Boolean)
+    .join(", ");
   try {
     await document.fonts.load(`800 40px ${family}`);
   } catch {

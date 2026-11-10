@@ -52,7 +52,18 @@ export interface Framing {
 /** Texte d'accroche affiché sur le clip. */
 export interface Hook {
   text: string;
-  position: "top" | "center";
+  /**
+   * Position choisie à la souris dans l'aperçu : centre du bloc, en fractions de la largeur et de
+   * la hauteur de l'image exportée. Absente = position automatique : sur la jonction webcam /
+   * écran en écran partagé, en haut sinon. (Les anciens projets ont aussi un champ « position »
+   * « en haut » / « au centre » : il n'est plus lu.)
+   */
+  place?: { x: number; y: number };
+  /**
+   * Accroches proposées par l'IA pour ce passage (de la meilleure à la moins bonne), pour en
+   * changer d'un clic dans l'éditeur.
+   */
+  ideas?: string[];
   /** Durée d'affichage depuis le début du clip, en secondes ; null = tout le clip. */
   duration: number | null;
 }
@@ -199,6 +210,10 @@ export function validateClip(clip: Clip, duration: number): string[] {
   }
   if (clip.hook && clip.hook.text.length > HOOK_MAX_LENGTH) {
     errors.push(`L'accroche ne doit pas dépasser ${HOOK_MAX_LENGTH} caractères.`);
+  }
+  const place = clip.hook?.place;
+  if (place && !(place.x >= 0 && place.x <= 1 && place.y >= 0 && place.y <= 1)) {
+    errors.push("La position de l'accroche doit être comprise entre 0 et 1.");
   }
   return errors;
 }

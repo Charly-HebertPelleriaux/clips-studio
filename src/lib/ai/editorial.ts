@@ -94,7 +94,7 @@ function firstAtOrAfter(words: TranscriptWord[], t: number): number {
 }
 
 /** Indices du premier et du dernier mot entièrement dans [start, end] (petite tolérance). */
-function wordRange(words: TranscriptWord[], start: number, end: number): [number, number] | null {
+export function wordRange(words: TranscriptWord[], start: number, end: number): [number, number] | null {
   const i0 = firstAtOrAfter(words, start - 0.2);
   let i1 = firstAtOrAfter(words, end + 0.3) - 1;
   while (i1 >= i0 && words[i1].end > end + 0.3) i1--;
@@ -103,7 +103,8 @@ function wordRange(words: TranscriptWord[], start: number, end: number): [number
 
 // ---------- Mesures ----------
 
-const bare = (s: string) =>
+/** Texte comparable : minuscules, sans accents ni ponctuation. */
+export const bare = (s: string) =>
   s
     .toLowerCase()
     .normalize("NFD")

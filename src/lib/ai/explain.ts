@@ -9,6 +9,7 @@
  * Points forts et faibles = critères notés haut / bas, défauts mesurés ou signalés.
  * Calcul pur (tests/explain.test.ts).
  */
+import { HOOK_ANGLES } from "./hooks";
 import type { TranscriptWord } from "./transcript";
 import { CRITERIA, describeMeasures, measure, measuredPenalties, sentenceEnds, type Measures, type Penalty } from "./editorial";
 import type { Moment } from "./moments";
@@ -73,8 +74,14 @@ export function explainMoment(moment: Moment, ctx: { words?: TranscriptWord[]; l
       if (v >= 8) strengths.push(`${c.label} : ${v}/10 (${tag})`);
       else if (v <= 4 && c.id !== "trends") weaknesses.push(`${c.label} : ${v}/10 (${tag})`);
     });
-    if (moment.hook) strengths.push(`Accroche citée mot pour mot : « ${moment.hook} »`);
-    else if (e.hookRejected) weaknesses.push("Accroche proposée écartée : ce n'était pas une citation exacte");
+    if (moment.hooks?.length) {
+      const angle = moment.hookAngle ? ` (${HOOK_ANGLES[moment.hookAngle].toLowerCase()})` : "";
+      strengths.push(
+        `Accroche rédigée par l'IA${angle} : « ${moment.hook} »` +
+          (moment.hookBasis ? `, fondée sur ce qui est dit : « ${moment.hookBasis} »` : ""),
+      );
+    } else if (moment.hook) strengths.push(`Accroche citée mot pour mot : « ${moment.hook} »`);
+    else if (e.hookRejected) weaknesses.push(`Accroche proposée écartée : ${e.hookIssues?.[0] ?? "ce n'était pas une citation exacte"}`);
     else weaknesses.push("Pas d'accroche tirée du passage");
     if (e.preselected) strengths.push("Repéré aussi par les mesures automatiques avant l'IA");
     for (const p of e.penalties) weaknesses.push(`${p.label} (−${p.points}, ${p.source === "mesure" ? "mesuré" : "estimé"})`);

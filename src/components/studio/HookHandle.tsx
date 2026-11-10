@@ -1,0 +1,179 @@
+"use client";
+
+/**
+ * Déplacement de l'accroche à la souris, directement sur l'aperçu, avec des repères qui
+ * aimantent le bloc (comme dans Canva) :
+ * - centre de l'image (vertical et horizontal), marges de sécurité, haut habituel ;
+ * - en écran partagé : jonction webcam / écran, juste sous la webcam, sous le visage ;
+ * - au-dessus des sous-titres.
+ * Alt (⌥) maintenu : déplacement libre, sans aimantation. Flèches : 1 pixel de l'export
+ * (Maj : 10 pixels). Échap pendant le déplacement : annule.
+ *
+ * Tout est calculé à la taille de l'export (`frameW` × `frameH`), puis affiché à l'échelle de
+ * l'aperçu : la position choisie est exactement celle de la vidéo exportée.
+ */
+import { useEffect, useRef, useState } from "react";
+import type { Clip } from "@/lib/edit-plan";
+import { hookGuides, hookRectAt, loadOverlayFont, snapHook, type HookGuide } from "@/lib/video/overlays";
+
+type Place = { x: number; y: number };
+type Box = { x: number; y: number; w: number; h: number };
+
+/** Distance d'aimantation, en pixels de l'écran. */
+const SNAP_PX = 6;
+/** Mouvement minimal avant de commencer à déplacer (un simple clic sélectionne). */
+const DRAG_START_PX = 3;
+
+export default function HookHandle({
+  clip,
+  time,
+  frameW,
+  frameH,
+  onPreview,
+  onCommit,
+}: {
+  clip: Clip;
+  time: number;
+  /** Taille de l'image exportée (pixels). */
+  frameW: number;
+  frameH: number;
+  /** Position affichée pendant le déplacement (null : position enregistrée). */
+  onPreview: (place: Place | null) => void;
+  /** Position définitive (fin du déplacement, flèches). */
+  onCommit: (place: Place) => void;
+}) {
+  const layerRef = useRef<HTMLDivElement>(null);
+  const [family, setFamily] = useState<string | null>(null);
+  const [scale, setScale] = useState(0);
+  const measure = useRef<CanvasRenderingContext2D | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; box: Box; moved: boolean } | null>(null);
+  const [live, setLive] = useState<{ box: Box; x: HookGuide | null; y: HookGuide | null } | null>(null);
+
+  useEffect(() => {
+    loadOverlayFont().then(setFamily);
+    measure.current = document.createElement("canvas").getContext("2d");
+  }, []);
+
+  // Échelle de l'aperçu par rapport à l'export.
+  useEffect(() => {
+    const el = layerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setScale(entry.contentRect.width / frameW));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [frameW]);
+
+  const t = Math.min(Math.max(time, clip.start), clip.end);
+  const ctx = measure.current;
+  const box = live?.box ?? (ctx && family ? hookRectAt(ctx, frameW, frameH, clip, t, family) : null);
+  const placeOf = (b: Box): Place => ({ x: (b.x + b.w / 2) / frameW, y: (b.y + b.h / 2) / frameH });
+
+  const moveTo = (b: Box, free: boolean) => {
+    const guides = hookGuides(clip, t, frameW, frameH);
+    const snap = free ? { dx: 0, dy: 0, x: null, y: null } : snapHook(b, guides, SNAP_PX / Math.max(scale, 1e-3));
+    // Le bloc reste dans l'image.
+    const next = {
+      ...b,
+      x: Math.min(frameW - b.w, Math.max(0, b.x + snap.dx)),
+      y: Math.min(frameH - b.h, Math.max(0, b.y + snap.dy)),
+    };
+    setLive({ box: next, x: snap.x, y: snap.y });
+    onPreview(placeOf(next));
+    return next;
+  };
+
+  const end = (commit: boolean) => {
+    const d = drag.current;
+    drag.current = null;
+    if (commit && d?.moved && live) onCommit(placeOf(live.box));
+    setLive(null);
+    onPreview(null);
+  };
+
+  // Échap annule le déplacement en cours.
+  useEffect(() => {
+    if (!live) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && drag.current) {
+        e.preventDefault();
+        end(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const css = (b: Box) => ({ left: b.x * scale, top: b.y * scale, width: b.w * scale, height: b.h * scale });
+  const pct = (v: number) => `${(v * 100).toFixed(1).replace(".", ",")} %`;
+
+  return (
+    <div ref={layerRef} className="pointer-events-none absolute inset-0 z-10">
+      {/* Repères retenus : lignes sur toute l'image (leur nom s'affiche au-dessus de l'accroche). */}
+      {live?.x && <span aria-hidden="true" className="absolute inset-y-0 w-px bg-accent" style={{ left: live.x.at * scale }} />}
+      {live?.y && <span aria-hidden="true" className="absolute inset-x-0 h-px bg-accent" style={{ top: live.y.at * scale }} />}
+
+      {box && scale > 0 && (
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Accroche : glisser pour la déplacer, flèches pour l'ajuster au pixel près"
+          title="Glisser pour déplacer · Alt : sans aimantation · flèches : au pixel près"
+          className={`group pointer-events-auto absolute cursor-move rounded-[10px] outline-offset-4 transition-[outline-color] ${
+            live ? "outline-2 outline-accent" : "outline-1 outline-transparent hover:outline-white/80 focus-visible:outline-2 focus-visible:outline-accent"
+          }`}
+          style={{ ...css(box), outlineStyle: live ? "solid" : "dashed", touchAction: "none" }}
+          onPointerDown={(e) => {
+            if (e.button !== 0 || !box) return;
+            // Ne déplace pas le cadrage de la vidéo en dessous.
+            e.stopPropagation();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            e.currentTarget.focus();
+            drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, box, moved: false };
+          }}
+          onPointerMove={(e) => {
+            const d = drag.current;
+            if (!d || d.id !== e.pointerId) return;
+            const dx = e.clientX - d.x;
+            const dy = e.clientY - d.y;
+            if (!d.moved && Math.hypot(dx, dy) < DRAG_START_PX) return;
+            d.moved = true;
+            moveTo({ ...d.box, x: d.box.x + dx / scale, y: d.box.y + dy / scale }, e.altKey);
+          }}
+          onPointerUp={(e) => {
+            if (drag.current?.id === e.pointerId) end(true);
+          }}
+          onPointerCancel={() => end(false)}
+          onKeyDown={(e) => {
+            const step = e.shiftKey ? 10 : 1;
+            const delta = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+            if (!delta || !box) return;
+            // Les flèches déplacent l'accroche, pas la tête de lecture.
+            e.preventDefault();
+            e.stopPropagation();
+            const next = {
+              ...box,
+              x: Math.min(frameW - box.w, Math.max(0, box.x + delta[0])),
+              y: Math.min(frameH - box.h, Math.max(0, box.y + delta[1])),
+            };
+            onCommit(placeOf(next));
+          }}
+        >
+          {live && (
+            <span
+              role="status"
+              className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white"
+            >
+              {pct(placeOf(live.box).x)} · {pct(placeOf(live.box).y)}
+              {[live.y?.label, live.x?.label].filter(Boolean).map((label) => (
+                <span key={label} className="ml-1.5 rounded bg-accent px-1 text-on-accent">
+                  {label}
+                </span>
+              ))}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+

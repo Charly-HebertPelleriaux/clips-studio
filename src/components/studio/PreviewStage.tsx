@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { clamp, type Clip } from "@/lib/edit-plan";
+import { ASPECT_RATIOS, clamp, type Clip, type Hook } from "@/lib/edit-plan";
 import { computeCrop, cropFractions } from "@/lib/video/crop";
 import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
 import type { VideoInfo } from "@/lib/video/probe";
+import { withHookPlace } from "./CompositionStage";
+import HookHandle from "./HookHandle";
 
 type Position = { x: number; y: number };
 
@@ -18,6 +20,8 @@ interface Props {
   time: number;
   videoRef: RefObject<HTMLVideoElement | null>;
   onPlayingChange: (playing: boolean) => void;
+  /** Accroche déplacée à la souris (centre du bloc, fractions de l'image exportée). */
+  onHookPlace: (place: NonNullable<Hook["place"]>) => void;
 }
 
 /**
@@ -34,8 +38,10 @@ export default function PreviewStage({
   time,
   videoRef,
   onPlayingChange,
+  onHookPlace,
 }: Props) {
   const aspect = clip.aspect;
+  const [preview, setPreview] = useState<Hook["place"] | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; start: Position } | null>(null);
 
@@ -106,13 +112,28 @@ export default function PreviewStage({
           <span className="absolute inset-x-0 top-1/3 h-px bg-white/15" />
           <span className="absolute inset-x-0 top-2/3 h-px bg-white/15" />
         </span>
-        <OverlayCanvas clip={clip} time={time} />
+        <OverlayCanvas clip={withHookPlace(clip, preview)} time={time} />
+        <HookHandle
+          clip={clip}
+          time={time}
+          frameW={exportSize(aspect).w}
+          frameH={exportSize(aspect).h}
+          onPreview={setPreview}
+          onCommit={onHookPlace}
+        />
         <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
           {aspect}
         </span>
       </div>
     </div>
   );
+}
+
+/** Taille de l'image exportée pour ce format (le grand côté à 1920 pixels) : l'accroche y est placée au pixel près. */
+function exportSize(aspect: Clip["aspect"]): { w: number; h: number } {
+  const r = ASPECT_RATIOS[aspect];
+  const ratio = r.w / r.h;
+  return ratio >= 1 ? { w: 1920, h: Math.round(1920 / ratio) } : { w: Math.round(1920 * ratio), h: 1920 };
 }
 
 /** Calque de l'aperçu : accroche et sous-titres, dessinés par la même fonction que l'export. */

@@ -31,7 +31,7 @@ function testClip(start: number, end: number, composition: Composition, overlays
   if (!overlays) return clip;
   return {
     ...clip,
-    hook: { text: "Il ne s'attendait pas du tout à ça", position: "top", duration: null },
+    hook: { text: "Il ne s'attendait pas du tout à ça", duration: null },
     subtitles: {
       style: "karaoke",
       cues: [{ start, end, text: "regardez bien ce qui va se passer maintenant" }],

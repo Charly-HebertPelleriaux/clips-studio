@@ -30,6 +30,7 @@ import {
   type FormatId,
   type Penalty,
 } from "./editorial";
+import { parseHookPlan, pickHook, type HookAngle } from "./hooks";
 import { buildCues, type TranscriptWord } from "./transcript";
 
 export interface Moment {
@@ -39,8 +40,17 @@ export interface Moment {
   score: number;
   title: string;
   reason: string;
-  /** Accroche proposée pour l'écran : citation exacte du passage (vérifiée), ou vide. */
+  /**
+   * Accroche proposée pour l'écran, ou vide : rédigée par l'IA et contrôlée (`hooks`, choisie pour
+   * tenir en 9:16), sinon citation exacte du passage (analyses plus anciennes, ou repli).
+   */
   hook: string;
+  /** Accroches rédigées par l'IA et contrôlées, émojis compris, de la meilleure à la moins bonne. */
+  hooks?: string[];
+  /** Angle de l'accroche (curiosité, surprise…). */
+  hookAngle?: HookAngle;
+  /** Phrase du passage sur laquelle repose l'accroche. */
+  hookBasis?: string;
   /** Analyse éditoriale (absente des analyses faites avant le moteur éditorial). */
   editorial?: Editorial;
   /** « sound » : passage choisi d'après l'intensité du son (vidéo sans parole exploitable). */
@@ -62,8 +72,10 @@ export interface Editorial {
   progression: string;
   /** Passages à retirer suggérés par l'IA (pas encore appliqués automatiquement). */
   cuts: { start: number; end: number; reason: string }[];
-  /** L'accroche proposée n'était pas une citation exacte : elle a été écartée. */
+  /** Aucune accroche proposée n'a été retenue (voir `hookIssues`). */
   hookRejected: boolean;
+  /** Pourquoi des accroches proposées ont été écartées (chiffre ou nom inventé, formule creuse…). */
+  hookIssues?: string[];
   /** Le passage provient des candidats mesurés (préclassement). */
   preselected: boolean;
 }
@@ -182,6 +194,8 @@ export interface EditorialContext {
   loudness?: Loudness;
   /** Candidats envoyés à l'IA (pour savoir si un passage en provient). */
   candidates?: { id: string; start: number; end: number }[];
+  /** Noms et références relevés dans la vidéo (une accroche peut les citer). */
+  known?: string[];
 }
 
 /**
@@ -212,9 +226,24 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
 
     const measures = measure(words, ends, start, end, loudness);
     if (!measures) continue;
+    // Accroche : rédigée par l'IA et contrôlée (hookPlan) ; sinon citation exacte (ancienne
+    // fonction serveur, ou repli sur la phrase d'appui quand aucune formulation n'est retenue).
+    const plan = parseHookPlan(m.hookPlan, { words, start, end, known: ctx.known });
     const quote = clean(m.hook, 160);
-    const hook = quote ? verifyQuote(quote, words, start, end) : null;
-    const base = { start, end, title: clean(m.title, 80), hook: hook ? hook.slice(0, 120) : "" };
+    const verified = quote ? verifyQuote(quote, words, start, end) : null;
+    const fallback = plan ? (plan.exact && plan.basis.split(" ").length <= 14 ? plan.basis : "") : (verified ?? "");
+    const hooks = plan?.hooks ?? [];
+    const base = {
+      start,
+      end,
+      title: clean(m.title, 80),
+      hook: (hooks.length ? pickHook(hooks, "9:16") : fallback).slice(0, 120),
+      ...(hooks.length ? { hooks } : {}),
+      ...(hooks.length && plan?.angle ? { hookAngle: plan.angle } : {}),
+      ...(hooks.length && plan?.basis ? { hookBasis: plan.basis } : {}),
+    };
+    const hookRejected = plan ? hooks.length === 0 : Boolean(quote) && !verified;
+    const hookIssues = plan ? plan.issues : hookRejected ? ["ce n'était pas une citation exacte"] : [];
 
     const scores = m.scores as Record<string, unknown> | undefined;
     if (!scores || typeof scores !== "object") {
@@ -273,7 +302,8 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
         measured: describeMeasures(measures),
         progression: clean(m.progression, 240),
         cuts,
-        hookRejected: Boolean(quote) && !hook,
+        hookRejected,
+        ...(hookIssues.length ? { hookIssues } : {}),
         preselected: Boolean(ctx.candidates?.some((c) => Math.abs(c.start - start) < 2 && Math.abs(c.end - end) < 3)),
       },
     });
@@ -362,6 +392,7 @@ export async function findMoments(
     throw new MomentsError("Le service d'analyse est indisponible pour le moment (surcharge ou panne). Réessayez dans quelques minutes.");
   }
   if (!res.ok) throw new MomentsError(data.error ?? `L'analyse a échoué (${res.status}).`);
+  const video = parseInsight(data.video);
   const moments = buildEditorialMoments(data.moments ?? [], {
     words,
     duration: options.duration,
@@ -369,6 +400,7 @@ export async function findMoments(
     count,
     loudness: options.loudness,
     candidates,
+    known: video ? [video.topic, ...video.references] : [],
   });
-  return { moments, video: parseInsight(data.video) };
+  return { moments, video };
 }
