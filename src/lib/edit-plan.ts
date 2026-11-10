@@ -76,17 +76,78 @@ export interface Subtitles {
   cues: SubtitleCue[];
 }
 
+/**
+ * Montage automatique : composition de l'image 9:16, qui peut changer au fil du clip.
+ * - full : plein écran, cadre 9:16 qui suit le sujet ;
+ * - square : zone carrée de la source, centrée, sur un fond flouté tiré de la vidéo ;
+ * - fit : image source entière, à pleine largeur, sur fond flouté (tout reste visible) ;
+ * - split : webcam en haut, écran (jeu, logiciel) en bas.
+ */
+export type CompositionMode = "full" | "square" | "fit" | "split";
+
+/** Zone de la source, en fractions de sa largeur et de sa hauteur (0 à 1). */
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface CompositionSegment {
+  /** Instants, en secondes depuis le début de la vidéo source. */
+  start: number;
+  end: number;
+  mode: CompositionMode;
+  /** Zone principale : cadre (plein écran, carré) ou écran (bas de l'écran partagé). */
+  main: Rect;
+  /** Écran partagé : zone de la webcam, montrée en haut. */
+  cam?: Rect;
+  /** Écran partagé : part de la hauteur donnée à la webcam (0,3 à 0,5). */
+  camShare?: number;
+  /** Plein écran ou carré : centre du cadre au fil du temps (suivi du sujet). */
+  track?: { t: number; x: number; y: number }[];
+  /** Pourquoi cette composition (affiché dans l'éditeur). */
+  reason: string;
+}
+
+/** Nature de la vidéo, déduite de l'analyse. */
+export type ContentKind = "vertical" | "live-webcam" | "screen" | "podcast" | "interview" | "classic";
+
+export interface Composition {
+  version: 1;
+  kind: ContentKind;
+  segments: CompositionSegment[];
+  /** Calculée par le moteur (true) ou modifiée à la main dans l'éditeur (false). */
+  auto: boolean;
+  /**
+   * Webcam repérée (zone montrée en haut de l'écran partagé), même si le moteur n'a pas choisi
+   * l'écran partagé : permet de l'activer à la main.
+   */
+  cam?: Rect;
+  /**
+   * Bas du visage du streamer dans cette zone (0 = haut de la zone, 1 = bas), au plus bas
+   * pendant le clip : l'accroche est placée en dessous.
+   */
+  camFaceBottom?: number;
+}
+
 export interface Clip {
   id: string;
   /** Début, en secondes depuis le début de la vidéo source. */
   start: number;
   /** Fin, en secondes. */
   end: number;
+  /** Toujours 9:16 pour les nouveaux clips (format de sortie unique). */
   aspect: AspectRatio;
   framing: Framing;
   hook?: Hook;
   /** Rempli par la transcription (phase 4). */
   subtitles?: Subtitles;
+  /**
+   * Montage automatique. Absent : pas encore calculé (il le sera automatiquement) ;
+   * null : l'utilisateur a choisi le recadrage simple.
+   */
+  composition?: Composition | null;
 }
 
 export const HOOK_MAX_LENGTH = 120;
@@ -196,10 +257,26 @@ export function removeKeyframe(framing: Framing, t: number): Framing {
   return { ...framing, keyframes: keys };
 }
 
+/**
+ * Le montage automatique de ce clip est-il à (re)calculer ?
+ * - jamais calculé (composition absente ; null = recadrage simple choisi : on n'y touche pas) ;
+ * - calculé automatiquement pour d'autres bornes (le clip a été raccourci ou allongé).
+ * Un montage modifié à la main n'est jamais remplacé.
+ */
+export function needsAutoMontage(clip: Clip): boolean {
+  const c = clip.composition;
+  if (c === undefined) return true;
+  if (c === null || !c.auto || !c.segments.length) return false;
+  const first = c.segments[0].start;
+  const last = c.segments[c.segments.length - 1].end;
+  return Math.abs(first - clip.start) > 0.05 || Math.abs(last - clip.end) > 0.05;
+}
+
 /** Le clip a-t-il besoin du rendu image par image (accroche, sous-titres, cadrage animé) ? */
 export function needsCompositing(clip: Clip): boolean {
   return Boolean(
-    (clip.hook && clip.hook.text.trim()) ||
+    (clip.composition && clip.composition.segments.length > 0) ||
+      (clip.hook && clip.hook.text.trim()) ||
       (clip.subtitles && clip.subtitles.cues.length > 0) ||
       (clip.framing.keyframes && clip.framing.keyframes.length > 0),
   );

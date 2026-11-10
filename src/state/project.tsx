@@ -30,6 +30,7 @@ import {
   validateClip,
   overlapError,
   freeSlot,
+  needsAutoMontage,
   type AspectRatio,
   type Clip,
   EXPORT_RESOLUTION,
@@ -38,6 +39,7 @@ import type { LanguageChoice } from "@/lib/languages";
 import type { VideoInfo } from "@/lib/video/probe";
 import { keepScreenAwake } from "@/lib/video/capabilities";
 import { ExportError, exportClip } from "@/lib/video/export-clip";
+import { autoMontage } from "@/lib/montage/engine";
 import { recordClipExported } from "@/lib/visit-history";
 import { useAuth } from "@/state/auth";
 import { deleteProjects, fetchProjects, saveProjects } from "@/lib/cloud-projects";
@@ -130,6 +132,7 @@ type Action =
   | { type: "addDraft" }
   | { type: "addClip"; clip: Clip; select?: boolean }
   | { type: "removeClip"; id: string }
+  | { type: "setComposition"; id: string; composition: Clip["composition"] }
   | { type: "select"; id: string | null }
   | { type: "setExport"; id: string; state: ExportState | null };
 
@@ -159,8 +162,11 @@ function reducer(state: ProjectState, action: Action): ProjectState {
       const d = action.source.info.duration;
       const r = action.restore;
       // Fichier déjà connu de l'historique : on restaure ses extraits et réglages.
-      const aspect = r?.defaultAspect ?? state.defaultAspect;
-      const clips = r ? r.clips.filter((c) => c.end <= d + 0.001) : [];
+      // Format de sortie unique : 9:16 (les anciens clips 1:1 ou 16:9 passent en 9:16).
+      const aspect: AspectRatio = "9:16";
+      const clips = r
+        ? r.clips.filter((c) => c.end <= d + 0.001).map((c) => (c.aspect === "9:16" ? c : { ...c, aspect }))
+        : [];
       return {
         ...state,
         source: action.source,
@@ -237,6 +243,14 @@ function reducer(state: ProjectState, action: Action): ProjectState {
       next.framing = { mode: draft.framing.mode, x: draft.framing.x, y: draft.framing.y };
       return { ...state, clips: [...state.clips, draft], draft: next };
     }
+    case "setComposition":
+      // Montage automatique ajouté à un extrait existant (sortie 9:16).
+      return {
+        ...state,
+        clips: state.clips.map((c) =>
+          c.id === action.id ? { ...c, aspect: "9:16" as const, composition: action.composition } : c,
+        ),
+      };
     case "removeClip":
       return {
         ...state,
@@ -272,6 +286,8 @@ interface ProjectContextValue {
   /** Ajoute un extrait déjà réglé (ex. : un moment proposé par l'IA), refusé s'il en chevauche un autre. */
   addClip: (clip: Clip, options?: { select?: boolean }) => void;
   removeClip: (id: string) => void;
+  /** Montage automatique d'un extrait de la liste (sans changer l'extrait sélectionné). */
+  setComposition: (id: string, composition: Clip["composition"]) => void;
   select: (id: string | null) => void;
   /** Exporte un clip ; renvoie l'état final. */
   exportOne: (id: string) => Promise<ExportState | null>;
@@ -555,7 +571,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const exportOne = useCallback(async (id: string): Promise<ExportState | null> => {
     const { source, clips } = stateRef.current;
     const index = clips.findIndex((c) => c.id === id);
-    const clip = clips[index];
+    let clip = clips[index];
     if (!source || !clip) return null;
     // Export réservé aux comptes (la page Exporter est déjà gardée ; ceci couvre tout autre appel).
     if (!userIdRef.current) {
@@ -569,6 +585,22 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
     let result: ExportState;
     try {
+      // Montage automatique pas encore prêt (export lancé juste après la création de l'extrait) :
+      // on l'attend, pour exporter le clip tel qu'il apparaît dans l'aperçu.
+      if (needsAutoMontage(clip)) {
+        try {
+          const m = await autoMontage(source.file, clip.start, clip.end, { signal: controller.signal });
+          const now = stateRef.current.clips.find((c) => c.id === id);
+          if (now && needsAutoMontage(now)) {
+            dispatch({ type: "setComposition", id, composition: m.composition });
+            clip = { ...now, aspect: "9:16", composition: m.composition };
+          } else if (now) clip = now;
+        } catch (e) {
+          if (controller.signal.aborted) throw new ExportError("Export annulé.");
+          // Montage impossible : export en recadrage simple plutôt que pas d'export du tout.
+          console.error(e);
+        }
+      }
       const r = await exportClip({
         file: source.file,
         clip,
@@ -663,6 +695,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       addDraft: () => dispatch({ type: "addDraft" }),
       addClip: (clip: Clip, options?: { select?: boolean }) => dispatch({ type: "addClip", clip, select: options?.select }),
       removeClip,
+      setComposition: (id, composition) => dispatch({ type: "setComposition", id, composition }),
       select: (id) => dispatch({ type: "select", id }),
       exportOne,
       exportAll,

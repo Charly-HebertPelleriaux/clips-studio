@@ -7,16 +7,15 @@ import { SHORTCUTS, withShortcut } from "@/lib/shortcuts";
 import { useIsMac } from "@/state/useShortcuts";
 import Segmented from "@/components/ui/Segmented";
 import AutoFraming from "./AutoFraming";
+import MontagePanel from "./MontagePanel";
 import SubtitlesPanel from "./SubtitlesPanel";
 import {
   addKeyframe,
-  ASPECT_RATIOS,
   clamp,
   framingAt,
   HOOK_MAX_LENGTH,
   removeKeyframe,
   setFramingAt,
-  type AspectRatio,
   type Clip,
   type Hook,
 } from "@/lib/edit-plan";
@@ -44,7 +43,7 @@ const DEFAULT_HOOK: Hook = { text: "", position: "top", duration: null };
 /** Au-delà, on prévient : export plus long, et YouTube limite les Shorts à 3 minutes. */
 const LONG_CLIP_SECONDS = 180;
 
-/** Réglages de l'extrait actif : début, fin, format, cadrage. */
+/** Réglages de l'extrait actif : début, fin, montage automatique ou cadrage, accroche, sous-titres. */
 export default function ClipEditor({
   clip,
   clipNumber,
@@ -113,20 +112,10 @@ export default function ClipEditor({
           </p>
         )}
 
-        <div>
-          <p className={`mb-2 ${fieldLabel}`}>Format</p>
-          <Segmented<AspectRatio>
-            label="Format du clip"
-            options={(Object.keys(ASPECT_RATIOS) as AspectRatio[]).map((a) => ({
-              value: a,
-              label: a,
-              hint: ASPECT_RATIOS[a].hint,
-            }))}
-            value={clip.aspect}
-            onChange={(aspect) => onChange({ aspect })}
-          />
-        </div>
+        <MontagePanel clip={clip} info={info} time={time} onChange={onChange} onSeek={onSeek} />
 
+        {/* Recadrage simple (réglé à la main) : seulement sans montage automatique. */}
+        {!clip.composition && (
         <div>
           <p className={`mb-2 ${fieldLabel}`}>Cadrage</p>
           <div className="space-y-1">
@@ -221,6 +210,7 @@ export default function ClipEditor({
             </>
           )}
         </div>
+        )}
 
         <div>
           <label htmlFor="hook-text" className={`mb-2 flex items-baseline justify-between ${fieldLabel}`}>

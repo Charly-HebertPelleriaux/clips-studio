@@ -7,7 +7,7 @@
  */
 import { useCallback } from "react";
 import type { Moment } from "@/lib/ai/moments";
-import { overlapError, validateClip, type Clip } from "@/lib/edit-plan";
+import { overlapError, validateClip, type Clip, type Composition } from "@/lib/edit-plan";
 import { clipFromMoment, momentAction } from "@/lib/journey";
 import { useProject } from "./project";
 import { useTranscript } from "./transcript";
@@ -40,13 +40,14 @@ export function useMomentClips() {
    * ne peut pas devenir un extrait). `select` : l'ouvrir dans le montage.
    */
   const ensureClip = useCallback(
-    (m: Moment, options: { select?: boolean } = {}): string | null => {
+    (m: Moment, options: { select?: boolean; composition?: Composition | null } = {}): string | null => {
       const action = momentAction(m, state.clips);
       if (action.kind !== "create") {
         if (options.select) select(action.clipId);
         return action.clipId;
       }
       const clip = clipFromMoment(m, aspect, cues);
+      if (options.composition) clip.composition = options.composition;
       const duration = state.source?.info.duration ?? 0;
       if (validateClip(clip, duration).length > 0 || overlapError(clip, state.clips)) return null;
       addClip(clip, { select: options.select });

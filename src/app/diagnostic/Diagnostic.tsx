@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { button } from "@/components/ui/button";
+import MontageLab from "./MontageLab";
 
 /**
  * Diagnostic : teste directement les encodeurs du navigateur (WebCodecs).
@@ -102,7 +103,7 @@ export default function Diagnostic() {
   const report = lines.map((l) => `${l.test} : ${l.result}`).join("\n");
 
   return (
-    <main data-theme="dark" className="mx-auto min-h-screen w-full max-w-3xl bg-canvas px-4 py-10 text-fg sm:px-6">
+    <main data-theme="dark" className="mx-auto min-h-screen w-full max-w-5xl bg-canvas px-4 py-10 text-fg sm:px-6">
       <h1 className="font-display text-2xl font-bold tracking-tight">Diagnostic du navigateur</h1>
       <p className="mt-2 text-sm text-muted">
         Ce que ce navigateur sait encoder pour l&apos;export. Rien n&apos;est envoyé : copiez le rapport et collez-le
@@ -134,6 +135,7 @@ export default function Diagnostic() {
         </tbody>
       </table>
       <textarea readOnly value={report} rows={6} aria-label="Rapport" className="mt-6 w-full rounded-xl border border-line bg-raised/60 p-3 text-xs text-muted" />
+      <MontageLab />
     </main>
   );
 }

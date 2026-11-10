@@ -1,0 +1,358 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { FaceBox } from "../src/lib/ai/faces";
+import type { Composition } from "../src/lib/edit-plan";
+import { analyze, findWebcam, GRID_COLS, GRID_ROWS, type Observation } from "../src/lib/montage/analyze";
+import { decide, MONTAGE, readability, trackPoints } from "../src/lib/montage/decide";
+import { fitAspect, largestWindow, mainRectAt, segmentIndexAt, trackCenter } from "../src/lib/montage/geometry";
+import type { Loudness } from "../src/lib/video/loudness";
+
+const face = (cx: number, cy: number, h: number, ratio = 1080 / 1920): FaceBox => ({ cx, cy, h, w: h * ratio, score: 0.9 });
+
+/** Mouvement : forte activité dans la zone [x0, x1] × [y0, y1], faible ailleurs. */
+function motionIn(x0: number, x1: number, y0 = 0, y1 = 1, strong = 0.08, weak = 0.002): number[] {
+  const out: number[] = [];
+  for (let r = 0; r < GRID_ROWS; r++)
+    for (let c = 0; c < GRID_COLS; c++) {
+      const cx = (c + 0.5) / GRID_COLS;
+      const cy = (r + 0.5) / GRID_ROWS;
+      out.push(cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1 ? strong : weak);
+    }
+  return out;
+}
+
+/** Observations à 3 images/s sur [0, duration[. */
+function observe(duration: number, at: (t: number, i: number) => Partial<Observation>): Observation[] {
+  const out: Observation[] = [];
+  for (let i = 0, t = 0; t < duration; i++, t = i / 3) out.push({ t, faces: [], motion: motionIn(0, 0, 0, 0, 0, 0), diff: 0.02, ...at(t, i) });
+  return out;
+}
+
+/** Volume : voix normale (-26 dB), pics aux instants donnés (-12 dB). */
+function voice(duration: number, peaks: [number, number][] = []): Loudness {
+  const db: number[] = [];
+  for (let t = 0; t < duration; t += 0.5) db.push(peaks.some(([a, b]) => t >= a && t < b) ? -12 : -26);
+  return { step: 0.5, db };
+}
+
+function checkTimeline(c: Composition, start: number, end: number) {
+  assert.equal(c.segments[0].start, start, "commence au début du clip");
+  assert.equal(c.segments.at(-1)!.end, end, "finit à la fin du clip");
+  for (let i = 1; i < c.segments.length; i++) {
+    assert.equal(c.segments[i].start, c.segments[i - 1].end, "plans contigus");
+    assert.notEqual(c.segments[i].mode, c.segments[i - 1].mode, "deux plans voisins diffèrent");
+  }
+  for (const s of c.segments) {
+    if (c.segments.length > 1) assert.ok(s.end - s.start >= MONTAGE.minSegment - 1e-6, `plan de ${(s.end - s.start).toFixed(2)} s trop court`);
+    for (const r of [s.main, s.cam].filter(Boolean)) {
+      assert.ok(r!.x >= -1e-9 && r!.y >= -1e-9 && r!.x + r!.w <= 1 + 1e-9 && r!.y + r!.h <= 1 + 1e-9, "cadre dans l'image");
+    }
+  }
+}
+
+// ---------- 1. Live avec webcam et jeu ----------
+test("live webcam + jeu : webcam repérée, écran partagé, gros plan sur la réaction", () => {
+  const cam = face(0.1, 0.84, 0.09);
+  const obs = observe(30, () => ({ faces: [cam], motion: motionIn(0.25, 1, 0, 0.75) }));
+  const traits = analyze(obs, 1920, 1080, voice(30, [[14, 17]]));
+  assert.equal(traits.kind, "live-webcam");
+  const c0 = traits.cam!;
+  assert.ok(c0.x <= 0.1 && c0.x + c0.w >= 0.1 && c0.y <= 0.84 - 0.045 && c0.y + c0.h >= 0.84 + 0.045, "le cadre contient le visage");
+  assert.ok(c0.h <= 0.09 * 2.7 && Math.abs((c0.w * 1920) / (c0.h * 1080) - 4 / 3) < 0.01, "cadre serré (tête et épaules, 4:3) : il ne déborde pas sur le jeu");
+  const { composition: c, summary } = decide(traits, 0, 30);
+  checkTimeline(c, 0, 30);
+  assert.ok(c.segments.some((s) => s.mode === "split"), "écran partagé utilisé");
+  const close = c.segments.find((s) => s.mode === "full");
+  assert.ok(close && close.start >= 12 && close.start <= 15, `gros plan au moment de la réaction (${close?.start})`);
+  assert.equal(close!.reason, "Gros plan sur le visage : réaction forte");
+  assert.ok(summary.switches <= 3, "changements justifiés seulement");
+  const split = c.segments.find((s) => s.mode === "split")!;
+  assert.ok(split.cam && split.camShare, "zone webcam et proportion");
+  assert.ok(split.main.x >= c0.x + c0.w - 1e-9, "le cadre du jeu évite l'incrustation (pas de streamer en double)");
+});
+
+// ---------- 2. Live sans webcam ----------
+test("live sans webcam (écran, jeu) : pas d'écran partagé, image large", () => {
+  const obs = observe(20, (t) => ({ motion: motionIn(0, 1, 0, 1, 0.06) }));
+  const traits = analyze(obs, 1920, 1080);
+  assert.equal(traits.kind, "screen");
+  const { composition: c } = decide(traits, 0, 20);
+  checkTimeline(c, 0, 20);
+  assert.ok(c.segments.every((s) => s.mode !== "split"));
+  assert.ok(c.segments.every((s) => s.mode === "fit" || s.mode === "square"), c.segments.map((s) => s.mode).join(","));
+});
+
+// ---------- 3. Podcast à deux ----------
+test("podcast à deux : les deux intervenants restent à l'image", () => {
+  const obs = observe(20, () => ({ faces: [face(0.33, 0.42, 0.24), face(0.67, 0.44, 0.23)], motion: motionIn(0.2, 0.8, 0.2, 0.7, 0.02) }));
+  const traits = analyze(obs, 1920, 1080);
+  assert.equal(traits.kind, "podcast");
+  const { composition: c, steps } = decide(traits, 0, 20);
+  checkTimeline(c, 0, 20);
+  for (const s of steps) assert.ok((s.scores[s.chosen]?.visible ?? 0) > 0.9, `${s.chosen} garde les deux visages`);
+});
+
+// ---------- 4. Interview ----------
+test("interview (un visage) : plein écran qui suit le visage sans trembler", () => {
+  const obs = observe(20, (t) => ({
+    faces: [face(t < 10 ? 0.45 : 0.62, 0.4, 0.3)], // la personne se décale à 10 s
+    motion: motionIn(0.35, 0.75, 0.2, 0.7, 0.03),
+  }));
+  const traits = analyze(obs, 1920, 1080);
+  assert.equal(traits.kind, "interview");
+  const { composition: c } = decide(traits, 0, 20);
+  checkTimeline(c, 0, 20);
+  assert.equal(c.segments.length, 1, "un seul plan");
+  assert.equal(c.segments[0].mode, "full");
+  const before = mainRectAt(c.segments[0], 5);
+  const after = mainRectAt(c.segments[0], 15);
+  assert.ok(after.x > before.x, "le cadre suit la personne");
+  const x = (t: number) => mainRectAt(c.segments[0], t).x;
+  assert.equal(x(2), x(8), "pas de tremblement tant qu'elle ne bouge pas");
+});
+
+// ---------- 5. Vidéo classique 16:9 ----------
+test("vidéo classique : changements de composition sur les changements de plan", () => {
+  // 0–8 s : plan large sans visage (action sur toute la largeur) ; 8–16 s : visage en gros plan.
+  const obs = observe(16, (t, i) => ({
+    faces: t >= 8 ? [face(0.5, 0.4, 0.32)] : [],
+    motion: t >= 8 ? motionIn(0.35, 0.65, 0.1, 0.7, 0.03) : motionIn(0, 1, 0.2, 0.9, 0.05),
+    diff: Math.abs(t - 8) < 0.2 ? 0.6 : 0.02,
+  }));
+  const traits = analyze(obs, 1920, 1080);
+  const { composition: c } = decide(traits, 0, 16);
+  checkTimeline(c, 0, 16);
+  assert.ok(c.segments.length >= 2, c.segments.map((s) => s.mode).join(","));
+  assert.ok(Math.abs(c.segments[1].start - 8) <= 0.5, `changement au plan (${c.segments[1].start})`);
+  assert.equal(c.segments.at(-1)!.mode, "full", "gros plan sur le visage");
+});
+
+// ---------- 6. Vidéo verticale ----------
+test("vidéo déjà verticale : un seul plan plein écran, image entière", () => {
+  const obs = observe(12, () => ({ faces: [face(0.5, 0.35, 0.18, 1920 / 1080)], motion: motionIn(0.2, 0.8, 0.1, 0.6, 0.03) }));
+  const traits = analyze(obs, 1080, 1920);
+  assert.equal(traits.kind, "vertical");
+  const { composition: c } = decide(traits, 0, 12);
+  assert.equal(c.segments.length, 1);
+  assert.equal(c.segments[0].mode, "full");
+  assert.ok(c.segments[0].main.w > 0.99 && c.segments[0].main.h > 0.99, "rien n'est coupé");
+});
+
+// ---------- Outils ----------
+test("webcam : ignorée si le visage bouge ou est au centre", () => {
+  const moving = observe(10, (t) => ({ faces: [face(0.1 + t * 0.05, 0.84, 0.09)] }));
+  assert.equal(findWebcam(moving, 1920, 1080), null);
+  const centered = observe(10, () => ({ faces: [face(0.5, 0.5, 0.09)] }));
+  assert.equal(findWebcam(centered, 1920, 1080), null);
+});
+
+test("cadre au bon format autour d'une zone, sans sortir de l'image", () => {
+  const r = fitAspect({ x: 0, y: 0.8, w: 0.1, h: 0.2 }, 1080 / 806, 1920, 1080);
+  assert.ok(Math.abs(r.width / r.height - 1080 / 806) < 1e-6);
+  assert.ok(r.left >= 0 && r.top >= 0 && r.left + r.width <= 1920 + 1e-6 && r.top + r.height <= 1080 + 1e-6);
+  const big = fitAspect({ x: 0, y: 0, w: 1, h: 1 }, 9 / 16, 1920, 1080);
+  assert.ok(Math.abs(big.height - 1080) < 1e-6, "réduit pour tenir dans l'image");
+  assert.deepEqual(largestWindow(9 / 16, 1920, 1080), { w: 0.31640625, h: 1 });
+});
+
+test("lisibilité : ni trop réduit ni trop agrandi ; une 4K réduite reste lisible", () => {
+  assert.equal(readability(0.5), 0.5, "contenu deux fois plus petit qu'en 1080p");
+  assert.equal(readability(1.5), 1);
+  assert.ok(readability(4) < 0.5, "pixels agrandis 4 fois : flou");
+  assert.equal(readability(1, 0.5), 1, "4K réduite de moitié : contenu à taille normale, aucun flou");
+});
+
+test("suivi : zone morte, glissement doux, coupe nette sur un changement de plan", () => {
+  const centers = [0, 0.5, 1, 1.5, 2, 2.5, 3].map((t) => ({ t, x: t < 1.5 ? 0.3 : 0.7, y: 0.5, cut: false }));
+  const pts = trackPoints(centers);
+  assert.ok(pts.length >= 3);
+  const seg = { start: 0, end: 4, mode: "full" as const, main: { x: 0, y: 0, w: 0.3, h: 1 }, track: pts, reason: "" };
+  assert.ok(trackCenter(seg, 0).x < 0.35 && trackCenter(seg, 4).x > 0.65);
+  const cut = trackPoints(centers.map((c) => ({ ...c, cut: c.t === 1.5 })));
+  const jump = cut.findIndex((p, i) => i > 0 && p.x > 0.6);
+  assert.ok(cut[jump].t - cut[jump - 1].t < 0.05, "coupe quasi instantanée");
+});
+
+test("segment affiché à un instant", () => {
+  const c: Composition = {
+    version: 1,
+    kind: "classic",
+    auto: true,
+    segments: [
+      { start: 0, end: 5, mode: "fit", main: { x: 0, y: 0, w: 1, h: 1 }, reason: "" },
+      { start: 5, end: 9, mode: "full", main: { x: 0.3, y: 0, w: 0.3, h: 1 }, reason: "" },
+    ],
+  };
+  assert.equal(segmentIndexAt(c, -1), 0);
+  assert.equal(segmentIndexAt(c, 4.9), 0);
+  assert.equal(segmentIndexAt(c, 5), 1);
+  assert.equal(segmentIndexAt(c, 20), 1);
+});
+
+test("changer la composition d'un plan à la main : même centre, bon format", async () => {
+  const { retarget, camOf } = await import("../src/lib/montage/geometry");
+  const seg = { start: 0, end: 5, mode: "fit" as const, main: { x: 0, y: 0, w: 1, h: 1 }, reason: "" };
+  const full = retarget({ ...seg, mode: "square", main: { x: 0.3, y: 0, w: 0.5625, h: 1 } }, "full", 1920, 1080, null);
+  assert.equal(full.mode, "full");
+  assert.ok(Math.abs(full.main.w - 0.31640625) < 1e-9 && full.main.h === 1);
+  assert.ok(Math.abs(full.main.x + full.main.w / 2 - 0.58125) < 1e-6, "même centre");
+  assert.equal(full.reason, "Choisi à la main");
+  assert.deepEqual(retarget(seg, "split", 1920, 1080, null), seg, "pas de webcam : écran partagé impossible");
+  const cam = { x: 0, y: 0.7, w: 0.25, h: 0.3 };
+  const split = retarget(seg, "split", 1920, 1080, cam);
+  assert.equal(split.mode, "split");
+  assert.deepEqual(split.cam, cam);
+  assert.equal(camOf({ version: 1, kind: "live-webcam", auto: false, segments: [seg, split] }), cam);
+});
+
+test("écran avec textes fixes et petit objet qui bouge : pas de plein écran qui coupe les textes", () => {
+  // Détails (textes, cadres) répartis sur toute l'image ; seul un petit objet bouge à droite.
+  const detail = motionIn(0, 1, 0, 1, 0.05);
+  const obs = observe(20, (t) => ({ motion: motionIn(0.7, 0.85, 0.4, 0.6, 0.1, 0), detail }));
+  const traits = analyze(obs, 1920, 1080);
+  const { composition: c, steps } = decide(traits, 0, 20);
+  checkTimeline(c, 0, 20);
+  assert.ok(c.segments.every((s) => s.mode !== "full"), c.segments.map((s) => s.mode).join(","));
+  assert.ok(steps.every((s) => (s.scores.full?.safe ?? 1) < 0.7), "le plein écran couperait l'essentiel");
+});
+
+test("détails mesurés : contours et textes, même immobiles", async () => {
+  const { detailOf, motionBetween } = await import("../src/lib/montage/observe");
+  const flat = new Float32Array(64 * 48).fill(0.5);
+  assert.ok(detailOf(flat).every((v) => v === 0), "image uniforme : aucun détail");
+  const striped = flat.map((_, i) => ((i % 64) % 2 ? 1 : 0));
+  assert.ok(detailOf(striped).every((v) => v > 0.5), "rayures : beaucoup de détails");
+  assert.equal(motionBetween(flat, flat).diff, 0, "rien ne bouge");
+});
+
+/**
+ * Live synthétique en 160 × 90 : jeu qui bouge partout (bruit aléatoire), webcam fixe avec un
+ * liseré blanc, de la colonne 4 à 49 et de la ligne 54 à 87, personne qui se déplace dedans.
+ */
+async function syntheticLive(border = true) {
+  const { EdgeAccumulator } = await import("../src/lib/montage/observe");
+  const W = 160;
+  const H = 90;
+  const cam = { c0: 4, c1: 49, r0: 54, r1: 87 };
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const acc = new EdgeAccumulator(W, H);
+  const obs: Observation[] = [];
+  for (let i = 0; i < 45; i++) {
+    // La personne se penche à gauche et à droite et bouge un peu la tête.
+    const px = 22 + 6 * Math.sin(i / 4);
+    const py = 68 + 2 * Math.cos(i / 3);
+    const lum = new Float32Array(W * H);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const inCam = x >= cam.c0 && x <= cam.c1 && y >= cam.r0 && y <= cam.r1;
+        const onBorder = inCam && (x === cam.c0 || x === cam.c1 || y === cam.r0 || y === cam.r1);
+        const head = Math.hypot(x - px, (y - py) * 1.2) < 7;
+        const shoulders = y > py + 9 && Math.abs(x - px) < 14 - (py + 9 - y) * -0.5;
+        lum[y * W + x] = !inCam ? rand() : onBorder && border ? 1 : head || shoulders ? 0.3 : 0.6;
+      }
+    acc.add(lum);
+    obs.push({ t: i / 3, faces: [face((px + 0.5) / W, (py + 0.5) / H, 0.16)], motion: motionIn(0, 1), diff: 0.05 });
+  }
+  return { edges: acc.result()!, obs, cam: { x: cam.c0 / W, y: cam.r0 / H, w: (cam.c1 + 1 - cam.c0) / W, h: (cam.r1 + 1 - cam.r0) / H } };
+}
+
+test("contours stables : ce qui bouge s'annule, les bords fixes restent", async () => {
+  const { edges } = await syntheticLive();
+  const row = 70;
+  const game = edges.gx[row * 160 + 100];
+  const camBorder = Math.max(edges.gx[row * 160 + 48], edges.gx[row * 160 + 49]);
+  assert.ok(game < 0.1, `jeu : ${game.toFixed(3)}`);
+  assert.ok(camBorder > 0.3, `bord de la webcam : ${camBorder.toFixed(3)}`);
+});
+
+for (const border of [true, false]) {
+  test(`webcam ${border ? "avec" : "sans"} liseré : on retrouve ses vrais bords, même si la personne bouge`, async () => {
+    const { edges, obs, cam } = await syntheticLive(border);
+    const found = findWebcam(obs, 1280, 720, edges)!;
+    assert.ok(found, "webcam trouvée");
+    // À 3 % près (le liseré et une petite marge sont retirés), jamais au-delà des bords : pas de jeu dans le cadre.
+    for (const [a, b] of [
+      [found.x, cam.x],
+      [found.y, cam.y],
+      [found.x + found.w, cam.x + cam.w],
+      [found.y + found.h, cam.y + cam.h],
+    ])
+      assert.ok(Math.abs(a - b) < 0.03, `${a.toFixed(3)} au lieu de ${b.toFixed(3)}`);
+    assert.ok(found.x >= cam.x && found.y >= cam.y && found.x + found.w <= cam.x + cam.w && found.y + found.h <= cam.y + cam.h);
+    // Toutes les positions du visage restent dans le cadre.
+    for (const o of obs) {
+      const f = o.faces[0];
+      assert.ok(f.cx - f.w / 2 >= found.x - 0.01 && f.cx + f.w / 2 <= found.x + found.w + 0.01);
+    }
+  });
+}
+
+test("webcam sans bords nets : cadre serré qui couvre toutes les positions du visage", () => {
+  const obs = observe(15, (t) => ({ faces: [face(0.12 + 0.03 * Math.sin(t), 0.8, 0.15)] }));
+  const cam = findWebcam(obs, 1920, 1080)!;
+  for (const o of obs) {
+    const f = o.faces[0];
+    assert.ok(f.cx - f.w / 2 >= cam.x - 0.02 && f.cx + f.w / 2 <= cam.x + cam.w + 0.02, "visage dans le cadre");
+  }
+});
+
+// ---------- Écran partagé : fiabilité ----------
+
+/**
+ * Live calme (le streamer parle, le jeu bouge peu, interface fixe partout), webcam en haut à
+ * droite : le repérage rate le visage sur une partie des images (petit, de profil, flou).
+ */
+function calmLive(missEvery: (i: number) => boolean, faceH = 0.12) {
+  const detail = motionIn(0, 1, 0, 1, 0.05);
+  return observe(20, (t, i) => ({
+    faces: missEvery(i) ? [] : [{ ...face(0.85, 0.18, faceH), score: i % 3 ? 0.9 : 0.55 }],
+    motion: motionIn(0.1, 0.6, 0.4, 0.9, 0.01, 0.002),
+    detail,
+  }));
+}
+
+for (const [label, miss] of [
+  ["visage toujours repéré", () => false],
+  ["visage raté une image sur deux", (i: number) => i % 2 === 1],
+  ["visage raté par moments (40 %)", (i: number) => i % 5 < 2],
+  ["visage raté pendant 3 secondes d'affilée", (i: number) => i >= 15 && i < 24],
+] as const) {
+  test(`live calme, webcam en haut à droite, ${label} : écran partagé tout du long`, () => {
+    const traits = analyze(calmLive(miss), 1920, 1080);
+    assert.equal(traits.kind, "live-webcam");
+    assert.ok(traits.cam && traits.cam.x > 0.6 && traits.cam.y < 0.2, JSON.stringify(traits.cam));
+    const { composition: c } = decide(traits, 0, 20);
+    checkTimeline(c, 0, 20);
+    assert.deepEqual(
+      c.segments.map((s) => s.mode),
+      ["split"],
+      c.segments.map((s) => `${s.mode} ${s.start}-${s.end}`).join(", "),
+    );
+    assert.ok(c.cam, "webcam gardée dans la composition");
+    assert.ok(c.camFaceBottom! > 0 && c.camFaceBottom! <= 1, `bas du visage : ${c.camFaceBottom}`);
+  });
+}
+
+test("grosse webcam (visage de 25 % de la hauteur) : repérée", () => {
+  const traits = analyze(calmLive(() => false, 0.25), 1920, 1080);
+  assert.equal(traits.kind, "live-webcam");
+});
+
+test("même extrait analysé plusieurs fois : exactement le même montage", () => {
+  const obs = calmLive((i) => i % 3 === 0);
+  const runs = Array.from({ length: 5 }, () => decide(analyze(obs, 1920, 1080), 0, 20).composition);
+  for (const r of runs.slice(1)) assert.deepEqual(r, runs[0]);
+});
+
+test("écran partagé choisi à la main depuis un gros plan : le bas montre le jeu, pas la webcam", async () => {
+  const { retarget, camOf } = await import("../src/lib/montage/geometry");
+  const cam = { x: 0.72, y: 0, w: 0.28, h: 0.36 };
+  const closeUp = { start: 0, end: 5, mode: "full" as const, main: { x: 0.78, y: 0, w: 0.2, h: 0.36 }, reason: "" };
+  const split = retarget(closeUp, "split", 1920, 1080, cam);
+  assert.equal(split.mode, "split");
+  assert.ok(split.main.x + split.main.w <= cam.x + 1e-9, "cadre du jeu à gauche de la webcam");
+  assert.equal(split.track, undefined, "pas de suivi hérité du gros plan");
+  // La webcam reste connue même si aucun plan n'est en écran partagé.
+  assert.deepEqual(camOf({ version: 1, kind: "live-webcam", auto: true, cam, segments: [closeUp] }), cam);
+});

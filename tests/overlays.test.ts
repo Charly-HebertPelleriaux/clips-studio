@@ -208,3 +208,73 @@ test("accroche : mots sans mise en valeur, anciens astérisques retirés", () =>
   assert.deepEqual(parseHook(" * "), []);
   assert.deepEqual(parseHook("   "), []);
 });
+
+// ---------- Accroche en écran partagé ----------
+
+test("accroche en écran partagé : centrée sur la jonction, jamais sur le visage du streamer", async () => {
+  const { hookTop, splitHookLayout } = await import("../src/lib/video/overlays");
+  const seg = (start: number, end: number, mode: "full" | "split") => ({
+    start,
+    end,
+    mode,
+    main: { x: 0.4, y: 0, w: 0.5, h: 1 },
+    ...(mode === "split" ? { cam: { x: 0.7, y: 0, w: 0.3, h: 0.35 }, camShare: 0.42 } : {}),
+    reason: "",
+  });
+  const clip = {
+    ...createClip(10, 30, "9:16"),
+    hook: { text: "Il ne s'attendait pas à ça", position: "top" as const, duration: 4 },
+    composition: { version: 1 as const, kind: "live-webcam" as const, auto: true, camFaceBottom: 0.6, segments: [seg(10, 20, "split"), seg(20, 30, "full")] },
+  };
+  const W = 1080;
+  const H = 1920;
+  const total = 220;
+
+  // Sans écran partagé : position habituelle, inchangée.
+  assert.equal(hookTop(total, W, H, "top", null), H * 0.12);
+  assert.equal(hookTop(total, W, H, "center", null), (H - total) / 2);
+  assert.equal(splitHookLayout({ ...clip, composition: undefined }, 12), null);
+  assert.equal(splitHookLayout({ ...clip, composition: null }, 12), null);
+
+  // Écran partagé : centrée sur la jonction (42 % de la hauteur), sous le visage.
+  const layout = splitHookLayout(clip, 12)!;
+  assert.equal(layout.weight, 1);
+  assert.equal(layout.sep, 0.42);
+  assert.ok(Math.abs(layout.faceBottom - 0.42 * 0.6) < 1e-9);
+  const top = hookTop(total, W, H, "top", layout);
+  assert.ok(Math.abs(top + total / 2 - 0.42 * H) < 1e-6, "centrée sur la jonction");
+  for (const position of ["top", "center"] as const)
+    assert.equal(hookTop(total, W, H, position, layout), top, "même place quel que soit le réglage");
+
+  // Visage bas dans la webcam ou accroche très haute : l'accroche descend sous le visage.
+  for (const faceBottom of [0, 0.5, 0.8, 1])
+    for (const t of [80, 220, 400]) {
+      const l = { weight: 1, sep: 0.42, faceBottom: 0.42 * faceBottom };
+      assert.ok(hookTop(t, W, H, "top", l) >= l.faceBottom * H + 0.02 * H - 1e-6, `visage ${faceBottom}, accroche ${t}px`);
+    }
+
+  // Après l'écran partagé : retour en douceur à la position habituelle, puis position habituelle.
+  const leaving = splitHookLayout(clip, 20.1)!;
+  assert.ok(leaving.weight > 0 && leaving.weight < 1, "fondu de sortie, comme l'image");
+  assert.equal(splitHookLayout(clip, 21), null);
+
+  // Montage ancien (bas du visage non mesuré) : hypothèse prudente.
+  const old = splitHookLayout({ ...clip, composition: { ...clip.composition, camFaceBottom: undefined } }, 12)!;
+  assert.ok(Math.abs(old.faceBottom - 0.42 * 0.8) < 1e-9);
+});
+
+test("montage automatique à (re)calculer : jamais calculé, ou bornes changées ; jamais le choix manuel", async () => {
+  const { needsAutoMontage } = await import("../src/lib/edit-plan");
+  const base = createClip(10, 20, "9:16");
+  const comp = (auto: boolean, start = 10, end = 20) => ({
+    version: 1 as const,
+    kind: "live-webcam" as const,
+    auto,
+    segments: [{ start, end, mode: "split" as const, main: { x: 0, y: 0, w: 1, h: 1 }, reason: "" }],
+  });
+  assert.equal(needsAutoMontage(base), true, "jamais calculé");
+  assert.equal(needsAutoMontage({ ...base, composition: null }), false, "recadrage simple choisi");
+  assert.equal(needsAutoMontage({ ...base, composition: comp(true) }), false, "à jour");
+  assert.equal(needsAutoMontage({ ...base, composition: comp(true, 10, 25) }), true, "clip raccourci");
+  assert.equal(needsAutoMontage({ ...base, composition: comp(false, 10, 25) }), false, "modifié à la main : gardé");
+});

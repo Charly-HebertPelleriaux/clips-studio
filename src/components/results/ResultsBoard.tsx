@@ -15,7 +15,7 @@
  *   exporter ouvre la fenêtre de connexion ; une fois connecté, l'action demandée se poursuit.
  */
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import SignInPrompt from "@/components/auth/SignInPrompt";
 import { button } from "@/components/ui/button";
 import EmptyState from "@/components/ui/EmptyState";
@@ -34,7 +34,9 @@ import Segmented from "@/components/ui/Segmented";
 import { t } from "@/i18n";
 import { FORMATS } from "@/lib/ai/editorial";
 import type { Moment, MomentLengthKey } from "@/lib/ai/moments";
-import { framingAt, type Clip } from "@/lib/edit-plan";
+import { framingAt, type Clip, type Composition } from "@/lib/edit-plan";
+import { autoMontage } from "@/lib/montage/engine";
+import { createScratch, drawComposition, videoDraw, type Scratch } from "@/lib/montage/render";
 import { shouldAutoDetect } from "@/lib/journey";
 import { formatTime } from "@/lib/time";
 import { computeCrop } from "@/lib/video/crop";
@@ -52,6 +54,10 @@ const LENGTH_OPTIONS: { value: MomentLengthKey; label: string }[] = [
 ];
 /** Durée des clips pour la détection automatique (modifiable ensuite). */
 const DEFAULT_LENGTH: MomentLengthKey = "medium";
+
+/** Montage automatique d'un clip détecté. */
+type MontageState = { status: "running" } | { status: "done"; composition: Composition; plans: number } | { status: "error" };
+const momentKey = (m: { start: number; end: number }) => `${m.start.toFixed(2)}-${m.end.toFixed(2)}`;
 
 /** Action demandée sans compte, poursuivie dès la connexion. */
 type Pending = { kind: "export"; moment: Moment } | { kind: "export-all" };
@@ -71,7 +77,7 @@ function download(url: string, fileName: string) {
 
 export default function ResultsBoard() {
   const router = useRouter();
-  const { state, currentTitle, exportOne, cancelExport, busy } = useProject();
+  const { state, currentTitle, exportOne, cancelExport, busy, setComposition } = useProject();
   const { status: account, requireAccount } = useAuth();
   const transcript = useTranscript();
   const { analysis, ready, hasAudio, available, findBestMoments, cancelAnalysis } = transcript;
@@ -99,6 +105,51 @@ export default function ResultsBoard() {
   const moments = useMemo(() => (analysis.status === "done" ? analysis.moments : []), [analysis]);
   const video = analysis.status === "done" ? analysis.video : null;
 
+  // ---------- Montage automatique de chaque clip (dans le navigateur, un à la fois, gardé) ----------
+  const [montages, setMontages] = useState<Record<string, MontageState>>({});
+  const montageJobs = useRef(new Map<string, Promise<Composition | null>>());
+  const done = transcript.state.status === "done" ? transcript.state.transcript : null;
+  const montageOf = useCallback(
+    (m: Moment): Promise<Composition | null> => {
+      const key = momentKey(m);
+      const known = montageJobs.current.get(key);
+      if (known) return known;
+      if (!source) return Promise.resolve(null);
+      setMontages((s) => ({ ...s, [key]: { status: "running" } }));
+      const job = autoMontage(source.file, m.start, m.end, { loudness: done?.loudness, words: done?.words })
+        .then((r) => {
+          setMontages((s) => ({ ...s, [key]: { status: "done", composition: r.composition, plans: r.composition.segments.length } }));
+          return r.composition;
+        })
+        .catch((e) => {
+          console.error(e);
+          setMontages((s) => ({ ...s, [key]: { status: "error" } }));
+          return null;
+        });
+      montageJobs.current.set(key, job);
+      return job;
+    },
+    [source, done],
+  );
+  // Nouvelle vidéo : nouveaux montages.
+  useEffect(() => {
+    montageJobs.current = new Map();
+    setMontages({});
+  }, [source]);
+  // Chaque clip détecté est monté tout seul (pas pendant un export : le processeur est occupé).
+  useEffect(() => {
+    if (busy) return;
+    for (const m of moments) void montageOf(m);
+  }, [moments, busy, montageOf]);
+
+  /** Extrait tel qu'il sera exporté : réglages du montage, sinon montage automatique s'il est prêt. */
+  const previewClip = (m: Moment): Clip => {
+    const base = clipFor(m);
+    const mont = montages[momentKey(m)];
+    // Recadrage simple choisi (null) : on le respecte, comme l'export.
+    return base.composition === undefined && mont?.status === "done" ? { ...base, aspect: "9:16", composition: mont.composition } : base;
+  };
+
   // ---------- Exports (file d'attente : un clip à la fois, téléchargé dès qu'il est prêt) ----------
   const [queue, setQueue] = useState<string[]>([]);
   const exporting = useRef(false);
@@ -118,9 +169,20 @@ export default function ResultsBoard() {
       });
   }, [queue, state.clips, exportOne]);
 
-  /** Prépare l'extrait du moment et le met dans la file ; déjà exporté → simple téléchargement. */
-  const queueExport = (m: Moment) => {
-    const id = ensureClip(m);
+  /**
+   * Prépare l'extrait du moment (avec son montage automatique) et le met dans la file ;
+   * déjà exporté → simple téléchargement.
+   */
+  const prepare = async (m: Moment): Promise<string | null> => {
+    const composition = await montageOf(m);
+    const id = ensureClip(m, { composition });
+    // Extrait créé avant le montage automatique : on lui ajoute le montage.
+    const existing = id ? state.clips.find((c) => c.id === id) : null;
+    if (id && existing && existing.composition === undefined && composition) setComposition(id, composition);
+    return id;
+  };
+  const queueExport = async (m: Moment) => {
+    const id = await prepare(m);
     if (!id) return;
     const ex = state.exports[id];
     if (ex?.status === "done") return download(ex.url, ex.fileName);
@@ -128,10 +190,10 @@ export default function ResultsBoard() {
     setQueue((q) => [...q, id]);
   };
 
-  const exportAll = () => {
+  const exportAll = async () => {
     const ids: string[] = [];
     for (const m of moments) {
-      const id = ensureClip(m);
+      const id = await prepare(m);
       if (!id || ids.includes(id)) continue;
       ids.push(id);
     }
@@ -143,9 +205,9 @@ export default function ResultsBoard() {
   const [pending, setPending] = useState<Pending | null>(null);
   const run = (action: Pending) => {
     if (action.kind === "export") {
-      queueExport(action.moment);
+      void queueExport(action.moment);
     } else {
-      exportAll();
+      void exportAll();
     }
   };
   const ask = (action: Pending, reason: string) => {
@@ -352,7 +414,8 @@ export default function ResultsBoard() {
               <ClipCard
                 key={`${m.start}-${m.end}`}
                 moment={m}
-                clip={clipFor(m)}
+                clip={previewClip(m)}
+                montage={montages[momentKey(m)]?.status ?? "idle"}
                 rank={i + 1}
                 url={source.url}
                 info={source.info}
@@ -405,6 +468,7 @@ function ClipCard({
   exportDisabled,
   onExport,
   onCancel,
+  montage,
 }: {
   moment: Moment;
   clip: Clip;
@@ -418,6 +482,8 @@ function ClipCard({
   exportDisabled: boolean;
   onExport: () => void;
   onCancel: () => void;
+  /** Montage automatique de ce clip : en cours, prêt, en échec (aperçu en recadrage simple). */
+  montage: "idle" | MontageState["status"];
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -435,6 +501,7 @@ function ClipCard({
   // Image affichée : la vidéo recadrée, puis accroche et sous-titres, par les fonctions de l'export.
   const clipRef = useRef(clip);
   clipRef.current = clip;
+  const scratch = useRef<Scratch | null>(null);
   const draw = () => {
     const v = videoRef.current;
     const canvas = canvasRef.current;
@@ -442,6 +509,17 @@ function ClipCard({
     if (!v || !canvas || !ctx || v.readyState < 2 || !family) return;
     const c = clipRef.current;
     const t = Math.min(Math.max(v.currentTime, c.start), c.end);
+    if (c.composition?.segments.length) {
+      // Montage automatique : composition 9:16, comme à l'export.
+      const W = PREVIEW_SHORT_SIDE;
+      const H = Math.round((PREVIEW_SHORT_SIDE * 16) / 9);
+      if (canvas.width !== W) canvas.width = W;
+      if (canvas.height !== H) canvas.height = H;
+      scratch.current ??= createScratch(W, H);
+      drawComposition(ctx, W, H, videoDraw(v), info.width, info.height, c.composition, t, scratch.current);
+      drawOverlays(ctx, W, H, c, t, family);
+      return;
+    }
     const pos = framingAt(c.framing, t);
     const crop = computeCrop(info.width, info.height, c.aspect, pos.x, pos.y);
     const scale = PREVIEW_SHORT_SIDE / Math.min(crop.width, crop.height);
@@ -531,6 +609,12 @@ function ClipCard({
             tabIndex={-1}
           />
           <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-label={`Aperçu du clip ${rank}, avec accroche et sous-titres`} />
+          {montage === "running" && (
+            <span className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1.5 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur">
+              <IconSpinner className="h-3 w-3" />
+              Montage automatique…
+            </span>
+          )}
           <span
             title="Potentiel estimé sur 100 : une estimation argumentée, pas une prédiction de viralité"
             className={`absolute bottom-2.5 left-2.5 z-10 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${scoreTone(m.score)}`}
@@ -573,6 +657,7 @@ function ClipCard({
         </div>
         <p className="text-[11px] tabular-nums text-subtle">
           {formatTime(clip.start, false)} – {formatTime(clip.end, false)} · {Math.round(length)} s
+          {clip.composition && ` · montage auto, ${clip.composition.segments.length} plan${clip.composition.segments.length > 1 ? "s" : ""}`}
         </p>
         {m.reason && (
           <p className="line-clamp-2 text-xs leading-snug text-muted" title={m.reason}>

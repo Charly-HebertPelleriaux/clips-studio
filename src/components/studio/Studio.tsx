@@ -17,6 +17,7 @@ import { withShortcut } from "@/lib/shortcuts";
 import ClipEditor from "./ClipEditor";
 import ClipPicker from "./ClipPicker";
 import MomentsPanel from "./MomentsPanel";
+import CompositionStage from "./CompositionStage";
 import PreviewStage from "./PreviewStage";
 import Timeline from "./Timeline";
 
@@ -80,6 +81,8 @@ export default function Studio() {
   // Filet de sécurité : quand l'onglet n'est pas affiché, le navigateur suspend la boucle ci-dessus,
   // mais l'événement « timeupdate » (≈ 4 fois par seconde) continue : l'aperçu s'arrête quand même.
   const sourceUrl = source?.url;
+  // Aperçu « montage automatique » ou recadrage simple : chacun a son lecteur vidéo.
+  const composed = Boolean(activeClip?.composition?.segments.length);
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -92,7 +95,16 @@ export default function Studio() {
     };
     v.addEventListener("timeupdate", onTime);
     return () => v.removeEventListener("timeupdate", onTime);
-  }, [sourceUrl]);
+  }, [sourceUrl, composed]);
+
+  // En changeant d'aperçu, le nouveau lecteur reprend à la même position.
+  const timeRef = useRef(time);
+  timeRef.current = time;
+  useEffect(() => {
+    const v = videoRef.current;
+    if (v && Math.abs(v.currentTime - timeRef.current) > 0.05) v.currentTime = timeRef.current;
+    setPlaying(false);
+  }, [composed]);
 
   const seek = useCallback((at: number) => {
     const v = videoRef.current;
@@ -209,16 +221,27 @@ export default function Studio() {
   return (
     <main className="grid flex-1 content-start gap-3 p-3 sm:gap-4 sm:p-4 xl:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-w-0 space-y-3 sm:space-y-4">
-        <PreviewStage
-          url={source.url}
-          info={source.info}
-          clip={activeClip}
-          position={framingAt(activeClip.framing, framingTime)}
-          onPositionChange={(pos) => updateActive({ framing: setFramingAt(activeClip.framing, framingTime, pos) })}
-          time={time}
-          videoRef={videoRef}
-          onPlayingChange={setPlaying}
-        />
+{activeClip.composition?.segments.length ? (
+          <CompositionStage
+            url={source.url}
+            info={source.info}
+            clip={activeClip}
+            time={time}
+            videoRef={videoRef}
+            onPlayingChange={setPlaying}
+          />
+        ) : (
+                  <PreviewStage
+            url={source.url}
+            info={source.info}
+            clip={activeClip}
+            position={framingAt(activeClip.framing, framingTime)}
+            onPositionChange={(pos) => updateActive({ framing: setFramingAt(activeClip.framing, framingTime, pos) })}
+            time={time}
+            videoRef={videoRef}
+            onPlayingChange={setPlaying}
+          />
+        )}
         <div className="rounded-2xl border border-line bg-surface p-3 sm:p-4">
           <div className="mb-3 flex items-center gap-3">
             <button

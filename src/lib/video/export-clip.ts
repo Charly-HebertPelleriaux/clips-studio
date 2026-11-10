@@ -7,7 +7,8 @@
  * Deux chemins, même résultat visuel :
  * - rapide : recadrage fixe confié à Mediabunny (clip sans accroche, sous-titres ni cadrage animé) ;
  * - image par image : chaque image est recadrée et décorée sur un canevas (drawOverlays),
- *   ce qui permet l'accroche, les sous-titres et le cadrage qui bouge.
+ *   ce qui permet l'accroche, les sous-titres, le cadrage qui bouge et le montage automatique
+ *   (compositions 9:16 : plein écran, carré ou image entière sur fond flouté, écran partagé).
  */
 import {
   ASPECT_RATIOS,
@@ -17,6 +18,7 @@ import {
   type Clip,
   type Resolution,
 } from "../edit-plan";
+import { createScratch, drawComposition } from "../montage/render";
 import { computeCrop, outputSize } from "./crop";
 import { drawOverlays, loadOverlayFont } from "./overlays";
 
@@ -90,8 +92,10 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
   const problems = validateClip(clip, duration);
   if (problems.length > 0) throw new ExportError(problems.join(" "));
 
-  const crop = computeCrop(srcWidth, srcHeight, clip.aspect, clip.framing.x, clip.framing.y);
-  const size = outputSize(clip.aspect, resolution);
+  // Montage automatique : sortie toujours en 9:16.
+  const aspect = clip.composition?.segments.length ? "9:16" : clip.aspect;
+  const crop = computeCrop(srcWidth, srcHeight, aspect, clip.framing.x, clip.framing.y);
+  const size = outputSize(aspect, resolution);
   const composite = options.forceComposite || needsCompositing(clip);
 
   if (!(await m.canEncodeVideo("avc", { width: size.width, height: size.height }))) {
@@ -163,7 +167,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
   if (!buffer) throw new ExportError("L'export n'a produit aucun fichier.");
 
   const base = file.name.replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "_").slice(0, 40) || "video";
-  const ratio = ASPECT_RATIOS[clip.aspect].label.replace(":", "x");
+  const ratio = ASPECT_RATIOS[aspect].label.replace(":", "x");
   return {
     blob: new Blob([buffer], { type: "video/mp4" }),
     fileName: `${base}_clip${clipNumber}_${ratio}_${resolution}.mp4`,
@@ -196,17 +200,34 @@ async function createFrameRenderer(clip: Clip, srcWidth: number, srcHeight: numb
 
   // Les instants fournis peuvent partir de 0 (début de l'extrait) ou du début de la source :
   // on le déduit de la première image.
+  const composition = clip.composition?.segments.length ? clip.composition : null;
+  const scratch = composition ? createScratch(W, H) : null;
+
   let offset: number | null = null;
 
   return (sample: FrameSample) => {
     offset ??= Math.abs(sample.timestamp - clip.start) < Math.abs(sample.timestamp) ? 0 : clip.start;
     const t = sample.timestamp + offset;
-    const pos = framingAt(clip.framing, t);
-    const c = computeCrop(srcWidth, srcHeight, clip.aspect, pos.x, pos.y);
-
     // Les vidéos de téléphone arrivent déjà remises à l'endroit par Mediabunny
     // (vérifié avec une vidéo tournée de 90°) : on recadre directement.
-    sample.draw(ctx, c.left, c.top, c.width, c.height, 0, 0, W, H);
+    if (composition) {
+      drawComposition(
+        ctx,
+        W,
+        H,
+        (target, sx, sy, sw, sh, dx, dy, dw, dh) =>
+          sample.draw(target as CanvasRenderingContext2D, sx, sy, sw, sh, dx, dy, dw, dh),
+        srcWidth,
+        srcHeight,
+        composition,
+        t,
+        scratch,
+      );
+    } else {
+      const pos = framingAt(clip.framing, t);
+      const c = computeCrop(srcWidth, srcHeight, clip.aspect, pos.x, pos.y);
+      sample.draw(ctx, c.left, c.top, c.width, c.height, 0, 0, W, H);
+    }
     drawOverlays(ctx, W, H, clip, t, family);
     return canvas;
   };

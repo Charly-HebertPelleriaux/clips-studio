@@ -18,7 +18,7 @@ const ANALYSIS_SIZE = 640;
 
 export class FaceDetectionError extends Error {}
 
-type Detector = {
+export type Detector = {
   detect(image: unknown): {
     detections: { boundingBox?: { originX: number; originY: number; width: number; height: number }; categories: { score: number }[] }[];
   };
@@ -26,17 +26,42 @@ type Detector = {
 
 let detector: Promise<Detector> | null = null;
 
+/**
+ * MediaPipe écrit un message d'information (« INFO: Created TensorFlow Lite XNNPACK delegate
+ * for CPU ») dans console.error lors du premier repérage, et Next.js l'affiche comme une erreur
+ * en développement. MediaPipe garde la fonction console.error qu'il trouve en se chargeant :
+ * on lui confie, pendant le chargement, une version qui écarte ces seuls messages « INFO: ».
+ */
+function quietInfo<T>(load: () => Promise<T>): Promise<T> {
+  const original = console.error;
+  console.error = (...args: unknown[]) => {
+    if (typeof args[0] === "string" && args[0].startsWith("INFO:")) return;
+    original(...args);
+  };
+  return load().finally(() => {
+    console.error = original;
+  });
+}
+
 /** Charge MediaPipe une seule fois (environ 10 Mo la première fois, puis en cache). */
-function loadDetector(): Promise<Detector> {
-  detector ??= (async () => {
+export function loadDetector(): Promise<Detector> {
+  detector ??= quietInfo(async () => {
     const { FilesetResolver, FaceDetector } = await import("@mediapipe/tasks-vision");
     const fileset = await FilesetResolver.forVisionTasks(WASM_PATH);
-    return (await FaceDetector.createFromOptions(fileset, {
+    const ready = (await FaceDetector.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: MODEL_PATH, delegate: "CPU" },
       runningMode: "IMAGE",
       minDetectionConfidence: 0.5,
     })) as unknown as Detector;
-  })().catch((e) => {
+    // Premier repérage sur une image vide : le message d'information sort maintenant.
+    try {
+      if (typeof document !== "undefined")
+        ready.detect(Object.assign(document.createElement("canvas"), { width: 16, height: 16 }));
+    } catch {
+      // Sans importance : le vrai repérage signalera un éventuel problème.
+    }
+    return ready;
+  }).catch((e) => {
     detector = null;
     console.error(e);
     throw new FaceDetectionError(

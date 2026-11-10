@@ -15,6 +15,7 @@
  * sont recollés à l'affichage, sans modifier la transcription enregistrée.
  */
 import type { Clip, Hook, SubtitleCue, Subtitles } from "../edit-plan";
+import { CAM_FACE_BOTTOM_DEFAULT, SPLIT_SHARE, segmentIndexAt, TRANSITION_SECONDS } from "../montage/geometry";
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -100,6 +101,65 @@ export function hookOpacity(hook: Hook | undefined, clipStart: number, clipEnd: 
 export function activeCue(subtitles: Subtitles | undefined, t: number): SubtitleCue | null {
   if (!subtitles) return null;
   return subtitles.cues.find((c) => t >= c.start && t < c.end) ?? null;
+}
+
+// ---------- Accroche en écran partagé ----------
+
+/** Écart minimal entre le bas du visage du streamer et l'accroche (part de la hauteur). */
+const HOOK_FACE_GAP = 0.02;
+
+export interface SplitHookLayout {
+  /** Part de l'écran partagé à cet instant (0 → 1 pendant le fondu d'entrée, 1 → 0 à la sortie). */
+  weight: number;
+  /** Jonction webcam / écran (part de la hauteur de l'image). */
+  sep: number;
+  /** Bas du visage du streamer (part de la hauteur de l'image). */
+  faceBottom: number;
+}
+
+const smoothstep = (p: number) => p * p * (3 - 2 * p);
+
+/**
+ * Écran partagé affiché à l'instant `t` (null sinon). Suit exactement la composition dessinée :
+ * même segment, même fondu de transition, donc l'accroche bouge avec l'image, à l'aperçu comme à l'export.
+ */
+export function splitHookLayout(clip: Clip, t: number): SplitHookLayout | null {
+  const c = clip.composition;
+  if (!c?.segments.length) return null;
+  const i = segmentIndexAt(c, t);
+  const seg = c.segments[i];
+  const prev = i > 0 ? c.segments[i - 1] : null;
+  const since = t - seg.start;
+  const fading = prev !== null && since >= 0 && since < TRANSITION_SECONDS;
+  let weight: number;
+  let share: number;
+  if (seg.mode === "split") {
+    weight = fading && prev?.mode !== "split" ? smoothstep(since / TRANSITION_SECONDS) : 1;
+    share = seg.camShare ?? SPLIT_SHARE;
+  } else {
+    if (!fading || prev?.mode !== "split") return null;
+    weight = 1 - smoothstep(since / TRANSITION_SECONDS);
+    share = prev.camShare ?? SPLIT_SHARE;
+  }
+  if (weight <= 0) return null;
+  const inCam = Math.min(1, Math.max(0, c.camFaceBottom ?? CAM_FACE_BOTTOM_DEFAULT));
+  return { weight, sep: share, faceBottom: share * inCam };
+}
+
+/**
+ * Haut de l'accroche (pixels), pour un bloc de `total` pixels de haut.
+ * - Habituellement : en haut (12 % de la hauteur) ou au centre, selon le réglage.
+ * - En écran partagé : centrée sur la jonction webcam / écran, et toujours SOUS le visage du
+ *   streamer (jamais sur sa tête) ; transition douce avec la position habituelle.
+ * Toujours centrée horizontalement (dessin). Les sous-titres ne sont pas concernés.
+ */
+export function hookTop(total: number, W: number, H: number, position: Hook["position"], split: SplitHookLayout | null): number {
+  const usual = position === "center" ? (H - total) / 2 : H * (W < H ? 0.12 : 0.08);
+  if (!split) return usual;
+  const below = (split.faceBottom + HOOK_FACE_GAP) * H;
+  const centered = split.sep * H - total / 2;
+  const target = Math.max(centered, below);
+  return usual + (target - usual) * split.weight;
 }
 
 // ---------- Nettoyage des mots ----------
@@ -320,7 +380,7 @@ function roundRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: 
 }
 
 /** Accroche : bandeau blanc arrondi (une ligne par bandeau, lignes jointes), texte noir. */
-function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, family: string) {
+function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, family: string, split: SplitHookLayout | null) {
   const unit = Math.min(W, H);
   const words = parseHook(hook.text);
   if (!words.length) return;
@@ -343,7 +403,7 @@ function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, fam
   const boxH = size * 1.4;
   const padX = size * 0.55;
   const total = lines.length * boxH;
-  const top = hook.position === "center" ? (H - total) / 2 : H * (W < H ? 0.12 : 0.08);
+  const top = hookTop(total, W, H, hook.position, split);
   const widths = lines.map((l) => l.reduce((s, w, j) => s + ctx.measureText(w).width + (j ? space : 0), 0));
 
   ctx.save();
@@ -466,7 +526,7 @@ function drawCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, style:
 /** Dessine accroche et sous-titres du clip à l'instant `t` sur une image de W × H pixels. */
 export function drawOverlays(ctx: Ctx, W: number, H: number, clip: Clip, t: number, family: string) {
   const alpha = hookOpacity(clip.hook, clip.start, clip.end, t);
-  if (alpha > 0 && clip.hook) drawHook(ctx, W, H, clip.hook, alpha, family);
+  if (alpha > 0 && clip.hook) drawHook(ctx, W, H, clip.hook, alpha, family, splitHookLayout(clip, t));
   const frame = clip.subtitles ? captionFrame(clip.subtitles, t) : null;
   if (frame && clip.subtitles && frame.alpha > 0) drawCaption(ctx, W, H, frame, clip.subtitles.style, t, family);
 }

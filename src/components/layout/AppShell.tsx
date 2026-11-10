@@ -11,6 +11,7 @@ import { stepLock } from "@/lib/journey";
 import { formatTime } from "@/lib/time";
 import { useAuth } from "@/state/auth";
 import { useProject } from "@/state/project";
+import { AutoMontage } from "@/state/useAutoMontage";
 import BrowserNotice from "./BrowserNotice";
 import SidebarFrame, { MenuButton } from "./SidebarFrame";
 
@@ -28,6 +29,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </>
       }
     >
+      {/* Montage automatique de chaque extrait, sur toutes les pages de travail. */}
+      <AutoMontage />
       {children}
     </SidebarFrame>
   );
