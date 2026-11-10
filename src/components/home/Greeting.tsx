@@ -45,8 +45,8 @@ export default function Greeting() {
       >
         {greeting && (
           <>
-            {/* Titre et sous-titre sur une ligne (accueil sur un seul écran) ; ils passent à la ligne si besoin. */}
-            <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            {/* Titre et sous-titre sur une ligne, centrés (accueil sur un seul écran) ; ils passent à la ligne si besoin. */}
+            <p className="flex flex-wrap items-baseline justify-center gap-x-2 gap-y-0.5">
               <span className="font-display text-base font-semibold text-fg">{greeting.title}</span>
               <span className="text-sm text-muted">
               {greeting.subtitle}

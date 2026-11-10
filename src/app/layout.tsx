@@ -22,9 +22,12 @@ const captions = TikTok_Sans({
   display: "swap",
   preload: false,
   // Next.js ne connaît pas les mesures de cette police pour fabriquer une police de secours
-  // ajustée (avertissement « Failed to find font override values ») : inutile ici, car elle sert
-  // seulement à dessiner sur la vidéo, une fois chargée.
+  // ajustée (avertissement « Failed to find font override values for font `TikTok Sans` ») :
+  // inutile ici, car elle sert seulement à dessiner sur la vidéo, une fois chargée.
+  // `adjustFontFallback: false` suffit avec webpack ; Turbopack (next dev) cherche ces mesures
+  // dès qu'aucune police de secours n'est donnée : on la donne donc nous-mêmes.
   adjustFontFallback: false,
+  fallback: ["system-ui", "sans-serif"],
 });
 
 export const metadata: Metadata = {

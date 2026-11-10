@@ -105,6 +105,9 @@ export default function Composer() {
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const plusButton = useRef<HTMLButtonElement>(null);
+  /** Analyse en cours de lancement : évite un double départ (Entrée et clic rapprochés). */
+  const submitting = useRef(false);
   // « / » n'importe où sur la page : on revient au champ d'import (convention YouTube, GitHub).
   useShortcuts({
     focusImport: () => {
@@ -187,6 +190,11 @@ export default function Composer() {
       if (r.overflow) msgs.push(tx.overflow(MAX_FILES));
     }
     setNotice(msgs.length ? { kind: "info", text: msgs.join(" ") } : null);
+    // Retour au champ : Entrée lance aussitôt l'analyse, comme on envoie un message.
+    // (Pas sur écran tactile : le clavier s'ouvrirait.)
+    if (r.files.length > 0 && !window.matchMedia("(pointer: coarse)").matches) {
+      requestAnimationFrame(() => textarea.current?.focus({ preventScroll: true }));
+    }
   };
 
   const removeFile = (file: File) => {
@@ -310,11 +318,18 @@ export default function Composer() {
     }
   };
 
+  /**
+   * Entrée dans le champ : un lien YouTube saisi est ajouté ; sinon, si une vidéo est jointe,
+   * l'analyse se lance (comme on envoie un message). Maj + Entrée : nouvelle ligne.
+   */
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
     e.preventDefault();
-    if (text.trim()) processText(text, true);
-    else void submit();
+    if (e.repeat) return;
+    const found = text.trim() ? extractLinks(text) : null;
+    if (found && (found.links.length || found.rejected.length)) processText(text, true);
+    else if (canSubmit) void submit();
+    else if (text.trim()) processText(text, true);
   };
 
   // ---------- Sélection de fichiers ----------
@@ -368,10 +383,16 @@ export default function Composer() {
   const canSubmit = files.length > 0 && !running && !busy && !sampleLoading;
 
   const submit = async () => {
-    if (!canSubmit) return;
+    if (!canSubmit || submitting.current) return;
+    submitting.current = true;
     setNotice(null);
     const titles = new Map(Object.entries(linked).map(([key, v]) => [key, v.title]));
-    const result = await analyze(files, titles);
+    let result: Awaited<ReturnType<typeof analyze>>;
+    try {
+      result = await analyze(files, titles);
+    } finally {
+      submitting.current = false;
+    }
     if (!result) return;
     if (result.status === "error") {
       setNotice({ kind: "error", text: result.message });
@@ -381,6 +402,27 @@ export default function Composer() {
     setLinked({});
     if (result.destination !== pathname) router.push(result.destination);
   };
+
+  // Entrée ailleurs que dans le champ (après avoir choisi un fichier, le focus est sur la page ou
+  // sur « + ») : lance aussi l'analyse quand une vidéo est jointe. Les autres boutons et champs
+  // gardent leur comportement (retirer une vidéo, liens…).
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+  useEffect(() => {
+    if (!canSubmit || menuOpen) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Enter" || e.repeat || e.isComposing || e.defaultPrevented) return;
+      if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+      const el = document.activeElement;
+      const onPage = !el || el === document.body || el === document.documentElement;
+      if (!onPage && el !== plusButton.current) return;
+      if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
+      e.preventDefault();
+      void submitRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canSubmit, menuOpen]);
 
   const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
   const hasItems = files.length > 0 || links.length > 0;
@@ -506,6 +548,7 @@ export default function Composer() {
         <div className="flex items-center gap-2 px-3 pb-3">
           <div ref={menuRef} className="relative">
             <button
+              ref={plusButton}
               type="button"
               aria-label={tx.add}
               title={tx.add}
