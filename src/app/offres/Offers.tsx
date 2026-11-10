@@ -23,11 +23,21 @@ interface PlanRow {
   karaoke?: boolean;
 }
 
+/**
+ * Valeurs des offres connues au moment de la mise en ligne (table « plans ») : la page s'affiche
+ * entière tout de suite, sans attendre la base, puis les chiffres de la base les remplacent
+ * (identiques en temps normal : rien ne bouge à l'écran).
+ */
+const KNOWN_PLANS: PlanRow[] = [
+  { id: "free", name: "Gratuit", monthly_minutes: 60, max_video_minutes: 30, moments_per_analysis: 3, auto_framing: false, karaoke: false },
+  { id: "premium", name: "Premium", monthly_minutes: 600, max_video_minutes: 180, moments_per_analysis: 10, auto_framing: true, karaoke: true },
+];
+
 const hours = (minutes: number) => (minutes >= 60 && minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`);
 
 export default function Offers() {
   const { status, offer, requireAccount } = useAuth();
-  const [plans, setPlans] = useState<PlanRow[] | null>(null);
+  const [plans, setPlans] = useState<PlanRow[]>(KNOWN_PLANS);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -42,7 +52,7 @@ export default function Offers() {
       .select("*")
       .order("monthly_minutes")
       .then(({ data, error }) => {
-        if (error || !data) setFailed(true);
+        if (error || !data?.length) setFailed(true);
         else setPlans(data as PlanRow[]);
       });
   }, []);
@@ -78,68 +88,66 @@ export default function Offers() {
 
           {failed && (
             <p role="alert" className="mt-6 text-sm text-danger">
-              Impossible de charger les offres. Vérifiez votre connexion Internet, puis rechargez la page.
+              Chiffres à jour indisponibles (connexion Internet ?) : valeurs connues affichées. Rechargez la page pour réessayer.
             </p>
           )}
 
-          {plans && (
-            <div className="mt-[clamp(14px,3vh,32px)] grid gap-4 sm:grid-cols-2">
-              {plans.map((p) => {
-                const premium = p.id === "premium";
-                const current = offer?.plan === p.id;
-                return (
-                  <section
-                    key={p.id}
-                    aria-labelledby={`plan-${p.id}`}
-                    className={`rounded-2xl border bg-surface p-[clamp(14px,2.4vh,20px)] ${premium ? "border-accent/60" : "border-line"}`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <h2 id={`plan-${p.id}`} className="font-display text-xl font-bold tracking-tight">
-                        {p.name}
-                      </h2>
-                      {current && (
-                        <span className="rounded-full bg-raised px-2.5 py-0.5 text-[11px] font-semibold text-muted">
-                          Votre offre
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 text-sm text-muted">{premium ? "Bientôt disponible" : "0 €, sans carte bancaire"}</p>
-                    <ul className="mt-[clamp(10px,2vh,20px)] space-y-[clamp(5px,1.2vh,12px)]">
-                      {rows.map((r) => {
-                        const v = r.value(p);
-                        return (
-                          <li key={r.label} className="flex items-start justify-between gap-3 text-[13px]">
-                            <span className="text-muted">{r.label}</span>
-                            {typeof v === "boolean" ? (
-                              <span className="mt-0.5 shrink-0">
-                                {v ? (
-                                  <IconCheck className="h-4 w-4 text-success" />
-                                ) : (
-                                  <IconClose className="h-3.5 w-3.5 text-subtle" />
-                                )}
-                                <span className="sr-only">{v ? "inclus" : "non inclus"}</span>
-                              </span>
-                            ) : (
-                              <span className="shrink-0 text-right font-medium text-fg">{v}</span>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                    {!premium && status === "signed-out" && (
-                      <button
-                        type="button"
-                        onClick={() => requireAccount()}
-                        className="mt-[clamp(12px,2.4vh,24px)] h-10 w-full rounded-full bg-fg text-sm font-semibold text-canvas transition-opacity hover:opacity-90"
-                      >
-                        Créer un compte gratuit
-                      </button>
+          <div className="mt-[clamp(14px,3vh,32px)] grid gap-4 sm:grid-cols-2">
+            {plans.map((p) => {
+              const premium = p.id === "premium";
+              const current = offer?.plan === p.id;
+              return (
+                <section
+                  key={p.id}
+                  aria-labelledby={`plan-${p.id}`}
+                  className={`rounded-2xl border bg-surface p-[clamp(14px,2.4vh,20px)] ${premium ? "border-accent/60" : "border-line"}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 id={`plan-${p.id}`} className="font-display text-xl font-bold tracking-tight">
+                      {p.name}
+                    </h2>
+                    {current && (
+                      <span className="rounded-full bg-raised px-2.5 py-0.5 text-[11px] font-semibold text-muted">
+                        Votre offre
+                      </span>
                     )}
-                  </section>
-                );
-              })}
-            </div>
-          )}
+                  </div>
+                  <p className="mt-1 text-sm text-muted">{premium ? "Bientôt disponible" : "0 €, sans carte bancaire"}</p>
+                  <ul className="mt-[clamp(10px,2vh,20px)] space-y-[clamp(5px,1.2vh,12px)]">
+                    {rows.map((r) => {
+                      const v = r.value(p);
+                      return (
+                        <li key={r.label} className="flex items-start justify-between gap-3 text-[13px]">
+                          <span className="text-muted">{r.label}</span>
+                          {typeof v === "boolean" ? (
+                            <span className="mt-0.5 shrink-0">
+                              {v ? (
+                                <IconCheck className="h-4 w-4 text-success" />
+                              ) : (
+                                <IconClose className="h-3.5 w-3.5 text-subtle" />
+                              )}
+                              <span className="sr-only">{v ? "inclus" : "non inclus"}</span>
+                            </span>
+                          ) : (
+                            <span className="shrink-0 text-right font-medium text-fg">{v}</span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {!premium && status === "signed-out" && (
+                    <button
+                      type="button"
+                      onClick={() => requireAccount()}
+                      className="mt-[clamp(12px,2.4vh,24px)] h-10 w-full rounded-full bg-fg text-sm font-semibold text-canvas transition-opacity hover:opacity-90"
+                    >
+                      Créer un compte gratuit
+                    </button>
+                  )}
+                </section>
+              );
+            })}
+          </div>
 
           <p className="mt-[clamp(12px,2.6vh,32px)] text-[13px] text-subtle">
             Sans compte : analyse et consultation des résultats ; montage, IA et export avec un compte gratuit.
