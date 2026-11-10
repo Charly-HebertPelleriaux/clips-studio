@@ -15,7 +15,7 @@ import { createScratch, drawComposition, videoDraw, type Scratch } from "@/lib/m
 import { formatTime } from "@/lib/time";
 import { exportClip } from "@/lib/video/export-clip";
 import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
-import { createClip, EXPORT_RESOLUTION, type Clip } from "@/lib/edit-plan";
+import { createClip, EXPORT_RESOLUTION, MONTAGE_ENGINE, type Clip } from "@/lib/edit-plan";
 
 const W = 216;
 const H = 384;
@@ -55,7 +55,7 @@ function single(result: MontageResult, mode: CompositionMode, t: number): Compos
     camShare: mode === "split" ? 0.42 : undefined,
     reason: "",
   };
-  return { version: 1, kind: traits.kind, segments: [seg], auto: true };
+  return { version: 1, kind: traits.kind, segments: [seg], auto: true, engine: MONTAGE_ENGINE };
 }
 
 export default function MontageLab() {

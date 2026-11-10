@@ -119,6 +119,8 @@ export interface Composition {
   segments: CompositionSegment[];
   /** Calculée par le moteur (true) ou modifiée à la main dans l'éditeur (false). */
   auto: boolean;
+  /** Version du moteur qui l'a calculée (MONTAGE_ENGINE) ; absente avant la version 8. */
+  engine?: number;
   /**
    * Webcam repérée (zone montrée en haut de l'écran partagé), même si le moteur n'a pas choisi
    * l'écran partagé : permet de l'activer à la main.
@@ -264,26 +266,20 @@ export function removeKeyframe(framing: Framing, t: number): Framing {
  * Un montage modifié à la main n'est jamais remplacé.
  */
 /**
- * Écran partagé dont l'écran du bas recoupe la webcam affichée en haut : le streamer apparaît deux
- * fois. Produit par les versions du moteur d'avant le 10 novembre 2026 ; le moteur actuel ne le
- * fait jamais (marge autour de la webcam).
+ * Version du moteur de montage automatique. La changer quand le moteur s'améliore : les montages
+ * automatiques calculés par une version précédente sont refaits une fois (jamais un montage
+ * modifié à la main), et les résultats gardés en mémoire sont ignorés.
+ * 8 (10 novembre 2026) : webcam repérée plus souvent (petites, floues, hors des coins, grosses
+ *   face cam, visages du jeu) et écran du bas sans le streamer.
  */
-export function showsCamTwice(seg: CompositionSegment): boolean {
-  if (seg.mode !== "split" || !seg.cam) return false;
-  const a = seg.main;
-  const b = seg.cam;
-  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-  return w > 1e-6 && h > 1e-6;
-}
+export const MONTAGE_ENGINE = 8;
 
 export function needsAutoMontage(clip: Clip): boolean {
   const c = clip.composition;
   if (c === undefined) return true;
   if (c === null || !c.auto || !c.segments.length) return false;
-  // Ancien montage automatique qui montrait le streamer deux fois : recalculé (jamais un montage
-  // modifié à la main).
-  if (c.segments.some(showsCamTwice)) return true;
+  // Montage automatique d'une version précédente du moteur : refait une fois.
+  if ((c.engine ?? 0) < MONTAGE_ENGINE) return true;
   const first = c.segments[0].start;
   const last = c.segments[c.segments.length - 1].end;
   return Math.abs(first - clip.start) > 0.05 || Math.abs(last - clip.end) > 0.05;

@@ -17,7 +17,7 @@
  *
  * Calcul pur (tests/montage.test.ts).
  */
-import type { Composition, CompositionMode, CompositionSegment, Rect } from "../edit-plan";
+import { MONTAGE_ENGINE, type Composition, type CompositionMode, type CompositionSegment, type Rect } from "../edit-plan";
 import type { FaceBox } from "../ai/faces";
 import { cellsIn, type Moment, type Traits } from "./analyze";
 import { CAM_FACE_BOTTOM_DEFAULT, clampRect, fitAspect, largestWindow, rectAround, splitScreenRect } from "./geometry";
@@ -502,6 +502,7 @@ export function decide(
       kind: traits.kind,
       segments,
       auto: true,
+      engine: MONTAGE_ENGINE,
       ...(camView ? { cam: camView, camFaceBottom } : {}),
     },
     steps,

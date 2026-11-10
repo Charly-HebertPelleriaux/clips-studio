@@ -7,15 +7,15 @@
  * - Gratuit : tout est calculé sur l'ordinateur de l'utilisateur.
  */
 import type { TranscriptWord } from "../ai/transcript";
-import type { Composition, ContentKind } from "../edit-plan";
+import { MONTAGE_ENGINE, type Composition, type ContentKind } from "../edit-plan";
 import { loadValue, saveValue } from "../storage/transcripts";
 import type { Loudness } from "../video/loudness";
 import { analyze, type Traits } from "./analyze";
 import { decide, type Decision } from "./decide";
 import { observeClip } from "./observe";
 
-/** Changer ce numéro invalide les montages gardés (nouvelle version du moteur). */
-const ENGINE_VERSION = 7;
+/** Montages gardés : la clé change avec la version du moteur (voir MONTAGE_ENGINE). */
+const ENGINE_VERSION = MONTAGE_ENGINE;
 
 export interface MontageResult {
   composition: Composition;

@@ -264,12 +264,13 @@ test("accroche en écran partagé : centrée sur la jonction, jamais sur le visa
 });
 
 test("montage automatique à (re)calculer : jamais calculé, ou bornes changées ; jamais le choix manuel", async () => {
-  const { needsAutoMontage } = await import("../src/lib/edit-plan");
+  const { needsAutoMontage, MONTAGE_ENGINE } = await import("../src/lib/edit-plan");
   const base = createClip(10, 20, "9:16");
   const comp = (auto: boolean, start = 10, end = 20) => ({
     version: 1 as const,
     kind: "live-webcam" as const,
     auto,
+    engine: MONTAGE_ENGINE,
     segments: [{ start, end, mode: "split" as const, main: { x: 0, y: 0, w: 1, h: 1 }, reason: "" }],
   });
   assert.equal(needsAutoMontage(base), true, "jamais calculé");

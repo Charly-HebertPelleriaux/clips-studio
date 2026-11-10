@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FaceBox } from "../src/lib/ai/faces";
-import type { Composition } from "../src/lib/edit-plan";
+import type { Composition, Rect } from "../src/lib/edit-plan";
 import { analyze, findWebcam, GRID_COLS, GRID_ROWS, type Observation } from "../src/lib/montage/analyze";
 import { decide, MONTAGE, readability, trackPoints } from "../src/lib/montage/decide";
 import { fitAspect, largestWindow, mainRectAt, segmentIndexAt, trackCenter } from "../src/lib/montage/geometry";
@@ -450,16 +450,179 @@ for (const [label, camFace, action] of [
   });
 }
 
-test("ancien montage qui montrait le streamer deux fois : recalculé automatiquement, sauf s'il a été modifié à la main", async () => {
-  const { needsAutoMontage, createClip, showsCamTwice } = await import("../src/lib/edit-plan");
+test("montage automatique d'une version précédente du moteur : refait une fois, sauf s'il a été modifié à la main", async () => {
+  const { needsAutoMontage, createClip, MONTAGE_ENGINE } = await import("../src/lib/edit-plan");
   const obs = observe(20, () => ({ faces: [face(0.1, 0.84, 0.09)], motion: motionIn(0.05, 0.4, 0.3, 0.9) }));
   const { composition } = decide(analyze(obs, 1920, 1080), 0, 20);
+  assert.equal(composition.engine, MONTAGE_ENGINE);
   const clip = { ...createClip(0, 20, "9:16"), composition };
   assert.equal(needsAutoMontage(clip), false, "montage actuel : gardé");
-  assert.ok(!composition.segments.some(showsCamTwice));
-  // Même montage, mais avec le cadre du bas de l'ancienne version (collé à gauche, sur la webcam).
-  const old = { ...composition, segments: composition.segments.map((s) => (s.mode === "split" ? { ...s, main: { x: 0, y: 0, w: 0.545, h: 1 } } : s)) };
-  assert.ok(old.segments.some(showsCamTwice));
+  // Ancien montage (avant la version 8 : pas de numéro), par exemple sans écran partagé ou avec le streamer en double.
+  const { engine: _, ...old } = composition;
   assert.equal(needsAutoMontage({ ...clip, composition: old }), true, "ancien montage automatique : recalculé");
   assert.equal(needsAutoMontage({ ...clip, composition: { ...old, auto: false } }), false, "modifié à la main : jamais remplacé");
+});
+
+// ---------- Webcam repérée dans toutes les situations courantes de live (moteur 8) ----------
+
+/** Live de 30 s : jeu agité à droite, visages donnés par `at` (streamer, et d'éventuels autres). */
+function live30(at: (t: number, i: number) => FaceBox[]) {
+  return observe(30, (t, i) => ({ faces: at(t, i), motion: motionIn(0.3, 0.95), detail: motionIn(0, 1, 0, 1, 0.05) }));
+}
+const splitShare = (traits: ReturnType<typeof analyze>, duration: number) =>
+  decide(traits, 0, duration).composition.segments.filter((s) => s.mode === "split").reduce((sum, s) => sum + s.end - s.start, 0) / duration;
+const wobble = (f: FaceBox, i: number) => ({ ...f, cx: f.cx + 0.004 * Math.sin(i * 1.7), cy: f.cy + 0.003 * Math.cos(i * 1.3) });
+
+for (const [label, at, check] of [
+  ["visages du jeu dans un autre coin (45 % du temps)", (_t: number, i: number) => [wobble(face(0.12, 0.82, 0.09), i), ...(i % 20 < 9 ? [{ ...face(0.8, 0.2, 0.12), score: 0.8 }] : [])], (c: { x: number }) => c.x < 0.2],
+  ["visages du jeu partout, souvent", (_t: number, i: number) => [wobble(face(0.12, 0.82, 0.09), i), ...(i % 3 ? [{ ...face(0.6 + 0.2 * Math.sin(i), 0.15 + ((i * 37) % 70) / 100, 0.1), score: 0.85 }] : [])], (c: { x: number }) => c.x < 0.2],
+  ["grande webcam : visage à x = 0,30", (_t: number, i: number) => [wobble(face(0.3, 0.75, 0.14), i)], () => true],
+  ["webcam floue : scores de 0,45 à 0,58", (_t: number, i: number) => [{ ...wobble(face(0.12, 0.82, 0.09), i), score: 0.45 + (0.13 * ((i * 7) % 10)) / 10 }], () => true],
+  ["petite webcam : visage de 3,5 %", (_t: number, i: number) => [wobble(face(0.08, 0.88, 0.035), i)], () => true],
+  ["streamer qui regarde ailleurs : vu 35 % du temps", (_t: number, i: number) => (i % 20 < 7 ? [wobble(face(0.12, 0.82, 0.09), i)] : []), () => true],
+  ["webcam au milieu à gauche, sans bords nets", (_t: number, i: number) => [wobble(face(0.1, 0.5, 0.1), i)], (c: { x: number }) => c.x < 0.05],
+  ["grosse face cam (visage 34 %) dans un coin", (t: number) => [face(0.2 + 0.05 * Math.sin(t), 0.65, 0.34)], () => true],
+  ["webcam en haut à droite et invités d'un chat vidéo à gauche", (_t: number, i: number) => [wobble(face(0.87, 0.16, 0.1), i), ...(i % 2 ? [{ ...face(0.1, 0.5, 0.06), score: 0.7 }] : [])], (c: { x: number }) => c.x > 0.6],
+] as const) {
+  test(`webcam repérée, ${label} : écran partagé tout du long`, () => {
+    const traits = analyze(live30(at), 1920, 1080);
+    assert.equal(traits.kind, "live-webcam");
+    assert.ok(check(traits.cam!), `webcam au bon endroit : ${JSON.stringify(traits.cam)}`);
+    assert.equal(splitShare(traits, 30), 1);
+  });
+}
+
+test("deux personnes dans la webcam : le cadre les garde toutes les deux", () => {
+  const traits = analyze(live30((_t, i) => [wobble(face(0.08, 0.82, 0.08), i), wobble(face(0.2, 0.83, 0.08), i)]), 1920, 1080);
+  const cam = traits.cam!;
+  for (const x of [0.08, 0.2]) assert.ok(cam.x < x - 0.02 && cam.x + cam.w > x + 0.02, `x = ${x} dans ${JSON.stringify(cam)}`);
+});
+
+/**
+ * Live rendu en vraies images 160 × 90 (contours stables mesurés) : webcam n'importe où, jeu
+ * agité, streamer plus ou moins visible ; ou pièce immobile avec des personnes (pas un live).
+ */
+async function renderedScene(o: {
+  cam?: Rect;
+  faceH?: number;
+  seen?: (i: number) => boolean;
+  border?: boolean;
+  score?: number;
+  room?: boolean;
+  people?: readonly { x: number; y: number; h: number }[];
+}) {
+  const { EdgeAccumulator } = await import("../src/lib/montage/observe");
+  const W = 160;
+  const H = 90;
+  let seed = 11;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const room = Float32Array.from({ length: W * H }, (_, i) => 0.3 + ((0.4 * (((i * 2654435761) >>> 0) % 1000)) / 1000) * ((i % W) % 13 < 2 ? 1 : 0.4));
+  const acc = new EdgeAccumulator(W, H);
+  const obs: Observation[] = [];
+  const faceH = o.faceH ?? 0.12;
+  for (let i = 0; i < 60; i++) {
+    const c = o.cam;
+    const px = c ? c.x + c.w / 2 + c.w * 0.12 * Math.sin(i / 5) : 0;
+    const py = c ? c.y + c.h * 0.45 : 0;
+    const lum = new Float32Array(W * H);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const fx = (x + 0.5) / W;
+        const fy = (y + 0.5) / H;
+        let v = o.room ? room[y * W + x] + (rand() - 0.5) * 0.02 : rand();
+        if (c && fx >= c.x && fx <= c.x + c.w && fy >= c.y && fy <= c.y + c.h) {
+          const onBorder = o.border && (Math.abs(fx - c.x) < 1 / W || Math.abs(fx - c.x - c.w) < 1 / W || Math.abs(fy - c.y) < 1 / H || Math.abs(fy - c.y - c.h) < 1 / H);
+          v = onBorder ? 1 : Math.hypot(((fx - px) * 16) / 9, fy - py) < faceH * 0.55 ? 0.25 : 0.62;
+        }
+        for (const p of o.people ?? []) if (Math.hypot(((fx - p.x) * 16) / 9, fy - p.y) < p.h * 0.55) v = 0.25 + 0.05 * Math.sin(i);
+        lum[y * W + x] = v;
+      }
+    acc.add(lum);
+    const faces: FaceBox[] = [];
+    if (c && (o.seen ?? (() => true))(i)) faces.push({ ...face(px, py, faceH), score: o.score ?? 0.85 });
+    for (const p of o.people ?? []) faces.push(face(p.x + 0.01 * Math.sin(i / 3), p.y, p.h));
+    const motion = o.room
+      ? motionIn(0, 0, 0, 0, 0, 0.001).map((m, k) => ((o.people ?? []).some((p) => Math.abs(((k % GRID_COLS) + 0.5) / GRID_COLS - p.x) < 0.12) ? 0.02 : m))
+      : motionIn(0, 1, 0, 1, 0.05);
+    obs.push({ t: i / 3, faces, motion, diff: 0.04 });
+  }
+  return analyze(obs, 1920, 1080, undefined, acc.result()!);
+}
+
+for (const [label, scene, truth] of [
+  ["au milieu à gauche, sans liseré", { cam: { x: 0, y: 0.32, w: 0.24, h: 0.34 } }, { x: 0, y: 0.32, w: 0.24, h: 0.34 }],
+  ["en bas au centre", { cam: { x: 0.37, y: 0.68, w: 0.26, h: 0.32 }, faceH: 0.11, border: true }, { x: 0.37, y: 0.68, w: 0.26, h: 0.32 }],
+  ["en haut au centre", { cam: { x: 0.38, y: 0, w: 0.24, h: 0.3 }, faceH: 0.1 }, { x: 0.38, y: 0, w: 0.24, h: 0.3 }],
+  ["très grosse (visage 34 %)", { cam: { x: 0, y: 0.25, w: 0.42, h: 0.75 }, faceH: 0.34, border: true }, { x: 0, y: 0.25, w: 0.42, h: 0.75 }],
+  ["streamer vu 20 % du temps", { cam: { x: 0.02, y: 0.62, w: 0.26, h: 0.36 }, seen: (i: number) => i % 10 < 2 }, { x: 0.02, y: 0.62, w: 0.26, h: 0.36 }],
+  ["petite et floue, vue 40 % du temps", { cam: { x: 0.8, y: 0.02, w: 0.18, h: 0.24 }, faceH: 0.06, seen: (i: number) => i % 5 < 2, score: 0.5 }, { x: 0.8, y: 0.02, w: 0.18, h: 0.24 }],
+] as const) {
+  test(`webcam ${label} : ses bords sont retrouvés, écran partagé tout du long`, async () => {
+    const traits = await renderedScene(scene);
+    assert.equal(traits.kind, "live-webcam");
+    const c = traits.cam!;
+    for (const [a, b] of [
+      [c.x, truth.x],
+      [c.y, truth.y],
+      [c.x + c.w, truth.x + truth.w],
+      [c.y + c.h, truth.y + truth.h],
+    ])
+      assert.ok(Math.abs(a - b) < 0.05, `${a.toFixed(3)} au lieu de ${b.toFixed(3)} (${JSON.stringify(c)})`);
+    assert.equal(splitShare(traits, 20), 1);
+  });
+}
+
+for (const [label, scene] of [
+  ["interview, visage centré", { room: true, people: [{ x: 0.5, y: 0.4, h: 0.3 }] }],
+  ["interview cadrée à gauche", { room: true, people: [{ x: 0.33, y: 0.38, h: 0.28 }] }],
+  ["podcast à deux", { room: true, people: [{ x: 0.27, y: 0.42, h: 0.2 }, { x: 0.73, y: 0.42, h: 0.2 }] }],
+  ["podcast en plan large, invités près des bords", { room: true, people: [{ x: 0.15, y: 0.45, h: 0.14 }, { x: 0.85, y: 0.45, h: 0.14 }] }],
+  ["jeu sans webcam", {}],
+] as const) {
+  test(`pas de webcam inventée : ${label}`, async () => {
+    const traits = await renderedScene(scene);
+    assert.equal(traits.cam, null);
+    assert.notEqual(traits.kind, "live-webcam");
+    assert.equal(splitShare(traits, 20), 0);
+  });
+}
+
+// ---------- Repérage des visages : vues agrandies des bords ----------
+
+test("vues agrandies : 8 carrés le long des bords, dans l'image ; aucune pour une vidéo verticale", async () => {
+  const { borderViews } = await import("../src/lib/montage/observe");
+  const views = borderViews(1920, 1080);
+  assert.equal(views.length, 8);
+  for (const v of views) {
+    assert.ok(v.x >= 0 && v.y >= 0 && v.x + v.w <= 1 + 1e-9 && v.y + v.h <= 1 + 1e-9);
+    assert.ok(Math.abs(v.w * 1920 - v.h * 1080) < 1e-6, "carrée");
+  }
+  // Chaque position de webcam courante est entièrement dans au moins une vue.
+  for (const [x, y] of [[0.05, 0.05], [0.95, 0.95], [0.05, 0.5], [0.5, 0.92], [0.5, 0.08], [0.93, 0.5]])
+    assert.ok(views.some((v) => x >= v.x && x <= v.x + v.w && y >= v.y && y <= v.y + v.h), `${x}, ${y}`);
+  assert.deepEqual(borderViews(1080, 1920), []);
+});
+
+test("vues agrandies : position remise à l'échelle de l'image, visage vu deux fois gardé une fois", async () => {
+  const { fromView, mergeFaces } = await import("../src/lib/montage/observe");
+  const view = { x: 0.75, y: 0.55, w: 0.25, h: 0.45 };
+  const f = fromView({ cx: 0.5, cy: 0.5, w: 0.2, h: 0.2, score: 0.7 }, view);
+  for (const [k, v] of Object.entries({ cx: 0.875, cy: 0.775, w: 0.05, h: 0.09, score: 0.7 }))
+    assert.ok(Math.abs(f[k as keyof typeof f] - v) < 1e-9, `${k} : ${f[k as keyof typeof f]}`);
+  const whole = [{ ...f, cx: 0.876, score: 0.55 }];
+  const merged = mergeFaces(whole, [f, { cx: 0.1, cy: 0.1, w: 0.02, h: 0.04, score: 0.6 }]);
+  assert.equal(merged.length, 2, "même visage fusionné, l'autre ajouté");
+  assert.equal(merged[0].score, 0.7, "version la plus sûre gardée");
+});
+
+test("vues agrandies : toutes examinées régulièrement, celle du streamer à chaque image, pas celles déjà nettes", async () => {
+  const { borderViews, viewsToScan } = await import("../src/lib/montage/observe");
+  const views = borderViews(1920, 1080);
+  const never = views.map(() => -Infinity);
+  assert.equal(viewsToScan(0, never, views, []).length, 8, "première image : tout");
+  assert.equal(viewsToScan(1, never, views, []).length, 0, "entre deux balayages : rien");
+  const hot = never.map((v, k) => (k === 3 ? 0 : v));
+  assert.deepEqual(viewsToScan(1, hot, views, []), [3], "vue du streamer suivie");
+  // Visage déjà net et assez grand sur l'image entière : pas besoin d'agrandir.
+  assert.deepEqual(viewsToScan(1, hot, views, [{ ...face(0.9, 0.8, 0.15), score: 0.95 }]), []);
 });

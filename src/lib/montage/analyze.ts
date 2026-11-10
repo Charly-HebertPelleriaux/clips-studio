@@ -36,16 +36,42 @@ export const ANALYSIS = {
   minFaceHeight: 0.04,
   /** Au-delà, la différence entre deux images signe un changement de plan. */
   sceneCutDiff: 0.28,
-  /** Webcam incrustée : visage petit, dans un coin, au même endroit la plupart du temps. */
+  /**
+   * Webcam incrustée : un visage au même endroit, vers un bord de l'image, une bonne partie du
+   * temps. Deux degrés de preuve :
+   * - dans un coin (zone « coin ») et visage moyen : le visage seul suffit ;
+   * - ailleurs le long d'un bord (milieu d'un côté, bas ou haut au centre) ou très gros visage :
+   *   il faut en plus les bords nets d'une incrustation, collée à un bord de l'image.
+   */
   camMaxFaceHeight: 0.3,
+  camMaxFaceHeightWithEdges: 0.42,
+  /** Coin : |x − 0,5| > 0,22 et |y − 0,5| > 0,1, ou |x − 0,5| > 0,15 et |y − 0,5| > 0,2. */
   camCornerX: 0.22,
   camCornerY: 0.1,
+  camCornerWideX: 0.15,
+  camCornerWideY: 0.2,
+  /** Long d'un bord (preuve des bords exigée) : |x − 0,5| > 0,3 ou |y − 0,5| > 0,28. */
+  camSideX: 0.3,
+  camSideY: 0.28,
+  /** Visage de webcam : plus petit et moins net que les autres (le streamer est loin, l'image compressée). */
+  camMinFaceHeight: 0.025,
+  camCandidateScore: 0.45,
   camStableDistance: 0.06,
-  camMinShare: 0.5,
+  /** Présence minimale du streamer (images où il est repéré, ou ratées entre deux images où il l'est). */
+  camMinShare: 0.35,
   /** Présence plus faible acceptée si les bords de l'incrustation sont nets (webcam confirmée). */
-  camMinShareWithEdges: 0.3,
-  /** Score de repérage suffisant pour compter le streamer présent (déjà repéré au même endroit). */
-  camPresenceScore: 0.5,
+  camMinShareWithEdges: 0.15,
+  /** Deuxième personne dans la webcam : repérée au moins à cette fraction de la présence de la première. */
+  camCompanionShare: 0.5,
+  /**
+   * Sans bords nets (jeu calme, webcam sans liseré), cadre estimé autour du visage, si le streamer
+   * est vu au moins la moitié du temps :
+   * - grosse « face cam » dans un coin (visage jusqu'à 42 % de la hauteur) ;
+   * - webcam le long d'un bord (milieu d'un côté, bas ou haut au centre) : visage d'au plus 20 %,
+   *   proche du bord de l'image, et aucun autre visage semblable ailleurs (sinon : podcast, interview).
+   */
+  camEstimatedShare: 0.5,
+  camSideMaxFaceHeight: 0.2,
   /** Déplacement toléré du streamer dans sa webcam, en hauteurs de visage. */
   camMoveFaces: 0.9,
   /** Visage du streamer non repéré sur une image : on garde le dernier vu jusqu'à cette durée (s). */
@@ -54,9 +80,18 @@ export const ANALYSIS = {
   camCropFaces: 2.2,
   /** Recherche des bords de la webcam : jusqu'à cette distance du visage (en hauteurs de visage). */
   camEdgeReach: 1.6,
+  camEdgeMinReach: 0.12,
   /** Un bord de webcam : écart moyen de luminance d'au moins 0,03, et 2,5 fois le niveau ambiant. */
   camEdgeMin: 0.03,
   camEdgeContrast: 2.5,
+  /**
+   * Bord trouvé mais l'extérieur reste aussi immobile que l'intérieur d'une webcam (moins de 35 %
+   * de l'agitation de l'image) : c'est un contour DANS la webcam (la tête qui bouge), on continue
+   * plus loin, jusqu'au vrai bord ou au bord de l'image.
+   */
+  camEdgeStillOutside: 0.35,
+  /** Taille maximale d'une webcam (fraction de l'image) : les grosses webcams « face cam » vont jusque-là. */
+  camMaxSize: 0.8,
   /** Marge rentrée depuis les bords trouvés (fraction de la largeur) : cache le liseré. */
   camEdgeInset: 0.008,
   /** Visage « grand » (interview, face caméra). */
@@ -156,6 +191,8 @@ export interface EdgeMap {
   h: number;
   gx: ArrayLike<number>;
   gy: ArrayLike<number>;
+  /** Écart type de chaque pixel dans le temps (ce qui bouge : jeu, personne). Absent des anciens calculs. */
+  std?: ArrayLike<number>;
 }
 
 const percentile = (values: number[], p: number) => {
@@ -192,59 +229,127 @@ function strongestEdge(e: EdgeMap, vertical: boolean, from: number, to: number, 
   return best >= 0 && bestScore >= ANALYSIS.camEdgeMin && bestScore >= typical * ANALYSIS.camEdgeContrast ? best : null;
 }
 
+/** Le visage est-il dans une zone « coin » (preuve suffisante seule) ? */
+function inCorner(f: FaceBox): boolean {
+  const a = ANALYSIS;
+  const dx = Math.abs(f.cx - 0.5);
+  const dy = Math.abs(f.cy - 0.5);
+  return (dx > a.camCornerX && dy > a.camCornerY) || (dx > a.camCornerWideX && dy > a.camCornerWideY);
+}
+
+/** Le visage est-il le long d'un bord de l'image (webcam possible si ses bords le confirment) ? */
+function nearSide(f: FaceBox): boolean {
+  return inCorner(f) || Math.abs(f.cx - 0.5) > ANALYSIS.camSideX || Math.abs(f.cy - 0.5) > ANALYSIS.camSideY;
+}
+
 /**
- * Webcam incrustée : un visage dans un coin, au même endroit pendant au moins la moitié de
- * l'extrait (30 % si les bords de l'incrustation sont nets). Renvoie la zone de la webcam :
+ * Regroupe les visages par position : le groupe le plus souvent vu est le streamer. Les autres
+ * visages (personnages du jeu, vidéo regardée, invités d'un chat vidéo) forment d'autres groupes
+ * et ne déplacent plus la webcam (auparavant, une médiane de TOUS les visages des coins pouvait
+ * tomber entre deux groupes et faire perdre la webcam).
+ */
+function stableGroups(candidates: { f: FaceBox; i: number }[], frames: number) {
+  const a = ANALYSIS;
+  const reachOf = (h: number) => Math.max(a.camStableDistance, h * a.camMoveFaces);
+  const groups: { cx: number; cy: number; h: number; members: { f: FaceBox; i: number }[]; frames: Set<number> }[] = [];
+  // Graines : les visages qui ont le plus de voisins proches, en premier.
+  const order = candidates
+    .map((c) => ({ c, n: candidates.filter((d) => Math.hypot(d.f.cx - c.f.cx, d.f.cy - c.f.cy) <= reachOf(c.f.h)).length }))
+    .sort((x, y) => y.n - x.n || x.c.i - y.c.i || x.c.f.cx - y.c.f.cx);
+  const used = new Set<{ f: FaceBox; i: number }>();
+  for (const { c } of order) {
+    if (used.has(c)) continue;
+    // Deux passes : centre provisoire (la graine), puis médiane du groupe.
+    let cx = c.f.cx;
+    let cy = c.f.cy;
+    let members: { f: FaceBox; i: number }[] = [];
+    for (let pass = 0; pass < 2; pass++) {
+      const reach = reachOf(median(members.length ? members.map((m) => m.f.h) : [c.f.h]));
+      members = candidates.filter((d) => !used.has(d) && Math.hypot(d.f.cx - cx, d.f.cy - cy) <= reach);
+      if (!members.length) break;
+      cx = median(members.map((m) => m.f.cx));
+      cy = median(members.map((m) => m.f.cy));
+    }
+    if (!members.length) continue;
+    members.forEach((m) => used.add(m));
+    groups.push({ cx, cy, h: median(members.map((m) => m.f.h)), members, frames: new Set(members.map((m) => m.i)) });
+  }
+  // Présence : une image ratée entre deux images où le visage est là compte comme présente.
+  const presence = (g: (typeof groups)[number]) => {
+    let n = 0;
+    for (let i = 0; i < frames; i++) if (g.frames.has(i) || (g.frames.has(i - 1) && g.frames.has(i + 1))) n++;
+    return n / Math.max(1, frames);
+  };
+  return groups.map((g) => ({ ...g, presence: presence(g) })).sort((x, y) => y.presence - x.presence || x.cx - y.cx);
+}
+
+/**
+ * Webcam incrustée : un visage au même endroit, vers un bord de l'image, une bonne partie de
+ * l'extrait (voir ANALYSIS). Renvoie la zone de la webcam :
  * - avec `edges`, les vrais bords de l'incrustation (lignes droites fixes autour du visage),
  *   légèrement rentrés pour ne pas montrer le liseré ;
  * - sinon (ou si les bords ne ressortent pas), un cadre serré tête et épaules qui couvre
- *   toutes les positions prises par le visage.
+ *   toutes les positions prises par le visage (et une éventuelle deuxième personne à côté).
  */
 export function findWebcam(observations: Observation[], srcW: number, srcH: number, edges?: EdgeMap): Rect | null {
   const a = ANALYSIS;
-  const candidates = observations.flatMap((o) =>
-    o.faces.filter(
-      (f) =>
-        f.score >= a.minFaceScore &&
-        f.h >= a.minFaceHeight &&
-        f.h <= a.camMaxFaceHeight &&
-        Math.abs(f.cx - 0.5) > a.camCornerX &&
-        Math.abs(f.cy - 0.5) > a.camCornerY,
-    ),
+  if (!observations.length) return null;
+  const candidates = observations.flatMap((o, i) =>
+    o.faces
+      .filter((f) => f.score >= a.camCandidateScore && f.h >= a.camMinFaceHeight && f.h <= a.camMaxFaceHeightWithEdges && nearSide(f))
+      .map((f) => ({ f, i })),
   );
-  if (!candidates.length || !observations.length) return null;
-  const mx = median(candidates.map((f) => f.cx));
-  const my = median(candidates.map((f) => f.cy));
-  // « Au même endroit » : le streamer bouge dans sa webcam (se penche, recule) ; la tolérance
-  // suit la taille du visage.
-  const reach = Math.max(a.camStableDistance, median(candidates.map((f) => f.h)) * a.camMoveFaces);
-  const near = (f: FaceBox) => Math.hypot(f.cx - mx, f.cy - my) <= reach;
-  // Présence : le repérage rate parfois une image (visage de profil, flou, petit) ; une image
-  // ratée entre deux images où le visage est là compte comme présente.
-  const seen = observations.map((o) => o.faces.some((f) => f.score >= a.camPresenceScore && near(f)));
-  const present = seen.filter((v, i) => v || (seen[i - 1] && seen[i + 1])).length / observations.length;
-  if (present < a.camMinShare && !(present >= a.camMinShareWithEdges && edges)) return null;
-  const kept = candidates.filter(near);
-  if (!kept.length) return null;
-  const h = median(kept.map((f) => f.h));
-  // Positions prises par le visage pendant l'extrait (sans les valeurs extrêmes).
-  const x0 = percentile(kept.map((f) => f.cx - f.w / 2), 0.1);
-  const x1 = percentile(kept.map((f) => f.cx + f.w / 2), 0.9);
-  const y0 = percentile(kept.map((f) => f.cy - f.h / 2), 0.1);
-  const y1 = percentile(kept.map((f) => f.cy + f.h / 2), 0.9);
+  if (!candidates.length) return null;
+  const groups = stableGroups(candidates, observations.length);
 
-  if (edges) {
-    const found = webcamFromEdges(edges, { x0, x1, y0, y1, h, w: median(kept.map((f) => f.w)) }, srcW, srcH);
-    if (found) return found;
+  // Le groupe le plus présent qui passe les règles de preuve (le premier qui échoue n'empêche pas
+  // un autre groupe, moins présent mais mieux placé, d'être la webcam).
+  for (const g of groups) {
+    if (g.presence < a.camMinShareWithEdges) break;
+    const center: FaceBox = { cx: g.cx, cy: g.cy, h: g.h, w: 0, score: 1 };
+    const corner = inCorner(center) && g.h <= a.camMaxFaceHeight;
+    // Deuxième personne dans la même webcam (duo) : un groupe voisin, de même taille, souvent vu.
+    const companions = groups.filter(
+      (o) =>
+        o !== g &&
+        o.presence >= g.presence * a.camCompanionShare &&
+        Math.abs(o.h - g.h) <= g.h * 0.5 &&
+        Math.abs(o.cy - g.cy) <= g.h &&
+        Math.abs(o.cx - g.cx) <= ((g.h * 3 * srcH) / srcW),
+    );
+    const kept = [g, ...companions].flatMap((x) => x.members.map((m) => m.f));
+    const h = g.h;
+    // Positions prises par le(s) visage(s) pendant l'extrait (sans les valeurs extrêmes).
+    const x0 = Math.min(...[g, ...companions].map((x) => percentile(x.members.map((m) => m.f.cx - m.f.w / 2), 0.1)));
+    const x1 = Math.max(...[g, ...companions].map((x) => percentile(x.members.map((m) => m.f.cx + m.f.w / 2), 0.9)));
+    const y0 = Math.min(...[g, ...companions].map((x) => percentile(x.members.map((m) => m.f.cy - m.f.h / 2), 0.1)));
+    const y1 = Math.max(...[g, ...companions].map((x) => percentile(x.members.map((m) => m.f.cy + m.f.h / 2), 0.9)));
+
+    if (edges) {
+      const found = webcamFromEdges(edges, { x0, x1, y0, y1, h, w: median(kept.map((f) => f.w)) }, srcW, srcH);
+      // Hors des coins : l'incrustation doit toucher un bord de l'image (une webcam y est accrochée).
+      const anchored = (r: Rect) => r.x <= 0.04 || r.y <= 0.04 || r.x + r.w >= 0.96 || r.y + r.h >= 0.96;
+      if (found && (corner || anchored(found))) return found;
+    }
+    // Sans bords confirmés : cadre estimé autour du visage, selon les règles de preuve.
+    const faceW = (g.h * srcH) / srcW;
+    const byEdge = Math.min(g.cx, 1 - g.cx) <= faceW * 2.2 || Math.min(g.cy, 1 - g.cy) <= g.h * 1.6;
+    const twin = groups.some(
+      (o) => o !== g && !companions.includes(o) && o.presence >= g.presence * 0.6 && Math.abs(o.h - g.h) <= g.h * 0.5,
+    );
+    const estimated =
+      (corner && g.presence >= a.camMinShare) ||
+      (inCorner(center) && g.presence >= a.camEstimatedShare) ||
+      (g.h <= a.camSideMaxFaceHeight && g.presence >= a.camEstimatedShare && byEdge && !twin);
+    if (!estimated) continue;
+
+    // Cadre serré : la tête et les épaules, au format du haut de l'écran partagé (4:3 environ),
+    // assez large pour toutes les positions du visage.
+    const rh = Math.min(1, Math.max(h * a.camCropFaces, y1 - y0 + h));
+    const rw = Math.min(1, Math.max((rh * srcH * 4) / 3 / srcW, x1 - x0 + h * 0.6 * (srcH / srcW)));
+    return clampRect({ x: (x0 + x1) / 2 - rw / 2, y: (y0 + y1) / 2 + h * 0.1 - rh / 2, w: rw, h: rh });
   }
-  // Présence faible : acceptée seulement si les bords de l'incrustation confirment la webcam.
-  if (present < a.camMinShare) return null;
-
-  // Cadre serré : la tête et les épaules, au format du haut de l'écran partagé (4:3 environ),
-  // assez large pour toutes les positions du visage.
-  const rh = Math.min(1, Math.max(h * a.camCropFaces, y1 - y0 + h));
-  const rw = Math.min(1, Math.max((rh * srcH * 4) / 3 / srcW, x1 - x0 + h * 0.6 * (srcH / srcW)));
-  return clampRect({ x: (x0 + x1) / 2 - rw / 2, y: (y0 + y1) / 2 + h * 0.1 - rh / 2, w: rw, h: rh });
+  return null;
 }
 
 /** Bords de l'incrustation autour des positions du visage (fractions de l'image), ou null. */
@@ -258,17 +363,43 @@ function webcamFromEdges(
   const col = (f: number) => Math.round(f * e.w);
   const row = (f: number) => Math.round(f * e.h);
   // Jusqu'où chercher les bords : quelques hauteurs de visage autour de lui.
-  const reachY = face.h * a.camEdgeReach;
+  // Petits visages : la webcam fait souvent plusieurs hauteurs de visage, on cherche au moins à 12 % de l'image.
+  const reachY = Math.max(face.h * a.camEdgeReach, a.camEdgeMinReach);
   const reachX = (reachY * srcH) / srcW;
   const band = { r0: row(face.y0), r1: row(face.y1), c0: col(face.x0), c1: col(face.x1) };
 
+  // Agitation habituelle de l'image (le jeu) : médiane de l'écart type des pixels.
+  const busy = e.std ? percentile(Array.from(e.std), 0.5) : 0;
+  // Agitation moyenne de la bande [a, b] (colonnes si vertical, sinon lignes), sur les lignes / colonnes du visage.
+  const stillness = (vertical: boolean, from: number, to: number) => {
+    if (!e.std) return Infinity;
+    const lo = Math.max(0, Math.min(from, to));
+    const hi = Math.min((vertical ? e.w : e.h) - 1, Math.max(from, to));
+    let sum = 0;
+    let n = 0;
+    for (let i = lo; i <= hi; i++)
+      for (let j = vertical ? band.r0 : band.c0; j <= (vertical ? band.r1 : band.c1); j++) {
+        sum += vertical ? e.std[j * e.w + i] : e.std[i * e.w + j];
+        n++;
+      }
+    return n ? sum / n : Infinity;
+  };
   // Pour chaque côté : le bord net le plus fort (bord entre i et i + 1) ; sinon le bord de
   // l'image, s'il est à portée (webcam collée au bord). Résultat : premier ou dernier pixel de la webcam.
+  // Un bord dont l'extérieur est aussi immobile que l'intérieur d'une webcam est un contour de la
+  // personne : on cherche plus loin.
   const side = (vertical: boolean, first: boolean, near: number, far: number, imageEdge: number) => {
-    const i = vertical
-      ? strongestEdge(e, true, near, far, band.r0, band.r1)
-      : strongestEdge(e, false, near, far, band.c0, band.c1);
-    if (i !== null) return first ? i + 1 : i;
+    let from = near;
+    for (let tries = 0; tries < 3; tries++) {
+      const i = vertical
+        ? strongestEdge(e, true, from, far, band.r0, band.r1)
+        : strongestEdge(e, false, from, far, band.c0, band.c1);
+      if (i === null) break;
+      const outside = first ? stillness(vertical, far, i) : stillness(vertical, i + 1, far);
+      if (!(busy > 0 && outside < busy * a.camEdgeStillOutside)) return first ? i + 1 : i;
+      from = first ? i - 1 : i + 2;
+      if (first ? from < far : from > far) break;
+    }
     return Math.abs(far - imageEdge) <= 1 ? imageEdge : null;
   };
   // On commence un peu à l'intérieur du visage : penché, il peut frôler le bord de la webcam.
@@ -288,7 +419,7 @@ function webcamFromEdges(
   const hh = (bottom + 1) / e.h - inset * (srcW / srcH) - y;
   const ratio = (w * srcW) / (hh * srcH);
   // Vraisemblance : une webcam contient le visage et reste une petite zone, à peu près 4:3 à 16:9.
-  if (w <= 0 || hh <= 0 || hh > 0.7 || w > 0.7 || ratio < 0.5 || ratio > 2.4) return null;
+  if (w <= 0 || hh <= 0 || hh > a.camMaxSize || w > a.camMaxSize || ratio < 0.5 || ratio > 2.4) return null;
   if (x > face.x0 + sx || x + w < face.x1 - sx || y > face.y0 + sy || y + hh < face.y1 - sy) return null;
   return clampRect({ x, y, w, h: hh });
 }
@@ -354,7 +485,7 @@ export function analyze(
   const camFaces: (FaceBox | null)[] = observations.map((o) =>
     cam
       ? (o.faces
-          .filter((f) => f.score >= a.camPresenceScore && f.h >= a.minFaceHeight && inCam(f))
+          .filter((f) => f.score >= a.camCandidateScore && f.h >= a.camMinFaceHeight && inCam(f))
           .sort((x, y) => y.score - x.score)[0] ?? null)
       : null,
   );
