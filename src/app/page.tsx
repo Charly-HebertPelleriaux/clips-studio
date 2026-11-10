@@ -41,7 +41,7 @@ export default function Home() {
             <h1 className="font-display text-[clamp(2rem,min(4.3vw,6vh),3.9rem)] font-extrabold leading-[1.02] tracking-[-0.04em]">
               Une vidéo longue.
               <br />
-              Des <span className="text-accent">clips courts</span>
+              <span className="text-accent">Des clips courts</span>
               <br />
               prêts à publier.
             </h1>
