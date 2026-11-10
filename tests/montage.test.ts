@@ -356,3 +356,38 @@ test("écran partagé choisi à la main depuis un gros plan : le bas montre le j
   // La webcam reste connue même si aucun plan n'est en écran partagé.
   assert.deepEqual(camOf({ version: 1, kind: "live-webcam", auto: true, cam, segments: [closeUp] }), cam);
 });
+
+test("activations et désactivations successives (éditeur) : rendu stable et accroche qui suit", async () => {
+  const { retarget, camOf } = await import("../src/lib/montage/geometry");
+  const { needsAutoMontage, createClip } = await import("../src/lib/edit-plan");
+  const { splitHookLayout } = await import("../src/lib/video/overlays");
+  const auto = decide(analyze(calmLive((i) => i % 4 === 0), 1920, 1080), 0, 20).composition;
+  let clip = { ...createClip(0, 20, "9:16"), composition: auto as typeof auto | null };
+  const setMode = (mode: "full" | "split" | "fit" | "square") => {
+    const c = clip.composition!;
+    const segments = c.segments.map((s) => retarget(s, mode, 1920, 1080, camOf(c)));
+    clip = { ...clip, composition: { ...c, segments, auto: false } };
+  };
+  const firstSplit = JSON.stringify(auto.segments[0]);
+  for (let round = 0; round < 3; round++) {
+    // Choix à la main : plein écran, puis retour à l'écran partagé.
+    setMode("full");
+    assert.equal(splitHookLayout(clip, 5), null, "plein écran : accroche à sa place habituelle");
+    setMode("split");
+    const s = clip.composition!.segments[0];
+    assert.equal(s.mode, "split");
+    assert.deepEqual(s.cam, auto.cam, "même webcam à chaque fois");
+    assert.ok(s.main.x + s.main.w <= auto.cam!.x + 1e-9, "le jeu, pas la webcam, en bas");
+    assert.equal(splitHookLayout(clip, 5)?.weight, 1, "écran partagé : accroche repositionnée");
+    // Recadrage simple : plus de montage, et le moteur ne le remet pas tout seul.
+    clip = { ...clip, composition: null };
+    assert.equal(needsAutoMontage(clip), false);
+    assert.equal(splitHookLayout(clip, 5), null);
+    // « Monter automatiquement » : le même montage qu'au départ.
+    const again = decide(analyze(calmLive((i) => i % 4 === 0), 1920, 1080), 0, 20).composition;
+    assert.equal(JSON.stringify(again.segments[0]), firstSplit);
+    clip = { ...clip, composition: again };
+  }
+  // Clip raccourci : le montage automatique est recalculé pour les nouvelles bornes.
+  assert.equal(needsAutoMontage({ ...clip, end: 15 }), true);
+});

@@ -134,7 +134,12 @@ export function autoMontage(file: File, start: number, end: number, options: Mon
     const onAbort = () => {
       leave();
       reject(aborted());
-      if (current.waiting <= 0) current.controller.abort();
+      if (current.waiting <= 0) {
+        // Plus personne n'attend : on arrête le calcul et on l'oublie tout de suite, pour qu'une
+        // nouvelle demande immédiate reparte d'un calcul neuf (et pas de celui qui s'arrête).
+        if (jobs.get(key) === current) jobs.delete(key);
+        current.controller.abort();
+      }
     };
     signal?.addEventListener("abort", onAbort, { once: true });
     current.promise.then(

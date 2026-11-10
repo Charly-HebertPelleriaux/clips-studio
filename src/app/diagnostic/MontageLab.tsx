@@ -14,12 +14,30 @@ import { KIND_LABELS, MODE_LABELS } from "@/lib/montage/labels";
 import { createScratch, drawComposition, videoDraw, type Scratch } from "@/lib/montage/render";
 import { formatTime } from "@/lib/time";
 import { exportClip } from "@/lib/video/export-clip";
-import { createClip, EXPORT_RESOLUTION } from "@/lib/edit-plan";
+import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
+import { createClip, EXPORT_RESOLUTION, type Clip } from "@/lib/edit-plan";
 
 const W = 216;
 const H = 384;
 /** L'export de test n'existe qu'en développement (l'export est réservé aux comptes). */
 const DEV = process.env.NODE_ENV !== "production";
+
+/**
+ * Extrait de test : la composition, et (au choix) une accroche et des sous-titres de test, pour
+ * vérifier leur placement et comparer l'aperçu à l'export.
+ */
+function testClip(start: number, end: number, composition: Composition, overlays: boolean): Clip {
+  const clip: Clip = { ...createClip(start, end, "9:16"), composition };
+  if (!overlays) return clip;
+  return {
+    ...clip,
+    hook: { text: "Il ne s'attendait pas du tout à ça", position: "top", duration: null },
+    subtitles: {
+      style: "karaoke",
+      cues: [{ start, end, text: "regardez bien ce qui va se passer maintenant" }],
+    },
+  };
+}
 
 /** Composition d'un seul plan, avec les cadres que le moteur aurait utilisés à cet instant. */
 function single(result: MontageResult, mode: CompositionMode, t: number): Composition | null {
@@ -49,6 +67,11 @@ export default function MontageLab() {
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [exported, setExported] = useState<{ url: string; name: string } | null>(null);
+  const [overlays, setOverlays] = useState(DEV);
+  const [family, setFamily] = useState<string | null>(null);
+  useEffect(() => {
+    loadOverlayFont().then(setFamily);
+  }, []);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvases = useRef<(HTMLCanvasElement | null)[]>([]);
   const scratch = useRef<Scratch | null>(null);
@@ -99,11 +122,13 @@ export default function MontageLab() {
       ctx.fillStyle = "#111";
       ctx.fillRect(0, 0, W, H);
       if (c) drawComposition(ctx, W, H, videoDraw(v), v.videoWidth, v.videoHeight, c, now, scratch.current);
+      // Montage choisi : accroche et sous-titres, dessinés comme à l'export.
+      if (i === 0 && c && overlays && family) drawOverlays(ctx, W, H, testClip(range.start, range.end, c, true), now, family);
     });
   };
   const drawRef = useRef(draw);
   drawRef.current = draw;
-  useEffect(() => drawRef.current(), [t, result]);
+  useEffect(() => drawRef.current(), [t, result, overlays, family]);
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
@@ -125,7 +150,7 @@ export default function MontageLab() {
     if (!file || !result) return;
     setStatus("Export 1080p… 0 %");
     try {
-      const clip = { ...createClip(range.start, range.end, "9:16"), composition: result.composition };
+      const clip = testClip(range.start, range.end, result.composition, overlays);
       const r = await exportClip({
         file,
         clip,
@@ -190,6 +215,12 @@ export default function MontageLab() {
           <button type="button" onClick={() => void exportTest()} className={button("secondary", "md")}>
             Exporter en 1080p (test)
           </button>
+        )}
+        {DEV && (
+          <label className="flex items-center gap-1.5 text-xs text-muted">
+            <input type="checkbox" checked={overlays} onChange={(e) => setOverlays(e.target.checked)} data-testid="montage-overlays" />
+            Accroche et sous-titres de test
+          </label>
         )}
       </div>
       {status && (
