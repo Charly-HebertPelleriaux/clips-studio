@@ -7,6 +7,7 @@ import { t } from "@/i18n";
 import { cuesInRange } from "@/lib/ai/transcript";
 import type { Moment } from "@/lib/ai/moments";
 import { clamp, framingAt } from "@/lib/edit-plan";
+import { withSegmentMode } from "@/lib/montage/geometry";
 import { withShortcut } from "@/lib/shortcuts";
 import { formatTime } from "@/lib/time";
 import { displayClip, outputDuration, outputToSource, skipTarget, sourceToOutput } from "@/lib/tighten";
@@ -224,7 +225,14 @@ export default function Studio() {
               <span className="font-normal text-subtle">/ {formatTime(length)}</span>
             </p>
           </div>
-          <Timeline clip={clip} time={time} onSeek={seek} />
+          <Timeline
+            clip={clip}
+            time={time}
+            onSeek={seek}
+            onModeChange={(i, mode) =>
+              clip.composition && updateActive({ composition: withSegmentMode(clip.composition, i, mode, source.info.width, source.info.height) })
+            }
+          />
         </div>
         <MomentsPanel
           onSelect={openMoment}

@@ -14,12 +14,16 @@
  * 3. Choix dans le temps (programmation dynamique) : la meilleure suite de compositions, avec un
  *    coût à chaque changement (moins cher sur un changement de plan, une réaction ou une pause
  *    de la voix) et une durée minimale par plan : pas de clignotement artificiel.
+ * 4. Live avec webcam : le cadrage suit la scène (analyze.ts, liveScenes). Webcam incrustée :
+ *    écran partagé (gros plan sur la webcam pendant une réaction) ; écran seul (webcam retirée) :
+ *    carré flouté ; streamer en plein écran : plein écran sur lui. Jamais d'image entière : on ne
+ *    passe pas d'un extrême (écran partagé) à l'autre.
  *
  * Calcul pur (tests/montage.test.ts).
  */
 import { MONTAGE_ENGINE, type Composition, type CompositionMode, type CompositionSegment, type Rect } from "../edit-plan";
 import type { FaceBox } from "../ai/faces";
-import { cellsIn, type Moment, type Traits } from "./analyze";
+import { cellsIn, type LiveScene, type Moment, type Traits } from "./analyze";
 import { CAM_FACE_BOTTOM_DEFAULT, clampRect, fitAspect, largestWindow, rectAround, splitScreenRect } from "./geometry";
 
 /** Sortie 9:16 (pixels de l'export). */
@@ -27,6 +31,16 @@ const OUT_W = 1080;
 const OUT_H = 1920;
 
 export const MODES: CompositionMode[] = ["full", "square", "fit", "split"];
+
+/**
+ * Live avec webcam : compositions permises selon la scène. Jamais d'image entière (d'un extrême à
+ * l'autre avec l'écran partagé) : l'écran seul passe en carré flouté, le streamer seul en plein écran.
+ */
+export const LIVE_MODES: Record<LiveScene, CompositionMode[]> = {
+  overlay: ["split", "full"],
+  screen: ["square"],
+  camera: ["full"],
+};
 
 export const MONTAGE = {
   /** Pas de décision, en secondes. */
@@ -110,7 +124,7 @@ export function viewsAt(m: Moment, t: Traits): Record<CompositionMode, View | nu
   // Plein écran : cadre 9:16. En live, gros plan sur la webcam (zoom limité à ce qui reste net).
   const win916 = largestWindow(9 / 16, srcW, srcH);
   let full: Rect;
-  if (kind === "live-webcam" && face && cam) {
+  if (kind === "live-webcam" && face && cam && m.scene !== "camera") {
     // Le plus grand cadre 9:16 contenu dans la webcam, centré sur le visage : le gros plan
     // ne déborde jamais sur le jeu.
     let h = cam.h;
@@ -321,11 +335,24 @@ export function trackPoints(
   return pts;
 }
 
-const REASONS: Record<CompositionMode, (ctx: { reaction: boolean; kind: Traits["kind"] }) => string> = {
-  full: ({ reaction, kind }) =>
-    reaction ? "Gros plan sur le visage : réaction forte" : kind === "vertical" ? "Vidéo déjà verticale" : "Plein écran sur le sujet",
-  square: ({ kind }) =>
-    kind === "podcast" ? "Carré : les intervenants restent ensemble à l'image" : "Carré centré sur l'action, fond flouté",
+const REASONS: Record<
+  CompositionMode,
+  (ctx: { reaction: boolean; kind: Traits["kind"]; scene?: LiveScene }) => string
+> = {
+  full: ({ reaction, kind, scene }) =>
+    scene === "camera"
+      ? "Changement de scène : le streamer passe en plein écran"
+      : reaction
+        ? "Gros plan sur le visage : réaction forte"
+        : kind === "vertical"
+          ? "Vidéo déjà verticale"
+          : "Plein écran sur le sujet",
+  square: ({ kind, scene }) =>
+    scene === "screen"
+      ? "Changement de scène : la webcam disparaît, l'écran seul en carré flouté"
+      : kind === "podcast"
+        ? "Carré : les intervenants restent ensemble à l'image"
+        : "Carré centré sur l'action, fond flouté",
   fit: () => "Image entière : l'action occupe toute la largeur",
   split: () => "Webcam en haut, écran en bas",
 };
@@ -346,18 +373,21 @@ export function decide(
     : [{ t: start, faces: [], subject: null, activity: { x: 0.5, y: 0.5, spread: 0, energy: 0 }, cut: false, reaction: 0, motion: [] }];
 
   // 1. Notes de chaque composition, à chaque pas.
-  // Live avec webcam : écran partagé, et gros plan sur la webcam pendant les réactions fortes.
-  // Carré et image entière y montreraient le streamer minuscule dans un coin : ils restent
-  // proposés au choix manuel dans l'éditeur, pas dans le montage automatique.
-  const allowed = new Set<CompositionMode>(traits.kind === "live-webcam" && traits.cam ? ["split", "full"] : MODES);
+  // Live avec webcam : selon la scène (voir LIVE_MODES). Avec la webcam incrustée, carré et image
+  // entière montreraient le streamer minuscule dans un coin : ils restent proposés au choix
+  // manuel dans l'éditeur, pas dans le montage automatique.
+  const live = traits.kind === "live-webcam" && Boolean(traits.cam);
   const steps: DecisionStep[] = times.map((time) => {
     const m = nearest(moments, time);
+    const allowed = live ? LIVE_MODES[m.scene ?? "overlay"] : MODES;
     const views = viewsAt(m, traits);
     const scores: DecisionStep["scores"] = {};
     for (const mode of MODES) {
       const v = views[mode];
-      if (v && allowed.has(mode)) scores[mode] = measureView(mode, v, m, traits, time, start);
+      if (v && allowed.includes(mode)) scores[mode] = measureView(mode, v, m, traits, time, start);
     }
+    // Écran seul sans cadre possible (cas extrême) : le carré reste toujours disponible.
+    if (!Object.keys(scores).length && views.square) scores.square = measureView("square", views.square, m, traits, time, start);
     return { t: time, scores, chosen: "full" };
   });
 
@@ -368,6 +398,8 @@ export function decide(
     const prev = i > 0 ? nearest(moments, times[i - 1]) : null;
     const reactionOnset = prev ? m.reaction >= MONTAGE.reactionThreshold !== prev.reaction >= MONTAGE.reactionThreshold : false;
     const cutHere = moments.some((x) => x.cut && x.t > times[i] - step && x.t <= times[i] + 1e-6);
+    const sceneChange = i > 0 && m.scene !== nearest(moments, times[i - 1]).scene;
+    if (sceneChange) return true;
     const pauseHere = pauses.some((p) => Math.abs(p - times[i]) <= step / 2);
     return cutHere || reactionOnset || pauseHere;
   };
@@ -456,13 +488,15 @@ export function decide(
     const inRun = steps.slice(run.from, run.to + 1);
     const views = inRun.map((s) => viewsAt(nearest(moments, s.t), traits)[run.mode]!);
     const reaction = inRun.some((s) => nearest(moments, s.t).reaction >= MONTAGE.reactionThreshold);
+    const scenes = inRun.map((s) => nearest(moments, s.t).scene);
+    const scene = scenes.find((x) => x && x !== "overlay");
     const first = views[0].parts;
     const seg: CompositionSegment = {
       start: segStart,
       end: segEnd,
       mode: run.mode,
       main: run.mode === "split" ? first[1].rect : first[0].rect,
-      reason: REASONS[run.mode]({ reaction: run.mode === "full" && reaction, kind: traits.kind }),
+      reason: REASONS[run.mode]({ reaction: run.mode === "full" && reaction, kind: traits.kind, scene }),
     };
     if (run.mode === "split") {
       seg.cam = first[0].rect;

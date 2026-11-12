@@ -174,3 +174,20 @@ export function retarget(
 
 /** Zone de webcam connue dans la composition (repérée par le moteur), sinon null. */
 export const camOf = (c: Composition): Rect | null => c.cam ?? c.segments.find((s) => s.cam)?.cam ?? null;
+
+/**
+ * La composition avec le plan `index` passé à une autre composition (choix à la main, depuis le
+ * panneau Montage ou la timeline) : même centre, bon format ; le montage devient « modifié à la
+ * main » (jamais remplacé par un recalcul automatique).
+ */
+export function withSegmentMode(
+  c: Composition,
+  index: number,
+  mode: CompositionSegment["mode"],
+  srcW: number,
+  srcH: number,
+): Composition {
+  const cam = camOf(c);
+  const segments = c.segments.map((s, k) => (k === index ? retarget(s, mode, srcW, srcH, cam) : s));
+  return { ...c, segments, auto: false };
+}

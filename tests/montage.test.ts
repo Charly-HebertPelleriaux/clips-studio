@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FaceBox } from "../src/lib/ai/faces";
 import type { Composition, Rect } from "../src/lib/edit-plan";
-import { analyze, findWebcam, GRID_COLS, GRID_ROWS, type Observation } from "../src/lib/montage/analyze";
+import { analyze, findWebcam, GRID_COLS, GRID_ROWS, liveScenes, type Observation } from "../src/lib/montage/analyze";
 import { decide, MONTAGE, readability, trackPoints } from "../src/lib/montage/decide";
 import { fitAspect, largestWindow, mainRectAt, segmentIndexAt, trackCenter } from "../src/lib/montage/geometry";
 import type { Loudness } from "../src/lib/video/loudness";
@@ -625,4 +625,61 @@ test("vues agrandies : toutes examinées régulièrement, celle du streamer à c
   assert.deepEqual(viewsToScan(1, hot, views, []), [3], "vue du streamer suivie");
   // Visage déjà net et assez grand sur l'image entière : pas besoin d'agrandir.
   assert.deepEqual(viewsToScan(1, hot, views, [{ ...face(0.9, 0.8, 0.15), score: 0.95 }]), []);
+});
+
+// ---------- Changements de scène dans un live (moteur 9) ----------
+
+test("scènes d'un live : visage raté sans changement de plan = rien ne change ; bascule franche = nouvelle scène", () => {
+  const frames = (n: number, at: (i: number) => Partial<{ camFace: boolean; bigFace: boolean; cut: boolean }>) =>
+    Array.from({ length: n }, (_, i) => ({ t: i / 3, camFace: true, bigFace: false, cut: false, ...at(i) }));
+  // Visage raté 4 s, sans changement de plan : toujours la webcam.
+  const missed = liveScenes(frames(60, (i) => (i >= 20 && i < 32 ? { camFace: false } : {})));
+  assert.ok(missed.every((s) => s === "overlay"));
+  // Webcam retirée de 10 à 20 s avec changements de plan : écran seul, calé sur les coupes.
+  const removed = liveScenes(frames(90, (i) => ({ camFace: i < 30 || i >= 60, cut: i === 30 || i === 60 })));
+  assert.equal(removed[29], "overlay");
+  assert.equal(removed[30], "screen");
+  assert.equal(removed[59], "screen");
+  assert.equal(removed[60], "overlay");
+  // Plein écran du streamer (gros visage hors webcam) de 5 à 12 s.
+  const camera = liveScenes(frames(60, (i) => (i >= 15 && i < 36 ? { camFace: false, bigFace: true, cut: i === 15 } : {})));
+  assert.equal(camera[20], "camera");
+  assert.equal(camera[40], "overlay");
+  // Bascule éclair (1 s) : ignorée.
+  const flash = liveScenes(frames(60, (i) => (i >= 30 && i < 33 ? { camFace: false, bigFace: true, cut: i === 30 } : {})));
+  assert.ok(flash.every((s) => s === "overlay"));
+});
+
+test("live : le streamer retire sa webcam puis passe en plein écran → écran partagé, carré flouté, plein écran ; jamais d'image entière", () => {
+  const cam = face(0.1, 0.84, 0.09);
+  // 0–10 s : webcam + jeu ; 10–20 s : écran seul ; 20–30 s : streamer en plein écran ; 30–40 s : retour.
+  const obs = observe(40, (t, i) => {
+    const cut = [30, 60, 90].includes(i) ? { diff: 0.6 } : {};
+    if (t < 10 || t >= 30) return { faces: [cam], motion: motionIn(0.25, 1, 0, 0.75), ...cut };
+    if (t < 20) return { faces: [], motion: motionIn(0.2, 0.8, 0.2, 0.8), ...cut };
+    return { faces: [face(0.5 + 0.01 * Math.sin(i), 0.4, 0.38)], motion: motionIn(0.3, 0.7, 0, 1), ...cut };
+  });
+  const traits = analyze(obs, 1920, 1080, voice(40));
+  assert.equal(traits.kind, "live-webcam");
+  const { composition: c } = decide(traits, 0, 40);
+  checkTimeline(c, 0, 40);
+  const at = (t: number) => c.segments.find((s) => t >= s.start && t < s.end)!;
+  assert.equal(at(5).mode, "split");
+  assert.equal(at(15).mode, "square");
+  assert.match(at(15).reason, /la webcam disparaît/);
+  assert.equal(at(25).mode, "full");
+  assert.match(at(25).reason, /plein écran/);
+  // Plein écran sur le streamer : le cadre suit son visage (pas l'ancienne zone de la webcam).
+  const full = at(25).main;
+  assert.ok(full.x < 0.5 && full.x + full.w > 0.5 && full.w > traits.cam!.w, "cadre autour du visage en grand");
+  assert.equal(at(35).mode, "split");
+  assert.ok(!c.segments.some((s) => s.mode === "fit"), "pas d'image entière");
+  for (const s of c.segments.slice(1)) assert.ok([10, 20, 30].some((b) => Math.abs(s.start - b) <= 0.5), `changement à ${s.start} s, sur la coupe`);
+});
+
+test("live : streamer qui regarde ailleurs 5 s (sans changement de plan) → écran partagé tout du long", () => {
+  const cam = face(0.1, 0.84, 0.09);
+  const obs = observe(30, (t) => ({ faces: t >= 10 && t < 15 ? [] : [cam], motion: motionIn(0.25, 1, 0, 0.75) }));
+  const { composition: c } = decide(analyze(obs, 1920, 1080, voice(30)), 0, 30);
+  assert.ok(c.segments.every((s) => s.mode === "split"), JSON.stringify(c.segments.map((s) => [s.start, s.mode])));
 });

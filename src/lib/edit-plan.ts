@@ -317,8 +317,10 @@ export function removeKeyframe(framing: Framing, t: number): Framing {
  * modifié à la main), et les résultats gardés en mémoire sont ignorés.
  * 8 (10 novembre 2026) : webcam repérée plus souvent (petites, floues, hors des coins, grosses
  *   face cam, visages du jeu) et écran du bas sans le streamer.
+ * 9 (12 novembre 2026) : en live, le cadrage suit les changements de scène (webcam retirée →
+ *   carré flouté, streamer en plein écran → plein écran).
  */
-export const MONTAGE_ENGINE = 8;
+export const MONTAGE_ENGINE = 9;
 
 export function needsAutoMontage(clip: Clip): boolean {
   const c = clip.composition;

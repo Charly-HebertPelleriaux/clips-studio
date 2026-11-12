@@ -118,6 +118,13 @@ export interface Moment {
   subject: FaceBox | null;
   /** Live : visage du streamer non repéré sur cette image, gardé d'une image voisine (ou supposé). */
   subjectHeld?: boolean;
+  /**
+   * Live avec webcam : ce que montre l'image à cet instant (voir liveScenes) :
+   * - overlay : la webcam incrustée et l'écran (cas habituel) ;
+   * - screen : l'écran seul (le streamer a retiré sa webcam pour montrer son écran) ;
+   * - camera : le streamer en plein écran (on ne voit que lui).
+   */
+  scene?: LiveScene;
   activity: Activity;
   /** Changement de plan juste avant cet instant. */
   cut: boolean;
@@ -439,6 +446,110 @@ function voicePeak(loudness: Loudness | undefined, t: number, typical: number): 
   return Math.min(1, Math.max(0, (db - typical - 3) / 9));
 }
 
+export type LiveScene = "overlay" | "screen" | "camera";
+
+/** Réglages du repérage des changements de scène d'un live (hypothèses explicites). */
+export const SCENES = {
+  /** Plus de visage dans la webcam pendant au moins ce temps : l'écran est montré seul. */
+  screenMinSeconds: 2.5,
+  /** Gros visage hors de la webcam pendant au moins ce temps : le streamer est en plein écran. */
+  cameraMinSeconds: 1,
+  /** Visage « gros » pour le plein écran : part de la hauteur de l'image, et rapport à son visage dans la webcam. */
+  cameraFace: 0.16,
+  cameraFaceRatio: 1.6,
+  /** Une scène plus courte rejoint sa voisine (pas de bascule éclair). */
+  minSeconds: 2,
+  /** Un changement de scène se recale sur un changement de plan proche (secondes). */
+  snapToCut: 0.8,
+  /**
+   * Bascule de scène vue dans l'image : un pic de différence avec l'image précédente, nettement
+   * au-dessus du mouvement habituel autour (`spike` fois la médiane des images voisines, et au
+   * moins `minDiff`). Sur toute l'image (changement de scène complet) ou seulement dans la zone de
+   * la webcam (incrustation retirée ou remise pendant que le jeu continue). Mesuré sur de vraies
+   * vidéos : mouvement habituel 0,01 à 0,04 ; bascules 0,10 à 0,26.
+   */
+  spike: 3,
+  minDiff: 0.07,
+  /** Images voisines comparées, de chaque côté (à 3 images/s : 1,5 s). */
+  spikeWindow: 4,
+};
+
+/** Indices des images qui sont un pic franc de `values` par rapport à leurs voisines. */
+export function spikes(values: readonly number[]): boolean[] {
+  return values.map((v, i) => {
+    if (i === 0 || v < SCENES.minDiff) return false;
+    const around = values
+      .slice(Math.max(0, i - SCENES.spikeWindow), i + SCENES.spikeWindow + 1)
+      .filter((_, k) => k !== Math.min(i, SCENES.spikeWindow))
+      .sort((a, b) => a - b);
+    const med = around.length ? around[Math.floor(around.length / 2)] : 0;
+    return v >= SCENES.spike * Math.max(med, 0.005);
+  });
+}
+
+/**
+ * Scène de chaque instant d'un live avec webcam, à partir de ce qui est vu :
+ * `camFace` (visage du streamer dans la webcam), `bigFace` (gros visage ailleurs : plein écran),
+ * `cut` (changement de plan). Lissée : un visage raté (même plusieurs secondes) ne change rien
+ * tant que l'image ne change pas de plan ; une scène trop courte rejoint sa voisine ; chaque
+ * changement se cale sur le changement de plan le plus proche. Calcul pur (tests/montage.test.ts).
+ */
+export function liveScenes(frames: { t: number; camFace: boolean; bigFace: boolean; cut: boolean }[]): LiveScene[] {
+  const n = frames.length;
+  if (!n) return [];
+  const raw: (LiveScene | null)[] = frames.map((f) => (f.bigFace && !f.camFace ? "camera" : f.camFace ? "overlay" : null));
+  // Suites d'images (même valeur brute).
+  type Run = { scene: LiveScene | null; from: number; to: number };
+  const runsOf = (labels: (LiveScene | null)[]) => {
+    const runs: Run[] = [];
+    labels.forEach((l, i) => {
+      const last = runs[runs.length - 1];
+      if (last && last.scene === l) last.to = i;
+      else runs.push({ scene: l, from: i, to: i });
+    });
+    return runs;
+  };
+  const span = (r: Run) => frames[r.to].t - frames[r.from].t + (n > 1 ? (frames[n - 1].t - frames[0].t) / (n - 1) : 0);
+  // Changement de plan près de la frontière `at` (indice de la première image d'une suite).
+  const cutNear = (at: number) =>
+    at > 0 && at < n && frames.some((f, i) => f.cut && Math.abs(f.t - frames[at].t) <= SCENES.snapToCut && i > 0);
+  const labels: LiveScene[] = new Array(n);
+  for (const r of runsOf(raw)) {
+    // Changement de scène seulement s'il est franc : assez long ET marqué par un changement de
+    // plan (le streamer bascule de scène dans son logiciel). Un streamer qui regarde ailleurs,
+    // même longtemps, sans changement de plan, reste dans sa webcam.
+    const long = r.scene === null ? span(r) >= SCENES.screenMinSeconds : span(r) >= SCENES.cameraMinSeconds;
+    const sharp = cutNear(r.from) || cutNear(r.to + 1);
+    const scene: LiveScene = r.scene === "overlay" ? "overlay" : long && sharp ? (r.scene ?? "screen") : "overlay";
+    for (let i = r.from; i <= r.to; i++) labels[i] = scene;
+  }
+  // Scènes trop courtes : elles rejoignent la voisine la plus longue.
+  let runs = runsOf(labels) as { scene: LiveScene; from: number; to: number }[];
+  for (let changed = true; changed && runs.length > 1; ) {
+    changed = false;
+    const k = runs.findIndex((r) => span(r) < SCENES.minSeconds);
+    if (k < 0) break;
+    const prev = runs[k - 1];
+    const next = runs[k + 1];
+    const into = !prev ? next : !next ? prev : span(prev) >= span(next) ? prev : next;
+    for (let i = runs[k].from; i <= runs[k].to; i++) labels[i] = into.scene;
+    runs = runsOf(labels) as typeof runs;
+    changed = true;
+  }
+  // Chaque changement se cale sur le changement de plan le plus proche.
+  for (let r = 1; r < runs.length; r++) {
+    const at = runs[r].from;
+    const cuts = frames
+      .map((f, i) => ({ i, d: Math.abs(f.t - frames[at].t) }))
+      .filter(({ i, d }) => frames[i].cut && d <= SCENES.snapToCut && i > runs[r - 1].from && i < runs[r].to);
+    if (!cuts.length) continue;
+    const to = cuts.sort((a, b) => a.d - b.d)[0].i;
+    if (to < at) for (let i = to; i < at; i++) labels[i] = runs[r].scene;
+    else for (let i = at; i < to; i++) labels[i] = runs[r - 1].scene;
+  }
+  return labels;
+}
+
 /** Nature de la vidéo, à partir des mesures (règles explicites). */
 export function classify(ctx: {
   srcW: number;
@@ -514,10 +625,47 @@ export function analyze(
     return { face: best ?? assumed, held: true };
   };
 
+  // Live : scène de chaque instant (webcam incrustée, écran seul, streamer en plein écran).
+  const camFaceH = seenCam.length ? median(seenCam.map((f) => f.h)) : 0;
+  // Gros visage : bien plus grand que celui de la webcam (où qu'il soit : en plein écran, le
+  // visage du streamer peut passer devant l'ancienne zone de la webcam).
+  const bigLimit = Math.max(SCENES.cameraFace, camFaceH * SCENES.cameraFaceRatio);
+  const bigFaceOf = (o: Observation) =>
+    o.faces
+      .filter(valid)
+      .filter((f) => f.h >= bigLimit)
+      .sort((x, y) => y.h - x.h)[0] ?? null;
+  // Changement de plan pour les scènes : toute l'image, ou seulement la zone de la webcam
+  // (incrustation retirée ou remise pendant que le jeu continue).
+  const camCellIndexes = camCells ? camCells.flatMap((inside, k) => (inside ? [k] : [])) : [];
+  const camDiff = observations.map((o) =>
+    camCellIndexes.length ? camCellIndexes.reduce((sum, k) => sum + (o.motion[k] ?? 0), 0) / camCellIndexes.length : 0,
+  );
+  const wholeSpike = spikes(observations.map((o) => o.diff));
+  const camSpike = spikes(camDiff);
+  const scenes = cam
+    ? liveScenes(
+        observations.map((o, i) => ({
+          t: o.t,
+          // Visage de la taille de celui de la webcam (un gros visage n'est pas la webcam).
+          camFace: camFaces[i] !== null && camFaces[i]!.h < bigLimit,
+          bigFace: bigFaceOf(o) !== null,
+          cut: i > 0 && (o.diff >= a.sceneCutDiff || wholeSpike[i] || camSpike[i]),
+        })),
+      )
+    : [];
+
   let previous: FaceBox | null = null;
   const moments: Moment[] = observations.map((o, i) => {
     const faces = o.faces.filter(valid);
-    const live = camSubject(i);
+    const scene = cam ? scenes[i] : undefined;
+    // Écran seul : pas de streamer (on n'en suppose pas) ; plein écran : son gros visage.
+    const live =
+      scene === "screen"
+        ? { face: null, held: true }
+        : scene === "camera"
+          ? { face: bigFaceOf(o) ?? followed[i], held: false }
+          : camSubject(i);
     const subject = cam ? live.face : followed[i];
     // Mouvement du visage : seulement entre deux visages réellement repérés.
     const faceMove =
@@ -531,7 +679,9 @@ export function analyze(
       faces,
       subject,
       subjectHeld: cam ? live.held : undefined,
-      activity: activityOf(o.motion, camCells),
+      ...(scene ? { scene } : {}),
+      // L'action se cherche hors de la webcam, sauf quand elle n'est plus là (écran seul, plein écran).
+      activity: activityOf(o.motion, scene && scene !== "overlay" ? undefined : camCells),
       cut: i > 0 && o.diff >= a.sceneCutDiff,
       reaction,
       motion: o.motion,

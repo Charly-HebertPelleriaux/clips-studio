@@ -10,7 +10,7 @@ import { IconAlert, IconSparkle, IconSpinner } from "@/components/ui/icons";
 import type { Clip, CompositionMode } from "@/lib/edit-plan";
 import { perPercent } from "@/lib/async";
 import { autoMontage } from "@/lib/montage/engine";
-import { camOf, retarget } from "@/lib/montage/geometry";
+import { camOf, withSegmentMode } from "@/lib/montage/geometry";
 import { KIND_LABELS, MODE_LABELS } from "@/lib/montage/labels";
 import { formatTime } from "@/lib/time";
 import type { VideoInfo } from "@/lib/video/probe";
@@ -71,9 +71,7 @@ export default function MontagePanel({
   const c = clip.composition;
   const cam = c ? camOf(c) : null;
   const setMode = (i: number, mode: CompositionMode) => {
-    if (!c) return;
-    const segments = c.segments.map((s, k) => (k === i ? retarget(s, mode, info.width, info.height, cam) : s));
-    onChange({ composition: { ...c, segments, auto: false } });
+    if (c) onChange({ composition: withSegmentMode(c, i, mode, info.width, info.height) });
   };
   const running = status.kind === "running";
   // Pas encore de montage : le montage automatique de l'extrait est en cours (useAutoMontage).
