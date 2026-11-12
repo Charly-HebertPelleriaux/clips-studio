@@ -54,6 +54,8 @@ import {
   projectTitle,
   type ProjectRecord,
 } from "@/lib/project-history";
+import { notifyExportDone } from "@/lib/notify";
+import { t } from "@/i18n";
 
 export interface Source {
   file: File;
@@ -512,7 +514,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     if (!source || !clip) return null;
     // Export réservé aux comptes (le studio est déjà gardé ; ceci couvre la page Résultats et tout autre appel).
     if (!userIdRef.current) {
-      requireAccount("Connectez-vous pour exporter vos clips : c'est gratuit.");
+      requireAccount(t.journey.signInToExport);
       return null;
     }
 
@@ -533,7 +535,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
             clip = { ...now, aspect: "9:16", composition: m.composition };
           } else if (now) clip = now;
         } catch (e) {
-          if (controller.signal.aborted) throw new ExportError("Export annulé.");
+          if (controller.signal.aborted) throw new ExportError(t.errors.exportCancelled);
           // Montage impossible : export en recadrage simple plutôt que pas d'export du tout.
           console.error(e);
         }
@@ -553,6 +555,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         ),
       });
       recordClipExported();
+      notifyExportDone(r.fileName);
       result = {
         status: "done",
         url: URL.createObjectURL(r.blob),
@@ -569,7 +572,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         message:
           error instanceof ExportError
             ? error.message
-            : "L'export a échoué. Détail technique dans la console du navigateur.",
+            : t.errors.exportFailed,
       };
     } finally {
       controllers.current.delete(id);

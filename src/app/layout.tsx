@@ -1,9 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, TikTok_Sans } from "next/font/google";
 import { PRODUCT } from "@/config/product";
+import LanguageBoundary from "@/components/layout/LanguageBoundary";
 import { AuthProvider } from "@/state/auth";
+import { PREFERENCES_BOOT_SCRIPT } from "@/lib/preferences";
+import { PreferencesProvider } from "@/state/preferences";
 import { ProjectProvider } from "@/state/project";
 import { TranscriptProvider } from "@/state/transcript";
+import { YouTubeProvider } from "@/state/youtube";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -40,14 +44,26 @@ export const viewport: Viewport = { themeColor: "#121214" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={`${jakarta.variable} ${captions.variable}`}>
+    // Le script de <head> pose le thème, les animations et la langue avant le premier affichage :
+    // les attributs de <html> peuvent donc différer de la page préparée (suppressHydrationWarning).
+    <html lang="fr" data-theme="dark" className={`${jakarta.variable} ${captions.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: PREFERENCES_BOOT_SCRIPT }} />
+      </head>
       <body className="font-sans">
-        {/* Compte, puis projet en cours : ils restent en mémoire quand on change de page. */}
-        <AuthProvider>
-          <ProjectProvider>
-            <TranscriptProvider>{children}</TranscriptProvider>
-          </ProjectProvider>
-        </AuthProvider>
+        {/* Préférences (langue, thème), compte, chaîne YouTube, puis projet en cours : ils restent en mémoire quand
+            on change de page ou de langue. */}
+        <PreferencesProvider>
+          <AuthProvider>
+            <YouTubeProvider>
+              <ProjectProvider>
+                <TranscriptProvider>
+                  <LanguageBoundary>{children}</LanguageBoundary>
+                </TranscriptProvider>
+              </ProjectProvider>
+            </YouTubeProvider>
+          </AuthProvider>
+        </PreferencesProvider>
       </body>
     </html>
   );

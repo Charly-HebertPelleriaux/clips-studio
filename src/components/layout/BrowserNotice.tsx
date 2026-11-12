@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { IconAlert } from "@/components/ui/icons";
 import { checkCapabilities, type Capabilities } from "@/lib/video/capabilities";
+import { t } from "@/i18n";
 
 /**
  * Bandeau affiché dès le montage quand ce navigateur ne pourra pas exporter en MP4 (H.264, 1080p),
@@ -19,7 +20,7 @@ export default function BrowserNotice() {
     <div role="status" className="border-b border-warning/25 bg-warning/[0.08] px-4 py-2.5 sm:px-5">
       <p className="flex items-start gap-2 text-[13px] leading-snug text-warning">
         <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Export impossible dans ce navigateur : utilisez Chrome ou Edge.
+        {t.browser.noExport}
       </p>
     </div>
   );

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { button } from "@/components/ui/button";
 import { IconAlert, IconCheck, IconDownload, IconPencil, IconSparkle, IconSpinner } from "@/components/ui/icons";
 import ProgressBar from "@/components/ui/ProgressBar";
@@ -15,6 +14,8 @@ import OffersLink from "@/components/ui/OffersLink";
 import { useAuth } from "@/state/auth";
 import type { ExportState } from "@/state/project";
 import { useTranscript } from "@/state/transcript";
+import { t } from "@/i18n";
+import { storedHookIssue } from "@/lib/ai/display";
 
 function scoreColor(score: number): string {
   if (score >= 80) return "bg-success/15 text-success";
@@ -49,30 +50,26 @@ export default function MomentsPanel({
   const { state: transcriptState, analysis, available, hasAudio, findBestMoments, cancelAnalysis } = useTranscript();
   const transcript = transcriptState.status === "done" ? transcriptState.transcript : null;
   const { status: account, offer } = useAuth();
-  const [choosing, setChoosing] = useState(false);
 
   if (!available) return null;
 
   const launcher = !hasAudio ? (
-    <p className="text-[13px] text-subtle">Vidéo sans son.</p>
+    <p className="text-[13px] text-subtle">{t.moments.noAudio}</p>
   ) : (
     <div className="animate-fade-in">
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
-          onClick={() => {
-            setChoosing(false);
-            findBestMoments();
-          }}
+          onClick={findBestMoments}
           className={button("primary")}
         >
           <IconSparkle />
-          Trouver les meilleurs moments
+          {t.moments.find}
         </button>
       </div>
       {offer && offer.plan !== "premium" && (
         <p className="mt-2 text-xs text-subtle">
-          Jusqu&apos;à {offer.momentsPerAnalysis} moments par analyse · 10 avec Premium. <OffersLink />
+          {t.moments.planLimit(offer.momentsPerAnalysis)} <OffersLink />
         </p>
       )}
     </div>
@@ -83,30 +80,30 @@ export default function MomentsPanel({
   if (!signedIn) {
     body = (
       <SignInPrompt
-        text="Compte requis."
-        reason="Connectez-vous pour les moments forts."
+        text={t.moments.accountRequired}
+        reason={t.moments.signIn}
       />
     );
   } else if (analysis.status === "running") {
     body = (
       <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted" aria-live="polite">
         <IconSpinner className="h-4 w-4 text-accent" />
-        {analysis.step === "transcription" ? "Transcription…" : "Analyse…"}
+        {analysis.step === "transcription" ? t.moments.transcribing : t.moments.analyzing}
         <button type="button" onClick={cancelAnalysis} className={button("ghost", "sm")}>
-          Annuler
+          {t.common.cancel}
         </button>
       </div>
     );
-  } else if (analysis.status === "done" && !choosing) {
+  } else if (analysis.status === "done") {
     body =
       analysis.moments.length === 0 ? (
-        <p className="text-[13px] text-muted">Aucun moment assez fort trouvé dans cette vidéo.</p>
+        <p className="text-[13px] text-muted">{t.moments.none}</p>
       ) : (
         <>
         {analysis.video && <VideoSummary video={analysis.video} />}
         {analysis.basis === "sound" && (
           <p className="mb-2 text-[12px] text-subtle">
-            Aucune parole détectée : passages choisis d&apos;après l&apos;intensité du son.
+            {t.moments.soundBasis}
           </p>
         )}
         <ol className="grid gap-2 sm:grid-cols-2">
@@ -121,13 +118,13 @@ export default function MomentsPanel({
               >
                 <div className="flex items-start gap-2.5">
                   <span
-                    title="Note sur 100 : une estimation argumentée, pas une prédiction de viralité"
+                    title={t.moments.scoreTitle}
                     className={`grid h-7 min-w-9 shrink-0 place-items-center rounded-lg px-1.5 text-[13px] font-bold tabular-nums ${scoreColor(m.score)}`}
                   >
                     {m.score}
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold leading-snug text-fg">{m.title || "Moment proposé"}</p>
+                    <p className="text-sm font-semibold leading-snug text-fg">{m.title || t.moments.untitled}</p>
                     <p className="text-xs tabular-nums text-subtle">
                       {formatTime(m.start, false)} – {formatTime(m.end, false)} · {Math.round(m.end - m.start)} s
                     </p>
@@ -139,16 +136,17 @@ export default function MomentsPanel({
                   (m.hooks?.length ? (
                     <p className="mt-1.5 text-[13px] leading-snug text-fg">
                       <span className="mr-1.5 rounded bg-raised px-1 py-px text-[11px] font-semibold text-muted">
-                        Accroche{m.hookAngle ? ` · ${HOOK_ANGLES[m.hookAngle]}` : ""}
+                        {t.moments.hookTag}
+                        {m.hookAngle ? ` · ${HOOK_ANGLES[m.hookAngle]}` : ""}
                       </span>
                       {m.hook}
                     </p>
                   ) : (
-                    <p className="mt-1.5 text-[13px] leading-snug text-fg">« {m.hook} »</p>
+                    <p className="mt-1.5 text-[13px] leading-snug text-fg">{t.moments.quoted(m.hook)}</p>
                   ))}
                 {m.editorial?.hookRejected && !m.hook && (
                   <p className="mt-1.5 text-xs text-subtle">
-                    Accroche proposée écartée : {m.editorial.hookIssues?.[0] ?? "ce n'était pas une citation exacte"}.
+                    {t.moments.rejectedHook(storedHookIssue(m.editorial.hookIssues?.[0]))}
                   </p>
                 )}
                 <MomentDetails moment={m} transcript={transcript} />
@@ -168,7 +166,7 @@ export default function MomentsPanel({
                     {ex?.status === "done" ? (
                       <a href={ex.url} download={ex.fileName} className={button("inverse", "sm")}>
                         <IconDownload className="h-3.5 w-3.5" />
-                        Télécharger
+                        {t.results.download}
                       </a>
                     ) : (
                       <button
@@ -178,7 +176,7 @@ export default function MomentsPanel({
                         className={button("primary", "sm")}
                       >
                         {ex?.status === "running" ? <IconSpinner className="h-3.5 w-3.5" /> : <IconDownload className="h-3.5 w-3.5" />}
-                        {ex?.status === "running" ? "Export…" : "Exporter"}
+                        {ex?.status === "running" ? t.moments.exporting : t.results.export}
                       </button>
                     )}
                     <button
@@ -188,7 +186,7 @@ export default function MomentsPanel({
                       className={button(current ? "ghost" : "secondary", "sm")}
                     >
                       {current ? <IconCheck className="h-3.5 w-3.5" /> : <IconPencil className="h-3.5 w-3.5" />}
-                      {current ? "Sélectionné" : "Sélectionner"}
+                      {current ? t.moments.selected : t.moments.select}
                     </button>
                   </div>
                 </div>
@@ -225,21 +223,11 @@ export default function MomentsPanel({
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 id="moments-title" className="flex items-center gap-2 font-display text-base font-bold tracking-tight">
           <IconSparkle className="h-4 w-4 text-accent" />
-          Moments forts
-          {signedIn && analysis.status === "done" && !choosing && (
+          {t.moments.title}
+          {signedIn && analysis.status === "done" && (
             <span className="font-medium text-subtle">{analysis.moments.length}</span>
           )}
         </h2>
-        {signedIn && analysis.status === "done" && !choosing && (
-          <button type="button" onClick={() => setChoosing(true)} className={button("ghost", "sm")}>
-            Nouvelle analyse
-          </button>
-        )}
-        {signedIn && choosing && (
-          <button type="button" onClick={() => setChoosing(false)} className={button("ghost", "sm")}>
-            Revenir aux résultats
-          </button>
-        )}
       </div>
       {body}
     </section>
@@ -255,7 +243,7 @@ function VideoSummary({ video }: { video: VideoInsight }) {
         {video.summary && <> · {video.summary}</>}
       </p>
       {video.recentTopics.length > 0 && (
-        <p className="mt-1 text-xs text-subtle">Actualité évoquée (non vérifiée) : {video.recentTopics.join(", ")}</p>
+        <p className="mt-1 text-xs text-subtle">{t.moments.news(video.recentTopics.join(", "))}</p>
       )}
     </div>
   );
@@ -277,7 +265,7 @@ function MomentTags({ moment }: { moment: Moment }) {
           {shown.map((f) => FORMATS[f.id].label).join(" + ")}
         </span>
       )}
-      <span className={CONFIDENCE_STYLE[e.confidence]}>Confiance {e.confidence}</span>
+      <span className={CONFIDENCE_STYLE[e.confidence]}>{t.moments.confidence(t.moments.confidenceLevels[e.confidence] ?? e.confidence)}</span>
     </p>
   );
 }
@@ -287,7 +275,7 @@ function MomentDetails({ moment, transcript }: { moment: Moment; transcript: Tra
   return (
     <details className="mt-2 text-xs text-muted">
       <summary className="cursor-pointer select-none font-semibold text-fg underline-offset-4 hover:underline">
-        Pourquoi cette note ?
+        {t.results.why}
       </summary>
       <div className="mt-2">
         <ScoreExplanation moment={moment} transcript={transcript} />

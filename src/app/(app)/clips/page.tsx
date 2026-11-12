@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { t } from "@/i18n";
 
 export default function OldClipsPage() {
   const router = useRouter();
@@ -15,7 +16,7 @@ export default function OldClipsPage() {
   return (
     <main className="grid flex-1 place-items-center p-8 text-sm text-muted">
       <Link href="/resultats" className="underline underline-offset-4">
-        Voir les clips détectés
+        {t.clipsPage.seeDetected}
       </Link>
     </main>
   );

@@ -155,7 +155,7 @@ export default function ResultsBoard() {
     void exportOne(id)
       .then((r) => {
         if (r?.status === "done") download(r.url, r.fileName);
-        const cancelled = r?.status === "error" && r.message === "Export annulé.";
+        const cancelled = r?.status === "error" && r.message === t.errors.exportCancelled;
         setQueue((q) => (cancelled || r === null ? [] : q.slice(1)));
       })
       .finally(() => {
@@ -233,26 +233,26 @@ export default function ResultsBoard() {
   // ---------- Bandeau d'état ----------
   let status: ReactNode = null;
   if (account === "loading" || (signedIn && !ready && analysis.status === "idle")) {
-    status = <StatusLine icon={<IconSpinner className="h-4 w-4 text-accent" />} text="Chargement des résultats…" />;
+    status = <StatusLine icon={<IconSpinner className="h-4 w-4 text-accent" />} text={t.results.loading} />;
   } else if (!hasAudio) {
-    status = <StatusLine icon={<IconAlert className="h-4 w-4 text-warning" />} text="Vidéo sans son : pas de détection automatique possible." />;
+    status = <StatusLine icon={<IconAlert className="h-4 w-4 text-warning" />} text={t.results.noAudio} />;
   } else if (!available) {
-    status = <StatusLine icon={<IconAlert className="h-4 w-4 text-warning" />} text="La détection des clips n'est pas configurée sur ce site." />;
+    status = <StatusLine icon={<IconAlert className="h-4 w-4 text-warning" />} text={t.results.notConfigured} />;
   } else if (analysis.status === "running") {
     const p = transcript.state.status === "running" ? transcript.state.progress : null;
     const step =
       analysis.step === "analysis"
-        ? "Sélection des meilleurs passages…"
+        ? t.results.selecting
         : p?.step === "transcription"
-          ? `Transcription… ${Math.round(p.progress * 100)} %`
+          ? t.results.transcribing(Math.round(p.progress * 100))
           : p
-            ? `Extraction du son… ${Math.round(p.progress * 100)} %`
-            : "Préparation…";
+            ? t.results.extracting(Math.round(p.progress * 100))
+            : t.results.preparing;
     status = (
       <div className="flex flex-wrap items-center gap-3" aria-live="polite">
-        <StatusLine icon={<IconSpinner className="h-4 w-4 text-accent" />} text={`${step} Vous pouvez rester sur cette page.`} />
+        <StatusLine icon={<IconSpinner className="h-4 w-4 text-accent" />} text={`${step} ${t.results.stayHere}`} />
         <button type="button" onClick={cancelAnalysis} className={button("ghost", "sm")}>
-          Annuler
+          {t.common.cancel}
         </button>
       </div>
     );
@@ -273,7 +273,7 @@ export default function ResultsBoard() {
         </span>
         {signedIn && (
           <button type="button" onClick={() => findBestMoments()} className={button("secondary", "sm")}>
-            Réessayer
+            {t.results.retry}
           </button>
         )}
       </div>
@@ -281,13 +281,12 @@ export default function ResultsBoard() {
   } else if (!signedIn && analysis.status !== "done") {
     status = (
       <div className="rounded-2xl border border-line bg-surface p-5">
-        <p className="font-display text-base font-bold tracking-tight">Détectez les meilleurs clips de cette vidéo</p>
+        <p className="font-display text-base font-bold tracking-tight">{t.results.promoTitle}</p>
         <p className="mt-1 text-[13px] leading-relaxed text-muted">
-          L&apos;IA repère les passages qui accrochent, propose une accroche et prépare les sous-titres. La
-          détection, le montage et l&apos;export demandent un compte gratuit.
+          {t.results.promoText}
         </p>
         <div className="mt-3">
-          <SignInPrompt text="Compte gratuit." reason="Connectez-vous pour détecter les clips de cette vidéo." />
+          <SignInPrompt text={t.results.freeAccount} reason={t.results.signInDetect} />
         </div>
       </div>
     );
@@ -297,8 +296,8 @@ export default function ResultsBoard() {
         icon={<IconAlert className="h-4 w-4 text-muted" />}
         text={
           analysis.basis === "sound"
-            ? "Aucune parole et aucun passage qui se détache au son : pas de clip à proposer pour cette vidéo."
-            : "Aucun passage assez fort trouvé dans cette vidéo : essayez avec une autre vidéo."
+            ? t.results.noneSound
+            : t.results.none
         }
       />
     );
@@ -306,7 +305,7 @@ export default function ResultsBoard() {
     status = (
       <StatusLine
         icon={<IconAlert className="h-4 w-4 text-muted" />}
-        text="Aucune parole détectée : passages choisis d'après l'intensité du son (action, réactions). Pas d'accroche ni de sous-titres automatiques."
+        text={t.results.soundBasis}
       />
     );
   }
@@ -335,7 +334,7 @@ export default function ResultsBoard() {
     <main className="flex w-full flex-1 flex-col gap-3 px-4 py-4 sm:h-[calc(100dvh-3.5rem)] sm:overflow-hidden sm:px-6">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-display text-xl font-bold tracking-tight sm:text-2xl">Clips détectés</h1>
+          <h1 className="font-display text-xl font-bold tracking-tight sm:text-2xl">{t.results.title}</h1>
           <p className="truncate text-[13px] text-muted" title={video?.topic ?? source.file.name}>
             {currentTitle ?? source.file.name}
             <span className="tabular-nums text-subtle"> · {formatTime(source.info.duration, false)}</span>
@@ -346,16 +345,16 @@ export default function ResultsBoard() {
           {showCards && (
             <button
               type="button"
-              onClick={() => ask({ kind: "export-all" }, "Connectez-vous pour exporter vos clips : c'est gratuit.")}
+              onClick={() => ask({ kind: "export-all" }, t.journey.signInToExport)}
               disabled={busy || queue.length > 0 || allExported}
               className={button("primary", "sm")}
             >
               {queue.length > 0 ? <IconSpinner /> : <IconDownload />}
               {allExported
-                ? "Tous exportés"
+                ? t.results.allExported
                 : queue.length > 0
-                  ? `Export en cours… (${queue.length} restant${queue.length > 1 ? "s" : ""})`
-                  : `Tout exporter (${moments.length})`}
+                  ? t.results.exportingQueue(queue.length)
+                  : t.results.exportAll(moments.length)}
             </button>
           )}
         </div>
@@ -364,7 +363,7 @@ export default function ResultsBoard() {
       {status && <div className="shrink-0">{status}</div>}
       {showCards && !signedIn && (
         <div className="shrink-0">
-          <SignInPrompt text="Compte gratuit requis pour modifier et exporter." reason="Connectez-vous pour modifier et exporter vos clips : c'est gratuit." />
+          <SignInPrompt text={t.results.accountRequired} reason={t.results.signInEditExport} />
         </div>
       )}
       {queue.length > 0 && <p className="shrink-0 text-[13px] text-muted">{t.clips.keepTabOpen}</p>}
@@ -401,11 +400,11 @@ export default function ResultsBoard() {
                 info={source.info}
                 exportState={ex}
                 waiting={clipId !== null && queued.has(clipId) && ex?.status !== "running"}
-                note={action.kind === "overlap" ? `Chevauche votre extrait ${action.number} : c'est lui qui sera exporté.` : null}
+                note={action.kind === "overlap" ? t.results.overlapNote(action.number) : null}
                 locked={!signedIn}
                 exportDisabled={busy && ex?.status !== "running"}
-                onExport={() => ask({ kind: "export", moment: m }, "Connectez-vous pour exporter ce clip : c'est gratuit.")}
-                onEdit={() => ask({ kind: "edit", moment: m }, "Connectez-vous pour modifier ce clip : c'est gratuit.")}
+                onExport={() => ask({ kind: "export", moment: m }, t.results.signInExportOne)}
+                onEdit={() => ask({ kind: "edit", moment: m }, t.results.signInEditOne)}
                 onCancel={() => {
                   if (clipId) cancelExport(clipId);
                 }}
@@ -602,15 +601,15 @@ function ClipCard({
             aria-hidden="true"
             tabIndex={-1}
           />
-          <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-label={`Aperçu du clip ${rank}, avec accroche et sous-titres`} />
+          <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-label={t.results.previewLabel(rank)} />
           {montage === "running" && (
             <span className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1.5 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur">
               <IconSpinner className="h-3 w-3" />
-              Montage automatique…
+              {t.results.autoMontage}
             </span>
           )}
           <span
-            title="Potentiel estimé sur 100 : une estimation argumentée, pas une prédiction de viralité"
+            title={t.results.scoreTitle}
             className={`absolute bottom-2.5 left-2.5 z-10 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${scoreTone(m.score)}`}
           >
             {m.score}/100
@@ -621,7 +620,7 @@ function ClipCard({
           <button
             type="button"
             onClick={toggle}
-            aria-label={playing ? `Mettre en pause l'aperçu du clip ${rank}` : `Lire l'aperçu du clip ${rank}`}
+            aria-label={playing ? t.results.pause(rank) : t.results.play(rank)}
             className="absolute inset-0 grid place-items-center bg-black/0 transition-colors hover:bg-black/10 focus-visible:bg-black/10"
           >
             <span
@@ -639,17 +638,17 @@ function ClipCard({
         {whyPanel.mounted && (
           <div
             role="dialog"
-            aria-label={`Pourquoi cette note : clip ${rank}`}
+            aria-label={t.results.whyLabel(rank)}
             className={`absolute inset-0 z-20 overflow-y-auto bg-surface/95 p-3 text-xs text-muted backdrop-blur ${
               whyPanel.leaving ? "pointer-events-none animate-fade-out" : "animate-fade-in"
             }`}
           >
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="font-display text-sm font-bold text-fg">
-                Pourquoi {m.score}/100 ?
+                {t.results.whyTitle(m.score)}
               </p>
               <button type="button" onClick={() => setWhy(false)} className={button("ghost", "sm")}>
-                Fermer
+                {t.common.close}
               </button>
             </div>
             <ScoreExplanation moment={m} transcript={transcript} />
@@ -659,8 +658,8 @@ function ClipCard({
 
       <div className="flex shrink-0 flex-col gap-1.5 p-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="truncate font-display text-sm font-bold tracking-tight" title={m.title || `Clip ${rank}`}>
-            {m.title || `Clip ${rank}`}
+          <h2 className="truncate font-display text-sm font-bold tracking-tight" title={m.title || t.results.clip(rank)}>
+            {m.title || t.results.clip(rank)}
           </h2>
           {format && (
             <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold text-muted" title={FORMATS[format.id].hint}>
@@ -670,7 +669,7 @@ function ClipCard({
         </div>
         <p className="text-[11px] tabular-nums text-subtle">
           {formatTime(clip.start, false)} – {formatTime(clip.end, false)} · {Math.round(length)} s
-          {clip.composition && ` · montage auto, ${clip.composition.segments.length} plan${clip.composition.segments.length > 1 ? "s" : ""}`}
+          {clip.composition && t.results.autoShots(clip.composition.segments.length)}
           {" · "}
           <button
             type="button"
@@ -678,7 +677,7 @@ function ClipCard({
             aria-expanded={why}
             className="font-semibold text-fg underline-offset-4 hover:underline"
           >
-            Pourquoi cette note ?
+            {t.results.why}
           </button>
         </p>
         {m.reason && (
@@ -694,10 +693,10 @@ function ClipCard({
             <span className="text-[11px] tabular-nums text-muted">{Math.round(ex.progress * 100)} %</span>
           </div>
         ) : waiting ? (
-          <p className="text-[11px] text-muted">En attente d&apos;export…</p>
+          <p className="text-[11px] text-muted">{t.results.waiting}</p>
         ) : ex?.status === "done" ? (
           <p className="text-[11px] tabular-nums text-success">
-            Exporté · {ex.width} × {ex.height} · {(ex.bytes / 1_000_000).toFixed(1)} Mo
+            {t.results.exported(ex.width, ex.height, (ex.bytes / 1_000_000).toFixed(1).replace(".", t.units.decimal))}
           </p>
         ) : ex?.status === "error" ? (
           <p role="alert" className="line-clamp-2 text-[11px] text-danger" title={ex.message}>
@@ -708,34 +707,34 @@ function ClipCard({
         <div className="grid grid-cols-2 gap-1.5">
           {running ? (
             <button type="button" onClick={onCancel} className={button("secondary", "sm")}>
-              Annuler l&apos;export
+              {t.results.cancelExport}
             </button>
           ) : ex?.status === "done" ? (
             <a href={ex.url} download={ex.fileName} className={button("inverse", "sm")}>
               <IconDownload className="h-4 w-4" />
-              Télécharger
+              {t.results.download}
             </a>
           ) : (
             <button
               type="button"
               onClick={onExport}
               disabled={exportDisabled || waiting}
-              title={locked ? "Compte gratuit requis pour exporter" : undefined}
+              title={locked ? t.results.exportLocked : undefined}
               className={button("primary", "sm")}
             >
               <IconDownload className="h-4 w-4" />
-              Exporter
+              {t.results.export}
             </button>
           )}
           <button
             type="button"
             onClick={onEdit}
             disabled={running}
-            title={locked ? "Compte gratuit requis pour modifier" : "Ouvrir ce clip dans le studio"}
+            title={locked ? t.results.editLocked : t.results.editTitle}
             className={button("secondary", "sm")}
           >
             <IconPencil className="h-4 w-4" />
-            Modifier
+            {t.results.edit}
           </button>
         </div>
       </div>

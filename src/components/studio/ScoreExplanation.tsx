@@ -8,6 +8,7 @@ import type { Moment } from "@/lib/ai/moments";
 import { explainMoment } from "@/lib/ai/explain";
 import type { Transcript } from "@/lib/ai/transcript";
 import { formatTime } from "@/lib/time";
+import { t } from "@/i18n";
 
 export default function ScoreExplanation({ moment, transcript }: { moment: Moment; transcript: Transcript | null }) {
   const x = explainMoment(moment, { words: transcript?.words, loudness: transcript?.loudness });
@@ -19,7 +20,7 @@ export default function ScoreExplanation({ moment, transcript }: { moment: Momen
       <p>{x.summary}</p>
       {x.strengths.length > 0 && (
         <div>
-          <p className="font-semibold text-success">Points forts</p>
+          <p className="font-semibold text-success">{t.moments.strengths}</p>
           <ul className="list-disc pl-4">
             {x.strengths.map((s) => (
               <li key={s}>{s}</li>
@@ -29,7 +30,7 @@ export default function ScoreExplanation({ moment, transcript }: { moment: Momen
       )}
       {x.weaknesses.length > 0 && (
         <div>
-          <p className="font-semibold text-warning">Points faibles</p>
+          <p className="font-semibold text-warning">{t.moments.weaknesses}</p>
           <ul className="list-disc pl-4">
             {x.weaknesses.map((s) => (
               <li key={s}>{s}</li>
@@ -39,16 +40,16 @@ export default function ScoreExplanation({ moment, transcript }: { moment: Momen
       )}
       {a && (a.interests.length > 0 || a.connivance) && (
         <div>
-          <p className="font-semibold text-fg">Public visé</p>
-          {a.interests.length > 0 && <p>Intérêts : {a.interests.join(", ")}</p>}
-          {a.prerequisites && <p>Prérequis : {a.prerequisites}</p>}
-          {a.motivation && <p>Attente : {a.motivation}</p>}
-          {a.connivance && <p>Connivence : {a.connivance}</p>}
+          <p className="font-semibold text-fg">{t.moments.audience}</p>
+          {a.interests.length > 0 && <p>{t.moments.interests(a.interests.join(", "))}</p>}
+          {a.prerequisites && <p>{t.moments.prerequisites(a.prerequisites)}</p>}
+          {a.motivation && <p>{t.moments.motivation(a.motivation)}</p>}
+          {a.connivance && <p>{t.moments.connivance(a.connivance)}</p>}
         </div>
       )}
       {x.rows.length > 0 && (
         <div>
-          <p className="font-semibold text-fg">Détail de la note</p>
+          <p className="font-semibold text-fg">{t.moments.breakdown}</p>
           <ul className="tabular-nums">
             {x.rows.map((r) => (
               <li key={r.label} className={row}>
@@ -65,7 +66,7 @@ export default function ScoreExplanation({ moment, transcript }: { moment: Momen
               <li key={p.label} className={`${row} text-warning`}>
                 <span>
                   {p.label}
-                  <span className="text-subtle"> · {p.source === "mesure" ? "mesuré" : "estimé"}</span>
+                  <span className="text-subtle"> · {p.source === "mesure" ? t.score.measuredTag : t.score.estimatedTag}</span>
                 </span>
                 <span>−{p.points}</span>
               </li>
@@ -75,19 +76,19 @@ export default function ScoreExplanation({ moment, transcript }: { moment: Momen
       )}
       {x.measured.length > 0 && (
         <div>
-          <p className="font-semibold text-fg">Mesuré</p>
+          <p className="font-semibold text-fg">{t.moments.measured}</p>
           <p>{x.measured.join(" · ")}</p>
         </div>
       )}
       {e?.progression && (
         <div>
-          <p className="font-semibold text-fg">Progression</p>
+          <p className="font-semibold text-fg">{t.moments.progression}</p>
           <p>{e.progression}</p>
         </div>
       )}
       {e && e.cuts.length > 0 && (
         <div>
-          <p className="font-semibold text-fg">Coupes suggérées</p>
+          <p className="font-semibold text-fg">{t.moments.suggestedCuts}</p>
           <ul>
             {e.cuts.map((c) => (
               <li key={`${c.start}-${c.end}`} className="tabular-nums">
@@ -95,7 +96,7 @@ export default function ScoreExplanation({ moment, transcript }: { moment: Momen
               </li>
             ))}
           </ul>
-          <p className="mt-0.5 text-subtle">À retirer à la main pour l&apos;instant.</p>
+          <p className="mt-0.5 text-subtle">{t.moments.cutsByHand}</p>
         </div>
       )}
     </div>

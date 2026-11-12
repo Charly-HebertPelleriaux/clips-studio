@@ -40,7 +40,9 @@ function checkTimeline(c: Composition, start: number, end: number) {
   assert.equal(c.segments.at(-1)!.end, end, "finit à la fin du clip");
   for (let i = 1; i < c.segments.length; i++) {
     assert.equal(c.segments[i].start, c.segments[i - 1].end, "plans contigus");
-    assert.notEqual(c.segments[i].mode, c.segments[i - 1].mode, "deux plans voisins diffèrent");
+    const a = c.segments[i - 1];
+    const b = c.segments[i];
+    assert.ok(a.mode !== b.mode || a.scene !== b.scene, "deux plans voisins diffèrent (cadrage ou scène)");
   }
   for (const s of c.segments) {
     if (c.segments.length > 1) assert.ok(s.end - s.start >= MONTAGE.minSegment - 1e-6, `plan de ${(s.end - s.start).toFixed(2)} s trop court`);
@@ -682,4 +684,125 @@ test("live : streamer qui regarde ailleurs 5 s (sans changement de plan) → éc
   const obs = observe(30, (t) => ({ faces: t >= 10 && t < 15 ? [] : [cam], motion: motionIn(0.25, 1, 0, 0.75) }));
   const { composition: c } = decide(analyze(obs, 1920, 1080, voice(30)), 0, 30);
   assert.ok(c.segments.every((s) => s.mode === "split"), JSON.stringify(c.segments.map((s) => [s.start, s.mode])));
+});
+
+// ---------- Changements de scène sur de vrais lives (moteur 10) ----------
+
+/** Live de 40 s : webcam 0–14 s et 28–40 s ; entre les deux, `middle` ; repérage des visages imparfait. */
+function realLive(seed: number, middle: (t: number, i: number, rnd: () => number) => Partial<Observation>, cuts = [42, 84]) {
+  let s = seed;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const cam = face(0.1, 0.84, 0.09);
+  return observe(40, (t, i) => {
+    const base = { diff: cuts.includes(i) ? 0.15 : 0.02 + rnd() * 0.02 };
+    if (t < 14 || t >= 28) return { ...base, faces: rnd() < 0.85 ? [{ ...cam, score: 0.7 }] : [], motion: motionIn(0.25, 1, 0, 0.75) };
+    return { ...base, ...middle(t, i, rnd) };
+  });
+}
+const modesOf = (c: Composition) => c.segments.map((x) => `${x.start}-${x.end}:${x.mode}`).join(" ");
+
+test("vrai live : streamer en plein écran, visage raté une image sur deux et pas très gros → plein écran sur toute la scène", () => {
+  for (const [h, seen] of [[0.14, 0.6], [0.22, 0.55], [0.3, 0.4]]) {
+    for (const seed of [3, 7, 11]) {
+      const obs = realLive(seed, (t, i, rnd) => ({
+        faces: rnd() < seen ? [{ ...face(0.48 + rnd() * 0.04, 0.42, h * (0.9 + rnd() * 0.2)), score: 0.5 + rnd() * 0.45 }] : [],
+        motion: motionIn(0.3, 0.7, 0, 1, 0.03),
+      }));
+      const traits = analyze(obs, 1920, 1080, voice(40));
+      const { composition: c } = decide(traits, 0, 40);
+      checkTimeline(c, 0, 40);
+      assert.equal(modesOf(c), "0-14:split 14-28:full 28-40:split", `visage ${h}, vu ${seen * 100} % (essai ${seed})`);
+      const full = c.segments[1].main;
+      assert.ok(full.x < 0.5 && full.x + full.w > 0.5, "cadre sur le streamer, pas sur l'ancienne webcam");
+    }
+  }
+});
+
+test("vrai live : plein écran avec mouvements brusques (fausses coupures) → pas de va-et-vient", () => {
+  for (const seed of [3, 7, 11, 19, 23]) {
+    const obs = realLive(
+      seed,
+      (t, i, rnd) => ({
+        faces: rnd() < 0.4 ? [{ ...face(0.5, 0.42, 0.2), score: 0.5 + rnd() * 0.4 }] : [],
+        motion: motionIn(0.3, 0.7, 0, 1, 0.03),
+        ...(i % 7 === 0 ? { diff: 0.15 } : {}),
+      }),
+    );
+    const { composition: c } = decide(analyze(obs, 1920, 1080, voice(40)), 0, 40);
+    assert.equal(modesOf(c), "0-14:split 14-28:full 28-40:split", `essai ${seed}`);
+  }
+});
+
+test("vrai live : passage en plein écran en fondu lent (aucune coupure nette) → repéré quand même", () => {
+  for (const seed of [3, 7, 11]) {
+    const obs = realLive(
+      seed,
+      (t, i, rnd) => ({ faces: rnd() < 0.55 ? [{ ...face(0.5, 0.42, 0.22), score: 0.7 }] : [], motion: motionIn(0.3, 0.7, 0, 1, 0.03) }),
+      [],
+    );
+    const { composition: c } = decide(analyze(obs, 1920, 1080, voice(40)), 0, 40);
+    assert.equal(c.segments.length, 3, modesOf(c));
+    assert.equal(c.segments[1].mode, "full");
+    assert.ok(Math.abs(c.segments[1].start - 14) <= 1.5 && Math.abs(c.segments[1].end - 28) <= 1.5, modesOf(c));
+  }
+});
+
+test("vrai live : visage d'un personnage du jeu pendant que la webcam est là → écran partagé gardé", () => {
+  const obs = realLive(5, (t, i, rnd) => ({
+    faces: [...(rnd() < 0.85 ? [{ ...face(0.1, 0.84, 0.09), score: 0.7 }] : []), ...(rnd() < 0.6 ? [face(0.6, 0.4, 0.25)] : [])],
+    motion: motionIn(0.25, 1, 0, 0.75),
+  }), []);
+  const { composition: c } = decide(analyze(obs, 1920, 1080, voice(40)), 0, 40);
+  assert.equal(modesOf(c), "0-40:split");
+});
+
+test("vrai live : écran seul puis plein écran sans retour de la webcam → carré flouté puis plein écran", () => {
+  const obs = realLive(
+    9,
+    (t, i, rnd) =>
+      t < 21
+        ? { faces: [], motion: motionIn(0, 1, 0, 1) }
+        : { faces: rnd() < 0.5 ? [{ ...face(0.5, 0.42, 0.22), score: 0.7 }] : [], motion: motionIn(0.3, 0.7, 0, 1, 0.03) },
+    [42, 63, 84],
+  );
+  const { composition: c } = decide(analyze(obs, 1920, 1080, voice(40)), 0, 40);
+  assert.equal(modesOf(c), "0-14:split 14-21:square 21-28:full 28-40:split");
+});
+
+test("timeline : chaque scène du live est un plan à part, même quand le cadrage ne change pas", () => {
+  // Réaction forte (gros plan sur la webcam) juste avant le passage en plein écran : même cadrage
+  // « plein écran » des deux côtés, mais deux scènes → deux plans, coupés au changement de scène.
+  const obs = realLive(
+    7,
+    (t, i, rnd) => ({ faces: rnd() < 0.6 ? [{ ...face(0.5, 0.42, 0.24), score: 0.7 }] : [], motion: motionIn(0.3, 0.7, 0, 1, 0.03) }),
+  );
+  const traits = analyze(obs, 1920, 1080, voice(40, [[10.5, 14]]));
+  const { composition: c } = decide(traits, 0, 40);
+  checkTimeline(c, 0, 40);
+  const cutAt14 = c.segments.findIndex((s) => Math.abs(s.start - 14) < 1e-6);
+  assert.ok(cutAt14 > 0, `coupure au changement de scène : ${modesOf(c)}`);
+  assert.equal(c.segments[cutAt14].scene, "camera");
+  assert.equal(c.segments[cutAt14 - 1].scene, "overlay");
+  assert.equal(c.segments[cutAt14 - 1].mode, "full", "gros plan de réaction avant");
+  assert.equal(c.segments[cutAt14].mode, "full", "plein écran sur le streamer après");
+  // Aucun plan ne chevauche deux scènes ; chaque plan d'un live connaît sa scène.
+  for (const s of c.segments) {
+    assert.ok(s.scene, "scène renseignée");
+    const inside = traits.moments.filter((m) => m.t >= s.start + 0.01 && m.t < s.end - 0.01);
+    assert.ok(inside.every((m) => (m.scene ?? "overlay") === s.scene), `plan ${s.start}-${s.end} sur une seule scène`);
+  }
+});
+
+test("timeline : changer le cadrage d'une scène sélectionnée ne touche que cette période", async () => {
+  const { withSegmentMode } = await import("../src/lib/montage/geometry");
+  const obs = realLive(3, (t, i, rnd) => ({ faces: rnd() < 0.5 ? [{ ...face(0.5, 0.42, 0.22), score: 0.7 }] : [], motion: motionIn(0.3, 0.7, 0, 1, 0.03) }));
+  const { composition: c } = decide(analyze(obs, 1920, 1080, voice(40)), 0, 40);
+  const k = c.segments.findIndex((s) => s.scene === "camera");
+  const edited = withSegmentMode(c, k, "square", 1920, 1080);
+  assert.equal(edited.auto, false, "montage passé en manuel");
+  assert.equal(edited.segments[k].mode, "square");
+  assert.equal(edited.segments[k].scene, "camera", "la scène reste repérée");
+  assert.equal(edited.segments[k].start, 14);
+  assert.equal(edited.segments[k].end, 28);
+  edited.segments.forEach((s, i) => i !== k && assert.deepEqual(s, c.segments[i], "autres plans intacts"));
 });

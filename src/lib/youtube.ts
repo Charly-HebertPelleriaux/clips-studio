@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 /**
  * Liens YouTube : reconnaissance dans un texte collé, et vérification de la vidéo.
  *
@@ -148,7 +149,7 @@ export async function fetchYouTubeInfo(link: YouTubeLink, signal?: AbortSignal):
     const data = (await res.json()) as { title?: unknown; author_name?: unknown };
     return {
       status: "ok",
-      title: typeof data.title === "string" ? data.title : "Vidéo YouTube",
+      title: typeof data.title === "string" ? data.title : t.errors.youtubeVideo,
       author: typeof data.author_name === "string" ? data.author_name : "",
     };
   } catch {

@@ -251,3 +251,21 @@ input[type="range"]:active::-webkit-slider-thumb {
     animation-iteration-count: infinite !important;
   }
 }
+
+/* Même chose quand « Animations : réduites » est choisi dans les Paramètres (attribut posé sur <html>). */
+[data-motion="reduce"] {
+  scroll-behavior: auto;
+}
+[data-motion="reduce"] *,
+[data-motion="reduce"] ::before,
+[data-motion="reduce"] ::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0ms !important;
+}
+[data-motion="reduce"] .animate-spin {
+  animation-duration: 1.5s !important;
+  animation-iteration-count: infinite !important;
+}

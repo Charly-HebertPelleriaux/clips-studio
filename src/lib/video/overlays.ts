@@ -17,6 +17,7 @@
 import type { Clip, Hook, SubtitleCue, Subtitles } from "../edit-plan";
 import { emojiOnly } from "../emoji";
 import { CAM_FACE_BOTTOM_DEFAULT, SPLIT_SHARE, segmentIndexAt, TRANSITION_SECONDS } from "../montage/geometry";
+import { t as ui } from "../../i18n";
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -518,25 +519,25 @@ const SAFE_SIDE = 0.06;
 export function hookGuides(clip: Clip, t: number, W: number, H: number): { x: HookGuide[]; y: HookGuide[] } {
   const x: HookGuide[] = [
     { at: W / 2, anchor: "center" },
-    { at: W * SAFE_SIDE, anchor: "start", label: "Marge" },
-    { at: W * (1 - SAFE_SIDE), anchor: "end", label: "Marge" },
+    { at: W * SAFE_SIDE, anchor: "start", label: ui.guides.margin },
+    { at: W * (1 - SAFE_SIDE), anchor: "end", label: ui.guides.margin },
   ];
   const y: HookGuide[] = [
     { at: H / 2, anchor: "center" },
-    { at: H * (W < H ? 0.12 : 0.08), anchor: "start", label: "Haut" },
+    { at: H * (W < H ? 0.12 : 0.08), anchor: "start", label: ui.guides.top },
   ];
   const split = splitHookLayout(clip, t);
   if (split && split.weight >= 1) {
-    y.push({ at: split.sep * H, anchor: "center", label: "Jonction webcam / écran" });
-    y.push({ at: split.sep * H, anchor: "start", label: "Juste sous la webcam" });
+    y.push({ at: split.sep * H, anchor: "center", label: ui.guides.webcamJoin });
+    y.push({ at: split.sep * H, anchor: "start", label: ui.guides.belowWebcam });
     const face = (split.faceBottom + HOOK_FACE_GAP) * H;
-    if (Math.abs(face - split.sep * H) > H * 0.01) y.push({ at: face, anchor: "start", label: "Sous le visage" });
+    if (Math.abs(face - split.sep * H) > H * 0.01) y.push({ at: face, anchor: "start", label: ui.guides.belowFace });
   }
   if (clip.subtitles?.cues.length) {
     // Sous-titres : centrés sur leur position (habituelle ou choisie), deux lignes au plus.
     const unit = Math.min(W, H);
     const lineH = unit * (clip.subtitles.style === "karaoke" ? 0.084 : 0.068) * 1.22;
-    y.push({ at: captionCenterY(clip.subtitles, W, H) - lineH - unit * 0.02, anchor: "end", label: "Au-dessus des sous-titres" });
+    y.push({ at: captionCenterY(clip.subtitles, W, H) - lineH - unit * 0.02, anchor: "end", label: ui.guides.aboveCaptions });
   }
   return { x, y };
 }
@@ -560,17 +561,17 @@ export function subtitleGuides(
   const unit = Math.min(W, H);
   const x: HookGuide[] = [
     { at: W / 2, anchor: "center" },
-    { at: W * SAFE_SIDE, anchor: "start", label: "Marge" },
-    { at: W * (1 - SAFE_SIDE), anchor: "end", label: "Marge" },
+    { at: W * SAFE_SIDE, anchor: "start", label: ui.guides.margin },
+    { at: W * (1 - SAFE_SIDE), anchor: "end", label: ui.guides.margin },
   ];
   const y: HookGuide[] = [
     { at: H / 2, anchor: "center" },
-    { at: H * captionDefaultY(W, H), anchor: "center", label: "Position habituelle" },
+    { at: H * captionDefaultY(W, H), anchor: "center", label: ui.guides.usual },
   ];
-  if (W < H) y.push({ at: H * SAFE_BOTTOM, anchor: "end", label: "Limite basse (interface)" });
-  if (hookRect) y.push({ at: hookRect.y + hookRect.h + unit * 0.02, anchor: "start", label: "Sous l'accroche" });
+  if (W < H) y.push({ at: H * SAFE_BOTTOM, anchor: "end", label: ui.guides.safeBottom });
+  if (hookRect) y.push({ at: hookRect.y + hookRect.h + unit * 0.02, anchor: "start", label: ui.guides.belowHook });
   const split = splitHookLayout(clip, t);
-  if (split && split.weight >= 1) y.push({ at: split.sep * H, anchor: "center", label: "Jonction webcam / écran" });
+  if (split && split.weight >= 1) y.push({ at: split.sep * H, anchor: "center", label: ui.guides.webcamJoin });
   return { x, y };
 }
 

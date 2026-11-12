@@ -3,6 +3,7 @@
  * Tout est en calcul pur (tests/montage.test.ts) et partagé par l'aperçu et l'export.
  */
 import type { Composition, CompositionSegment, Rect } from "../edit-plan";
+import { t } from "../../i18n";
 
 /** Zone en pixels de la source. */
 export interface PixelRect {
@@ -159,7 +160,8 @@ export function retarget(
 ): CompositionSegment {
   if (mode === seg.mode) return seg;
   const c = trackCenter(seg, seg.start);
-  const base = { start: seg.start, end: seg.end, mode, reason: "Choisi à la main" };
+  // La scène repérée reste attachée au plan (coupure gardée dans la timeline).
+  const base = { start: seg.start, end: seg.end, mode, reason: t.montageReasons.manual, ...(seg.scene ? { scene: seg.scene } : {}) };
   if (mode === "fit") return { ...base, main: { x: 0, y: 0, w: 1, h: 1 } };
   if (mode === "split") {
     // Même cadre que le montage automatique : l'écran, sans la webcam (le plan d'origine peut être

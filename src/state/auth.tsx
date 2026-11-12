@@ -16,6 +16,7 @@ import { aiConfigured } from "@/lib/ai/config";
 import { authErrorMessage, getSupabase, isEmail, LOGIN_RETURN_PATH } from "@/lib/auth/client";
 import { offerFromRow, type Offer } from "@/lib/offer";
 import { usePresence } from "./usePresence";
+import { t } from "@/i18n";
 
 export interface AccountUser {
   id: string;
@@ -31,7 +32,8 @@ interface AuthContextValue {
   available: boolean;
   /** Envoie le lien de connexion ; renvoie un message d'erreur ou null. */
   sendLink: (email: string) => Promise<string | null>;
-  signOut: () => Promise<void>;
+  /** Déconnexion : de ce navigateur seulement (par défaut) ou de tous les appareils. */
+  signOut: (scope?: "local" | "global") => Promise<void>;
   /** Jeton à joindre aux appels des fonctions serveur (null sans compte). */
   getAccessToken: () => Promise<string | null>;
   /** Ouvre la fenêtre de connexion, avec la raison affichée en tête. */
@@ -110,8 +112,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const sendLink = useCallback(
     async (email: string) => {
-      if (!supabase) return "Les comptes ne sont pas configurés.";
-      if (!isEmail(email)) return "Cette adresse e-mail n'est pas valide.";
+      if (!supabase) return t.login.notConfigured;
+      if (!isEmail(email)) return t.login.invalidEmail;
       try {
         const { error } = await supabase.auth.signInWithOtp({
           email: email.trim(),
@@ -126,9 +128,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [supabase],
   );
 
-  const signOut = useCallback(async () => {
-    await supabase?.auth.signOut();
-  }, [supabase]);
+  const signOut = useCallback(
+    async (scope: "local" | "global" = "local") => {
+      await supabase?.auth.signOut({ scope });
+    },
+    [supabase],
+  );
 
   const getAccessToken = useCallback(async () => {
     if (!supabase) return null;

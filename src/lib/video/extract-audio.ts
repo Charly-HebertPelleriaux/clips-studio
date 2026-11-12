@@ -9,6 +9,7 @@
  * Au passage, le volume sonore peut être mesuré (option `meter`) pour le moteur éditorial.
  */
 import type { LoudnessMeter } from "./loudness";
+import { t } from "../../i18n";
 
 export class AudioExtractError extends Error {}
 
@@ -66,7 +67,7 @@ export async function extractAudioChunks(file: File, options: ExtractAudioOption
   const input = new m.Input({ formats: m.ALL_FORMATS, source: new m.BlobSource(file) });
   try {
     const audioTrack = await input.getPrimaryAudioTrack();
-    if (!audioTrack) throw new AudioExtractError("Cette vidéo n'a pas de son : rien à transcrire.");
+    if (!audioTrack) throw new AudioExtractError(t.errors.noAudio);
     const duration = await input.computeDuration();
 
     // Opus (léger, 16 kHz suffisent pour la voix) ; sinon AAC, que tous les navigateurs savent produire.
@@ -82,7 +83,7 @@ export async function extractAudioChunks(file: File, options: ExtractAudioOption
     const chunks: AudioChunk[] = [];
 
     for (const plan of plans) {
-      if (signal?.aborted) throw new AudioExtractError("Extraction annulée.");
+      if (signal?.aborted) throw new AudioExtractError(t.errors.extractCancelled);
       const output = new m.Output({
         format: useOpus ? new m.WebMOutputFormat() : new m.Mp4OutputFormat(),
         target: new m.BufferTarget(),
@@ -115,7 +116,7 @@ export async function extractAudioChunks(file: File, options: ExtractAudioOption
       });
       if (!conversion.isValid) {
         const reasons = conversion.discardedTracks.map((d) => d.reason).join(", ");
-        throw new AudioExtractError(`Impossible d'extraire le son avec ce navigateur (${reasons}).`);
+        throw new AudioExtractError(t.errors.extractBrowser(reasons));
       }
       const abort = () => void conversion.cancel();
       signal?.addEventListener("abort", abort, { once: true });
@@ -123,13 +124,13 @@ export async function extractAudioChunks(file: File, options: ExtractAudioOption
       try {
         await conversion.execute();
       } catch (error) {
-        if (signal?.aborted) throw new AudioExtractError("Extraction annulée.");
+        if (signal?.aborted) throw new AudioExtractError(t.errors.extractCancelled);
         throw error;
       } finally {
         signal?.removeEventListener("abort", abort);
       }
       const buffer = output.target.buffer;
-      if (!buffer) throw new AudioExtractError("L'extraction du son n'a rien produit.");
+      if (!buffer) throw new AudioExtractError(t.errors.extractEmpty);
       const mimeType = useOpus ? "audio/webm" : "audio/mp4";
       chunks.push({ ...plan, blob: new Blob([buffer], { type: mimeType }), mimeType, extension: useOpus ? "webm" : "m4a" });
     }

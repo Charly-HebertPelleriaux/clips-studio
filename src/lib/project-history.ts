@@ -10,6 +10,7 @@
  * ne lisent ni n'écrivent rien : elles sont testées dans tests/project-history.test.ts.
  */
 import { PRODUCT } from "../config/product";
+import { t } from "../i18n";
 import type { AspectRatio, Clip, Resolution } from "./edit-plan";
 import type { LanguageChoice } from "./languages";
 
@@ -85,11 +86,11 @@ export function groupByRecency(list: ProjectRecord[], now: Date): HistoryGroup[]
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const DAY = 24 * 60 * 60 * 1000;
   const buckets: { label: string; from: number }[] = [
-    { label: "Aujourd'hui", from: startOfToday },
-    { label: "Hier", from: startOfToday - DAY },
-    { label: "7 derniers jours", from: startOfToday - 7 * DAY },
-    { label: "30 derniers jours", from: startOfToday - 30 * DAY },
-    { label: "Plus ancien", from: -Infinity },
+    { label: t.sidebar.groups.today, from: startOfToday },
+    { label: t.sidebar.groups.yesterday, from: startOfToday - DAY },
+    { label: t.sidebar.groups.week, from: startOfToday - 7 * DAY },
+    { label: t.sidebar.groups.month, from: startOfToday - 30 * DAY },
+    { label: t.sidebar.groups.older, from: -Infinity },
   ];
   const groups: HistoryGroup[] = buckets.map((b) => ({ label: b.label, items: [] }));
   for (const p of [...list].sort((a, b) => b.updatedAt - a.updatedAt)) {

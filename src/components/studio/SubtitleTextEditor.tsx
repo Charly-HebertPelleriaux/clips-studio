@@ -13,6 +13,7 @@ import type { SubtitleCue } from "@/lib/edit-plan";
 import { editCueText, editedCount } from "@/lib/subtitle-edit";
 import { formatTime } from "@/lib/time";
 import { usePresence } from "@/state/usePresence";
+import { t } from "@/i18n";
 
 const sameBounds = (a: SubtitleCue, b: SubtitleCue) => Math.abs(a.start - b.start) < 0.01 && Math.abs(a.end - b.end) < 0.01;
 
@@ -57,7 +58,7 @@ export default function SubtitleTextEditor({
         className={button("secondary", "md", "w-full")}
       >
         <IconPencil className="h-4 w-4" />
-        Modifier le texte
+        {t.subtitles.editText}
         <IconChevronDown className={`h-4 w-4 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
       </button>
 
@@ -70,22 +71,22 @@ export default function SubtitleTextEditor({
         >
           <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2 text-xs text-subtle">
             <span className="min-w-0 truncate tabular-nums">
-              {cues.length} sous-titre{cues.length > 1 ? "s" : ""}
-              {edited > 0 && ` · ${edited} corrigé${edited > 1 ? "s" : ""}`}
+              {t.subtitles.count(cues.length)}
+              {edited > 0 && t.subtitles.edited(edited)}
             </span>
             {edited > 0 && (
               <button
                 type="button"
                 onClick={() => onChange(original)}
-                title="Reprendre le texte de la transcription"
+                title={t.subtitles.restoreTitle}
                 className="shrink-0 whitespace-nowrap rounded font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
               >
-                Rétablir l&apos;original
+                {t.subtitles.restore}
               </button>
             )}
           </div>
           {cues.length === 0 ? (
-            <p className="px-3 py-3 text-[13px] text-subtle">Aucune parole dans ce clip.</p>
+            <p className="px-3 py-3 text-[13px] text-subtle">{t.subtitles.noSpeech}</p>
           ) : (
             <ol className="max-h-72 divide-y divide-line overflow-y-auto overscroll-contain">
               {cues.map((cue, i) => (
@@ -134,7 +135,7 @@ function CueRow({
       <button
         type="button"
         onClick={onSeek}
-        title="Aller à ce sous-titre"
+        title={t.subtitles.goTo}
         className={`mt-1 w-11 shrink-0 rounded-md py-1 text-center text-[11px] font-semibold tabular-nums transition-colors hover:bg-raised hover:text-fg ${
           current ? "text-accent" : "text-subtle"
         }`}
@@ -145,8 +146,8 @@ function CueRow({
         value={draft}
         rows={1}
         spellCheck
-        aria-label={`Sous-titre à ${formatTime(at, false)}`}
-        placeholder="(sous-titre masqué)"
+        aria-label={t.subtitles.cueAt(formatTime(at, false))}
+        placeholder={t.subtitles.hidden}
         onFocus={() => setFocused(true)}
         onBlur={() => {
           setFocused(false);

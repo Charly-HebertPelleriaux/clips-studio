@@ -16,20 +16,12 @@
 import { cleanWords } from "../video/overlays";
 import { loudnessStats, type Loudness, type LoudnessStats } from "../video/loudness";
 import type { TranscriptWord } from "./transcript";
+import { section, t } from "../../i18n";
 
 // ---------- Bibliothèque de formats ----------
 
-export const FORMATS = {
-  storytelling: { label: "Storytelling", hint: "une histoire racontée, avec un début, une tension et une chute" },
-  debate: { label: "Débat", hint: "confrontation d'idées ou d'interlocuteurs, opinion tranchée" },
-  reveal: { label: "Révélation", hint: "information peu connue, chiffre ou fait surprenant" },
-  humor: { label: "Humour", hint: "drôle, spontané, réplique ou situation inattendue" },
-  emotion: { label: "Émotion", hint: "moment sincère qui touche, identification" },
-  analysis: { label: "Décryptage", hint: "explication claire d'un sujet, analyse" },
-  question: { label: "Question", hint: "interpelle le spectateur, l'invite à réagir ou à se situer" },
-  testimony: { label: "Témoignage", hint: "expérience personnelle vécue, à la première personne" },
-  reaction: { label: "Réaction", hint: "commentaire à chaud sur un fait, une image, une actualité" },
-} as const;
+/** Formats éditoriaux (noms et descriptions affichés, dans la langue choisie : i18n, « formats »). */
+export const FORMATS = section("formats");
 export type FormatId = keyof typeof FORMATS;
 export const FORMAT_IDS = Object.keys(FORMATS) as FormatId[];
 
@@ -38,18 +30,27 @@ export const FORMAT_IDS = Object.keys(FORMATS) as FormatId[];
 export type CriterionId = "formatFit" | "audience" | "hook" | "narrative" | "originality" | "av" | "trends";
 
 /** Pondération sur 100. « mesure » : calculé ici ; « ia » : estimé par l'IA (sous-note sur 10). */
-export const CRITERIA: { id: CriterionId; label: string; weight: number; source: "mesure" | "ia" }[] = [
-  { id: "formatFit", label: "Adéquation contenu / format", weight: 25, source: "ia" },
-  { id: "audience", label: "Identification du public", weight: 20, source: "ia" },
-  { id: "hook", label: "Force de l'accroche", weight: 15, source: "ia" },
-  { id: "narrative", label: "Cohérence narrative", weight: 15, source: "ia" },
-  { id: "originality", label: "Originalité", weight: 10, source: "ia" },
-  { id: "av", label: "Qualité audio (mesurée)", weight: 10, source: "mesure" },
-  { id: "trends", label: "Pertinence des tendances", weight: 5, source: "ia" },
-];
+export const CRITERIA: { id: CriterionId; readonly label: string; weight: number; source: "mesure" | "ia" }[] = (
+  [
+    { id: "formatFit", weight: 25, source: "ia" },
+    { id: "audience", weight: 20, source: "ia" },
+    { id: "hook", weight: 15, source: "ia" },
+    { id: "narrative", weight: 15, source: "ia" },
+    { id: "originality", weight: 10, source: "ia" },
+    { id: "av", weight: 10, source: "mesure" },
+    { id: "trends", weight: 5, source: "ia" },
+  ] as const
+).map((c) => ({
+  ...c,
+  // Libellé affiché, dans la langue choisie (i18n, « score.criteria »).
+  get label() {
+    return t.score.criteria[c.id];
+  },
+}));
 
 /**
- * Pénalités que l'IA peut signaler (ce qui ne se mesure pas). Le découpage, lui, se mesure :
+ * Pénalités que l'IA peut signaler (ce qui ne se mesure pas). Libellés gardés en français avec
+ * l'analyse (traduits à l'affichage : display.ts). Le découpage, lui, se mesure :
  * les bornes sont recalées sur des phrases entières puis vérifiées ici (pénalités « mesure »).
  */
 export const AI_PENALTIES = {

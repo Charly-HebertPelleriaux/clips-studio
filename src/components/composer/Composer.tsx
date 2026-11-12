@@ -11,8 +11,9 @@ import {
   type ReactNode,
 } from "react";
 import { button, iconButton } from "@/components/ui/button";
-import { IconClose, IconFilm, IconFolder, IconPlay, IconPlus, IconSpinner } from "@/components/ui/icons";
-import { t } from "@/i18n";
+import { IconChannel, IconClose, IconFilm, IconFolder, IconPlay, IconPlus, IconSpinner } from "@/components/ui/icons";
+import { section, t } from "@/i18n";
+import { preloadGoogle } from "@/lib/google-identity";
 import {
   collectDroppedFiles,
   fileKey,
@@ -30,7 +31,9 @@ import {
   type YouTubeInfo,
   type YouTubeLink,
 } from "@/lib/youtube";
+import { useAuth } from "@/state/auth";
 import { useProject } from "@/state/project";
+import { useYouTube } from "@/state/youtube";
 import { useShortcuts } from "@/state/useShortcuts";
 import { usePresence } from "@/state/usePresence";
 import {
@@ -43,7 +46,7 @@ import {
 } from "@/lib/storage/file-handles";
 import { loadSampleFile, useVideoAnalysis } from "@/state/useVideoAnalysis";
 
-const tx = t.composer;
+const tx = section("composer");
 
 /** Classes réutilisées dans la barre (couleurs issues des jetons du thème). */
 const c = {
@@ -80,6 +83,14 @@ export default function Composer() {
   const pathname = usePathname();
   const { busy } = useProject();
   const { analyze, running, progress } = useVideoAnalysis();
+  const { status: authStatus, requireAccount } = useAuth();
+  const youtube = useYouTube();
+
+  /** « Ma chaîne YouTube » : réservé aux comptes connectés, comme les autres fonctions d'IA. */
+  const openChannel = () => {
+    if (authStatus !== "signed-in") return requireAccount(t.youtube.needAccount);
+    youtube.openYouTube();
+  };
 
   const [files, setFiles] = useState<File[]>([]);
   const [links, setLinks] = useState<LinkItem[]>([]);
@@ -152,6 +163,7 @@ export default function Composer() {
   // Menu « + » : fermeture au clic à côté ou avec Échap, focus sur le premier choix.
   useEffect(() => {
     if (!menuOpen) return;
+    if (youtube.available && authStatus === "signed-in") preloadGoogle();
     const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
     items()[0]?.focus();
     const onDown = (e: MouseEvent) => {
@@ -173,7 +185,7 @@ export default function Composer() {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [menuOpen]);
+  }, [menuOpen, youtube.available, authStatus]);
 
   // ---------- Fichiers ----------
 
@@ -470,7 +482,7 @@ export default function Composer() {
         )}
 
         {hasItems && (
-          <ul aria-label="Vidéos ajoutées" className="flex max-h-48 flex-wrap gap-2 overflow-y-auto px-3 pt-3">
+          <ul aria-label={tx.added} className="flex max-h-48 flex-wrap gap-2 overflow-y-auto px-3 pt-3">
             {files.map((f) => {
               const yt = linked[fileKey(f)];
               return (
@@ -572,15 +584,22 @@ export default function Composer() {
                 {canPickFolder &&
                   menuItem(<IconFolder />, tx.addFolder, tx.addFolderHint, () => void chooseFolder())}
                 {menuItem(<IconPlay />, tx.addSample, tx.addSampleHint, () => void addSample())}
+                {youtube.available &&
+                  menuItem(
+                    <IconChannel className="h-5 w-5" />,
+                    youtube.channel ? t.youtube.menu : t.youtube.menuConnect,
+                    youtube.channel?.title ?? t.youtube.menuHint,
+                    openChannel,
+                  )}
               </div>
             )}
           </div>
 
           <p className={`hidden min-w-0 flex-1 truncate text-xs sm:block ${c.dim}`}>
             {sampleLoading
-              ? "Chargement de la vidéo de test…"
+              ? tx.sampleLoading
               : files.length > 0
-                ? `${files.length} vidéo${files.length > 1 ? "s" : ""} · ${formatBytes(totalBytes)}`
+                ? `${tx.videoCount(files.length)} · ${formatBytes(totalBytes)}`
                 : null}
           </p>
 
@@ -589,7 +608,7 @@ export default function Composer() {
             onClick={() => void submit()}
             disabled={!canSubmit}
             aria-busy={running}
-            title={running ? undefined : "Analyser (Entrée)"}
+            title={running ? undefined : tx.submitTitle}
             className={button("primary", "md", "ml-auto min-w-[6.5rem]")}
           >
             {running && progress ? (

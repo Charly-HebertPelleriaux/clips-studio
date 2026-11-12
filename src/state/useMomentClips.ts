@@ -13,13 +13,16 @@ import { karaokeAllowed } from "@/lib/offer";
 import { useAuth } from "./auth";
 import { useProject } from "./project";
 import { useTranscript } from "./transcript";
+import { usePreferences } from "./preferences";
 
 export function useMomentClips() {
   const { state, addClip, select } = useProject();
   const { state: transcript } = useTranscript();
   const { offer } = useAuth();
-  /** Karaoké : offre Premium seulement (sinon sous-titres classiques). */
-  const karaoke = karaokeAllowed(offer);
+  const { preferences } = usePreferences();
+  /** Karaoké : offre Premium seulement (sinon sous-titres classiques), et s'il n'est pas désactivé dans les Paramètres. */
+  const karaoke = karaokeAllowed(offer) && preferences.karaoke;
+  const removeSilences = preferences.removeSilences;
   const aspect = state.defaultAspect;
   const cues = transcript.status === "done" ? transcript.cues : null;
   /** Mots et volume de la vidéo : suppression des hésitations et des silences. */
@@ -40,9 +43,9 @@ export function useMomentClips() {
     (m: Moment): Clip => {
       const action = momentAction(m, state.clips);
       if (action.kind !== "create") return state.clips.find((c) => c.id === action.clipId)!;
-      return clipFromMoment(m, aspect, cues, karaoke, speech);
+      return clipFromMoment(m, aspect, cues, karaoke, speech, removeSilences);
     },
-    [state.clips, aspect, cues, karaoke, speech],
+    [state.clips, aspect, cues, karaoke, speech, removeSilences],
   );
 
   /**
@@ -56,14 +59,14 @@ export function useMomentClips() {
         if (options.select) select(action.clipId);
         return action.clipId;
       }
-      const clip = clipFromMoment(m, aspect, cues, karaoke, speech);
+      const clip = clipFromMoment(m, aspect, cues, karaoke, speech, removeSilences);
       if (options.composition) clip.composition = options.composition;
       const duration = state.source?.info.duration ?? 0;
       if (validateClip(clip, duration).length > 0 || overlapError(clip, state.clips)) return null;
       addClip(clip, { select: options.select });
       return clip.id;
     },
-    [state.clips, state.source, aspect, cues, karaoke, speech, addClip, select],
+    [state.clips, state.source, aspect, cues, karaoke, speech, removeSilences, addClip, select],
   );
 
   /**

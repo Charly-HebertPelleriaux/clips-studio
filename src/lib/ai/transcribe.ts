@@ -7,8 +7,9 @@ import { abortableSleep } from "../async";
 import { OFFER_LIMIT_CODES, OfferLimitError } from "../offer";
 import { extractAudioChunks } from "../video/extract-audio";
 import { LoudnessMeter, type Loudness } from "../video/loudness";
-import { aiConfigured, functionHeaders, functionUrl, SESSION_EXPIRED } from "./config";
+import { aiConfigured, functionHeaders, functionUrl, sessionExpiredMessage } from "./config";
 import { detectLanguage, mergeChunks, type ChunkResult, type Transcript } from "./transcript";
+import { t } from "../../i18n";
 
 export class TranscriptionError extends Error {}
 
@@ -29,7 +30,7 @@ const TRANSIENT_STATUS = new Set([500, 502, 503, 504]);
 const doneChunks = new Map<string, Omit<ChunkResult, "start" | "end">>();
 
 const wait = (ms: number, signal?: AbortSignal) =>
-  abortableSleep(ms, signal, () => new TranscriptionError("Transcription annulée."));
+  abortableSleep(ms, signal, () => new TranscriptionError(t.errors.transcriptionCancelled));
 
 interface ChunkMeta {
   /** Durée de la vidéo et de la tranche : le serveur vérifie l'offre et les crédits restants. */
@@ -52,13 +53,13 @@ async function sendChunk(
   try {
     res = await fetch(functionUrl("transcribe"), { method: "POST", headers: await functionHeaders(), body, signal });
   } catch {
-    if (signal?.aborted) throw new TranscriptionError("Transcription annulée.");
+    if (signal?.aborted) throw new TranscriptionError(t.errors.transcriptionCancelled);
     if (attempt < RETRY_DELAYS_MS.length) {
       await wait(RETRY_DELAYS_MS[attempt], signal);
       return sendChunk(blob, name, meta, signal, attempt + 1);
     }
     throw new TranscriptionError(
-      "Connexion impossible au service de transcription. Vérifiez votre connexion Internet, puis relancez : les parties déjà transcrites sont gardées.",
+      t.errors.transcriptionOffline,
     );
   }
   if (TRANSIENT_STATUS.has(res.status) && attempt < RETRY_DELAYS_MS.length) {
@@ -73,7 +74,7 @@ async function sendChunk(
     words?: ChunkResult["words"];
     segments?: ChunkResult["segments"];
   };
-  if (res.status === 401) throw new TranscriptionError(SESSION_EXPIRED);
+  if (res.status === 401) throw new TranscriptionError(sessionExpiredMessage());
   // Offre : crédits du mois épuisés (402) ou vidéo trop longue (403) : message du serveur, sans nouvel essai.
   if ((res.status === 402 || res.status === 403) && data.code && data.error) {
     throw OFFER_LIMIT_CODES.has(data.code) ? new OfferLimitError(data.error) : new TranscriptionError(data.error);
@@ -86,15 +87,15 @@ async function sendChunk(
       return sendChunk(blob, name, meta, signal, attempt + 1);
     }
     throw new TranscriptionError(
-      "Le quota gratuit de transcription est atteint pour le moment. Réessayez un peu plus tard.",
+      t.errors.transcriptionQuota,
     );
   }
   if (TRANSIENT_STATUS.has(res.status)) {
     throw new TranscriptionError(
-      "Le service de transcription est indisponible pour le moment (surcharge ou panne). Réessayez dans quelques minutes.",
+      t.errors.transcriptionDown,
     );
   }
-  if (!res.ok) throw new TranscriptionError(data.error ?? `La transcription a échoué (${res.status}).`);
+  if (!res.ok) throw new TranscriptionError(data.error ?? t.errors.transcriptionFailed(res.status));
   return { language: data.language ?? null, words: data.words ?? [], segments: data.segments ?? [] };
 }
 
@@ -117,7 +118,7 @@ export async function transcribeFile(
   options: { onProgress?: (p: TranscriptionProgress) => void; signal?: AbortSignal } = {},
 ): Promise<Transcript> {
   const { onProgress, signal } = options;
-  if (!aiConfigured) throw new TranscriptionError("Le service de transcription n'est pas configuré.");
+  if (!aiConfigured) throw new TranscriptionError(t.errors.transcriptionNotConfigured);
 
   onProgress?.({ step: "audio", progress: 0 });
   const meter = new LoudnessMeter();

@@ -47,11 +47,11 @@ export default function ExportPanel({ clip }: { clip: Clip }) {
     <section className="rounded-2xl border border-line bg-surface p-4" aria-labelledby="export-title">
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="export-title" className="font-display text-base font-bold tracking-tight">
-          Exportation
+          {t.studio.exportTitle}
         </h2>
         <span className="text-xs tabular-nums text-subtle">
           9:16 · 1080 × 1920 · {formatTime(outputDuration(clip), false)}
-          {plans > 0 && ` · ${plans} plan${plans > 1 ? "s" : ""}`}
+          {plans > 0 && ` · ${t.studio.shots(plans)}`}
         </span>
       </div>
 
@@ -63,14 +63,14 @@ export default function ExportPanel({ clip }: { clip: Clip }) {
           </div>
           <p className="mt-2 text-[13px] text-muted">{t.clips.keepTabOpen}</p>
           <button type="button" onClick={() => cancelExport(clip.id)} className={button("secondary", "md", "mt-3 w-full")}>
-            Annuler l&apos;export
+            {t.results.cancelExport}
           </button>
         </div>
       ) : ex?.status === "done" ? (
         <div className="mt-3 animate-fade-in">
           <p className="flex items-center gap-2 text-[13px] text-success">
             <IconCheck className="h-4 w-4" />
-            Exporté et téléchargé · {(ex.bytes / 1_000_000).toFixed(1).replace(".", ",")} Mo
+            {t.studio.exportedDownloaded((ex.bytes / 1_000_000).toFixed(1).replace(".", t.units.decimal))}
           </p>
           {ex.warnings.map((w) => (
             <p key={w} className="mt-1 text-xs text-warning">
@@ -86,9 +86,9 @@ export default function ExportPanel({ clip }: { clip: Clip }) {
             className={button("inverse", "md", "mt-3 w-full")}
           >
             <IconDownload />
-            Télécharger à nouveau
+            {t.studio.downloadAgain}
           </a>
-          <p className="mt-2 text-xs text-subtle">Une modification du clip demandera un nouvel export.</p>
+          <p className="mt-2 text-xs text-subtle">{t.studio.changeNeedsExport}</p>
         </div>
       ) : (
         <div className="mt-3">
@@ -101,21 +101,21 @@ export default function ExportPanel({ clip }: { clip: Clip }) {
           {caps?.lowMemory && (
             <p className="mb-3 flex items-start gap-2 text-[13px] text-warning">
               <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              Peu de mémoire ({caps.memoryGb} Go) : fermez les autres onglets pendant l&apos;export.
+              {t.studio.lowMemory(caps.memoryGb)}
             </p>
           )}
           <button
             type="button"
             onClick={run}
             disabled={!canExport}
-            title={blocked ? "Export impossible dans ce navigateur" : withShortcut("Exporter le clip", "exportClip", mac)}
+            title={blocked ? t.studio.exportBlocked : withShortcut(t.studio.exportClip, "exportClip", mac)}
             aria-keyshortcuts={SHORTCUTS.exportClip.aria(mac)}
             className={button("primary", "md", "w-full")}
           >
             <IconDownload />
-            {ex?.status === "error" ? "Réessayer l'export" : "Exporter le clip"}
+            {ex?.status === "error" ? t.studio.retryExport : t.studio.exportClip}
           </button>
-          {busy && <p className="mt-2 text-xs text-muted">Un autre clip est en cours d&apos;export : patientez.</p>}
+          {busy && <p className="mt-2 text-xs text-muted">{t.studio.otherExporting}</p>}
         </div>
       )}
     </section>

@@ -9,10 +9,11 @@ import { cuesInRange } from "@/lib/ai/transcript";
 import type { Clip, Subtitles } from "@/lib/edit-plan";
 import SignInPrompt from "@/components/auth/SignInPrompt";
 import OffersLink from "@/components/ui/OffersLink";
-import { KARAOKE_LOCKED, karaokeAllowed } from "@/lib/offer";
+import { karaokeAllowed, karaokeLockedMessage } from "@/lib/offer";
 import { useAuth } from "@/state/auth";
 import { useTranscript } from "@/state/transcript";
 import SubtitleTextEditor from "./SubtitleTextEditor";
+import { t } from "@/i18n";
 
 type Choice = "none" | Subtitles["style"];
 
@@ -70,27 +71,27 @@ export default function SubtitlesPanel({
 
   let body;
   if (!available) {
-    body = <p className="text-[13px] text-subtle">Sous-titres indisponibles.</p>;
+    body = <p className="text-[13px] text-subtle">{t.subtitles.unavailable}</p>;
   } else if (account !== "signed-in") {
     body = (
       <SignInPrompt
-        text="Compte requis."
-        reason="Connectez-vous pour les sous-titres."
+        text={t.moments.accountRequired}
+        reason={t.subtitles.signIn}
       />
     );
   } else if (!hasAudio) {
-    body = <p className="text-[13px] text-subtle">Vidéo sans son.</p>;
+    body = <p className="text-[13px] text-subtle">{t.moments.noAudio}</p>;
   } else if (state.status === "loading") {
-    body = <p className="text-[13px] text-subtle">Chargement…</p>;
+    body = <p className="text-[13px] text-subtle">{t.common.loading}</p>;
   } else if (state.status === "running") {
     const p = state.progress;
     const pct = Math.round((p.step === "audio" ? p.progress * 0.3 : 0.3 + p.progress * 0.7) * 100);
     const label =
       p.step === "audio"
-        ? "Extraction du son…"
+        ? t.subtitles.extracting
         : p.chunks > 1
-          ? `Transcription, partie ${p.chunk} sur ${p.chunks}…`
-          : "Transcription…";
+          ? t.subtitles.part(p.chunk, p.chunks)
+          : t.moments.transcribing;
     body = (
       <div aria-live="polite">
         <div className="flex items-center justify-between gap-3 text-[13px] text-muted">
@@ -99,7 +100,7 @@ export default function SubtitlesPanel({
         </div>
         <ProgressBar className="mt-1.5" value={pct / 100} />
         <button type="button" onClick={cancel} className={button("ghost", "sm", "mt-2 -ml-3")}>
-          Annuler
+          {t.common.cancel}
         </button>
       </div>
     );
@@ -107,18 +108,18 @@ export default function SubtitlesPanel({
     body = (
       <>
         <Segmented<Choice>
-          label="Style des sous-titres"
+          label={t.subtitles.style}
           options={[
-            { value: "none", label: "Aucun" },
-            { value: "classic", label: "Classique" },
-            { value: "karaoke", label: karaoke ? "Karaoké" : "Karaoké · Premium" },
+            { value: "none", label: t.subtitles.none },
+            { value: "classic", label: t.subtitles.classic },
+            { value: "karaoke", label: karaoke ? t.subtitles.karaoke : t.subtitles.karaokePremium },
           ]}
           value={clip.subtitles?.style ?? "none"}
           onChange={choose}
         />
         {!karaoke && lockedHint && (
           <p role="status" className="mt-2 text-xs text-muted">
-            {KARAOKE_LOCKED} <OffersLink />
+            {karaokeLockedMessage()} <OffersLink />
           </p>
         )}
         {clip.subtitles && (
@@ -135,17 +136,17 @@ export default function SubtitlesPanel({
           <p className="mt-2 text-xs leading-snug text-subtle">
             {clip.subtitles.place ? (
               <>
-                Déplacés à la souris.{" "}
+                {t.subtitles.movedByHand}{" "}
                 <button
                   type="button"
                   onClick={() => clip.subtitles && onChange({ subtitles: { style: clip.subtitles.style, cues: clip.subtitles.cues } })}
                   className="rounded font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
                 >
-                  Replacer automatiquement
+                  {t.studio.replaceAuto}
                 </button>
               </>
             ) : (
-              "Glissez-les dans l'aperçu pour les déplacer, avec des repères d'alignement (mettez en pause pendant qu'un sous-titre est affiché)."
+              t.subtitles.dragHint
             )}
           </p>
         )}
@@ -176,7 +177,7 @@ export default function SubtitlesPanel({
           }}
           className={button("secondary", "sm", state.status === "error" ? "mt-2.5" : "")}
         >
-          {state.status === "error" ? "Réessayer" : "Générer les sous-titres"}
+          {state.status === "error" ? t.results.retry : t.subtitles.generate}
         </button>
       </>
     );
@@ -184,7 +185,7 @@ export default function SubtitlesPanel({
 
   return (
     <div>
-      <p className={`mb-2 ${fieldLabel}`}>Sous-titres</p>
+      <p className={`mb-2 ${fieldLabel}`}>{t.subtitles.title}</p>
       {body}
     </div>
   );

@@ -7,10 +7,12 @@ import { IconMenu } from "@/components/ui/icons";
 import { PRODUCT } from "@/config/product";
 import { usePresence } from "@/state/usePresence";
 import Sidebar from "./Sidebar";
+import { t } from "@/i18n";
+import { usePreferences } from "@/state/preferences";
 
 const SIDEBAR_KEY = `${PRODUCT.fileSlug}:sidebar`;
 
-/** Thème de la page : sombre partout par défaut ; "light" reste disponible. */
+/** Thème de la page : celui des Paramètres (sombre par défaut), sauf choix imposé par la page. */
 export type SidebarTone = "dark" | "light";
 
 const MenuContext = createContext<() => void>(() => {});
@@ -22,16 +24,18 @@ const MenuContext = createContext<() => void>(() => {});
  *   un toucher à côté ou un changement de page.
  */
 export default function SidebarFrame({
-  tone = "dark",
+  tone,
   header,
   children,
 }: {
+  /** Thème imposé à la page ; par défaut, celui choisi dans les Paramètres. */
   tone?: SidebarTone;
   /** En-tête de la page (peut contenir <MenuButton />). */
   header: ReactNode;
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const { theme } = usePreferences();
   const [collapsed, setCollapsed] = useState(false);
   // La largeur ne s'anime qu'au clic : le choix mémorisé s'applique sans mouvement au chargement
   // (sinon la barre se repliait sous les yeux à chaque changement de page).
@@ -69,7 +73,7 @@ export default function SidebarFrame({
 
   return (
     <MenuContext.Provider value={() => setMobileOpen(true)}>
-      <div data-theme={tone} className="flex min-h-screen bg-canvas text-fg">
+      <div data-theme={tone ?? theme} className="flex min-h-screen bg-canvas text-fg">
         {/* Le contenu prend tout de suite sa largeur finale ; la barre le découvre ou le recouvre
             (pas de texte recomposé à chaque image pendant l'animation). */}
         <aside
@@ -86,7 +90,7 @@ export default function SidebarFrame({
           <div className={`fixed inset-0 z-40 lg:hidden ${drawer.leaving ? "pointer-events-none" : ""}`}>
             <button
               type="button"
-              aria-label="Fermer le menu"
+              aria-label={t.sidebar.closeMenu}
               onClick={() => setMobileOpen(false)}
               className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${drawer.leaving ? "animate-fade-out" : "animate-fade-in"}`}
             />
@@ -113,7 +117,7 @@ export default function SidebarFrame({
 export function MenuButton() {
   const openMenu = useContext(MenuContext);
   return (
-    <button type="button" aria-label="Ouvrir le menu" onClick={openMenu} className={iconButton("md", "lg:hidden")}>
+    <button type="button" aria-label={t.sidebar.openMenu} onClick={openMenu} className={iconButton("md", "lg:hidden")}>
       <IconMenu />
     </button>
   );

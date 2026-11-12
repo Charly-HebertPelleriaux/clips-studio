@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 /**
  * Adresse du projet Supabase et clé publique, lues dans .env.local (valeurs publiques).
  * Les clés secrètes (Groq, Gemini) ne sont jamais ici : elles restent sur le serveur.
@@ -26,5 +27,4 @@ export async function functionHeaders(): Promise<Record<string, string>> {
 }
 
 /** Messages communs aux fonctions d'IA. */
-export const SESSION_EXPIRED =
-  "Votre session a expiré ou vous n'êtes plus connecté : reconnectez-vous (en bas de la barre latérale).";
+export const sessionExpiredMessage = () => t.errors.sessionExpired;

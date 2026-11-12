@@ -61,7 +61,7 @@ function WorkHeader() {
           <Logo small />
         </div>
 
-        <nav aria-label="Étapes" className="sm:ml-1 lg:ml-0">
+        <nav aria-label={t.nav.steps} className="sm:ml-1 lg:ml-0">
           <ol className="flex items-center gap-1">
             {APP_STEPS.map((step, i) => {
               const current = pathname.startsWith(step.href);

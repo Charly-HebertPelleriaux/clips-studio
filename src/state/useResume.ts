@@ -21,6 +21,7 @@ import { getHandle, reopenFile } from "@/lib/storage/file-handles";
 import { probeVideo, VideoReadError } from "@/lib/video/probe";
 import { useProject } from "./project";
 import { loadSampleFile } from "./useVideoAnalysis";
+import { t } from "@/i18n";
 
 const sameFile = (f: { name: string; size: number }, p: { name: string; size: number }) =>
   f.name === p.name && f.size === p.size;
@@ -73,7 +74,7 @@ export function useResume(onNavigate?: () => void) {
             if ("file" in result) file = result.file;
             else reason = result.message;
           } else {
-            reason = "Sélectionnez la vidéo pour retrouver le montage.";
+            reason = t.errors.fileSelect;
           }
         }
 
@@ -83,7 +84,7 @@ export function useResume(onNavigate?: () => void) {
             return go("/studio");
           } catch (e) {
             if (!(e instanceof VideoReadError)) console.error(e);
-            reason = "Vidéo illisible : sélectionnez-la à nouveau.";
+            reason = t.errors.unreadable;
           }
         }
 

@@ -1,18 +1,10 @@
-/** Noms affichés des compositions et des natures de vidéo. */
-import type { CompositionMode, ContentKind } from "../edit-plan";
+/** Noms affichés des compositions et des natures de vidéo (dans la langue choisie : i18n/). */
+import { section } from "../../i18n";
+import type { CompositionMode, ContentKind, LiveSceneKind } from "../edit-plan";
 
-export const MODE_LABELS: Record<CompositionMode, { label: string; hint: string }> = {
-  full: { label: "Plein écran", hint: "Cadre 9:16 qui suit le sujet" },
-  square: { label: "Carré flouté", hint: "Zone carrée nette sur fond flouté" },
-  fit: { label: "Image entière", hint: "Toute l'image, à pleine largeur, sur fond flouté" },
-  split: { label: "Écran partagé", hint: "Webcam en haut, écran en bas" },
-};
+export const MODE_LABELS: Record<CompositionMode, { label: string; hint: string }> = section("modeLabels");
 
-export const KIND_LABELS: Record<ContentKind, string> = {
-  vertical: "Vidéo verticale",
-  "live-webcam": "Live avec webcam",
-  screen: "Écran ou jeu sans webcam",
-  podcast: "Podcast à plusieurs",
-  interview: "Interview, face caméra",
-  classic: "Vidéo classique",
-};
+export const KIND_LABELS: Record<ContentKind, string> = section("kindLabels");
+
+/** Scènes d'un live (timeline du studio). */
+export const SCENE_LABELS: Record<LiveSceneKind, { label: string; short: string }> = section("sceneLabels");

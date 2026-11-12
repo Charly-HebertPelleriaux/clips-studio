@@ -15,6 +15,29 @@ Le nom définitif sera choisi après une recherche d'antériorité à l'INPI.
 
 Pas encore disponible : sous-titres, IA, comptes, paiement.
 
+## Langues, paramètres et aide (12 novembre 2026)
+
+- **Langue** : interface en français et en anglais. Tous les textes sont dans `src/i18n/fr.ts` et
+  `src/i18n/en.ts` (même forme, imposée par TypeScript) ; on les lit avec `t` (`import { t } from "@/i18n"`).
+  Choix : automatique (langue du navigateur), ou menu du profil › Langue, ou Paramètres.
+- **Menu du profil** (bas de la barre latérale) : Paramètres, Langue, Aide, Mettre à niveau le forfait,
+  Se déconnecter (`src/components/layout/AccountMenu.tsx`).
+- **Paramètres** (`/parametres`) : langue, apparence (sombre, clair, système), animations, réglages des
+  nouveaux clips, notification de fin d'export, compte et déconnexion partout, données du navigateur.
+- **Aide** (`/aide`) : manuel d'utilisation, texte dans `src/content/help.ts` (français et anglais).
+
+## Chaîne YouTube (étape 6.2, 12 novembre 2026)
+
+- « + › Connecter ma chaîne YouTube » (ou Paramètres › Compte) : l'utilisateur autorise Clips Studio
+  dans la fenêtre de Google, puis voit la liste de ses vidéos (y compris non répertoriées).
+- Tout se passe dans le navigateur : l'accès donné par Google dure environ 1 h et reste en mémoire,
+  rien n'est enregistré sur nos serveurs. Seuls le nom et l'image de la chaîne sont gardés dans le navigateur.
+- Configuration : `bash scripts/configurer-google.sh` (ajoute `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, valeur
+  PUBLIQUE, dans `.env.local`). Le code secret du client Google n'est jamais utilisé.
+- Code : `src/lib/youtube-account.ts` (API YouTube), `src/lib/google-identity.ts` (fenêtre de Google),
+  `src/state/youtube.tsx`, `src/components/youtube/YouTubeDialog.tsx`.
+- « Analyser » depuis la liste arrive à l'étape 6.4 (sous-titres).
+
 ## Lancer le projet (Git Bash)
 
 ```bash
@@ -63,7 +86,7 @@ Le site est statique : Cloudflare Pages le construit à chaque envoi sur GitHub 
 | Commande de construction | `npm run build` |
 | Dossier de sortie | `out` |
 | Version de Node | fichier `.node-version` (22.23.4, celle de Cloudflare par défaut) |
-| Variables (valeurs PUBLIQUES de `.env.local`) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
+| Variables (valeurs PUBLIQUES de `.env.local`) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID` |
 
 Côté Supabase, la même adresse est ajoutée :
 - Authentication › URL Configuration › Redirect URLs : `https://<adresse>.pages.dev/**` ;

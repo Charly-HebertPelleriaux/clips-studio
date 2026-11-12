@@ -4,6 +4,7 @@
  */
 
 import { MIN_CLIP_SECONDS } from "@/lib/edit-plan";
+import { t } from "../../i18n";
 
 export interface VideoInfo {
   duration: number;
@@ -24,11 +25,11 @@ export async function probeVideo(file: File): Promise<VideoInfo> {
       videoTrack = await input.getPrimaryVideoTrack();
     } catch {
       throw new VideoReadError(
-        "Ce fichier n'est pas une vidéo lisible. Formats conseillés : MP4, MOV ou WebM.",
+        t.errors.notVideo,
       );
     }
     if (!videoTrack) {
-      throw new VideoReadError("Ce fichier ne contient pas de piste vidéo.");
+      throw new VideoReadError(t.errors.noTrack);
     }
 
     const [duration, width, height, audioTrack] = await Promise.all([
@@ -39,10 +40,10 @@ export async function probeVideo(file: File): Promise<VideoInfo> {
     ]);
 
     if (!(duration > 0)) {
-      throw new VideoReadError("Impossible de lire la durée de cette vidéo.");
+      throw new VideoReadError(t.errors.noDuration);
     }
     if (duration < MIN_CLIP_SECONDS) {
-      throw new VideoReadError(`Vidéo trop courte : un clip doit durer au moins ${MIN_CLIP_SECONDS} s.`);
+      throw new VideoReadError(t.errors.tooShort(MIN_CLIP_SECONDS));
     }
 
     return { duration, width, height, hasAudio: audioTrack !== null };

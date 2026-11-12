@@ -16,6 +16,7 @@ import { formatTime } from "@/lib/time";
 import type { VideoInfo } from "@/lib/video/probe";
 import { useProject } from "@/state/project";
 import { useTranscript } from "@/state/transcript";
+import { t } from "@/i18n";
 
 type Status = { kind: "idle" } | { kind: "running"; progress: number } | { kind: "error"; message: string };
 
@@ -64,7 +65,7 @@ export default function MontagePanel({
     } catch (e) {
       if (ctrl.signal.aborted) return setStatus({ kind: "idle" });
       console.error(e);
-      setStatus({ kind: "error", message: e instanceof Error && e.message ? e.message : "Le montage automatique a échoué." });
+      setStatus({ kind: "error", message: e instanceof Error && e.message ? e.message : t.studio.montageFailed });
     }
   };
 
@@ -80,16 +81,16 @@ export default function MontagePanel({
   return (
     <div>
       <div className="mb-2 flex items-baseline justify-between gap-2">
-        <p className={fieldLabel}>Montage intelligent</p>
+        <p className={fieldLabel}>{t.studio.montage}</p>
         {c && (
           <span className="text-xs text-subtle">
-            {KIND_LABELS[c.kind]} · {c.segments.length} plan{c.segments.length > 1 ? "s" : ""}
+            {KIND_LABELS[c.kind]} · {t.studio.shots(c.segments.length)}
           </span>
         )}
       </div>
 
       {c ? (
-        <ol aria-label="Plans du montage" className="space-y-1.5">
+        <ol aria-label={t.studio.montageShots} className="space-y-1.5">
           {c.segments.map((s, i) => {
             const here = time >= s.start && time < s.end;
             return (
@@ -101,7 +102,7 @@ export default function MontagePanel({
                   <button
                     type="button"
                     onClick={() => onSeek(s.start)}
-                    title="Aller au début de ce plan"
+                    title={t.studio.goToShot}
                     className="w-[5.5rem] shrink-0 text-left text-xs tabular-nums text-muted hover:text-fg"
                   >
                     {formatTime(s.start, false)} – {formatTime(s.end, false)}
@@ -109,13 +110,13 @@ export default function MontagePanel({
                   <select
                     value={s.mode}
                     onChange={(e) => setMode(i, e.target.value as CompositionMode)}
-                    aria-label={`Composition du plan ${i + 1}`}
+                    aria-label={t.studio.shotComposition(i + 1)}
                     className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-raised/60 px-2 text-[13px] text-fg outline-none focus:border-accent"
                   >
                     {(Object.keys(MODE_LABELS) as CompositionMode[]).map((m) => (
                       <option key={m} value={m} disabled={m === "split" && !cam} title={MODE_LABELS[m].hint}>
                         {MODE_LABELS[m].label}
-                        {m === "split" && !cam ? " (pas de webcam)" : ""}
+                        {m === "split" && !cam ? t.studio.noWebcam : ""}
                       </option>
                     ))}
                   </select>
@@ -127,21 +128,20 @@ export default function MontagePanel({
         </ol>
       ) : (
         <p className="text-[13px] leading-snug text-subtle">
-          Compositions qui s&apos;adaptent au contenu : plein écran, carré ou image entière sur fond flouté, webcam et
-          écran partagés.
+          {t.studio.montageIntro}
         </p>
       )}
 
       {pending && (
         <p className="mt-2 flex items-center gap-2 text-xs text-muted" aria-live="polite">
           <IconSpinner className="h-3.5 w-3.5 text-accent" />
-          Montage automatique en cours…
+          {t.studio.montageRunning}
         </p>
       )}
       {running && (
         <p className="mt-2 flex items-center gap-2 text-xs tabular-nums text-muted" aria-live="polite">
           <IconSpinner className="h-3.5 w-3.5 text-accent" />
-          Analyse de l&apos;image… {Math.round((status.kind === "running" ? status.progress : 0) * 100)} %
+          {t.studio.imageAnalysis(Math.round((status.kind === "running" ? status.progress : 0) * 100))}
         </p>
       )}
       {status.kind === "error" && (
@@ -154,7 +154,7 @@ export default function MontagePanel({
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         <button type="button" disabled={running} onClick={() => void run(Boolean(c))} className={button(c ? "secondary" : "primary", "sm")}>
           <IconSparkle className="h-3.5 w-3.5" />
-          {c ? "Recalculer" : "Monter automatiquement"}
+          {c ? t.studio.recompute : t.studio.autoEdit}
         </button>
         {/* « Recadrage simple » (composition: null) masqué depuis le 12 novembre 2026 : tous les
             clips sont montés automatiquement en 9:16 (voir FramingPanel). */}

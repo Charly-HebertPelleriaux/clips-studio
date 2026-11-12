@@ -8,7 +8,7 @@
  * incrustée, sujet principal, intensité des réactions.
  */
 import { followSubject, type FaceBox } from "../ai/faces";
-import type { ContentKind, Rect } from "../edit-plan";
+import type { ContentKind, LiveSceneKind, Rect } from "../edit-plan";
 import type { Loudness } from "../video/loudness";
 import { clampRect } from "./geometry";
 
@@ -446,21 +446,43 @@ function voicePeak(loudness: Loudness | undefined, t: number, typical: number): 
   return Math.min(1, Math.max(0, (db - typical - 3) / 9));
 }
 
-export type LiveScene = "overlay" | "screen" | "camera";
+export type LiveScene = LiveSceneKind;
 
 /** Réglages du repérage des changements de scène d'un live (hypothèses explicites). */
 export const SCENES = {
-  /** Plus de visage dans la webcam pendant au moins ce temps : l'écran est montré seul. */
+  /** Écran seul : au moins ce temps sans visage dans la webcam, entre deux changements de plan. */
   screenMinSeconds: 2.5,
-  /** Gros visage hors de la webcam pendant au moins ce temps : le streamer est en plein écran. */
+  /** Plein écran du streamer : au moins ce temps. */
   cameraMinSeconds: 1,
-  /** Visage « gros » pour le plein écran : part de la hauteur de l'image, et rapport à son visage dans la webcam. */
-  cameraFace: 0.16,
-  cameraFaceRatio: 1.6,
+  /**
+   * Visage « gros » pour le plein écran : part de la hauteur de l'image, et rapport à son visage
+   * dans la webcam. Un streamer assis à son bureau, filmé en plein écran : visage de 12 à 35 %.
+   */
+  cameraFace: 0.12,
+  cameraFaceRatio: 1.4,
+  /**
+   * Une scène est jugée sur l'ensemble de ses images (le repérage des visages rate souvent une
+   * image sur deux) : plein écran si le gros visage est vu sur au moins cette part des images, et
+   * plus souvent que le visage de la webcam ; écran seul si le visage de la webcam est vu sur
+   * au plus `screenCamShare` des images.
+   */
+  cameraShare: 0.25,
+  screenCamShare: 0.15,
+  /** Écran seul : gros visage presque jamais vu (sinon c'est un plein écran mal repéré). */
+  screenBigShare: 0.1,
+  /**
+   * Webcam « absente » : visage de la webcam vu sur au plus `screenCamShare` des images dans
+   * ± `fadeWindow` s. Plein écran arrivé sans coupure nette (fondu lent) : accepté s'il dure au
+   * moins `fadeMinSeconds`.
+   */
+  fadeWindow: 1.5,
+  fadeMinSeconds: 3,
   /** Une scène plus courte rejoint sa voisine (pas de bascule éclair). */
   minSeconds: 2,
   /** Un changement de scène se recale sur un changement de plan proche (secondes). */
   snapToCut: 0.8,
+  /** Images de transition (fondu, animation) : un plan plus court que ça rejoint le suivant. */
+  transitionSeconds: 0.7,
   /**
    * Bascule de scène vue dans l'image : un pic de différence avec l'image précédente, nettement
    * au-dessus du mouvement habituel autour (`spike` fois la médiane des images voisines, et au
@@ -487,20 +509,119 @@ export function spikes(values: readonly number[]): boolean[] {
   });
 }
 
+export interface SceneFrame {
+  t: number;
+  /** Visage du streamer vu dans sa webcam. */
+  camFace: boolean;
+  /** Gros visage (streamer en plein écran), où qu'il soit. */
+  bigFace: boolean;
+  /** Changement de plan (bascule de scène dans le logiciel du streamer). */
+  cut: boolean;
+}
+
 /**
- * Scène de chaque instant d'un live avec webcam, à partir de ce qui est vu :
- * `camFace` (visage du streamer dans la webcam), `bigFace` (gros visage ailleurs : plein écran),
- * `cut` (changement de plan). Lissée : un visage raté (même plusieurs secondes) ne change rien
- * tant que l'image ne change pas de plan ; une scène trop courte rejoint sa voisine ; chaque
- * changement se cale sur le changement de plan le plus proche. Calcul pur (tests/montage.test.ts).
+ * Scène de chaque instant d'un live avec webcam (moteur 10).
+ * 1. L'extrait est découpé en plans aux changements d'image (`cut`) ; les images de transition
+ *    (fondu, animation) rejoignent le plan suivant.
+ * 2. Chaque période où la webcam n'est plus vue (sur ± 1,5 s, sans franchir une coupure) est
+ *    mise à part comme une scène, et jugée sur l'ensemble de ses images, pas image par image :
+ *    un visage raté une image sur deux ou un mouvement brusque ne la découpe plus.
+ *    - gros visage assez souvent → `camera` (streamer en plein écran), même arrivé en fondu lent ;
+ *    - sinon, assez longue et entourée de coupures nettes → `screen` (écran seul) ;
+ *    - sinon → `overlay` (un streamer qui regarde ailleurs, sans coupure, ne change rien).
+ *    Écran seul puis plein écran sans retour de la webcam : chaque plan net à part.
+ * 3. Scène trop courte : elle rejoint sa voisine ; chaque changement se cale sur la coupure.
+ * Calcul pur (tests/montage.test.ts).
  */
-export function liveScenes(frames: { t: number; camFace: boolean; bigFace: boolean; cut: boolean }[]): LiveScene[] {
+export function liveScenes(frames: SceneFrame[]): LiveScene[] {
   const n = frames.length;
   if (!n) return [];
-  const raw: (LiveScene | null)[] = frames.map((f) => (f.bigFace && !f.camFace ? "camera" : f.camFace ? "overlay" : null));
-  // Suites d'images (même valeur brute).
-  type Run = { scene: LiveScene | null; from: number; to: number };
-  const runsOf = (labels: (LiveScene | null)[]) => {
+  const dt = n > 1 ? (frames[n - 1].t - frames[0].t) / (n - 1) : 0;
+  const spanOf = (from: number, to: number) => frames[to].t - frames[from].t + dt;
+
+  // 1. Plans entre deux changements d'image ; images de transition rattachées au plan suivant.
+  type Shot = { from: number; to: number };
+  let shots: Shot[] = [];
+  frames.forEach((f, i) => {
+    const last = shots[shots.length - 1];
+    if (last && !(f.cut && i > 0)) last.to = i;
+    else shots.push({ from: i, to: i });
+  });
+  shots = shots.reduce<Shot[]>((out, s, k) => {
+    const prev = out[out.length - 1];
+    // Plan de transition (fondu, animation) : il rejoint le suivant (ou le précédent en fin d'extrait).
+    if (prev && spanOf(prev.from, prev.to) < SCENES.transitionSeconds) {
+      prev.to = s.to;
+      return out;
+    }
+    if (k === shots.length - 1 && prev && spanOf(s.from, s.to) < SCENES.transitionSeconds) {
+      prev.to = s.to;
+      return out;
+    }
+    out.push({ ...s });
+    return out;
+  }, []);
+
+  const shotOf: number[] = new Array(n);
+  shots.forEach((s, k) => {
+    for (let i = s.from; i <= s.to; i++) shotOf[i] = k;
+  });
+
+  // 2. Webcam absente : visage de la webcam vu sur au plus `screenCamShare` des images autour
+  //    (± fadeWindow s, sans franchir un changement de plan : la bascule reste nette).
+  const absent = frames.map((f, i) => {
+    let cam = 0;
+    let count = 0;
+    for (let j = i; j >= 0 && shotOf[j] === shotOf[i] && f.t - frames[j].t <= SCENES.fadeWindow; j--, count++) if (frames[j].camFace) cam++;
+    for (let j = i + 1; j < n && shotOf[j] === shotOf[i] && frames[j].t - f.t <= SCENES.fadeWindow; j++, count++) if (frames[j].camFace) cam++;
+    return cam / count <= SCENES.screenCamShare;
+  });
+
+  // 3. Chaque période sans webcam est une scène à part, jugée sur l'ensemble de ses images (le
+  //    repérage des visages rate souvent une image sur deux, des mouvements brusques créent de
+  //    fausses coupures : ni l'un ni l'autre ne la découpe).
+  const labels: LiveScene[] = new Array(n).fill("overlay");
+  const share = (from: number, to: number, key: "bigFace" | "camFace") => {
+    let c = 0;
+    for (let i = from; i <= to; i++) if (frames[i][key]) c++;
+    return c / (to - from + 1);
+  };
+  for (let i = 0; i < n; ) {
+    if (!absent[i]) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j + 1 < n && absent[j + 1]) j++;
+    const span = spanOf(i, j);
+    const big = share(i, j, "bigFace");
+    // Bascule franche : changement de plan (ou début / fin de l'extrait) aux deux bouts.
+    const sharpStart = i === 0 || shotOf[i] !== shotOf[i - 1];
+    const sharpEnd = j === n - 1 || shotOf[j] !== shotOf[j + 1];
+    const sharp = sharpStart && sharpEnd && shots.length > 1;
+    let verdict: LiveScene = "overlay";
+    if (big >= SCENES.cameraShare && span >= SCENES.cameraMinSeconds && (sharpStart || sharpEnd || span >= SCENES.fadeMinSeconds))
+      verdict = "camera";
+    else if (big <= SCENES.screenBigShare && sharp && span >= SCENES.screenMinSeconds) verdict = "screen";
+    else if (sharp && span >= SCENES.screenMinSeconds) verdict = big >= SCENES.screenBigShare * 2 ? "camera" : "screen";
+    for (let q = i; q <= j; q++) labels[q] = verdict;
+    // Écran seul puis plein écran sans retour de la webcam entre les deux : chaque plan net à part.
+    if (verdict !== "overlay")
+      for (let k = shotOf[i]; k <= shotOf[j]; k++) {
+        const from = Math.max(shots[k].from, i);
+        const to = Math.min(shots[k].to, j);
+        const b = share(from, to, "bigFace");
+        const sharpShot = (from > i || sharpStart) && (to < j || sharpEnd);
+        if (verdict === "camera" && b <= SCENES.screenBigShare && spanOf(from, to) >= SCENES.screenMinSeconds && sharpShot)
+          for (let q = from; q <= to; q++) labels[q] = "screen";
+        if (verdict === "screen" && b >= SCENES.cameraShare * 2 && spanOf(from, to) >= SCENES.minSeconds) for (let q = from; q <= to; q++) labels[q] = "camera";
+      }
+    i = j + 1;
+  }
+
+  // 4. Scènes trop courtes : elles rejoignent la voisine la plus longue.
+  type Run = { scene: LiveScene; from: number; to: number };
+  const runsOf = () => {
     const runs: Run[] = [];
     labels.forEach((l, i) => {
       const last = runs[runs.length - 1];
@@ -509,32 +630,15 @@ export function liveScenes(frames: { t: number; camFace: boolean; bigFace: boole
     });
     return runs;
   };
-  const span = (r: Run) => frames[r.to].t - frames[r.from].t + (n > 1 ? (frames[n - 1].t - frames[0].t) / (n - 1) : 0);
-  // Changement de plan près de la frontière `at` (indice de la première image d'une suite).
-  const cutNear = (at: number) =>
-    at > 0 && at < n && frames.some((f, i) => f.cut && Math.abs(f.t - frames[at].t) <= SCENES.snapToCut && i > 0);
-  const labels: LiveScene[] = new Array(n);
-  for (const r of runsOf(raw)) {
-    // Changement de scène seulement s'il est franc : assez long ET marqué par un changement de
-    // plan (le streamer bascule de scène dans son logiciel). Un streamer qui regarde ailleurs,
-    // même longtemps, sans changement de plan, reste dans sa webcam.
-    const long = r.scene === null ? span(r) >= SCENES.screenMinSeconds : span(r) >= SCENES.cameraMinSeconds;
-    const sharp = cutNear(r.from) || cutNear(r.to + 1);
-    const scene: LiveScene = r.scene === "overlay" ? "overlay" : long && sharp ? (r.scene ?? "screen") : "overlay";
-    for (let i = r.from; i <= r.to; i++) labels[i] = scene;
-  }
-  // Scènes trop courtes : elles rejoignent la voisine la plus longue.
-  let runs = runsOf(labels) as { scene: LiveScene; from: number; to: number }[];
-  for (let changed = true; changed && runs.length > 1; ) {
-    changed = false;
-    const k = runs.findIndex((r) => span(r) < SCENES.minSeconds);
-    if (k < 0) break;
+  let runs = runsOf();
+  for (;;) {
+    const k = runs.findIndex((r) => spanOf(r.from, r.to) < SCENES.minSeconds);
+    if (k < 0 || runs.length < 2) break;
     const prev = runs[k - 1];
     const next = runs[k + 1];
-    const into = !prev ? next : !next ? prev : span(prev) >= span(next) ? prev : next;
+    const into = !prev ? next : !next ? prev : spanOf(prev.from, prev.to) >= spanOf(next.from, next.to) ? prev : next;
     for (let i = runs[k].from; i <= runs[k].to; i++) labels[i] = into.scene;
-    runs = runsOf(labels) as typeof runs;
-    changed = true;
+    runs = runsOf();
   }
   // Chaque changement se cale sur le changement de plan le plus proche.
   for (let r = 1; r < runs.length; r++) {
@@ -630,10 +734,11 @@ export function analyze(
   // Gros visage : bien plus grand que celui de la webcam (où qu'il soit : en plein écran, le
   // visage du streamer peut passer devant l'ancienne zone de la webcam).
   const bigLimit = Math.max(SCENES.cameraFace, camFaceH * SCENES.cameraFaceRatio);
+  // Repérage plus tolérant que pour les autres visages : en plein écran, le streamer bouge, se
+  // tourne, l'image est compressée ; le jugement se fait ensuite sur toute la scène.
   const bigFaceOf = (o: Observation) =>
     o.faces
-      .filter(valid)
-      .filter((f) => f.h >= bigLimit)
+      .filter((f) => f.score >= a.camCandidateScore && f.h >= bigLimit)
       .sort((x, y) => y.h - x.h)[0] ?? null;
   // Changement de plan pour les scènes : toute l'image, ou seulement la zone de la webcam
   // (incrustation retirée ou remise pendant que le jeu continue).
@@ -655,6 +760,29 @@ export function analyze(
       )
     : [];
 
+  // Plein écran : visage raté sur une image → le gros visage repéré le plus proche dans la même
+  // scène (jamais l'ancienne position de la webcam), sinon le visage suivi.
+  const heldBigFace = (i: number): FaceBox | null => {
+    let best: FaceBox | null = null;
+    let gap = Infinity;
+    for (let j = i; j >= 0 && scenes[j] === "camera"; j--) {
+      const f = bigFaceOf(observations[j]);
+      if (f) {
+        best = f;
+        gap = i - j;
+        break;
+      }
+    }
+    for (let j = i; j < observations.length && scenes[j] === "camera" && j - i < gap; j++) {
+      const f = bigFaceOf(observations[j]);
+      if (f) {
+        best = f;
+        break;
+      }
+    }
+    return best ?? followed[i];
+  };
+
   let previous: FaceBox | null = null;
   const moments: Moment[] = observations.map((o, i) => {
     const faces = o.faces.filter(valid);
@@ -664,7 +792,7 @@ export function analyze(
       scene === "screen"
         ? { face: null, held: true }
         : scene === "camera"
-          ? { face: bigFaceOf(o) ?? followed[i], held: false }
+          ? { face: bigFaceOf(o) ?? heldBigFace(i), held: !bigFaceOf(o) }
           : camSubject(i);
     const subject = cam ? live.face : followed[i];
     // Mouvement du visage : seulement entre deux visages réellement repérés.

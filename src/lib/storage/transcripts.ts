@@ -43,5 +43,20 @@ export async function saveValue<T>(key: string, value: T): Promise<void> {
   }
 }
 
+/** Efface tout ce qui est gardé ici (Paramètres › Compte) : les prochaines analyses seront refaites. */
+export async function clearValues(): Promise<boolean> {
+  try {
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).clear();
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch {
+    return false;
+  }
+}
+
 export const loadTranscript = (key: string) => loadValue<Transcript>(key);
 export const saveTranscript = (key: string, transcript: Transcript) => saveValue(key, transcript);

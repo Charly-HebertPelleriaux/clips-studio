@@ -26,6 +26,7 @@ import { createScratch, drawComposition } from "../montage/render";
 import { activeCuts, displayClip, removedBefore } from "../tighten";
 import { computeCrop, outputSize } from "./crop";
 import { drawOverlays, loadOverlayFont } from "./overlays";
+import { t } from "../../i18n";
 
 export class ExportError extends Error {}
 
@@ -76,7 +77,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
 
   if (!isExportSupported()) {
     throw new ExportError(
-      "Ce navigateur ne sait pas encoder de vidéo. Utilisez une version récente de Chrome ou Edge.",
+      t.errors.noEncoder,
     );
   }
 
@@ -86,7 +87,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
   const input = new m.Input({ formats: m.ALL_FORMATS, source: new m.BlobSource(file) });
   try {
     const videoTrack = await input.getPrimaryVideoTrack();
-    if (!videoTrack) throw new ExportError("Aucune piste vidéo dans ce fichier.");
+    if (!videoTrack) throw new ExportError(t.errors.noVideoTrack);
 
     const [srcWidth, srcHeight, duration, audioTrack] = await Promise.all([
       videoTrack.getDisplayWidth(),
@@ -106,7 +107,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
 
     if (!(await m.canEncodeVideo("avc", { width: size.width, height: size.height }))) {
       throw new ExportError(
-        `Ce navigateur ne sait pas encoder en H.264 à ${size.width} × ${size.height} (format MP4). Utilisez Chrome ou Edge à jour.`,
+        t.errors.noH264(size.width, size.height),
       );
     }
 
@@ -156,12 +157,12 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
     const warnings: string[] = [];
     for (const discarded of conversion.discardedTracks) {
       if (discarded.track.type === "audio" && audioTrack) {
-        warnings.push(`Le son n'a pas pu être exporté (${discarded.reason}). Le clip est muet.`);
+        warnings.push(t.errors.mutedClip(discarded.reason));
       }
     }
     if (!conversion.isValid) {
       const reasons = conversion.discardedTracks.map((d) => d.reason).join(", ");
-      throw new ExportError(`Export impossible avec ce navigateur (${reasons}).`);
+      throw new ExportError(t.errors.exportBrowser(reasons));
     }
 
     const abort = () => void conversion.cancel();
@@ -171,14 +172,14 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
     try {
       await conversion.execute();
     } catch (error) {
-      if (signal?.aborted) throw new ExportError("Export annulé.");
+      if (signal?.aborted) throw new ExportError(t.errors.exportCancelled);
       throw error;
     } finally {
       signal?.removeEventListener("abort", abort);
     }
 
     const buffer = output.target.buffer;
-    if (!buffer) throw new ExportError("L'export n'a produit aucun fichier.");
+    if (!buffer) throw new ExportError(t.errors.exportEmpty);
 
     const base = file.name.replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "_").slice(0, 40) || "video";
     const ratio = ASPECT_RATIOS[aspect].label.replace(":", "x");
@@ -213,7 +214,7 @@ async function createFrameRenderer(clip: Clip, srcWidth: number, srcHeight: numb
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d", { alpha: false });
-  if (!ctx) throw new ExportError("Le navigateur refuse de créer l'image de rendu.");
+  if (!ctx) throw new ExportError(t.errors.renderCanvas);
   ctx.imageSmoothingQuality = "high";
 
   // Les instants fournis peuvent partir de 0 (début de l'extrait) ou du début de la source :

@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { t } from "@/i18n";
 
 /**
  * Lien discret « Voir les offres », placé à côté d'une mention d'offre (Premium, crédits, limite).
@@ -10,7 +13,7 @@ export default function OffersLink({ className = "" }: { className?: string }) {
       href="/offres"
       className={`whitespace-nowrap font-medium text-fg underline decoration-line-strong underline-offset-2 transition-colors hover:decoration-fg ${className}`}
     >
-      Voir les offres
+      {t.common.seeOffers}
     </Link>
   );
 }

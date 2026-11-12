@@ -12,6 +12,7 @@ import type { FaceBox } from "../ai/faces";
 import type { Rect } from "../edit-plan";
 import { FaceDetectionError, facesIn, loadDetector } from "../video/face-detection";
 import { GRID_COLS, GRID_ROWS, type EdgeMap, type Observation } from "./analyze";
+import { t } from "../../i18n";
 
 export const OBSERVE_FPS = 3;
 /**
@@ -207,7 +208,7 @@ export async function observeClip(
   const input = new m.Input({ formats: m.ALL_FORMATS, source: new m.BlobSource(file) });
   try {
     const track = await input.getPrimaryVideoTrack();
-    if (!track) throw new FaceDetectionError("Aucune piste vidéo dans ce fichier.");
+    if (!track) throw new FaceDetectionError(t.errors.noVideoTrack);
     const [width, height] = await Promise.all([track.getDisplayWidth(), track.getDisplayHeight()]);
     const scale = Math.min(1, READ_SIZE / Math.max(width, height));
     const sink = new m.CanvasSink(track, {
@@ -224,7 +225,7 @@ export async function observeClip(
     big.width = EDGE_W;
     big.height = edgeH;
     const bctx = big.getContext("2d", { willReadFrequently: true });
-    if (!sctx || !bctx) throw new FaceDetectionError("Le navigateur refuse de créer l'image d'analyse.");
+    if (!sctx || !bctx) throw new FaceDetectionError(t.errors.canvasRefused);
     const edges = new EdgeAccumulator(EDGE_W, edgeH);
     // Vue agrandie d'un bord, donnée telle quelle (carrée) à MediaPipe.
     const views = borderViews(width, height);

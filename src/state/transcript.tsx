@@ -17,6 +17,7 @@ import { fitMoments } from "@/lib/journey";
 import { OfferLimitError, transcriptionBlocker } from "@/lib/offer";
 import { useAuth } from "./auth";
 import { useProject } from "./project";
+import { t } from "@/i18n";
 
 export type TranscriptState =
   | { status: "idle" }
@@ -192,7 +193,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
       .catch((e) => {
         if (ctrl.signal.aborted) return null;
         console.error(e);
-        lastError.current = { message: message(e, "La transcription a échoué."), offer: e instanceof OfferLimitError };
+        lastError.current = { message: message(e, t.errors.transcriptionFailedShort), offer: e instanceof OfferLimitError };
         setState({ status: "error", ...lastError.current });
         return null;
       })
@@ -227,7 +228,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         if (!transcript) {
           setAnalysis({
             status: "error",
-            message: `La transcription n'a pas abouti : impossible d'analyser la vidéo.${lastError.current ? ` ${lastError.current.message}` : ""}`,
+            message: t.errors.transcriptionThenAnalysis(lastError.current?.message ?? ""),
             offer: lastError.current?.offer ?? false,
           });
           return;
@@ -273,7 +274,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         .catch((e) => {
           if (ctrl.signal.aborted) return;
           console.error(e);
-          setAnalysis({ status: "error", message: message(e, "L'analyse a échoué."), offer: e instanceof OfferLimitError });
+          setAnalysis({ status: "error", message: message(e, t.errors.analysisFailedShort), offer: e instanceof OfferLimitError });
         })
         .finally(() => {
           if (analysisController.current === ctrl) analysisController.current = null;

@@ -7,8 +7,11 @@
  *   enregistrée + justification de l'IA ;
  * - passage choisi au son (vidéo sans parole) : intensité et position du moment fort.
  * Points forts et faibles = critères notés haut / bas, défauts mesurés ou signalés.
- * Calcul pur (tests/explain.test.ts).
+ * Calcul pur (tests/explain.test.ts). Les phrases sont dans i18n/ (section « score ») ; les textes
+ * enregistrés avec l'analyse (pénalités, mesures) sont traduits à l'affichage (display.ts).
  */
+import { t } from "../../i18n";
+import { storedHookIssue, storedMeasure, storedPenalty } from "./display";
 import { HOOK_ANGLES } from "./hooks";
 import type { TranscriptWord } from "./transcript";
 import { CRITERIA, describeMeasures, measure, measuredPenalties, sentenceEnds, type Measures, type Penalty } from "./editorial";
@@ -20,7 +23,8 @@ export interface ScoreRow {
   /** Points obtenus / points possibles (grille sur 100). */
   points: number;
   max: number;
-  source: "mesuré" | "estimé";
+  /** Libellé affiché : « mesuré » ou « estimé » (dans la langue choisie). */
+  source: string;
 }
 
 export interface Explanation {
@@ -37,21 +41,22 @@ export interface Explanation {
   measured: string[];
 }
 
-const pct = (v: number) => `${Math.round(v * 100)} %`;
-const n1 = (v: number) => v.toFixed(1).replace(".", ",");
+const pct = (v: number) => t.score.percent(Math.round(v * 100));
+const n1 = (v: number) => v.toFixed(1).replace(".", t.score.decimal);
+const tagOf = (source: "mesure" | "ia") => (source === "mesure" ? t.score.measuredTag : t.score.estimatedTag);
 
 /** Points forts et faibles tirés des mesures du passage (seuils explicites). */
 function fromMeasures(m: Measures, strengths: string[], weaknesses: string[]) {
-  if (m.questions) strengths.push(`${m.questions} question${m.questions > 1 ? "s" : ""} posée${m.questions > 1 ? "s" : ""} : interpelle le spectateur`);
-  if (m.numbers) strengths.push(`${m.numbers} chiffre${m.numbers > 1 ? "s" : ""} ou donnée${m.numbers > 1 ? "s" : ""} précise${m.numbers > 1 ? "s" : ""}`);
-  if (m.loudness && m.loudness.peaks >= 2) strengths.push(`${m.loudness.peaks} pics d'intensité de la voix (emphase, émotion)`);
-  if (m.wordsPerSecond >= 2 && m.wordsPerSecond <= 3.8) strengths.push(`Débit dynamique et naturel (${n1(m.wordsPerSecond)} mots/s)`);
-  else if (m.wordsPerSecond < 1.6) weaknesses.push(`Débit lent (${n1(m.wordsPerSecond)} mots/s)`);
-  else if (m.wordsPerSecond > 4.5) weaknesses.push(`Débit très rapide (${n1(m.wordsPerSecond)} mots/s) : plus dur à suivre`);
-  if (m.cleanStart && m.cleanEnd) strengths.push("Commence et finit sur des phrases entières");
-  if (m.silenceRatio > 0.15) weaknesses.push(`Silences : ${pct(m.silenceRatio)} du passage`);
-  if (m.fillerRatio > 0.04) weaknesses.push(`Hésitations : ${pct(m.fillerRatio)} des mots`);
-  if (m.loudness && m.loudness.meanDb < -38) weaknesses.push("Voix faible");
+  if (m.questions) strengths.push(t.score.questions(m.questions));
+  if (m.numbers) strengths.push(t.score.numbers(m.numbers));
+  if (m.loudness && m.loudness.peaks >= 2) strengths.push(t.score.peaks(m.loudness.peaks));
+  if (m.wordsPerSecond >= 2 && m.wordsPerSecond <= 3.8) strengths.push(t.score.paceGood(n1(m.wordsPerSecond)));
+  else if (m.wordsPerSecond < 1.6) weaknesses.push(t.score.paceSlow(n1(m.wordsPerSecond)));
+  else if (m.wordsPerSecond > 4.5) weaknesses.push(t.score.paceFast(n1(m.wordsPerSecond)));
+  if (m.cleanStart && m.cleanEnd) strengths.push(t.score.cleanCut);
+  if (m.silenceRatio > 0.15) weaknesses.push(t.score.silences(pct(m.silenceRatio)));
+  if (m.fillerRatio > 0.04) weaknesses.push(t.score.fillers(pct(m.fillerRatio)));
+  if (m.loudness && m.loudness.meanDb < -38) weaknesses.push(t.score.weakVoice);
 }
 
 /** Explication d'un moment. `words` et `loudness` : transcription enregistrée (si disponible). */
@@ -66,40 +71,35 @@ export function explainMoment(moment: Moment, ctx: { words?: TranscriptWord[]; l
       label: c.label,
       points: Math.round((Math.min(10, Math.max(0, e.scores[c.id] ?? 0)) / 10) * c.weight),
       max: c.weight,
-      source: c.source === "mesure" ? "mesuré" : "estimé",
+      source: tagOf(c.source),
     }));
     CRITERIA.forEach((c) => {
       const v = e.scores[c.id] ?? 0;
-      const tag = c.source === "mesure" ? "mesuré" : "estimé";
-      if (v >= 8) strengths.push(`${c.label} : ${v}/10 (${tag})`);
-      else if (v <= 4 && c.id !== "trends") weaknesses.push(`${c.label} : ${v}/10 (${tag})`);
+      const tag = tagOf(c.source);
+      if (v >= 8) strengths.push(t.score.criterion(c.label, v, tag));
+      else if (v <= 4 && c.id !== "trends") weaknesses.push(t.score.criterion(c.label, v, tag));
     });
     if (moment.hooks?.length) {
-      const angle = moment.hookAngle ? ` (${HOOK_ANGLES[moment.hookAngle].toLowerCase()})` : "";
-      strengths.push(
-        `Accroche rédigée par l'IA${angle} : « ${moment.hook} »` +
-          (moment.hookBasis ? `, fondée sur ce qui est dit : « ${moment.hookBasis} »` : ""),
-      );
-    } else if (moment.hook) strengths.push(`Accroche citée mot pour mot : « ${moment.hook} »`);
-    else if (e.hookRejected) weaknesses.push(`Accroche proposée écartée : ${e.hookIssues?.[0] ?? "ce n'était pas une citation exacte"}`);
-    else weaknesses.push("Pas d'accroche tirée du passage");
-    if (e.preselected) strengths.push("Repéré aussi par les mesures automatiques avant l'IA");
-    for (const p of e.penalties) weaknesses.push(`${p.label} (−${p.points}, ${p.source === "mesure" ? "mesuré" : "estimé"})`);
-    if (e.confidence === "faible") weaknesses.push("Confiance faible : transcription ambiguë ou contexte incertain");
+      const angle = moment.hookAngle ? HOOK_ANGLES[moment.hookAngle].toLowerCase() : "";
+      strengths.push(t.score.aiHook(angle, moment.hook) + (moment.hookBasis ? t.score.aiHookBasis(moment.hookBasis) : ""));
+    } else if (moment.hook) strengths.push(t.score.quotedHook(moment.hook));
+    else if (e.hookRejected) weaknesses.push(t.score.rejectedHook(storedHookIssue(e.hookIssues?.[0])));
+    else weaknesses.push(t.score.noHook);
+    if (e.preselected) strengths.push(t.score.preselected);
+    for (const p of e.penalties) weaknesses.push(t.score.penalty(storedPenalty(p.label), p.points, tagOf(p.source)));
+    if (e.confidence === "faible") weaknesses.push(t.score.lowConfidence);
     const best = e.formats[0];
     // Total exact (les lignes affichées sont arrondies une à une).
     const total = Math.round(CRITERIA.reduce((s, c) => s + (Math.min(10, Math.max(0, e.scores[c.id] ?? 0)) / 10) * c.weight, 0));
     const penalty = e.penalties.reduce((s, p) => s + p.points, 0);
     return {
       basis: "editorial",
-      summary:
-        `Grille sur 100 : ${total} points${penalty ? `, moins ${Math.min(40, penalty)} de pénalités` : ""} = ${moment.score}.` +
-        (best ? ` Format le plus adapté : adéquation ${best.fit}/10.` : ""),
+      summary: t.score.summary(total, penalty ? Math.min(40, penalty) : 0, moment.score) + (best ? t.score.bestFormat(best.fit) : ""),
       strengths,
       weaknesses,
       rows,
-      penalties: e.penalties,
-      measured: e.measured,
+      penalties: e.penalties.map((p) => ({ ...p, label: storedPenalty(p.label) })),
+      measured: e.measured.map(storedMeasure),
     };
   }
 
@@ -119,17 +119,21 @@ export function explainMoment(moment: Moment, ctx: { words?: TranscriptWord[]; l
         const at = from + slice.indexOf(peak);
         const above = peak - base;
         const loud = slice.filter((v) => v > base + 6).length / slice.length;
-        measured.push(`pic à +${Math.round(above)} dB au-dessus du niveau habituel de la vidéo`, `moment fort à ${n1(at * l.step - moment.start)} s du début du clip`, `son fort sur ${pct(loud)} du clip`);
-        if (above >= 10) strengths.push(`Pic sonore net (+${Math.round(above)} dB) : action ou réaction marquée`);
-        else weaknesses.push(`Pic sonore modéré (+${Math.round(above)} dB)`);
-        if (at * l.step - moment.start <= 5) strengths.push("Le moment fort arrive dans les premières secondes");
-        if (loud >= 0.3) strengths.push(`Intensité soutenue (${pct(loud)} du clip)`);
+        measured.push(
+          t.score.soundPeak(Math.round(above)),
+          t.score.soundAt(n1(at * l.step - moment.start)),
+          t.score.soundLoud(pct(loud)),
+        );
+        if (above >= 10) strengths.push(t.score.soundClear(Math.round(above)));
+        else weaknesses.push(t.score.soundModerate(Math.round(above)));
+        if (at * l.step - moment.start <= 5) strengths.push(t.score.soundEarly);
+        if (loud >= 0.3) strengths.push(t.score.soundSustained(pct(loud)));
       }
     }
-    weaknesses.push("Aucune parole : pas d'accroche ni de sous-titres automatiques, intérêt du contenu non évalué");
+    weaknesses.push(t.score.noSpeech);
     return {
       basis: "sound",
-      summary: `Vidéo sans parole exploitable : note de ${moment.score}/100 fondée uniquement sur l'intensité du son, comparée aux autres passages de la vidéo.`,
+      summary: t.score.soundSummary(moment.score),
       strengths,
       weaknesses,
       rows: [],
@@ -144,20 +148,18 @@ export function explainMoment(moment: Moment, ctx: { words?: TranscriptWord[]; l
   if (ctx.words?.length) {
     const m = measure(ctx.words, sentenceEnds(ctx.words), moment.start, moment.end, ctx.loudness);
     if (m) {
-      measured = describeMeasures(m);
-      penalties = measuredPenalties(m);
+      measured = describeMeasures(m).map(storedMeasure);
+      penalties = measuredPenalties(m).map((p) => ({ ...p, label: storedPenalty(p.label) }));
       fromMeasures(m, strengths, weaknesses);
       // Défauts mesurés maintenant : la note de cette ancienne analyse ne les déduisait pas.
-      for (const p of penalties) weaknesses.push(`${p.label} (mesuré)`);
+      for (const p of penalties) weaknesses.push(t.score.measuredPenalty(p.label));
     }
   }
-  if (moment.hook) strengths.push(`Accroche citée : « ${moment.hook} »`);
-  else weaknesses.push("Pas d'accroche tirée du passage");
+  if (moment.hook) strengths.push(t.score.citedHook(moment.hook));
+  else weaknesses.push(t.score.noHook);
   return {
     basis: "legacy",
-    summary:
-      "Note globale donnée par l'IA lors d'une analyse antérieure au détail des critères. Les points ci-dessous " +
-      "sont mesurés sur le passage. Relancez l'analyse pour obtenir la grille complète (public, accroche, narration, originalité…).",
+    summary: t.score.legacySummary,
     strengths,
     weaknesses,
     rows: [],

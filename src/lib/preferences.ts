@@ -1,0 +1,63 @@
+/**
+ * Préférences de l'utilisateur : forme, valeurs par défaut et lecture dans le navigateur.
+ * (Fichier sans React : app/layout.tsx, rendu à l'avance, y prend le script de démarrage.)
+ * L'état partagé et l'application des choix sont dans state/preferences.tsx.
+ */
+import { PRODUCT } from "@/config/product";
+import { isUiLanguage, type UiLanguage } from "@/i18n";
+
+export type LanguagePreference = "auto" | UiLanguage;
+export type ThemePreference = "dark" | "light" | "system";
+export type MotionPreference = "system" | "reduce";
+
+export interface Preferences {
+  language: LanguagePreference;
+  theme: ThemePreference;
+  motion: MotionPreference;
+  /** Nouveaux clips : silences et hésitations retirés d'emblée. */
+  removeSilences: boolean;
+  /** Nouveaux clips : sous-titres karaoké (offre Premium) plutôt que classiques. */
+  karaoke: boolean;
+  /** Notification du navigateur quand un export se termine, onglet en arrière-plan. */
+  notifyExport: boolean;
+}
+
+export const DEFAULT_PREFERENCES: Preferences = {
+  language: "auto",
+  theme: "dark",
+  motion: "system",
+  removeSilences: true,
+  karaoke: true,
+  notifyExport: false,
+};
+
+export const PREFERENCES_KEY = `${PRODUCT.fileSlug}:preferences`;
+
+/** Relit les préférences enregistrées ; valeurs par défaut pour tout ce qui manque ou est illisible. */
+export function readPreferences(): Preferences {
+  try {
+    const raw = localStorage.getItem(PREFERENCES_KEY);
+    if (!raw) return { ...DEFAULT_PREFERENCES };
+    const s = JSON.parse(raw) as Partial<Preferences>;
+    return {
+      language: s.language === "auto" || isUiLanguage(s.language) ? s.language : DEFAULT_PREFERENCES.language,
+      theme: s.theme === "dark" || s.theme === "light" || s.theme === "system" ? s.theme : DEFAULT_PREFERENCES.theme,
+      motion: s.motion === "reduce" ? "reduce" : "system",
+      removeSilences: typeof s.removeSilences === "boolean" ? s.removeSilences : DEFAULT_PREFERENCES.removeSilences,
+      karaoke: typeof s.karaoke === "boolean" ? s.karaoke : DEFAULT_PREFERENCES.karaoke,
+      notifyExport: typeof s.notifyExport === "boolean" ? s.notifyExport : DEFAULT_PREFERENCES.notifyExport,
+    };
+  } catch {
+    return { ...DEFAULT_PREFERENCES };
+  }
+}
+
+/**
+ * Petit script placé dans <head> (app/layout.tsx) : applique le thème, les animations et la
+ * langue AVANT le premier affichage, pour éviter un éclair sombre sur une page claire.
+ * Il reprend la logique de ce fichier, en version courte et sans dépendance.
+ */
+export const PREFERENCES_BOOT_SCRIPT = `(function(){try{var p=JSON.parse(localStorage.getItem(${JSON.stringify(
+  PREFERENCES_KEY,
+)})||"{}"),d=document.documentElement,th=p.theme==="light"||p.theme==="system"?p.theme:"dark";if(th==="system")th=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";d.setAttribute("data-theme",th);if(p.motion==="reduce")d.setAttribute("data-motion","reduce");var l=p.language;if(l!=="fr"&&l!=="en"){var n=(navigator.languages&&navigator.languages[0])||navigator.language||"fr";l=n.slice(0,2).toLowerCase()==="fr"?"fr":"en";}d.lang=l;}catch(e){}})();`;
+

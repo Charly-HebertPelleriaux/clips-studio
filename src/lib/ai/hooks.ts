@@ -16,15 +16,10 @@ import { pickEmojis, stripEmojis, visualLength } from "../emoji";
 import { HOOK_TEXT_SIZE, hookMaxWidth } from "../video/overlays";
 import { bare, verifyQuote, wordRange } from "./editorial";
 import type { TranscriptWord } from "./transcript";
+import { section } from "../../i18n";
 
-export const HOOK_ANGLES = {
-  curiosity: "Curiosité",
-  surprise: "Surprise",
-  provocation: "Provocation",
-  emotion: "Émotion",
-  information: "Information",
-  humor: "Humour",
-} as const;
+/** Angles d'accroche (noms affichés dans la langue choisie : i18n, « hookAngles »). */
+export const HOOK_ANGLES = section("hookAngles");
 export type HookAngle = keyof typeof HOOK_ANGLES;
 
 /** Longueur maximale d'une formulation (sans émojis). */

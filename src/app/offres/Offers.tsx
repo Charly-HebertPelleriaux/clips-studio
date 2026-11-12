@@ -6,6 +6,7 @@ import SidebarFrame, { MenuButton } from "@/components/layout/SidebarFrame";
 import { IconCheck, IconClose } from "@/components/ui/icons";
 import { getSupabase } from "@/lib/auth/client";
 import { useAuth } from "@/state/auth";
+import { t } from "@/i18n";
 
 /**
  * Page « Offres » : Gratuit et Premium, avec les chiffres de la table « plans » (Supabase).
@@ -33,7 +34,7 @@ const KNOWN_PLANS: PlanRow[] = [
   { id: "premium", name: "Premium", monthly_minutes: 600, max_video_minutes: 180, moments_per_analysis: 10, auto_framing: true, karaoke: true },
 ];
 
-const hours = (minutes: number) => (minutes >= 60 && minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`);
+const hours = (minutes: number) => (minutes >= 60 && minutes % 60 === 0 ? t.offers.hours(minutes / 60) : t.offers.minutes(minutes));
 
 export default function Offers() {
   const { status, offer, requireAccount } = useAuth();
@@ -65,18 +66,18 @@ export default function Offers() {
   );
 
   const rows: { label: string; value: (p: PlanRow) => string | boolean }[] = [
-    { label: "Minutes d'IA par mois", value: (p) => `${p.monthly_minutes} min` },
-    { label: "Durée maximale d'une vidéo pour l'IA", value: (p) => hours(p.max_video_minutes) },
+    { label: t.offers.rows.minutes, value: (p) => t.offers.minutes(p.monthly_minutes) },
+    { label: t.offers.rows.maxVideo, value: (p) => hours(p.max_video_minutes) },
     {
-      label: "Moments forts proposés par analyse",
-      value: (p) => (p.moments_per_analysis === 1 ? "1" : `jusqu'à ${p.moments_per_analysis}`),
+      label: t.offers.rows.moments,
+      value: (p) => (p.moments_per_analysis === 1 ? "1" : t.offers.upTo(p.moments_per_analysis)),
     },
-    { label: "Cadrage automatique sur les visages", value: (p) => p.auto_framing },
-    { label: "Sous-titres automatiques classiques", value: () => true },
-    { label: "Sous-titres karaoké (mot par mot)", value: (p) => p.karaoke ?? p.id === "premium" },
-    { label: "Export en 1080p, sans limite", value: () => true },
-    { label: "Historique des projets", value: () => true },
-    { label: "Filigrane", value: () => "aucun" },
+    { label: t.offers.rows.framing, value: (p) => p.auto_framing },
+    { label: t.offers.rows.classic, value: () => true },
+    { label: t.offers.rows.karaoke, value: (p) => p.karaoke ?? p.id === "premium" },
+    { label: t.offers.rows.export, value: () => true },
+    { label: t.offers.rows.history, value: () => true },
+    { label: t.offers.rows.watermark, value: () => t.offers.none },
   ];
 
   return (
@@ -84,11 +85,11 @@ export default function Offers() {
       {/* Ordinateur et tablette : tout sur un écran (défilement seulement si l'écran est trop bas). */}
       <main className="flex flex-1 flex-col px-4 pb-10 pt-8 sm:h-[calc(100dvh-3.5rem)] sm:flex-none sm:overflow-y-auto sm:px-6 sm:py-[clamp(12px,3vh,40px)] lg:h-dvh">
         <div className="mx-auto my-auto w-full max-w-3xl">
-          <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Offres</h1>
+          <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{t.offers.title}</h1>
 
           {failed && (
             <p role="alert" className="mt-6 text-sm text-danger">
-              Chiffres à jour indisponibles (connexion Internet ?) : valeurs connues affichées. Rechargez la page pour réessayer.
+              {t.offers.unavailable}
             </p>
           )}
 
@@ -104,15 +105,15 @@ export default function Offers() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <h2 id={`plan-${p.id}`} className="font-display text-xl font-bold tracking-tight">
-                      {p.name}
+                      {t.offers.planName(p.id, p.name)}
                     </h2>
                     {current && (
                       <span className="rounded-full bg-raised px-2.5 py-0.5 text-[11px] font-semibold text-muted">
-                        Votre offre
+                        {t.offers.yourPlan}
                       </span>
                     )}
                   </div>
-                  <p className="mt-1 text-sm text-muted">{premium ? "Bientôt disponible" : "0 €, sans carte bancaire"}</p>
+                  <p className="mt-1 text-sm text-muted">{premium ? t.offers.premiumSoon : t.offers.freePrice}</p>
                   <ul className="mt-[clamp(10px,2vh,20px)] space-y-[clamp(5px,1.2vh,12px)]">
                     {rows.map((r) => {
                       const v = r.value(p);
@@ -126,7 +127,7 @@ export default function Offers() {
                               ) : (
                                 <IconClose className="h-3.5 w-3.5 text-subtle" />
                               )}
-                              <span className="sr-only">{v ? "inclus" : "non inclus"}</span>
+                              <span className="sr-only">{v ? t.common.included : t.common.notIncluded}</span>
                             </span>
                           ) : (
                             <span className="shrink-0 text-right font-medium text-fg">{v}</span>
@@ -141,7 +142,18 @@ export default function Offers() {
                       onClick={() => requireAccount()}
                       className="mt-[clamp(12px,2.4vh,24px)] h-10 w-full rounded-full bg-fg text-sm font-semibold text-canvas transition-opacity hover:opacity-90"
                     >
-                      Créer un compte gratuit
+                      {t.offers.createFree}
+                    </button>
+                  )}
+                  {premium && status === "signed-in" && !current && (
+                    // Bouton visible mais inactif : Premium n'est pas encore en vente.
+                    <button
+                      type="button"
+                      disabled
+                      title={t.offers.upgradeText}
+                      className="mt-[clamp(12px,2.4vh,24px)] h-10 w-full rounded-full border border-accent/40 text-sm font-semibold text-accent/80 disabled:cursor-not-allowed"
+                    >
+                      {t.offers.upgradeTitle} · {t.common.soon}
                     </button>
                   )}
                 </section>
@@ -150,7 +162,7 @@ export default function Offers() {
           </div>
 
           <p className="mt-[clamp(12px,2.6vh,32px)] text-[13px] text-subtle">
-            Sans compte : analyse et consultation des résultats ; montage, IA et export avec un compte gratuit.
+            {t.offers.footnote}
           </p>
         </div>
       </main>

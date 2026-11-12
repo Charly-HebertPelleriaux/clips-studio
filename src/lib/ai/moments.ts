@@ -9,7 +9,7 @@ import type { LanguageCode } from "../languages";
 import { OFFER_LIMIT_CODES, OfferLimitError } from "../offer";
 import { separateMoments } from "../journey";
 import type { Loudness } from "../video/loudness";
-import { aiConfigured, functionHeaders, functionUrl, SESSION_EXPIRED } from "./config";
+import { aiConfigured, functionHeaders, functionUrl, sessionExpiredMessage } from "./config";
 import {
   adjustConfidence,
   AI_PENALTIES,
@@ -32,6 +32,7 @@ import {
 } from "./editorial";
 import { parseHookPlan, pickHook, type HookAngle } from "./hooks";
 import { buildCues, type TranscriptWord } from "./transcript";
+import { t } from "../../i18n";
 
 export interface Moment {
   start: number;
@@ -321,7 +322,7 @@ export class MomentsError extends Error {}
 
 /** Demande les meilleurs moments à la fonction serveur « analyze » (Gemini), puis les contrôle. */
 const pause = (ms: number, signal?: AbortSignal) =>
-  abortableSleep(ms, signal, () => new MomentsError("Analyse annulée."));
+  abortableSleep(ms, signal, () => new MomentsError(t.errors.analysisCancelled));
 
 export async function findMoments(
   words: TranscriptWord[],
@@ -333,9 +334,9 @@ export async function findMoments(
     signal?: AbortSignal;
   },
 ): Promise<{ moments: Moment[]; video: VideoInsight | null }> {
-  if (!aiConfigured) throw new MomentsError("Le service d'analyse n'est pas configuré.");
+  if (!aiConfigured) throw new MomentsError(t.errors.analysisNotConfigured);
   const lines = transcriptLines(words);
-  if (lines.length === 0) throw new MomentsError("La transcription est vide : aucune parole détectée.");
+  if (lines.length === 0) throw new MomentsError(t.errors.emptyTranscript);
   const count = momentCount(options.duration, options.length);
   // Préclassement mesurable (gratuit, dans le navigateur) : guide l'IA, qui reste libre d'en sortir.
   const candidates = candidatePayload(words, options.length, count, options.loudness);
@@ -364,28 +365,28 @@ export async function findMoments(
     try {
       res = await send();
     } catch {
-      if (options.signal?.aborted) throw new MomentsError("Analyse annulée.");
+      if (options.signal?.aborted) throw new MomentsError(t.errors.analysisCancelled);
       res = null;
       continue;
     }
     if (![500, 502, 503, 504].includes(res.status)) break;
   }
-  if (!res) throw new MomentsError("Connexion impossible au service d'analyse. Vérifiez votre connexion Internet.");
+  if (!res) throw new MomentsError(t.errors.analysisOffline);
   const data = (await res.json().catch(() => ({}))) as {
     error?: string;
     code?: string;
     moments?: unknown[];
     video?: unknown;
   };
-  if (res.status === 401) throw new MomentsError(SESSION_EXPIRED);
+  if (res.status === 401) throw new MomentsError(sessionExpiredMessage());
   // Offre : vidéo trop longue (403) ou crédits épuisés (402) : message du serveur, avec lien vers les offres.
   if ((res.status === 402 || res.status === 403) && data.code && OFFER_LIMIT_CODES.has(data.code) && data.error) {
     throw new OfferLimitError(data.error);
   }
   if ([500, 502, 503, 504].includes(res.status)) {
-    throw new MomentsError("Le service d'analyse est indisponible pour le moment (surcharge ou panne). Réessayez dans quelques minutes.");
+    throw new MomentsError(t.errors.analysisDown);
   }
-  if (!res.ok) throw new MomentsError(data.error ?? `L'analyse a échoué (${res.status}).`);
+  if (!res.ok) throw new MomentsError(data.error ?? t.errors.analysisFailed(res.status));
   const video = parseInsight(data.video);
   const moments = buildEditorialMoments(data.moments ?? [], {
     words,

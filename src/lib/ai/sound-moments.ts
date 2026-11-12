@@ -10,6 +10,7 @@
 import { formatTime } from "../time";
 import type { Loudness } from "../video/loudness";
 import type { Moment, MomentLength } from "./moments";
+import { t } from "../../i18n";
 
 /** En dessous : silence ou bruit de fond. */
 const SILENCE_DB = -55;
@@ -47,8 +48,8 @@ export function soundMoments(loudness: Loudness | undefined, duration: number, l
         start: 0,
         end: Math.round(duration * 10) / 10,
         score: 50,
-        title: "La vidéo entière",
-        reason: "Vidéo courte sans parole exploitable : elle forme un clip à elle seule.",
+        title: t.soundMoments.wholeTitle,
+        reason: t.soundMoments.wholeReason,
         hook: "",
         origin: "sound",
       },
@@ -72,8 +73,8 @@ export function soundMoments(loudness: Loudness | undefined, duration: number, l
       start: Math.round(s * 10) / 10,
       end: Math.round(e * 10) / 10,
       score: best > 0 ? Math.round(45 + 40 * (score / best)) : 45,
-      title: `Passage le plus animé vers ${formatTime(s, false)}`,
-      reason: "Aucune parole exploitable : passage choisi pour l'intensité du son (action, réactions, musique).",
+      title: t.soundMoments.liveliest(formatTime(s, false)),
+      reason: t.soundMoments.livelyReason,
       hook: "",
       origin: "sound",
     };

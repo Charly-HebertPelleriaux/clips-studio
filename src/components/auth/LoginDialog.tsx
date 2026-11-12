@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { button, iconButton } from "@/components/ui/button";
 import { IconAlert, IconCheck, IconClose, IconSpinner } from "@/components/ui/icons";
+import { t } from "@/i18n";
+import { usePreferences } from "@/state/preferences";
 
 /**
  * Fenêtre de connexion : l'utilisateur donne son adresse e-mail et reçoit un lien.
@@ -25,6 +27,7 @@ export default function LoginDialog({
     kind: "idle",
   });
   const input = useRef<HTMLInputElement>(null);
+  const { theme } = usePreferences();
 
   useEffect(() => {
     input.current?.focus();
@@ -42,10 +45,10 @@ export default function LoginDialog({
   };
 
   return (
-    <div data-theme="dark" className={`fixed inset-0 z-50 grid place-items-center p-4 ${leaving ? "pointer-events-none" : ""}`}>
+    <div data-theme={theme} className={`fixed inset-0 z-50 grid place-items-center p-4 ${leaving ? "pointer-events-none" : ""}`}>
       <button
         type="button"
-        aria-label="Fermer"
+        aria-label={t.common.close}
         onClick={onClose}
         className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${leaving ? "animate-fade-out" : "animate-fade-in"}`}
       />
@@ -55,33 +58,33 @@ export default function LoginDialog({
         aria-labelledby="login-title"
         className={`relative w-full max-w-sm rounded-2xl border border-line bg-surface p-5 text-fg shadow-[var(--shadow-pop)] ${leaving ? "animate-pop-out" : "animate-pop-in"}`}
       >
-        <button type="button" aria-label="Fermer" onClick={onClose} className={iconButton("sm", "absolute right-3 top-3")}>
+        <button type="button" aria-label={t.common.close} onClick={onClose} className={iconButton("sm", "absolute right-3 top-3")}>
           <IconClose className="h-3.5 w-3.5" />
         </button>
         <h2 id="login-title" className="pr-8 font-display text-lg font-bold tracking-tight">
-          Connexion
+          {t.login.title}
         </h2>
         <p className="mt-1 text-[13px] leading-relaxed text-muted">
-          {reason ?? "Recevez un lien de connexion par e-mail."}
+          {reason ?? t.login.defaultReason}
         </p>
 
         {state.kind === "sent" ? (
           <div aria-live="polite" className="mt-4 rounded-xl border border-line bg-raised/60 p-3.5 animate-fade-in">
             <p className="flex items-center gap-2 text-sm font-semibold text-fg">
               <IconCheck className="h-4 w-4 text-success" />
-              Lien envoyé à {email.trim()}
+              {t.login.sent(email.trim())}
             </p>
             <p className="mt-1.5 text-xs leading-relaxed text-muted">
-              Cliquez sur le lien reçu. Pensez à vérifier les indésirables.
+              {t.login.sentHint}
             </p>
             <button type="button" onClick={() => setState({ kind: "idle" })} className={button("ghost", "sm", "mt-2 -ml-3")}>
-              Changer d&apos;adresse
+              {t.login.changeEmail}
             </button>
           </div>
         ) : (
           <form onSubmit={submit} className="mt-4">
             <label htmlFor="login-email" className="text-xs font-medium text-muted">
-              Adresse e-mail
+              {t.login.email}
             </label>
             <input
               ref={input}
@@ -95,7 +98,7 @@ export default function LoginDialog({
                 setEmail(e.target.value);
                 if (state.kind === "error") setState({ kind: "idle" });
               }}
-              placeholder="vous@exemple.fr"
+              placeholder={t.login.emailPlaceholder}
               className="mt-1.5 h-11 w-full rounded-xl border border-line-strong bg-canvas px-3.5 text-sm text-fg placeholder:text-subtle focus:border-accent focus:outline-none"
             />
             {state.kind === "error" && (
@@ -110,7 +113,7 @@ export default function LoginDialog({
               className={button("primary", "md", "mt-3 w-full justify-center")}
             >
               {state.kind === "sending" && <IconSpinner className="h-4 w-4" />}
-              Recevoir le lien
+              {t.login.send}
             </button>
           </form>
         )}

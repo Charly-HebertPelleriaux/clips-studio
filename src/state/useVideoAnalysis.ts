@@ -6,6 +6,7 @@ import { fileKey } from "@/lib/video-files";
 import { destinationAfterImport } from "@/lib/journey";
 import { probeVideo, VideoReadError } from "@/lib/video/probe";
 import { useProject, type ImportedVideo } from "./project";
+import { t } from "@/i18n";
 
 const SAMPLE_URL = "/samples/demo.mp4";
 
@@ -50,7 +51,7 @@ export function useVideoAnalysis() {
     if (pendingResume && !files.some(matchesResume)) {
       return {
         status: "error",
-        message: `Aucun fichier ne correspond à « ${pendingResume.name} ». Ajoutez la vidéo d'origine, ou annulez la reprise pour démarrer un nouveau projet.`,
+        message: t.errors.noMatch(pendingResume.name),
       };
     }
 
@@ -66,7 +67,7 @@ export function useVideoAnalysis() {
         } catch (e) {
           // Fichier illisible = cas prévu (message affiché) ; on ne journalise que l'inattendu.
           if (!(e instanceof VideoReadError)) console.error(e);
-          const message = e instanceof VideoReadError ? e.message : "Impossible de lire ce fichier vidéo.";
+          const message = e instanceof VideoReadError ? e.message : t.errors.cannotRead;
           results.push({ ...base, status: "error", message });
         }
       }
@@ -82,8 +83,8 @@ export function useVideoAnalysis() {
         status: "error",
         message:
           results.length === 1 && first.status === "error"
-            ? `« ${first.file.name} » : ${first.message}`
-            : "Aucune de ces vidéos n'a pu être lue. Formats conseillés : MP4, MOV ou WebM.",
+            ? t.errors.fileError(first.file.name, first.message)
+            : t.errors.noneReadable,
       };
     }
 

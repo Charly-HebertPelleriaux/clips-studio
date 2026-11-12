@@ -4,8 +4,9 @@
  * Fonction « pure » : elle reçoit le contexte (heure, historique de visites,
  * projet ouvert) et renvoie le texte à afficher. Rien n'est lu ni écrit ici,
  * ce qui permet de la tester et de modifier les phrases sans risque.
- * Pour changer le ton ou ajouter une règle, c'est ce fichier qu'on modifie.
+ * Pour ajouter une règle, c'est ce fichier qu'on modifie ; les phrases sont dans i18n/fr.ts et en.ts.
  */
+import { t } from "../i18n";
 
 export interface VisitHistory {
   /** Nombre de visites AVANT celle-ci (0 = première visite). */
@@ -33,9 +34,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function salutation(now: Date): string {
   const h = now.getHours();
-  if (h >= 5 && h < 12) return "Bonjour";
-  if (h >= 12 && h < 18) return "Bon après-midi";
-  return "Bonsoir";
+  if (h >= 5 && h < 12) return t.greeting.hello;
+  if (h >= 12 && h < 18) return t.greeting.afternoon;
+  return t.greeting.evening;
 }
 
 function sameDay(a: Date, b: Date): boolean {
@@ -44,10 +45,6 @@ function sameDay(a: Date, b: Date): boolean {
     a.getMonth() === b.getMonth() &&
     a.getDate() === b.getDate()
   );
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n > 1 ? "s" : ""}`;
 }
 
 export function buildGreeting({ now, history, openProject }: GreetingContext): Greeting {
@@ -60,36 +57,36 @@ export function buildGreeting({ now, history, openProject }: GreetingContext): G
   // 1. Un projet est ouvert : on propose de reprendre, c'est le plus utile.
   if (openProject) {
     return {
-      title: `${hello} ! On reprend où vous en étiez ?`,
+      title: t.greeting.resumeTitle(hello),
       subtitle:
         openProject.clips > 0
-          ? `« ${openProject.name} » vous attend avec ${plural(openProject.clips, "extrait")}.`
-          : `« ${openProject.name} » est ouvert, prêt à être découpé.`,
-      action: { label: "Reprendre le montage", href: "/studio" },
+          ? t.greeting.resumeWithClips(openProject.name, openProject.clips)
+          : t.greeting.resumeEmpty(openProject.name),
+      action: { label: t.greeting.resumeAction, href: "/studio" },
     };
   }
 
   // 2. Le titre dépend surtout de la fréquence des visites.
   let title: string;
-  if (history.visits === 0) title = `${hello} et bienvenue !`;
-  else if (last && sameDay(last, now)) title = "Vous revoilà !";
-  else if (daysAway !== null && daysAway >= 14) title = `${hello} ! Ça faisait longtemps, ravi de vous revoir.`;
-  else title = `${hello} ! Ravi de vous retrouver.`;
+  if (history.visits === 0) title = t.greeting.welcome(hello);
+  else if (last && sameDay(last, now)) title = t.greeting.again;
+  else if (daysAway !== null && daysAway >= 14) title = t.greeting.longTime(hello);
+  else title = t.greeting.back(hello);
 
   // 3. La seconde phrase s'adapte au moment et à l'historique.
   let subtitle: string;
   if (history.visits === 0) {
-    subtitle = "Déposez une vidéo longue, repartez avec des clips prêts à publier.";
+    subtitle = t.greeting.firstVisit;
   } else if (hour >= 23 || hour < 5) {
-    subtitle = "Séance de montage nocturne ? On fait vite et bien.";
+    subtitle = t.greeting.night;
   } else if (history.clipsExported > 0) {
-    subtitle = `Déjà ${plural(history.clipsExported, "clip")} créé${history.clipsExported > 1 ? "s" : ""} ici. Prêt pour les suivants ?`;
+    subtitle = t.greeting.exported(history.clipsExported);
   } else if (day === 1 && hour < 12) {
-    subtitle = "Nouvelle semaine, nouveaux clips.";
+    subtitle = t.greeting.monday;
   } else if (day === 5 && hour >= 14) {
-    subtitle = "Un dernier clip avant le week-end ?";
+    subtitle = t.greeting.friday;
   } else {
-    subtitle = "Une nouvelle vidéo à transformer en clips ?";
+    subtitle = t.greeting.default;
   }
 
   return { title, subtitle };

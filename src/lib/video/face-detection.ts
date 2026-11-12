@@ -6,6 +6,7 @@
  * jamais chargés depuis un serveur extérieur.
  */
 import type { FaceBox, FaceSample } from "@/lib/ai/faces";
+import { t } from "../../i18n";
 
 /** Modèle « longue portée » : repère aussi les visages éloignés (plans larges). */
 export const FACE_MODEL = "blaze_face_full_range";
@@ -82,7 +83,7 @@ export function loadDetector(): Promise<Detector> {
     detector = null;
     console.error(e);
     throw new FaceDetectionError(
-      "Impossible de charger l'outil de repérage des visages. Rechargez la page ; si le problème continue, relancez scripts/installer-mediapipe.sh.",
+      t.errors.faceTool,
     );
   });
   return detector;
@@ -122,7 +123,7 @@ export async function detectFaces(
   const input = new m.Input({ formats: m.ALL_FORMATS, source: new m.BlobSource(file) });
   try {
     const track = await input.getPrimaryVideoTrack();
-    if (!track) throw new FaceDetectionError("Aucune piste vidéo dans ce fichier.");
+    if (!track) throw new FaceDetectionError(t.errors.noVideoTrack);
     const [width, height] = await Promise.all([track.getDisplayWidth(), track.getDisplayHeight()]);
     const scale = Math.min(1, ANALYSIS_SIZE / Math.max(width, height));
     const sink = new m.CanvasSink(track, {

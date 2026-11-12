@@ -12,6 +12,8 @@ import CreditMeter from "@/components/auth/CreditMeter";
 import { useAuth } from "@/state/auth";
 import { useProject } from "@/state/project";
 import { useResume } from "@/state/useResume";
+import { t } from "@/i18n";
+import AccountMenu from "./AccountMenu";
 
 interface Props {
   /** Ordinateur : barre réductible. Téléphone : tiroir qui se ferme. */
@@ -23,7 +25,7 @@ interface Props {
 
 /**
  * Barre latérale : nouveau projet, vidéos importées pendant cette visite, historique des
- * projets (avec un compte) et compte. Cliquer sur un projet rouvre directement son montage
+ * projets (avec un compte), crédits et menu du profil (paramètres, langue, aide, déconnexion). Cliquer sur un projet rouvre directement son montage
  * quand la vidéo est accessible (voir useResume), sinon propose de la resélectionner.
  */
 export default function Sidebar({ variant, collapsed = false, onToggleCollapse, onClose }: Props) {
@@ -42,8 +44,8 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
   const renameButton = (kind: "project" | "import", id: string, name: string, position: string) => (
     <button
       type="button"
-      aria-label={`Renommer « ${name} »`}
-      title="Renommer (F2)"
+      aria-label={t.sidebar.renameLabel(name)}
+      title={t.sidebar.rename}
       onClick={() => setRenaming({ kind, id })}
       className={iconButton("sm", `absolute ${position} opacity-0 focus:opacity-100 group-hover:opacity-100`)}
     >
@@ -55,7 +57,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
   const session = imports.filter(
     (v) => !(v.status === "ok" && history.some((p) => p.name === v.file.name && p.size === v.file.size)),
   );
-  const { status: account, user, available: accountsAvailable, requireAccount, signOut } = useAuth();
+  const { status: account, available: accountsAvailable, requireAccount } = useAuth();
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => setNow(new Date()), [history]);
@@ -90,23 +92,26 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
   // ---------- Version réduite : une colonne d'icônes ----------
   if (variant === "desktop" && collapsed) {
     return (
-      <nav aria-label="Projets" className="flex h-full flex-col items-center gap-1 py-3">
-        {iconAction("Ouvrir la barre latérale", onToggleCollapse, <IconSidebar />)}
+      <nav aria-label={t.sidebar.nav} className="flex h-full flex-col items-center gap-1 py-3">
+        {iconAction(t.sidebar.expand, onToggleCollapse, <IconSidebar />)}
         <span className="my-1 h-px w-6 bg-line" aria-hidden="true" />
-        {iconAction("Nouveau projet", newProject, <IconPlus />, busy)}
-        {iconAction("Historique", onToggleCollapse, <IconClock />)}
+        {iconAction(t.sidebar.newProject, newProject, <IconPlus />, busy)}
+        {iconAction(t.sidebar.history, onToggleCollapse, <IconClock />)}
+        <div className="mt-auto">
+          <AccountMenu compact />
+        </div>
       </nav>
     );
   }
 
   // ---------- Version complète ----------
   return (
-    <nav aria-label="Projets" className="flex h-full flex-col">
+    <nav aria-label={t.sidebar.nav} className="flex h-full flex-col">
       <div className="flex h-14 items-center justify-between gap-2 pl-4 pr-2.5">
         <Logo small />
         {variant === "desktop"
-          ? iconAction("Réduire la barre latérale", onToggleCollapse, <IconSidebar />)
-          : iconAction("Fermer le menu", onClose, <IconClose />)}
+          ? iconAction(t.sidebar.collapse, onToggleCollapse, <IconSidebar />)
+          : iconAction(t.sidebar.closeMenu, onClose, <IconClose />)}
       </div>
 
       <div className="px-2.5">
@@ -119,7 +124,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
           <span className="grid h-5 w-5 place-items-center rounded-md border border-line-strong text-muted transition-colors group-hover:border-accent group-hover:bg-accent group-hover:text-on-accent">
             <IconPlus className="h-3.5 w-3.5" />
           </span>
-          Nouveau projet
+          {t.sidebar.newProject}
         </button>
       </div>
 
@@ -127,7 +132,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
         {session.length > 0 && (
           <section className="mb-4" aria-labelledby="session-title">
             <h3 id="session-title" className="px-2.5 pb-1 text-xs font-medium text-subtle">
-              Cette session
+              {t.sidebar.session}
             </h3>
             <ul className="space-y-px">
               {session.map((v) => {
@@ -159,7 +164,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                         onKeyDown={onItemKey("import", v.id)}
                         disabled={busy && !active}
                         aria-current={active ? "true" : undefined}
-                        title={name !== v.file.name ? `Fichier : ${v.file.name}` : undefined}
+                        title={name !== v.file.name ? t.sidebar.fileTitle(v.file.name) : undefined}
                         className={`w-full rounded-lg py-1.5 pl-2.5 pr-16 text-left transition-colors disabled:opacity-50 ${
                           active ? "bg-raised" : "hover:bg-raised/60"
                         }`}
@@ -170,7 +175,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                         </span>
                         <span className="block truncate text-xs tabular-nums text-subtle">
                           {formatTime(v.info.duration, false)} · {v.info.width}×{v.info.height}
-                          {!v.info.hasAudio && " · sans son"}
+                          {!v.info.hasAudio && t.sidebar.noAudio}
                         </span>
                       </button>
                     ) : (
@@ -186,7 +191,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                     {!active && (
                       <button
                         type="button"
-                        aria-label={`Retirer « ${name} » de la liste`}
+                        aria-label={t.sidebar.removeImport(name)}
                         onClick={() => removeImport(v.id)}
                         className={iconButton(
                           "sm",
@@ -204,7 +209,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
         )}
         {account === "signed-out" ? (
           <div className="mx-1 rounded-xl border border-dashed border-line px-3 py-4">
-            <p className="text-[13px] font-medium text-fg">Gardez vos projets</p>
+            <p className="text-[13px] font-medium text-fg">{t.sidebar.keepProjects}</p>
             {accountsAvailable && (
               <div className="mt-3 flex items-center gap-3">
                 <button
@@ -212,20 +217,20 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                   onClick={() => requireAccount()}
                   className="h-8 rounded-full bg-fg px-3.5 text-xs font-semibold text-canvas transition-opacity hover:opacity-90"
                 >
-                  Se connecter
+                  {t.common.signIn}
                 </button>
                 <Link href="/offres" onClick={onClose} className="text-xs text-muted underline-offset-2 hover:text-fg hover:underline">
-                  Voir les offres
+                  {t.common.seeOffers}
                 </Link>
               </div>
             )}
           </div>
         ) : history.length === 0 && historySync === "loading" ? (
-          <p className="px-2.5 text-xs text-subtle">Chargement de vos projets…</p>
+          <p className="px-2.5 text-xs text-subtle">{t.sidebar.loadingProjects}</p>
         ) : history.length === 0 ? (
           account === "signed-in" && (
             <div className="mx-1 rounded-xl border border-dashed border-line px-3 py-4">
-              <p className="text-[13px] text-subtle">Aucun projet</p>
+              <p className="text-[13px] text-subtle">{t.sidebar.noProjects}</p>
             </div>
           )
         ) : (
@@ -257,7 +262,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                         type="button"
                         onClick={() => openProject(p)}
                         onKeyDown={onItemKey("project", p.id)}
-                        title={name !== p.name ? `Fichier : ${p.name}` : undefined}
+                        title={name !== p.name ? t.sidebar.fileTitle(p.name) : undefined}
                         disabled={(busy && !active) || opening !== null}
                         aria-busy={opening === p.id}
                         aria-current={active ? "true" : undefined}
@@ -270,11 +275,9 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                           <span className="block truncate text-sm text-fg">{name}</span>
                         </span>
                         <span className="block truncate text-xs text-subtle">
-                          {p.clips.length} extrait{p.clips.length > 1 ? "s" : ""} ·{" "}
-                          {formatTime(p.duration, false)}
-                          {p.exportedCount > 0 &&
-                            ` · ${p.exportedCount} exporté${p.exportedCount > 1 ? "s" : ""}`}
-                          {opening === p.id && " · ouverture…"}
+                          {t.sidebar.clipCount(p.clips.length)} · {formatTime(p.duration, false)}
+                          {p.exportedCount > 0 && ` · ${t.sidebar.exportedCount(p.exportedCount)}`}
+                          {opening === p.id && t.sidebar.opening}
                         </span>
                       </button>
 
@@ -282,7 +285,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                       {!active && !asking && (
                         <button
                           type="button"
-                          aria-label={`Retirer « ${name} » de l'historique`}
+                          aria-label={t.sidebar.removeProject(name)}
                           onClick={() => setConfirmId(p.id)}
                           className={iconButton(
                             "sm",
@@ -302,14 +305,14 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                             }}
                             className="h-7 rounded-md bg-danger/15 px-2 text-xs font-semibold text-danger hover:bg-danger/25"
                           >
-                            Retirer
+                            {t.sidebar.remove}
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmId(null)}
                             className="h-7 rounded-md px-2 text-xs text-muted hover:text-fg"
                           >
-                            Annuler
+                            {t.common.cancel}
                           </button>
                         </div>
                       )}
@@ -323,32 +326,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
       </div>
 
       {account === "signed-in" && <CreditMeter onNavigate={onClose} />}
-      {account === "signed-in" && user ? (
-        <div className="flex items-center gap-2.5 border-t border-line px-4 py-3">
-          <span
-            aria-hidden="true"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent text-xs font-bold uppercase text-on-accent"
-          >
-            {user.email.slice(0, 1) || "?"}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] text-fg" title={user.email}>
-              {user.email}
-            </span>
-            {historySync === "error" && (
-              <span className="block text-[11px] text-warning">Historique non synchronisé</span>
-            )}
-          </span>
-          <button
-            type="button"
-            onClick={() => void signOut()}
-            disabled={busy}
-            className="shrink-0 rounded-md px-1.5 py-1 text-[11px] text-muted transition-colors hover:bg-raised hover:text-fg disabled:opacity-50"
-          >
-            Se déconnecter
-          </button>
-        </div>
-      ) : null}
+      <AccountMenu onNavigate={onClose} />
     </nav>
   );
 }
@@ -386,7 +364,7 @@ function RenameInput({
       ref={ref}
       defaultValue={initial}
       maxLength={120}
-      aria-label="Nouveau nom du projet"
+      aria-label={t.sidebar.renameInput}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();

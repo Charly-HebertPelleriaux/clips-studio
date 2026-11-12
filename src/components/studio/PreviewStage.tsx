@@ -6,6 +6,7 @@ import { computeCrop, cropFractions } from "@/lib/video/crop";
 import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
 import type { VideoInfo } from "@/lib/video/probe";
 import OverlayHandle, { withPlaces, type OverlayTarget, type Place, type PlacePreview } from "./OverlayHandle";
+import { t as ui } from "@/i18n";
 
 type Position = { x: number; y: number };
 
@@ -77,7 +78,7 @@ export default function PreviewStage({
         onEnded={() => onPlayingChange(false)}
       />
       <div
-        aria-label={movable ? "Zone gardée à l'export, déplaçable à la souris" : "Zone gardée à l'export"}
+        aria-label={movable ? ui.stage.keptZoneMovable : ui.stage.keptZone}
         className={`absolute rounded-sm outline-2 outline-white/90 ${movable ? "cursor-grab active:cursor-grabbing" : ""}`}
         style={{
           left: `${crop.left * 100}%`,

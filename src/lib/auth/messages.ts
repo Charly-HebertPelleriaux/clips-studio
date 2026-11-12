@@ -1,24 +1,25 @@
-/** Messages et vérifications des comptes (sans dépendance : testés dans tests/auth.test.ts). */
+/** Messages et vérifications des comptes (testés dans tests/auth.test.ts). */
+import { t } from "../../i18n";
 
 /** Traduit les erreurs de Supabase Auth en messages clairs. */
 export function authErrorMessage(error: { message?: string; status?: number; code?: string } | null): string {
   const text = `${error?.code ?? ""} ${error?.message ?? ""}`.toLowerCase();
   if (error?.status === 429 || text.includes("rate limit")) {
-    return "Trop de demandes de lien pour le moment. Réessayez dans une heure (limite du service d'e-mail de test).";
+    return t.login.errors.rateLimit;
   }
   if (text.includes("not authorized") || text.includes("not_authorized")) {
-    return "Pendant la phase de test, seules les adresses de l'équipe du projet peuvent recevoir un lien.";
+    return t.login.errors.notAuthorized;
   }
   if (text.includes("expired") || text.includes("otp_expired")) {
-    return "Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.";
+    return t.login.errors.expired;
   }
   if (text.includes("email_address_invalid") || (text.includes("invalid") && text.includes("email address"))) {
-    return "Cette adresse e-mail n'est pas valide.";
+    return t.login.errors.invalidEmail;
   }
   if (text.includes("fetch") || text.includes("network")) {
-    return "Connexion impossible au service de comptes. Vérifiez votre connexion Internet.";
+    return t.login.errors.network;
   }
-  return "La connexion a échoué. Réessayez dans un instant.";
+  return t.login.errors.generic;
 }
 
 /** Vérification simple d'une adresse e-mail avant l'envoi. */

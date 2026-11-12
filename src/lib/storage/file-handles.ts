@@ -8,6 +8,7 @@
  * le fichier (même résultat, un clic de plus).
  */
 import { openStore } from "./idb";
+import { t } from "../../i18n";
 
 type Handle = FileSystemFileHandle;
 
@@ -66,14 +67,14 @@ export async function reopenFile(handle: Handle, expected: { name: string; size:
     if (permission !== "granted") {
       return {
         error: "permission",
-        message: "Accès refusé : sélectionnez la vidéo.",
+        message: t.errors.fileDenied,
       };
     }
     const file = await handle.getFile();
     if (file.size !== expected.size) {
       return {
         error: "changed",
-        message: "Vidéo modifiée depuis : sélectionnez l'originale.",
+        message: t.errors.fileChanged,
       };
     }
     return { file };
@@ -82,11 +83,11 @@ export async function reopenFile(handle: Handle, expected: { name: string; size:
     if (name === "NotFoundError" || name === "NotReadableError") {
       return {
         error: "missing",
-        message: "Vidéo déplacée ou supprimée : sélectionnez-la.",
+        message: t.errors.fileMissing,
       };
     }
     console.error(e);
-    return { error: "unsupported", message: "Sélectionnez la vidéo pour retrouver le montage." };
+    return { error: "unsupported", message: t.errors.fileSelect };
   }
 }
 
@@ -98,7 +99,7 @@ type PickerWindow = Window & {
 };
 
 const VIDEO_TYPES = [
-  { description: "Vidéos", accept: { "video/*": [".mp4", ".mov", ".m4v", ".webm", ".mkv"] } },
+  { description: t.errors.pickerVideos, accept: { "video/*": [".mp4", ".mov", ".m4v", ".webm", ".mkv"] } },
 ];
 
 export const canPickFiles = () => typeof window !== "undefined" && "showOpenFilePicker" in window;

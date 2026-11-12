@@ -9,8 +9,9 @@ import Switch from "@/components/ui/Switch";
 import type { Clip } from "@/lib/edit-plan";
 import { findCuts } from "@/lib/tighten";
 import { useTranscript } from "@/state/transcript";
+import { t } from "@/i18n";
 
-const seconds = (s: number) => `${s.toFixed(1).replace(".", ",")} s`;
+const seconds = (s: number) => t.studio.seconds(s.toFixed(1).replace(".", t.units.decimal));
 
 export default function TightenPanel({ clip, onChange }: { clip: Clip; onChange: (patch: Partial<Clip>) => void }) {
   const { state } = useTranscript();
@@ -30,24 +31,22 @@ export default function TightenPanel({ clip, onChange }: { clip: Clip; onChange:
   const removed = cuts.reduce((s, c) => s + (c.end - c.start), 0);
   const fillers = cuts.filter((c) => c.kind === "filler").length;
   const summary = !available
-    ? "Transcription nécessaire : générez les sous-titres."
+    ? t.studio.tightenNeedsTranscript
     : !enabled
-      ? "Désactivé : le clip garde toutes ses pauses."
+      ? t.studio.tightenOff
       : cuts.length === 0
-        ? "Rien à retirer dans ce clip."
-        : `${seconds(removed)} retirées · ${cuts.length} coupe${cuts.length > 1 ? "s" : ""}${
-            fillers ? ` dont ${fillers} hésitation${fillers > 1 ? "s" : ""}` : ""
-          }`;
+        ? t.studio.tightenNothing
+        : t.studio.tightenSummary(seconds(removed), cuts.length, fillers);
 
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <p className={fieldLabel}>Silences et hésitations</p>
+        <p className={fieldLabel}>{t.studio.tighten}</p>
         <p className="mt-0.5 text-xs leading-snug text-subtle" aria-live="polite">
           {summary}
         </p>
       </div>
-      <Switch checked={enabled} onChange={toggle} disabled={!available} label="Retirer les silences et les hésitations" />
+      <Switch checked={enabled} onChange={toggle} disabled={!available} label={t.studio.tightenLabel} />
     </div>
   );
 }

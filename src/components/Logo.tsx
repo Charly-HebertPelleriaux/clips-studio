@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 import { PRODUCT } from "@/config/product";
+import { t } from "@/i18n";
 
 /**
  * Logo provisoire : un pictogramme (image découpée) + le nom défini dans src/config/product.ts.
@@ -10,7 +13,7 @@ export default function Logo({ small = false }: { small?: boolean }) {
   return (
     <Link
       href="/"
-      aria-label={`${PRODUCT.name}, accueil`}
+      aria-label={`${PRODUCT.name}, ${t.common.home.toLowerCase()}`}
       className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md font-display font-extrabold tracking-tight text-fg"
     >
       <span aria-hidden="true" className={`grid place-items-center bg-fg text-canvas ${box}`}>

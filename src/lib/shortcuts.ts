@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 /**
  * Raccourcis clavier : la liste complète, au même endroit.
  *
@@ -30,7 +31,7 @@ export interface KeyInput {
 export type FocusKind = "page" | "editable" | "control";
 
 interface ShortcutDef {
-  /** Touches affichées : « Mod » = Ctrl ou ⌘ selon le système. */
+  /** Touches affichées : « Mod » = Ctrl ou ⌘ selon le système ; Space, Enter, Escape = nom dans la langue choisie. */
   keys: string[];
   /** Valeur de l'attribut aria-keyshortcuts (lecteurs d'écran). */
   aria: (mac: boolean) => string;
@@ -51,7 +52,7 @@ const mod = (e: KeyInput, mac: boolean) =>
   (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey;
 
 export const SHORTCUTS: Record<ShortcutId, ShortcutDef> = {
-  playPause: { keys: ["Espace"], aria: () => "Space", match: (e) => noModifier(e) && !e.shiftKey && e.key === " " },
+  playPause: { keys: ["Space"], aria: () => "Space", match: (e) => noModifier(e) && !e.shiftKey && e.key === " " },
   seekBack: {
     keys: ["←"],
     aria: () => "ArrowLeft Shift+ArrowLeft",
@@ -66,7 +67,7 @@ export const SHORTCUTS: Record<ShortcutId, ShortcutDef> = {
   },
   // Studio : exporter le clip ouvert (même fonction que le bouton « Exporter le clip »).
   exportClip: {
-    keys: ["Mod", "Entrée"],
+    keys: ["Mod", "Enter"],
     aria: (mac) => (mac ? "Meta+Enter" : "Control+Enter"),
     match: (e, mac) => mod(e, mac) && e.key === "Enter",
     inFields: true,
@@ -75,7 +76,7 @@ export const SHORTCUTS: Record<ShortcutId, ShortcutDef> = {
   // « / » : convention des sites (YouTube, GitHub) pour aller au champ principal.
   // Sur un clavier AZERTY, « / » demande Maj : Maj est donc accepté.
   focusImport: { keys: ["/"], aria: () => "/", match: (e) => noModifier(e) && e.key === "/", onControls: true },
-  leaveField: { keys: ["Échap"], aria: () => "Escape", match: (e) => noModifier(e) && e.key === "Escape", onlyInFields: true },
+  leaveField: { keys: ["Escape"], aria: () => "Escape", match: (e) => noModifier(e) && e.key === "Escape", onlyInFields: true },
 };
 
 /** Le raccourci est-il permis à cet endroit ? */
@@ -88,9 +89,14 @@ export function allowedHere(id: ShortcutId, focus: FocusKind, e: KeyInput): bool
   return true;
 }
 
+/** Nom affiché d'une touche, dans la langue choisie. */
+function keyName(k: string): string {
+  return k === "Space" ? t.keys.space : k === "Enter" ? t.keys.enter : k === "Escape" ? t.keys.escape : k;
+}
+
 /** Notation du système : « Ctrl+Entrée » sous Windows/Linux, « ⌘ Entrée » sous macOS. */
 export function formatShortcut(id: ShortcutId, mac: boolean): string {
-  return SHORTCUTS[id].keys.map((k) => (k === "Mod" ? (mac ? "⌘" : "Ctrl") : k)).join(mac ? " " : "+");
+  return SHORTCUTS[id].keys.map((k) => (k === "Mod" ? (mac ? "⌘" : "Ctrl") : keyName(k))).join(mac ? " " : "+");
 }
 
 /** Texte d'infobulle : « Exporter le clip (Ctrl+Entrée) ». */

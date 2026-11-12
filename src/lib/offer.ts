@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 /**
  * Offre du compte (Gratuit ou Premium) et crédits d'IA du mois.
  * 1 crédit = 1 minute de son transcrite ; remis à zéro le 1er du mois.
@@ -47,7 +48,7 @@ export function allowedSubtitles<T extends { style: "classic" | "karaoke" }>(sub
 }
 
 /** Message affiché quand le karaoké est verrouillé. */
-export const KARAOKE_LOCKED = "Sous-titres karaoké : réservés à l'offre Premium.";
+export const karaokeLockedMessage = () => t.limits.karaokeLocked;
 
 /**
  * Refus lié à l'offre (crédits du mois épuisés, vidéo trop longue pour l'offre) :
@@ -68,15 +69,15 @@ export const remainingSeconds = (o: Offer) => Math.max(0, o.monthlyMinutes * 60 
  */
 export function transcriptionBlocker(o: Offer, videoSeconds: number): string | null {
   if (videoSeconds > o.maxVideoMinutes * 60 + 1) {
-    return `Vidéo trop longue pour l'offre ${o.planName} : l'IA accepte ${o.maxVideoMinutes} min au maximum.`;
+    return t.limits.tooLong(t.offers.planName(o.plan, o.planName), o.maxVideoMinutes);
   }
   const left = remainingSeconds(o);
   if (videoSeconds > left + 30) {
     const need = Math.ceil(videoSeconds / 60);
     const have = Math.floor(left / 60);
     return have <= 0
-      ? `Crédits d'IA épuisés pour ce mois-ci (${o.monthlyMinutes} min avec l'offre ${o.planName}). Ils reviennent le 1er du mois.`
-      : `Il vous reste ${have} min d'IA ce mois-ci ; cette vidéo en demande ${need}.`;
+      ? t.limits.noCredits(o.monthlyMinutes, t.offers.planName(o.plan, o.planName))
+      : t.limits.notEnough(have, need);
   }
   return null;
 }

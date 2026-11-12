@@ -8,6 +8,7 @@ import { projectTitle } from "@/lib/project-history";
 import { canPickFiles, pickVideoFiles } from "@/lib/storage/file-handles";
 import { useProject } from "@/state/project";
 import { useVideoAnalysis } from "@/state/useVideoAnalysis";
+import { t } from "@/i18n";
 
 /**
  * Projet de l'historique dont la vidéo n'a pas pu être rouverte toute seule (fichier déplacé,
@@ -51,9 +52,9 @@ export default function ResumeBanner() {
         <IconClock className="h-4 w-4" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-fg">Reprendre « {projectTitle(pendingResume)} »</p>
+        <p className="truncate text-sm font-semibold text-fg">{t.resume.title(projectTitle(pendingResume))}</p>
         <p className="mt-0.5 text-[13px] leading-relaxed text-muted">
-          {pendingResumeReason ?? "Sélectionnez la vidéo pour retrouver le montage."} · {n} extrait{n > 1 ? "s" : ""}
+          {pendingResumeReason ?? t.errors.fileSelect} · {t.sidebar.clipCount(n)}
         </p>
         {error && (
           <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-xs text-danger">
@@ -63,14 +64,14 @@ export default function ResumeBanner() {
         )}
         <div className="mt-2.5 flex flex-wrap items-center gap-3">
           <button type="button" onClick={() => void choose()} disabled={running} className={button("primary", "sm")}>
-            {running ? "Ouverture…" : "Sélectionner la vidéo"}
+            {running ? t.resume.opening : t.resume.selectVideo}
           </button>
           <button
             type="button"
             onClick={() => setPendingResume(null)}
             className="rounded text-[13px] font-semibold text-muted underline decoration-line-strong underline-offset-4 hover:text-fg"
           >
-            Annuler
+            {t.common.cancel}
           </button>
         </div>
         <input

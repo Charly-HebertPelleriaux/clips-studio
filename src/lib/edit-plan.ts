@@ -1,3 +1,4 @@
+import { section, t } from "../i18n";
 /**
  * Le « plan de montage » : le contrat entre la décision et l'exécution.
  *
@@ -9,14 +10,8 @@
 export type AspectRatio = "9:16" | "1:1" | "16:9";
 export type Resolution = "720p" | "1080p";
 
-export const ASPECT_RATIOS: Record<
-  AspectRatio,
-  { w: number; h: number; label: string; hint: string }
-> = {
-  "9:16": { w: 9, h: 16, label: "9:16", hint: "TikTok, Reels, Shorts" },
-  "1:1": { w: 1, h: 1, label: "1:1", hint: "Carré, fil Instagram" },
-  "16:9": { w: 16, h: 9, label: "16:9", hint: "YouTube classique" },
-};
+/** Formats d'image (descriptions dans la langue choisie : i18n, section « aspects »). */
+export const ASPECT_RATIOS: Record<AspectRatio, { w: number; h: number; label: string; hint: string }> = section("aspects");
 
 /** Résolution de tous les exports : 1080p (Full HD), sans choix dans l'interface. */
 export const EXPORT_RESOLUTION: Resolution = "1080p";
@@ -116,6 +111,12 @@ export interface Rect {
   h: number;
 }
 
+/**
+ * Scène d'un live avec webcam : webcam incrustée visible (`overlay`), écran seul sans webcam
+ * (`screen`), streamer en plein écran (`camera`). Voir liveScenes (montage/analyze.ts).
+ */
+export type LiveSceneKind = "overlay" | "screen" | "camera";
+
 export interface CompositionSegment {
   /** Instants, en secondes depuis le début de la vidéo source. */
   start: number;
@@ -131,6 +132,11 @@ export interface CompositionSegment {
   track?: { t: number; x: number; y: number }[];
   /** Pourquoi cette composition (affiché dans l'éditeur). */
   reason: string;
+  /**
+   * Live avec webcam : scène de ce plan. Un plan ne chevauche jamais deux scènes : chaque
+   * changement de scène coupe la timeline, même si le cadrage reste le même des deux côtés.
+   */
+  scene?: LiveSceneKind;
 }
 
 /** Nature de la vidéo, déduite de l'analyse. */
@@ -227,25 +233,25 @@ export function createClip(
 export function validateClip(clip: Clip, duration: number): string[] {
   const errors: string[] = [];
   if (!Number.isFinite(clip.start) || !Number.isFinite(clip.end)) {
-    errors.push("Le début et la fin doivent être des nombres.");
+    errors.push(t.errors.clipNumbers);
     return errors;
   }
-  if (clip.start < 0) errors.push("Le début ne peut pas être négatif.");
+  if (clip.start < 0) errors.push(t.errors.clipNegative);
   if (clip.end > duration + 0.001)
-    errors.push("La fin dépasse la durée de la vidéo.");
+    errors.push(t.errors.clipPastEnd);
   if (clip.end - clip.start < MIN_CLIP_SECONDS)
-    errors.push(`Un extrait doit durer au moins ${MIN_CLIP_SECONDS} s.`);
-  if (!(clip.aspect in ASPECT_RATIOS)) errors.push("Format inconnu.");
+    errors.push(t.errors.clipTooShort(MIN_CLIP_SECONDS));
+  if (!(clip.aspect in ASPECT_RATIOS)) errors.push(t.errors.unknownAspect);
   const positions = [clip.framing, ...(clip.framing.keyframes ?? [])].flatMap((p) => [p.x, p.y]);
   if (positions.some((v) => !(v >= 0 && v <= 1))) {
-    errors.push("Le cadrage doit être compris entre 0 et 1.");
+    errors.push(t.errors.clipFraming);
   }
   if (clip.hook && clip.hook.text.length > HOOK_MAX_LENGTH) {
-    errors.push(`L'accroche ne doit pas dépasser ${HOOK_MAX_LENGTH} caractères.`);
+    errors.push(t.errors.hookTooLong(HOOK_MAX_LENGTH));
   }
   const inside = (p: { x: number; y: number } | undefined) => !p || (p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1);
-  if (!inside(clip.hook?.place)) errors.push("La position de l'accroche doit être comprise entre 0 et 1.");
-  if (!inside(clip.subtitles?.place)) errors.push("La position des sous-titres doit être comprise entre 0 et 1.");
+  if (!inside(clip.hook?.place)) errors.push(t.errors.hookPlace);
+  if (!inside(clip.subtitles?.place)) errors.push(t.errors.subtitlesPlace);
   return errors;
 }
 
@@ -319,8 +325,12 @@ export function removeKeyframe(framing: Framing, t: number): Framing {
  *   face cam, visages du jeu) et écran du bas sans le streamer.
  * 9 (12 novembre 2026) : en live, le cadrage suit les changements de scène (webcam retirée →
  *   carré flouté, streamer en plein écran → plein écran).
+ * 10 (12 novembre 2026) : changements de scène fiables sur de vrais lives : chaque période sans
+ *   webcam est jugée d'un bloc (visage raté une image sur deux, fausses coupures, fondu lent).
+ * 11 (12 novembre 2026) : chaque scène est un plan à part dans la timeline (coupure à chaque
+ *   changement de scène), sélectionnable pour changer son cadrage à la main.
  */
-export const MONTAGE_ENGINE = 9;
+export const MONTAGE_ENGINE = 11;
 
 export function needsAutoMontage(clip: Clip): boolean {
   const c = clip.composition;
@@ -383,6 +393,6 @@ const mmss = (s: number) => {
 export function overlapError(range: { id?: string; start: number; end: number }, clips: Clip[]): string | null {
   const hit = overlappingClip(range, clips);
   return hit
-    ? `Chevauche l'extrait ${hit.number} (${mmss(hit.clip.start)} – ${mmss(hit.clip.end)}). Choisissez un autre passage.`
+    ? t.errors.overlap(hit.number, mmss(hit.clip.start), mmss(hit.clip.end))
     : null;
 }

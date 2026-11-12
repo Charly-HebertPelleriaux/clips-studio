@@ -10,6 +10,7 @@ import { HOOK_MAX_LENGTH, type Clip, type Hook } from "@/lib/edit-plan";
 import type { VideoInfo } from "@/lib/video/probe";
 import { formatTime } from "@/lib/time";
 import { outputDuration } from "@/lib/tighten";
+import { t } from "@/i18n";
 
 interface Props {
   clip: Clip;
@@ -37,7 +38,7 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
     <section className="rounded-2xl border border-line bg-surface">
       <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
         <h2 className="min-w-0 truncate font-display text-base font-bold tracking-tight" title={title ?? undefined}>
-          {title || "Votre clip"}
+          {title || t.studio.yourClip}
         </h2>
         <span className="shrink-0 rounded-full bg-raised px-2 py-0.5 text-xs font-semibold tabular-nums text-muted">
           {formatTime(outputDuration(clip), false)}
@@ -51,7 +52,7 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
 
         <div>
           <label htmlFor="hook-text" className={`mb-2 flex items-baseline justify-between ${fieldLabel}`}>
-            Accroche
+            {t.studio.hook}
             <span className="text-xs font-normal tabular-nums text-subtle">
               {hook.text.length}/{HOOK_MAX_LENGTH}
             </span>
@@ -62,13 +63,13 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
             maxLength={HOOK_MAX_LENGTH}
             value={hook.text}
             onChange={(e) => setHook({ text: e.target.value })}
-            placeholder="Ex. : Personne ne vous dit ça avant de vous lancer"
+            placeholder={t.studio.hookPlaceholder}
             className="block w-full resize-none rounded-xl border border-line bg-raised/60 px-3 py-2.5 text-[15px] leading-snug text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent focus:bg-raised"
           />
           {hook.ideas && hook.ideas.length > 1 && (
             <div className="mt-2.5">
               <p id="hook-ideas" className="mb-1.5 text-xs text-subtle">
-                Accroches proposées par l&apos;IA
+                {t.studio.hookIdeas}
               </p>
               <div role="group" aria-labelledby="hook-ideas" className="flex flex-wrap gap-1.5">
                 {hook.ideas.map((idea) => {
@@ -93,9 +94,9 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
           {hook.text.trim() && (
             <div className="mt-2.5 space-y-2">
               <Segmented<"full" | "start">
-                label="Durée d'affichage de l'accroche"
+                label={t.studio.hookDuration}
                 options={[
-                  { value: "full", label: "Tout le clip" },
+                  { value: "full", label: t.studio.wholeClip },
                   { value: "start", label: "3 s" },
                 ]}
                 value={hook.duration === null ? "full" : "start"}
@@ -104,17 +105,17 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
               <p className="text-xs leading-snug text-subtle">
                 {hook.place ? (
                   <>
-                    Déplacée à la souris.{" "}
+                    {t.studio.movedByHand}{" "}
                     <button
                       type="button"
                       onClick={() => setHook({ place: undefined })}
                       className="rounded font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
                     >
-                      Replacer automatiquement
+                      {t.studio.replaceAuto}
                     </button>
                   </>
                 ) : (
-                  "Placée automatiquement : sur la jonction webcam / écran en écran partagé, en haut sinon. Glissez-la dans l'aperçu pour la déplacer."
+                  t.studio.hookAutoPlaced
                 )}
               </p>
             </div>

@@ -13,8 +13,7 @@ import { IconScissors, IconSpinner } from "@/components/ui/icons";
 import { routeAccess, type JourneyRoute } from "@/lib/journey";
 import { useAuth } from "@/state/auth";
 import { useProject } from "@/state/project";
-
-const REASON = "Connectez-vous pour monter et exporter vos clips : c'est gratuit.";
+import { t } from "@/i18n";
 
 export default function AccountGate({ route, children }: { route: JourneyRoute; children: ReactNode }) {
   const { status, requireAccount } = useAuth();
@@ -26,7 +25,7 @@ export default function AccountGate({ route, children }: { route: JourneyRoute; 
   useEffect(() => {
     if (access !== "sign-in" || asked.current) return;
     asked.current = true;
-    requireAccount(REASON);
+    requireAccount(t.gate.reason);
   }, [access, requireAccount]);
 
   if (access === "wait") {
@@ -43,17 +42,16 @@ export default function AccountGate({ route, children }: { route: JourneyRoute; 
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-line bg-surface text-muted">
             <IconScissors className="h-5 w-5" />
           </span>
-          <h1 className="mt-5 font-display text-xl font-bold tracking-tight">Le montage demande un compte</h1>
+          <h1 className="mt-5 font-display text-xl font-bold tracking-tight">{t.gate.title}</h1>
           <p className="mt-2 text-[15px] leading-relaxed text-muted">
-            Connectez-vous avec un lien reçu par e-mail (gratuit, sans mot de passe) pour monter, sous-titrer et
-            exporter vos clips.
+            {t.gate.text}
           </p>
           <div className="mt-7 flex flex-wrap justify-center gap-2">
-            <button type="button" onClick={() => requireAccount(REASON)} className={button("primary", "lg")}>
-              Se connecter
+            <button type="button" onClick={() => requireAccount(t.gate.reason)} className={button("primary", "lg")}>
+              {t.common.signIn}
             </button>
             <Link href={state.source ? "/resultats" : "/"} className={button("secondary", "lg")}>
-              {state.source ? "Voir les clips détectés" : "Accueil"}
+              {state.source ? t.gate.seeClips : t.common.home}
             </Link>
           </div>
         </div>

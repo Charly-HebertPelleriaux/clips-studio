@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 /**
  * Fichiers vidéo ajoutés par l'utilisateur : tri, doublons, dossiers.
  *
@@ -58,7 +59,7 @@ export function mergeFiles<T extends FileLike>(
 
 /** Taille lisible : 850 Ko, 1,2 Go… */
 export function formatBytes(bytes: number): string {
-  const units = ["octets", "Ko", "Mo", "Go"];
+  const units = t.units.bytes;
   let value = bytes;
   let i = 0;
   while (value >= 1024 && i < units.length - 1) {
@@ -66,7 +67,7 @@ export function formatBytes(bytes: number): string {
     i++;
   }
   const digits = i === 0 || value >= 100 ? 0 : 1;
-  return `${value.toFixed(digits).replace(".", ",")} ${units[i]}`;
+  return `${value.toFixed(digits).replace(".", t.units.decimal)} ${units[i]}`;
 }
 
 // ---------- Glisser-déposer (dossiers compris) ----------

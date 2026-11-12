@@ -1,3 +1,5 @@
+"use client";
+
 import Composer from "@/components/composer/Composer";
 import ResumeBanner from "@/components/composer/ResumeBanner";
 import FeatureShowcase from "@/components/home/FeatureShowcase";
@@ -6,12 +8,11 @@ import Logo from "@/components/Logo";
 import SidebarFrame, { MenuButton } from "@/components/layout/SidebarFrame";
 import { IconCheck } from "@/components/ui/icons";
 import { PRODUCT } from "@/config/product";
-
-/** Les avantages du service, sous la barre d'import. */
-const PROMISES = ["Exportation rapide en HD", "Clips améliorés par l'IA", "Sans filigrane"];
+import { t } from "@/i18n";
 
 /**
- * Page d'accueil : on y dépose ses vidéos.
+ * Page d'accueil : on y dépose ses vidéos. (Composant « client » : ses textes suivent la langue
+ * choisie sans recharger la page.)
  *
  * Une seule colonne, centrée et symétrique : salutation, titre, barre d'import (l'action
  * principale) et avantages ; en bas, les trois étapes ; tout en bas à droite, la mention du nom.
@@ -39,11 +40,11 @@ export default function Home() {
           <div className="w-full max-w-[640px]">
             <Greeting />
             <h1 className="font-display text-[clamp(2rem,min(4.3vw,6vh),3.9rem)] font-extrabold leading-[1.02] tracking-[-0.04em]">
-              Une vidéo longue.
+              {t.home.titleLine1}
               <br />
-              <span className="text-accent">Des clips courts</span>
+              <span className="text-accent">{t.home.titleAccent}</span>
               <br />
-              prêts à publier.
+              {t.home.titleLine3}
             </h1>
 
             <div id="importer" className="mt-[clamp(20px,4.2vh,44px)] scroll-mt-6 text-left">
@@ -52,7 +53,7 @@ export default function Home() {
             </div>
 
             <ul className="mt-[clamp(12px,2.2vh,20px)] flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-[12.5px] text-muted">
-              {PROMISES.map((p) => (
+              {t.home.promises.map((p) => (
                 <li key={p} className="flex items-center gap-1.5">
                   <IconCheck className="h-3.5 w-3.5 shrink-0 text-accent" />
                   {p}
@@ -65,7 +66,7 @@ export default function Home() {
         <FeatureShowcase />
 
         <footer className="px-5 pb-3 text-right text-[11.5px] text-subtle sm:px-8">
-          © {new Date().getFullYear()} {PRODUCT.name}, nom provisoire
+          © {new Date().getFullYear()} {PRODUCT.name}, {t.home.provisionalName}
         </footer>
       </main>
     </SidebarFrame>

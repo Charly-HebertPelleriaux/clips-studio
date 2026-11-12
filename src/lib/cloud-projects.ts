@@ -6,12 +6,13 @@
 import { getSupabase } from "@/lib/auth/client";
 import { fromRow, toRow, type ProjectRow } from "@/lib/cloud-projects-mapping";
 import { MAX_PROJECTS, type ProjectRecord } from "@/lib/project-history";
+import { t } from "../i18n";
 
 export class CloudProjectsError extends Error {}
 
 function db() {
   const supabase = getSupabase();
-  if (!supabase) throw new CloudProjectsError("Les comptes ne sont pas configurés.");
+  if (!supabase) throw new CloudProjectsError(t.errors.accountsNotConfigured);
   return supabase;
 }
 

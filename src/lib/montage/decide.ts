@@ -25,6 +25,7 @@ import { MONTAGE_ENGINE, type Composition, type CompositionMode, type Compositio
 import type { FaceBox } from "../ai/faces";
 import { cellsIn, type LiveScene, type Moment, type Traits } from "./analyze";
 import { CAM_FACE_BOTTOM_DEFAULT, clampRect, fitAspect, largestWindow, rectAround, splitScreenRect } from "./geometry";
+import { t } from "../../i18n";
 
 /** Sortie 9:16 (pixels de l'export). */
 const OUT_W = 1080;
@@ -341,20 +342,20 @@ const REASONS: Record<
 > = {
   full: ({ reaction, kind, scene }) =>
     scene === "camera"
-      ? "Changement de scène : le streamer passe en plein écran"
+      ? t.montageReasons.sceneCamera
       : reaction
-        ? "Gros plan sur le visage : réaction forte"
+        ? t.montageReasons.reaction
         : kind === "vertical"
-          ? "Vidéo déjà verticale"
-          : "Plein écran sur le sujet",
+          ? t.montageReasons.vertical
+          : t.montageReasons.full,
   square: ({ kind, scene }) =>
     scene === "screen"
-      ? "Changement de scène : la webcam disparaît, l'écran seul en carré flouté"
+      ? t.montageReasons.sceneScreen
       : kind === "podcast"
-        ? "Carré : les intervenants restent ensemble à l'image"
-        : "Carré centré sur l'action, fond flouté",
-  fit: () => "Image entière : l'action occupe toute la largeur",
-  split: () => "Webcam en haut, écran en bas",
+        ? t.montageReasons.podcast
+        : t.montageReasons.square,
+  fit: () => t.montageReasons.fit,
+  split: () => t.montageReasons.split,
 };
 
 /** Décide la composition de l'extrait [start, end]. */
@@ -440,13 +441,17 @@ export function decide(
     k = from[i][k] >= 0 ? from[i][k] : k;
   }
 
-  // 3. Plans trop courts fusionnés avec le voisin le mieux noté sur ce passage.
-  type Run = { mode: CompositionMode; from: number; to: number };
+  // 3. Plans trop courts fusionnés avec le voisin le mieux noté sur ce passage. Un plan ne
+  //    franchit jamais un changement de scène (live) : chaque scène reste coupée dans la timeline,
+  //    même quand le cadrage est le même des deux côtés.
+  type Run = { mode: CompositionMode; from: number; to: number; scene?: LiveScene };
+  const sceneOf = (i: number): LiveScene | undefined => (live ? (nearest(moments, times[i]).scene ?? "overlay") : undefined);
   const runs: Run[] = [];
   steps.forEach((s, i) => {
     const last = runs[runs.length - 1];
-    if (last && last.mode === s.chosen) last.to = i;
-    else runs.push({ mode: s.chosen, from: i, to: i });
+    const scene = sceneOf(i);
+    if (last && last.mode === s.chosen && last.scene === scene) last.to = i;
+    else runs.push({ mode: s.chosen, from: i, to: i, scene });
   });
   const minSteps = Math.ceil(MONTAGE.minSegment / step);
   let changed = true;
@@ -460,15 +465,17 @@ export function decide(
         for (let i = run.from; i <= run.to; i++) s += steps[i].scores[mode]?.score ?? -1;
         return s;
       };
-      const prev = runs[r - 1];
-      const next = runs[r + 1];
-      const target = !prev ? next : !next ? prev : sumFor(prev.mode) >= sumFor(next.mode) ? prev : next;
+      // Voisins de la même scène seulement (une scène courte garde son propre plan).
+      const prev = runs[r - 1]?.scene === run.scene ? runs[r - 1] : undefined;
+      const next = runs[r + 1]?.scene === run.scene ? runs[r + 1] : undefined;
+      if (!prev && !next) continue;
+      const target = !prev ? next! : !next ? prev : sumFor(prev.mode) >= sumFor(next.mode) ? prev : next;
       if (target === prev) prev.to = run.to;
-      else next.from = run.from;
+      else target.from = run.from;
       runs.splice(r, 1);
-      // Deux voisins devenus identiques : on les réunit.
+      // Deux voisins devenus identiques (même cadrage, même scène) : on les réunit.
       for (let q = 1; q < runs.length; q++)
-        if (runs[q].mode === runs[q - 1].mode) {
+        if (runs[q].mode === runs[q - 1].mode && runs[q].scene === runs[q - 1].scene) {
           runs[q - 1].to = runs[q].to;
           runs.splice(q, 1);
           q--;
@@ -497,6 +504,7 @@ export function decide(
       mode: run.mode,
       main: run.mode === "split" ? first[1].rect : first[0].rect,
       reason: REASONS[run.mode]({ reaction: run.mode === "full" && reaction, kind: traits.kind, scene }),
+      ...(run.scene ? { scene: run.scene } : {}),
     };
     if (run.mode === "split") {
       seg.cam = first[0].rect;

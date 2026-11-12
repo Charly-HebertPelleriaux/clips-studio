@@ -213,8 +213,8 @@ export default function Studio() {
             <button
               type="button"
               onClick={togglePlay}
-              aria-label={playing ? "Pause" : "Lecture"}
-              title={withShortcut(playing ? "Pause" : "Lecture", "playPause", mac)}
+              aria-label={playing ? t.studio.pause : t.studio.play}
+              title={withShortcut(playing ? t.studio.pause : t.studio.play, "playPause", mac)}
               aria-keyshortcuts="Space"
               className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-fg text-canvas transition-transform hover:scale-105 active:scale-95"
             >

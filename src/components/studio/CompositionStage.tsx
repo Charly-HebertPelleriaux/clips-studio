@@ -13,6 +13,7 @@ import { createScratch, drawComposition, videoDraw, type Scratch } from "@/lib/m
 import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
 import type { VideoInfo } from "@/lib/video/probe";
 import OverlayHandle, { withPlaces, type OverlayTarget, type Place, type PlacePreview } from "./OverlayHandle";
+import { t as ui } from "@/i18n";
 
 /** Taille de dessin de l'aperçu (moitié de l'export 1080 × 1920 ; tout est proportionnel). */
 const W = 540;
@@ -96,7 +97,7 @@ export default function CompositionStage({
         ref={canvasRef}
         width={W}
         height={H}
-        aria-label="Aperçu du montage automatique, tel qu'il sera exporté"
+        aria-label={ui.stage.montagePreview}
         className="absolute inset-0 h-full w-full"
       />
       {(["subtitles", "hook"] as const).map((target) => (

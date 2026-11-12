@@ -26,6 +26,7 @@ import {
   subtitleGuides,
   type HookGuide,
 } from "@/lib/video/overlays";
+import { t as ui } from "@/i18n";
 
 export type OverlayTarget = "hook" | "subtitles";
 export type Place = { x: number; y: number };
@@ -48,14 +49,22 @@ const SNAP_PX = 6;
 /** Mouvement minimal avant de commencer à déplacer (un simple clic sélectionne). */
 const DRAG_START_PX = 3;
 
-const NAMES: Record<OverlayTarget, { aria: string; title: string }> = {
+const NAMES: Record<OverlayTarget, { readonly aria: string; readonly title: string }> = {
   hook: {
-    aria: "Accroche : glisser pour la déplacer, flèches pour l'ajuster au pixel près",
-    title: "Glisser pour déplacer l'accroche · Alt : sans aimantation · flèches : au pixel près",
+    get aria() {
+      return ui.stage.hookAria;
+    },
+    get title() {
+      return ui.stage.hookTitle;
+    },
   },
   subtitles: {
-    aria: "Sous-titres : glisser pour les déplacer, flèches pour les ajuster au pixel près",
-    title: "Glisser pour déplacer les sous-titres · Alt : sans aimantation · flèches : au pixel près",
+    get aria() {
+      return ui.stage.subtitlesAria;
+    },
+    get title() {
+      return ui.stage.subtitlesTitle;
+    },
   },
 };
 
