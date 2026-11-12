@@ -12,6 +12,7 @@ import OffersLink from "@/components/ui/OffersLink";
 import { KARAOKE_LOCKED, karaokeAllowed } from "@/lib/offer";
 import { useAuth } from "@/state/auth";
 import { useTranscript } from "@/state/transcript";
+import SubtitleTextEditor from "./SubtitleTextEditor";
 
 type Choice = "none" | Subtitles["style"];
 
@@ -20,7 +21,17 @@ type Choice = "none" | Subtitles["style"];
  * position (glissée dans l'aperçu, comme l'accroche). Seul le son est envoyé au service de
  * transcription.
  */
-export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChange: (patch: Partial<Clip>) => void }) {
+export default function SubtitlesPanel({
+  clip,
+  time,
+  onChange,
+  onSeek,
+}: {
+  clip: Clip;
+  time: number;
+  onChange: (patch: Partial<Clip>) => void;
+  onSeek: (time: number) => void;
+}) {
   const { state, available, hasAudio, start, cancel } = useTranscript();
   const { status: account, offer } = useAuth();
   const [requested, setRequested] = useState(false);
@@ -45,13 +56,15 @@ export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChang
       return;
     }
     setLockedHint(false);
-    // Changer de style garde la position choisie à la souris.
-    const place = clip.subtitles?.place;
+    // Changer de style garde la position choisie à la souris et le texte corrigé à la main.
+    const current = clip.subtitles;
     onChange({
       subtitles:
         choice === "none"
           ? undefined
-          : { style: choice, cues: cuesInRange(state.cues, clip.start, clip.end), ...(place ? { place } : {}) },
+          : current
+            ? { ...current, style: choice }
+            : { style: choice, cues: cuesInRange(state.cues, clip.start, clip.end) },
     });
   };
 
@@ -107,6 +120,16 @@ export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChang
           <p role="status" className="mt-2 text-xs text-muted">
             {KARAOKE_LOCKED} <OffersLink />
           </p>
+        )}
+        {clip.subtitles && (
+          <SubtitleTextEditor
+            cues={clip.subtitles.cues}
+            original={cuesInRange(state.cues, clip.start, clip.end)}
+            clipStart={clip.start}
+            time={time}
+            onChange={(cues) => clip.subtitles && onChange({ subtitles: { ...clip.subtitles, cues } })}
+            onSeek={onSeek}
+          />
         )}
         {clip.subtitles && (
           <p className="mt-2 text-xs leading-snug text-subtle">

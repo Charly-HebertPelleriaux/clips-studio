@@ -117,7 +117,7 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
           )}
         </div>
 
-        <SubtitlesPanel clip={clip} onChange={onChange} />
+        <SubtitlesPanel clip={clip} time={time} onChange={onChange} onSeek={onSeek} />
 
         {errors.length > 0 && (
           <ul role="alert" className="space-y-1 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[13px] text-danger">

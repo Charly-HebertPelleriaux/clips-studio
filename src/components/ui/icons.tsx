@@ -125,6 +125,14 @@ export function IconCheck({ className = "h-4 w-4" }: IconProps) {
   );
 }
 
+export function IconChevronDown({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
 export function IconArrowRight({ className = "h-4 w-4" }: IconProps) {
   return (
     <svg {...base} className={className}>
