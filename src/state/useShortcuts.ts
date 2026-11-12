@@ -3,7 +3,7 @@
 /**
  * Branche des raccourcis (définis dans lib/shortcuts.ts) sur les actions d'un écran.
  *
- *   useShortcuts({ playPause: togglePlay, addClip: addDraft });
+ *   useShortcuts({ playPause: togglePlay, exportClip: exportActive });
  *
  * Une action qui renvoie `false` n'a rien fait (ex. bouton désactivé) : la touche garde alors
  * son effet normal dans le navigateur.

@@ -2,8 +2,8 @@
 
 /**
  * Passer d'un moment proposé par l'IA à un extrait du montage, en un geste.
- * Utilisé par la page Résultats (monter, exporter, tout exporter) et par le panneau
- * « Moments forts » du studio. Règles (pures, testées) dans lib/journey.ts.
+ * Utilisé par la page Résultats (exporter, modifier, tout exporter) et par le panneau
+ * « Moments forts » du studio (exporter, sélectionner). Règles (pures, testées) dans lib/journey.ts.
  */
 import { useCallback } from "react";
 import type { Moment } from "@/lib/ai/moments";
@@ -20,7 +20,7 @@ export function useMomentClips() {
   const { offer } = useAuth();
   /** Karaoké : offre Premium seulement (sinon sous-titres classiques). */
   const karaoke = karaokeAllowed(offer);
-  const aspect = state.draft?.aspect ?? state.defaultAspect;
+  const aspect = state.defaultAspect;
   const cues = transcript.status === "done" ? transcript.cues : null;
 
   /** Ce que le clic ferait : rouvrir un extrait existant, celui qui occupe le passage, ou en créer un. */

@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { button } from "@/components/ui/button";
-import { IconAlert, IconCheck, IconPlayFill, IconPlus, IconSparkle, IconSpinner } from "@/components/ui/icons";
-import Segmented from "@/components/ui/Segmented";
+import { IconAlert, IconCheck, IconDownload, IconPencil, IconSparkle, IconSpinner } from "@/components/ui/icons";
+import ProgressBar from "@/components/ui/ProgressBar";
 import { HOOK_ANGLES } from "@/lib/ai/hooks";
-import type { Moment, MomentLengthKey, VideoInsight } from "@/lib/ai/moments";
+import type { Moment, VideoInsight } from "@/lib/ai/moments";
 import { FORMATS } from "@/lib/ai/editorial";
 import ScoreExplanation from "./ScoreExplanation";
 import type { Transcript } from "@/lib/ai/transcript";
@@ -13,13 +13,8 @@ import { formatTime } from "@/lib/time";
 import SignInPrompt from "@/components/auth/SignInPrompt";
 import OffersLink from "@/components/ui/OffersLink";
 import { useAuth } from "@/state/auth";
+import type { ExportState } from "@/state/project";
 import { useTranscript } from "@/state/transcript";
-
-const LENGTH_OPTIONS: { value: MomentLengthKey; label: string }[] = [
-  { value: "short", label: "15–30 s" },
-  { value: "medium", label: "30–60 s" },
-  { value: "long", label: "60–90 s" },
-];
 
 function scoreColor(score: number): string {
   if (score >= 80) return "bg-success/15 text-success";
@@ -29,25 +24,31 @@ function scoreColor(score: number): string {
 
 /**
  * Moments forts proposés par le moteur éditorial : note sur 100, format, public visé,
- * raison du choix, accroche citée mot pour mot, et le détail de la note (mesuré / estimé).
- * Un clic les ajoute à la liste des extraits (bornes, accroche et sous-titres compris).
+ * raison du choix, accroche, et le détail de la note (mesuré / estimé).
+ * Pour chaque moment : « Exporter » (le clip tel quel, téléchargé) ou « Sélectionner » (l'ouvrir
+ * dans le studio, monté, pour le modifier). Clips de 15 à 45 s, sans choix de durée.
  */
 export default function MomentsPanel({
-  onPreview,
-  onAdd,
-  isAdded,
-  conflictOf,
+  onSelect,
+  onExport,
+  isCurrent,
+  exportOf,
+  exportDisabled,
 }: {
-  onPreview: (m: Moment) => void;
-  onAdd: (m: Moment) => void;
-  isAdded: (m: Moment) => boolean;
-  /** Numéro de l'extrait que ce moment chevaucherait (ajout impossible), sinon null. */
-  conflictOf: (m: Moment) => number | null;
+  /** Ouvrir ce moment dans le studio. */
+  onSelect: (m: Moment) => void;
+  /** Exporter ce moment (clip créé s'il n'existe pas encore) et le télécharger. */
+  onExport: (m: Moment) => void;
+  /** Ce moment est-il le clip ouvert dans le studio ? */
+  isCurrent: (m: Moment) => boolean;
+  /** Export du clip de ce moment (s'il existe). */
+  exportOf: (m: Moment) => ExportState | undefined;
+  /** Un export est déjà en cours (un seul à la fois). */
+  exportDisabled: boolean;
 }) {
   const { state: transcriptState, analysis, available, hasAudio, findBestMoments, cancelAnalysis } = useTranscript();
   const transcript = transcriptState.status === "done" ? transcriptState.transcript : null;
   const { status: account, offer } = useAuth();
-  const [length, setLength] = useState<MomentLengthKey>("medium");
   const [choosing, setChoosing] = useState(false);
 
   if (!available) return null;
@@ -57,14 +58,11 @@ export default function MomentsPanel({
   ) : (
     <div className="animate-fade-in">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="w-60">
-          <Segmented<MomentLengthKey> label="Durée des clips" options={LENGTH_OPTIONS} value={length} onChange={setLength} />
-        </div>
         <button
           type="button"
           onClick={() => {
             setChoosing(false);
-            findBestMoments(length);
+            findBestMoments();
           }}
           className={button("primary")}
         >
@@ -102,12 +100,7 @@ export default function MomentsPanel({
   } else if (analysis.status === "done" && !choosing) {
     body =
       analysis.moments.length === 0 ? (
-        <p className="text-[13px] text-muted">
-          Aucun moment trouvé.{" "}
-          <button type="button" onClick={() => setChoosing(true)} className="font-semibold text-fg underline underline-offset-4">
-            Changer la durée
-          </button>
-        </p>
+        <p className="text-[13px] text-muted">Aucun moment assez fort trouvé dans cette vidéo.</p>
       ) : (
         <>
         {analysis.video && <VideoSummary video={analysis.video} />}
@@ -118,10 +111,14 @@ export default function MomentsPanel({
         )}
         <ol className="grid gap-2 sm:grid-cols-2">
           {analysis.moments.map((m) => {
-            const added = isAdded(m);
-            const conflict = conflictOf(m);
+            const current = isCurrent(m);
+            const ex = exportOf(m);
             return (
-              <li key={`${m.start}-${m.end}`} className="flex flex-col rounded-xl border border-line bg-raised/30 p-3 animate-fade-in">
+              <li
+                key={`${m.start}-${m.end}`}
+                aria-current={current ? "true" : undefined}
+                className={`flex flex-col rounded-xl border p-3 animate-fade-in ${current ? "border-accent/60 bg-accent/[0.05]" : "border-line bg-raised/30"}`}
+              >
                 <div className="flex items-start gap-2.5">
                   <span
                     title="Note sur 100 : une estimation argumentée, pas une prédiction de viralité"
@@ -155,25 +152,45 @@ export default function MomentsPanel({
                   </p>
                 )}
                 <MomentDetails moment={m} transcript={transcript} />
-                <div className="mt-auto flex gap-1.5 pt-3">
-                  <button type="button" onClick={() => onPreview(m)} className={button("secondary", "sm")}>
-                    <IconPlayFill className="h-3 w-3" />
-                    Aperçu
-                  </button>
-                  <button
-                    type="button"
-                    disabled={added || conflict !== null}
-                    onClick={() => onAdd(m)}
-                    title={
-                      conflict !== null
-                        ? `Ce passage chevauche l'extrait ${conflict} : modifiez ou supprimez cet extrait pour l'ajouter.`
-                        : undefined
-                    }
-                    className={button(added || conflict !== null ? "ghost" : "primary", "sm")}
-                  >
-                    {added ? <IconCheck className="h-3.5 w-3.5" /> : conflict === null && <IconPlus className="h-3.5 w-3.5" />}
-                    {added ? "Ajouté" : conflict !== null ? `Chevauche l'extrait ${conflict}` : "Ajouter"}
-                  </button>
+                <div className="mt-auto pt-3">
+                  {ex?.status === "running" && (
+                    <div className="mb-2 flex items-center gap-2" aria-live="polite">
+                      <ProgressBar className="flex-1" value={ex.progress} />
+                      <span className="text-[11px] tabular-nums text-muted">{Math.round(ex.progress * 100)} %</span>
+                    </div>
+                  )}
+                  {ex?.status === "error" && (
+                    <p role="alert" className="mb-2 line-clamp-2 text-[11px] text-danger" title={ex.message}>
+                      {ex.message}
+                    </p>
+                  )}
+                  <div className="flex gap-1.5">
+                    {ex?.status === "done" ? (
+                      <a href={ex.url} download={ex.fileName} className={button("inverse", "sm")}>
+                        <IconDownload className="h-3.5 w-3.5" />
+                        Télécharger
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onExport(m)}
+                        disabled={exportDisabled}
+                        className={button("primary", "sm")}
+                      >
+                        {ex?.status === "running" ? <IconSpinner className="h-3.5 w-3.5" /> : <IconDownload className="h-3.5 w-3.5" />}
+                        {ex?.status === "running" ? "Export…" : "Exporter"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={current}
+                      onClick={() => onSelect(m)}
+                      className={button(current ? "ghost" : "secondary", "sm")}
+                    >
+                      {current ? <IconCheck className="h-3.5 w-3.5" /> : <IconPencil className="h-3.5 w-3.5" />}
+                      {current ? "Sélectionné" : "Sélectionner"}
+                    </button>
+                  </div>
                 </div>
               </li>
             );

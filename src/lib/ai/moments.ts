@@ -94,12 +94,6 @@ export interface MomentLength {
   max: number;
 }
 
-export const MOMENT_LENGTHS = {
-  short: { min: 15, max: 30 },
-  medium: { min: 30, max: 60 },
-  long: { min: 60, max: 90 },
-} as const satisfies Record<string, MomentLength>;
-export type MomentLengthKey = keyof typeof MOMENT_LENGTHS;
 
 /**
  * Nombre de moments demandés au plus : selon la durée (3 pour une vidéo courte, 1 par tranche

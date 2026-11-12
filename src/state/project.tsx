@@ -1,7 +1,9 @@
 "use client";
 
 /**
- * État du projet en cours, partagé par l'accueil (import) et les pages Monter et Exporter.
+ * État du projet en cours, partagé par l'accueil (import), la page Résultats et le studio.
+ * Les clips viennent des moments détectés (Résultats : « Exporter » ou « Modifier ») ; le studio
+ * en règle un à la fois (`activeId`) et l'exporte.
  *
  * - Les données vivent dans un « reducer » : une seule fonction décrit
  *   chaque changement possible (ouvrir une vidéo, ajouter un extrait…).
@@ -24,12 +26,9 @@ import {
   type ReactNode,
 } from "react";
 import {
-  MIN_CLIP_SECONDS,
   clamp,
-  createClip,
   validateClip,
   overlapError,
-  freeSlot,
   needsAutoMontage,
   type AspectRatio,
   type Clip,
@@ -55,9 +54,6 @@ import {
   projectTitle,
   type ProjectRecord,
 } from "@/lib/project-history";
-
-/** Durée proposée par défaut pour un nouvel extrait, en secondes. */
-export const DEFAULT_CLIP_SECONDS = 30;
 
 export interface Source {
   file: File;
@@ -94,16 +90,12 @@ export interface ProjectState {
   pendingResumeReason: string | null;
   /** Toujours « auto » : la langue de la vidéo sera détectée automatiquement. */
   language: LanguageChoice;
-  /** Format des nouveaux extraits ; il se change ensuite dans le montage, extrait par extrait. */
+  /** Format des clips : toujours 9:16. */
   defaultAspect: AspectRatio;
   clips: Clip[];
-  /** Extrait en cours de réglage, pas encore ajouté à la liste. */
-  draft: Clip | null;
-  /** Extrait sélectionné dans la liste (null = on règle le brouillon). */
+  /** Clip ouvert dans le studio (null : aucun). */
   activeId: string | null;
   exports: Record<string, ExportState>;
-  /** Dernière modification refusée (chevauchement) : message affiché sous les horaires. */
-  notice: { id: number; text: string } | null;
 }
 
 const initialState: ProjectState = {
@@ -114,10 +106,8 @@ const initialState: ProjectState = {
   language: "auto",
   defaultAspect: "9:16",
   clips: [],
-  draft: null,
   activeId: null,
   exports: {},
-  notice: null,
 };
 
 function newProjectId(): string {
@@ -131,9 +121,7 @@ type Action =
   | { type: "close" }
   | { type: "setPendingResume"; id: string | null; reason?: string | null }
   | { type: "updateActive"; patch: Partial<Clip> }
-  | { type: "addDraft" }
   | { type: "addClip"; clip: Clip; select?: boolean }
-  | { type: "removeClip"; id: string }
   | { type: "setComposition"; id: string; composition: Clip["composition"] }
   /** Offre sans karaoké : les sous-titres karaoké passent en style classique. */
   | { type: "withoutKaraoke" }
@@ -144,19 +132,6 @@ function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T
   const copy = { ...record };
   delete copy[key];
   return copy;
-}
-
-/** Refus d'une modification : on garde l'état et on explique pourquoi. */
-function refuse(state: ProjectState, text: string): ProjectState {
-  return { ...state, notice: { id: (state.notice?.id ?? 0) + 1, text } };
-}
-
-/** Nouvel extrait proposé : dans un passage libre (jamais sur un extrait existant). */
-function nextDraft(clips: Clip[], from: number, duration: number, aspect: AspectRatio): Clip {
-  const slot = freeSlot(clips, from, DEFAULT_CLIP_SECONDS, duration);
-  return slot
-    ? createClip(slot.start, slot.end, aspect)
-    : createClip(from, Math.min(from + DEFAULT_CLIP_SECONDS, duration), aspect);
 }
 
 function reducer(state: ProjectState, action: Action): ProjectState {
@@ -181,8 +156,6 @@ function reducer(state: ProjectState, action: Action): ProjectState {
         clips,
         activeId: null,
         exports: {},
-        notice: null,
-        draft: nextDraft(clips, 0, d, aspect),
       };
     }
     case "close":
@@ -191,69 +164,40 @@ function reducer(state: ProjectState, action: Action): ProjectState {
         source: null,
         projectId: null,
         clips: [],
-        draft: null,
         activeId: null,
         exports: {},
       };
     case "setPendingResume":
       return { ...state, pendingResumeId: action.id, pendingResumeReason: action.id ? (action.reason ?? null) : null };
     case "updateActive": {
-      const active = state.activeId
-        ? state.clips.find((c) => c.id === state.activeId)
-        : state.draft;
-      if (!active) return state;
+      const id = state.activeId;
+      const active = id ? state.clips.find((c) => c.id === id) : null;
+      if (!id || !active) return state;
       const next: Clip = { ...active, ...action.patch };
       next.start = clamp(next.start, 0, duration);
       next.end = clamp(next.end, 0, duration);
-      if (state.activeId) {
-        const id = state.activeId;
-        // Un extrait existant ne peut pas venir chevaucher un autre : modification refusée.
-        const overlap = overlapError(next, state.clips);
-        if (overlap) return refuse(state, `Modification refusée : ${overlap.charAt(0).toLowerCase()}${overlap.slice(1)}`);
-        return {
-          ...state,
-          notice: null,
-          clips: state.clips.map((c) => (c.id === id ? next : c)),
-          // Le clip a changé : son ancien export n'est plus valable.
-          exports: state.exports[id]?.status === "running" ? state.exports : withoutKey(state.exports, id),
-        };
-      }
-      // Le brouillon peut passer sur un extrait (il n'est pas encore ajouté) : l'erreur s'affiche.
-      return { ...state, notice: null, draft: next };
+      // Deux clips ne se chevauchent jamais : une modification qui le ferait est ignorée.
+      if (overlapError(next, state.clips)) return state;
+      return {
+        ...state,
+        clips: state.clips.map((c) => (c.id === id ? next : c)),
+        // Le clip a changé : son ancien export n'est plus valable.
+        exports: state.exports[id]?.status === "running" ? state.exports : withoutKey(state.exports, id),
+      };
     }
     case "addClip": {
       if (validateClip(action.clip, duration).length > 0) return state;
-      const overlap = overlapError(action.clip, state.clips);
-      if (overlap) return refuse(state, overlap);
-      const clips = [...state.clips, action.clip];
+      if (overlapError(action.clip, state.clips)) return state;
       return {
         ...state,
-        clips,
-        notice: null,
-        // Le dernier extrait ajouté est sélectionné (le brouillon reste visible, plus loin).
+        clips: [...state.clips, action.clip],
         activeId: action.select === false ? state.activeId : action.clip.id,
-        // Le nouvel extrait proposé ne doit pas tomber sur celui qu'on vient d'ajouter.
-        draft:
-          state.draft && overlapError(state.draft, clips)
-            ? nextDraft(clips, state.draft.start, duration, state.draft.aspect)
-            : state.draft,
       };
-    }
-    case "addDraft": {
-      const draft = state.draft;
-      if (!draft || validateClip(draft, duration).length > 0) return state;
-      if (overlapError(draft, state.clips)) return state; // bouton désactivé : message déjà affiché
-      const next = nextDraft([...state.clips, draft], draft.end, duration, draft.aspect);
-      // Le nouvel extrait garde la position du cadre, mais ni les points de cadrage ni l'accroche.
-      next.framing = { mode: draft.framing.mode, x: draft.framing.x, y: draft.framing.y };
-      // L'extrait ajouté est sélectionné ; le brouillon (zone en pointillés) se décale dans le
-      // passage libre suivant et reste visible pour ajouter le prochain.
-      return { ...state, clips: [...state.clips, draft], draft: next, activeId: draft.id, notice: null };
     }
     case "withoutKaraoke": {
       const fix = (c: Clip): Clip => (c.subtitles?.style === "karaoke" ? { ...c, subtitles: allowedSubtitles(c.subtitles, false) } : c);
-      if (!state.clips.some((c) => c.subtitles?.style === "karaoke") && state.draft?.subtitles?.style !== "karaoke") return state;
-      return { ...state, clips: state.clips.map(fix), draft: state.draft ? fix(state.draft) : state.draft };
+      if (!state.clips.some((c) => c.subtitles?.style === "karaoke")) return state;
+      return { ...state, clips: state.clips.map(fix) };
     }
     case "setComposition":
       // Montage automatique ajouté à un extrait existant (sortie 9:16).
@@ -263,15 +207,8 @@ function reducer(state: ProjectState, action: Action): ProjectState {
           c.id === action.id ? { ...c, aspect: "9:16" as const, composition: action.composition } : c,
         ),
       };
-    case "removeClip":
-      return {
-        ...state,
-        clips: state.clips.filter((c) => c.id !== action.id),
-        activeId: state.activeId === action.id ? null : state.activeId,
-        exports: withoutKey(state.exports, action.id),
-      };
     case "select":
-      return { ...state, activeId: action.id, notice: null };
+      return { ...state, activeId: action.id };
     case "setExport":
       return {
         ...state,
@@ -284,26 +221,21 @@ function reducer(state: ProjectState, action: Action): ProjectState {
 
 interface ProjectContextValue {
   state: ProjectState;
-  /** Extrait actuellement réglé (sélectionné ou brouillon). */
+  /** Clip ouvert dans le studio (null : aucun). */
   activeClip: Clip | null;
-  /** Numéro de l'extrait sélectionné (1, 2…) ou null pour le brouillon. */
-  activeNumber: number | null;
   activeErrors: string[];
   /** Un export est en cours. */
   busy: boolean;
   open: (source: Omit<Source, "url">) => void;
   close: () => void;
   updateActive: (patch: Partial<Clip>) => void;
-  addDraft: () => void;
-  /** Ajoute un extrait déjà réglé (ex. : un moment proposé par l'IA), refusé s'il en chevauche un autre. */
+  /** Ajoute un clip déjà réglé (un moment proposé par l'IA), refusé s'il en chevauche un autre. */
   addClip: (clip: Clip, options?: { select?: boolean }) => void;
-  removeClip: (id: string) => void;
   /** Montage automatique d'un extrait de la liste (sans changer l'extrait sélectionné). */
   setComposition: (id: string, composition: Clip["composition"]) => void;
   select: (id: string | null) => void;
   /** Exporte un clip ; renvoie l'état final. */
   exportOne: (id: string) => Promise<ExportState | null>;
-  exportAll: () => Promise<void>;
   cancelExport: (id: string) => void;
   /** Projets du compte, du plus récent au plus ancien (vide sans compte). */
   history: ProjectRecord[];
@@ -573,21 +505,12 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     [releaseExport],
   );
 
-  const removeClip = useCallback(
-    (id: string) => {
-      controllers.current.get(id)?.abort();
-      releaseExport(id);
-      dispatch({ type: "removeClip", id });
-    },
-    [releaseExport],
-  );
-
   const exportOne = useCallback(async (id: string): Promise<ExportState | null> => {
     const { source, clips } = stateRef.current;
     const index = clips.findIndex((c) => c.id === id);
     let clip = clips[index];
     if (!source || !clip) return null;
-    // Export réservé aux comptes (la page Exporter est déjà gardée ; ceci couvre tout autre appel).
+    // Export réservé aux comptes (le studio est déjà gardé ; ceci couvre la page Résultats et tout autre appel).
     if (!userIdRef.current) {
       requireAccount("Connectez-vous pour exporter vos clips : c'est gratuit.");
       return null;
@@ -666,15 +589,6 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     if (user && offer && !karaokeOk) dispatch({ type: "withoutKaraoke" });
   }, [user, offer, karaokeOk, state.clips.length]);
 
-  const exportAll = useCallback(async () => {
-    for (const clip of stateRef.current.clips) {
-      if (stateRef.current.exports[clip.id]?.status === "done") continue;
-      const r = await exportOne(clip.id);
-      if (r === null && !userIdRef.current) break; // export refusé sans compte : fenêtre de connexion ouverte
-      if (r?.status === "error" && r.message === "Export annulé.") break;
-    }
-  }, [exportOne]);
-
   // Pendant un export, l'écran ne se met pas en veille (sinon l'export peut s'interrompre).
   const busy = Object.values(state.exports).some((e) => e.status === "running");
   useEffect(() => {
@@ -700,13 +614,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<ProjectContextValue>(() => {
     const duration = state.source?.info.duration ?? 0;
-    const activeClip = state.activeId
-      ? (state.clips.find((c) => c.id === state.activeId) ?? null)
-      : state.draft;
+    const activeClip = state.activeId ? (state.clips.find((c) => c.id === state.activeId) ?? null) : null;
     return {
       state,
       activeClip,
-      activeNumber: state.activeId ? state.clips.findIndex((c) => c.id === state.activeId) + 1 : null,
       activeErrors:
         activeClip && state.source
           ? [...validateClip(activeClip, duration), overlapError(activeClip, state.clips)].filter(
@@ -717,13 +628,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       open,
       close,
       updateActive,
-      addDraft: () => dispatch({ type: "addDraft" }),
       addClip: (clip: Clip, options?: { select?: boolean }) => dispatch({ type: "addClip", clip, select: options?.select }),
-      removeClip,
       setComposition: (id, composition) => dispatch({ type: "setComposition", id, composition }),
       select: (id) => dispatch({ type: "select", id }),
       exportOne,
-      exportAll,
       cancelExport: (id) => controllers.current.get(id)?.abort(),
       history,
       historySync,
@@ -749,9 +657,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     open,
     close,
     updateActive,
-    removeClip,
     exportOne,
-    exportAll,
     history,
     historySync,
     deleteFromHistory,

@@ -2,9 +2,9 @@
 
 /**
  * Page « Résultats » : juste après l'analyse, tous les clips détectés sur un seul écran, sans
- * défilement (sur ordinateur), chacun déjà prêt à publier (format 9:16, accroche, sous-titres
- * karaoké) avec « Exporter » (MP4 1080p téléchargé directement). En haut : « Monter à la main »
- * (montage) et « Tout exporter » (tous les clips, l'un après l'autre).
+ * défilement (sur ordinateur), chacun déjà prêt à publier (format 9:16, 15 à 45 s, accroche,
+ * sous-titres karaoké). Pour chaque clip : « Exporter » (MP4 1080p téléchargé directement) ou
+ * « Modifier » (le studio s'ouvre sur ce clip seul). En haut : « Tout exporter ».
  *
  * L'aperçu de chaque carte est dessiné par les mêmes fonctions que l'export (recadrage,
  * accroche, sous-titres) : ce que l'on voit est ce que l'on télécharge.
@@ -26,16 +26,14 @@ import {
   IconDownload,
   IconFilm,
   IconPauseFill,
+  IconPencil,
   IconPlayFill,
-  IconScissors,
-  IconSparkle,
   IconSpinner,
 } from "@/components/ui/icons";
 import OffersLink from "@/components/ui/OffersLink";
-import Segmented from "@/components/ui/Segmented";
 import { t } from "@/i18n";
 import { FORMATS } from "@/lib/ai/editorial";
-import type { Moment, MomentLengthKey } from "@/lib/ai/moments";
+import type { Moment } from "@/lib/ai/moments";
 import { framingAt, type Clip, type Composition } from "@/lib/edit-plan";
 import { autoMontage } from "@/lib/montage/engine";
 import { createScratch, drawComposition, videoDraw, type Scratch } from "@/lib/montage/render";
@@ -50,20 +48,12 @@ import { useProject, type ExportState } from "@/state/project";
 import { useTranscript } from "@/state/transcript";
 import { usePresence } from "@/state/usePresence";
 
-const LENGTH_OPTIONS: { value: MomentLengthKey; label: string }[] = [
-  { value: "short", label: "15–30 s" },
-  { value: "medium", label: "30–60 s" },
-  { value: "long", label: "60–90 s" },
-];
-/** Durée des clips pour la détection automatique (modifiable ensuite). */
-const DEFAULT_LENGTH: MomentLengthKey = "medium";
-
 /** Montage automatique d'un clip détecté. */
 type MontageState = { status: "running" } | { status: "done"; composition: Composition; plans: number } | { status: "error" };
 const momentKey = (m: { start: number; end: number }) => `${m.start.toFixed(2)}-${m.end.toFixed(2)}`;
 
 /** Action demandée sans compte, poursuivie dès la connexion. */
-type Pending = { kind: "export"; moment: Moment } | { kind: "export-all" };
+type Pending = { kind: "export"; moment: Moment } | { kind: "edit"; moment: Moment } | { kind: "export-all" };
 
 function scoreTone(score: number): string {
   if (score >= 80) return "bg-success text-canvas";
@@ -102,7 +92,7 @@ export default function ResultsBoard() {
     });
     if (!go) return;
     startedFor.current = source.file;
-    findBestMoments(DEFAULT_LENGTH);
+    findBestMoments();
   }, [source, account, ready, analysis.status, hasAudio, available, findBestMoments]);
 
   const moments = useMemo(() => (analysis.status === "done" ? analysis.moments : []), [analysis]);
@@ -206,12 +196,19 @@ export default function ResultsBoard() {
 
   // ---------- Actions (sans compte : connexion d'abord, puis l'action continue) ----------
   const [pending, setPending] = useState<Pending | null>(null);
+  /**
+   * « Modifier » : le clip (avec son montage automatique s'il est déjà prêt) s'ouvre seul dans le
+   * studio. Montage pas encore prêt : le studio le termine (useAutoMontage).
+   */
+  const edit = (m: Moment) => {
+    const mont = montages[momentKey(m)];
+    const id = ensureClip(m, { select: true, composition: mont?.status === "done" ? mont.composition : null });
+    if (id) router.push("/studio");
+  };
   const run = (action: Pending) => {
-    if (action.kind === "export") {
-      void queueExport(action.moment);
-    } else {
-      void exportAll();
-    }
+    if (action.kind === "export") void queueExport(action.moment);
+    else if (action.kind === "edit") edit(action.moment);
+    else void exportAll();
   };
   const ask = (action: Pending, reason: string) => {
     if (signedIn) return run(action);
@@ -226,26 +223,18 @@ export default function ResultsBoard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, account]);
 
-  const [length, setLength] = useState<MomentLengthKey>(DEFAULT_LENGTH);
-  const [choosing, setChoosing] = useState(false);
-
   if (!source) {
     return (
       <EmptyState icon={<IconFilm className="h-5 w-5" />} title={t.studio.noVideoTitle} href="/" action={t.studio.noVideoAction} />
     );
   }
 
-  const editManually = () => {
-    if (!signedIn) return requireAccount("Connectez-vous pour monter vos clips : c'est gratuit.");
-    router.push("/studio");
-  };
-
   // ---------- Bandeau d'état ----------
   let status: ReactNode = null;
   if (account === "loading" || (signedIn && !ready && analysis.status === "idle")) {
     status = <StatusLine icon={<IconSpinner className="h-4 w-4 text-accent" />} text="Chargement des résultats…" />;
   } else if (!hasAudio) {
-    status = <StatusLine icon={<IconAlert className="h-4 w-4 text-warning" />} text="Vidéo sans son : pas de détection automatique possible. Vous pouvez la monter à la main." />;
+    status = <StatusLine icon={<IconAlert className="h-4 w-4 text-warning" />} text="Vidéo sans son : pas de détection automatique possible." />;
   } else if (!available) {
     status = <StatusLine icon={<IconAlert className="h-4 w-4 text-warning" />} text="La détection des clips n'est pas configurée sur ce site." />;
   } else if (analysis.status === "running") {
@@ -282,7 +271,7 @@ export default function ResultsBoard() {
           </span>
         </span>
         {signedIn && (
-          <button type="button" onClick={() => findBestMoments(length)} className={button("secondary", "sm")}>
+          <button type="button" onClick={() => findBestMoments()} className={button("secondary", "sm")}>
             Réessayer
           </button>
         )}
@@ -302,26 +291,15 @@ export default function ResultsBoard() {
       </div>
     );
   } else if (analysis.status === "done" && moments.length === 0) {
-    // Chaque cas propose une suite : autre durée (avec un compte), ou montage à la main.
-    const canRelaunch = signedIn && hasAudio && available;
     status = (
-      <div className="flex flex-wrap items-center gap-3">
-        <StatusLine
-          icon={<IconAlert className="h-4 w-4 text-muted" />}
-          text={
-            analysis.basis === "sound"
-              ? "Aucune parole et aucun passage qui se détache au son : montez la vidéo à la main."
-              : canRelaunch
-                ? "Aucun passage assez fort trouvé pour cette durée : essayez une autre durée, ou montez la vidéo à la main."
-                : "Aucun passage assez fort trouvé : montez la vidéo à la main."
-          }
-        />
-        {canRelaunch && analysis.basis !== "sound" && (
-          <button type="button" onClick={() => setChoosing(true)} className={button("secondary", "sm")}>
-            Choisir une autre durée
-          </button>
-        )}
-      </div>
+      <StatusLine
+        icon={<IconAlert className="h-4 w-4 text-muted" />}
+        text={
+          analysis.basis === "sound"
+            ? "Aucune parole et aucun passage qui se détache au son : pas de clip à proposer pour cette vidéo."
+            : "Aucun passage assez fort trouvé dans cette vidéo : essayez avec une autre vidéo."
+        }
+      />
     );
   } else if (analysis.status === "done" && analysis.basis === "sound") {
     status = (
@@ -332,7 +310,6 @@ export default function ResultsBoard() {
     );
   }
 
-  const showRelaunch = signedIn && hasAudio && available && (analysis.status === "done" || analysis.status === "error");
   const queued = new Set(queue);
   const exportedCount = moments.filter((m) => {
     const a = actionFor(m);
@@ -365,34 +342,6 @@ export default function ResultsBoard() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {showRelaunch &&
-            (choosing ? (
-              <>
-                <div className="w-52">
-                  <Segmented<MomentLengthKey> label="Durée des clips" options={LENGTH_OPTIONS} value={length} onChange={setLength} />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setChoosing(false);
-                    findBestMoments(length);
-                  }}
-                  className={button("secondary", "sm")}
-                  title="Nouvelle détection : consomme des crédits d'IA seulement si la vidéo n'est pas encore transcrite"
-                >
-                  <IconSparkle />
-                  Relancer
-                </button>
-              </>
-            ) : (
-              <button type="button" onClick={() => setChoosing(true)} className={button("ghost", "sm")}>
-                Autre durée
-              </button>
-            ))}
-          <button type="button" onClick={editManually} className={button("secondary", "sm")}>
-            <IconScissors className="h-4 w-4" />
-            Monter à la main
-          </button>
           {showCards && (
             <button
               type="button"
@@ -414,7 +363,7 @@ export default function ResultsBoard() {
       {status && <div className="shrink-0">{status}</div>}
       {showCards && !signedIn && (
         <div className="shrink-0">
-          <SignInPrompt text="Compte gratuit requis pour monter et exporter." reason="Connectez-vous pour monter et exporter vos clips : c'est gratuit." />
+          <SignInPrompt text="Compte gratuit requis pour modifier et exporter." reason="Connectez-vous pour modifier et exporter vos clips : c'est gratuit." />
         </div>
       )}
       {queue.length > 0 && <p className="shrink-0 text-[13px] text-muted">{t.clips.keepTabOpen}</p>}
@@ -455,6 +404,7 @@ export default function ResultsBoard() {
                 locked={!signedIn}
                 exportDisabled={busy && ex?.status !== "running"}
                 onExport={() => ask({ kind: "export", moment: m }, "Connectez-vous pour exporter ce clip : c'est gratuit.")}
+                onEdit={() => ask({ kind: "edit", moment: m }, "Connectez-vous pour modifier ce clip : c'est gratuit.")}
                 onCancel={() => {
                   if (clipId) cancelExport(clipId);
                 }}
@@ -497,6 +447,7 @@ function ClipCard({
   locked,
   exportDisabled,
   onExport,
+  onEdit,
   onCancel,
   montage,
 }: {
@@ -511,6 +462,8 @@ function ClipCard({
   locked: boolean;
   exportDisabled: boolean;
   onExport: () => void;
+  /** Ouvrir ce clip seul dans le studio. */
+  onEdit: () => void;
   onCancel: () => void;
   /** Montage automatique de ce clip : en cours, prêt, en échec (aperçu en recadrage simple). */
   montage: "idle" | MontageState["status"];
@@ -746,27 +699,39 @@ function ClipCard({
           </p>
         ) : null}
 
-        {running ? (
-          <button type="button" onClick={onCancel} className={button("secondary", "sm", "w-full")}>
-            Annuler l&apos;export
-          </button>
-        ) : ex?.status === "done" ? (
-          <a href={ex.url} download={ex.fileName} className={button("inverse", "sm", "w-full")}>
-            <IconDownload className="h-4 w-4" />
-            Télécharger
-          </a>
-        ) : (
+        <div className="grid grid-cols-2 gap-1.5">
+          {running ? (
+            <button type="button" onClick={onCancel} className={button("secondary", "sm")}>
+              Annuler l&apos;export
+            </button>
+          ) : ex?.status === "done" ? (
+            <a href={ex.url} download={ex.fileName} className={button("inverse", "sm")}>
+              <IconDownload className="h-4 w-4" />
+              Télécharger
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={onExport}
+              disabled={exportDisabled || waiting}
+              title={locked ? "Compte gratuit requis pour exporter" : undefined}
+              className={button("primary", "sm")}
+            >
+              <IconDownload className="h-4 w-4" />
+              Exporter
+            </button>
+          )}
           <button
             type="button"
-            onClick={onExport}
-            disabled={exportDisabled || waiting}
-            title={locked ? "Compte gratuit requis pour exporter" : undefined}
-            className={button("primary", "sm", "w-full")}
+            onClick={onEdit}
+            disabled={running}
+            title={locked ? "Compte gratuit requis pour modifier" : "Ouvrir ce clip dans le studio"}
+            className={button("secondary", "sm")}
           >
-            <IconDownload className="h-4 w-4" />
-            Exporter
+            <IconPencil className="h-4 w-4" />
+            Modifier
           </button>
-        )}
+        </div>
       </div>
     </li>
   );

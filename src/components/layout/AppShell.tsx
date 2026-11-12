@@ -76,11 +76,6 @@ function WorkHeader() {
                     {i + 1}
                   </span>
                   <span>{step.label}</span>
-                  {step.key === "export" && clips.length > 0 && (
-                    <span className="rounded-full bg-raised px-1.5 text-[11px] tabular-nums text-muted">
-                      {clips.length}
-                    </span>
-                  )}
                 </>
               );
               const base = "flex h-8 items-center gap-1.5 rounded-full px-2 text-sm font-semibold transition-colors sm:gap-2 sm:px-2.5";

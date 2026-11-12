@@ -371,3 +371,50 @@ test("position libre : refusée hors de l'image (données abîmées)", async () 
   assert.deepEqual(validateClip({ ...clip, hook: { ...clip.hook, place: { x: 0.5, y: 0.42 } } }, 60), []);
   assert.ok(validateClip({ ...clip, hook: { ...clip.hook, place: { x: 2, y: 0.42 } } }, 60).length > 0);
 });
+
+// ---------- Sous-titres déplacés à la souris (même système que l'accroche) ----------
+
+const subtitledClip = (place?: { x: number; y: number }) => ({
+  ...splitClip(),
+  subtitles: {
+    style: "classic" as const,
+    cues: [{ start: 10, end: 14, text: "Et là il me regarde droit dans les yeux" }],
+    ...(place ? { place } : {}),
+  },
+});
+
+test("sous-titres : position habituelle à 70 % ; position libre centrée sur le point choisi, toujours dans l'image", async () => {
+  const { captionRectAt } = await import("../src/lib/video/overlays");
+  const ctx = measuringCtx();
+  const usual = captionRectAt(ctx, 1080, 1920, subtitledClip(), 11, "x")!;
+  assert.ok(Math.abs(usual.y + usual.h / 2 - 0.7 * 1920) < 1e-6, `centre à ${usual.y + usual.h / 2}`);
+  assert.ok(Math.abs(usual.x + usual.w / 2 - 540) < 1e-6);
+  const moved = captionRectAt(ctx, 1080, 1920, subtitledClip({ x: 0.45, y: 0.5 }), 11, "x")!;
+  assert.ok(Math.abs(moved.x + moved.w / 2 - 0.45 * 1080) < 1e-6 && Math.abs(moved.y + moved.h / 2 - 960) < 1e-6);
+  for (const place of [{ x: 0, y: 0 }, { x: 1, y: 1 }]) {
+    const b = captionRectAt(ctx, 1080, 1920, subtitledClip(place), 11, "x")!;
+    assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= 1080 && b.y + b.h <= 1920, JSON.stringify(b));
+  }
+  assert.equal(captionRectAt(ctx, 1080, 1920, subtitledClip(), 20, "x"), null, "aucun sous-titre affiché : rien à déplacer");
+});
+
+test("repères des sous-titres : position habituelle, zone sûre, sous l'accroche, jonction ; l'accroche suit leur position", async () => {
+  const { hookGuides, subtitleGuides } = await import("../src/lib/video/overlays");
+  const clip = subtitledClip();
+  const g = subtitleGuides(clip, 11, 1080, 1920, { y: 700, h: 150 });
+  const label = (l: string) => g.y.find((y) => y.label === l);
+  assert.equal(label("Position habituelle")?.at, 0.7 * 1920);
+  assert.equal(label("Limite basse (interface)")?.anchor, "end");
+  assert.ok(label("Sous l'accroche")!.at > 850 && label("Sous l'accroche")!.anchor === "start");
+  assert.ok(Math.abs(label("Jonction webcam / écran")!.at - 0.42 * 1920) < 1e-6);
+  assert.ok(!subtitleGuides(clip, 11, 1080, 1920, null).y.some((y) => y.label === "Sous l'accroche"), "sans accroche affichée");
+  // Sous-titres remontés au centre : le repère « au-dessus des sous-titres » de l'accroche suit.
+  const above = (c: ReturnType<typeof subtitledClip>) => hookGuides(c, 11, 1080, 1920).y.find((y) => y.label === "Au-dessus des sous-titres")!.at;
+  assert.ok(above(subtitledClip({ x: 0.5, y: 0.5 })) < above(clip) - 300);
+});
+
+test("position des sous-titres : refusée hors de l'image (données abîmées)", async () => {
+  const { validateClip } = await import("../src/lib/edit-plan");
+  assert.deepEqual(validateClip(subtitledClip({ x: 0.5, y: 0.6 }), 60), []);
+  assert.ok(validateClip(subtitledClip({ x: 1.4, y: 0.6 }), 60).some((e) => e.includes("sous-titres")));
+});

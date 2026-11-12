@@ -23,6 +23,12 @@ export const EXPORT_RESOLUTION: Resolution = "1080p";
 
 /** Durée minimale d'un extrait, en secondes. */
 export const MIN_CLIP_SECONDS = 1;
+/**
+ * Durée des clips proposés, imposée par l'application (décision du 12 novembre 2026) : on ne
+ * choisit plus la durée, chaque moment détecté est ramené entre 15 et 45 secondes
+ * (`fitClipBounds`, lib/journey.ts).
+ */
+export const CLIP_SECONDS = { min: 15, max: 45 } as const;
 
 /*
  * Convention : tous les instants du plan (extraits, points de cadrage, sous-titres)
@@ -85,6 +91,12 @@ export interface SubtitleCue {
 export interface Subtitles {
   style: "classic" | "karaoke";
   cues: SubtitleCue[];
+  /**
+   * Position choisie à la souris dans l'aperçu : centre du bloc, en fractions de la largeur et
+   * de la hauteur de l'image exportée. Absente = position habituelle (centrés, aux 7/10 de la
+   * hauteur ; 8/10 en paysage).
+   */
+  place?: { x: number; y: number };
 }
 
 /**
@@ -211,10 +223,9 @@ export function validateClip(clip: Clip, duration: number): string[] {
   if (clip.hook && clip.hook.text.length > HOOK_MAX_LENGTH) {
     errors.push(`L'accroche ne doit pas dépasser ${HOOK_MAX_LENGTH} caractères.`);
   }
-  const place = clip.hook?.place;
-  if (place && !(place.x >= 0 && place.x <= 1 && place.y >= 0 && place.y <= 1)) {
-    errors.push("La position de l'accroche doit être comprise entre 0 et 1.");
-  }
+  const inside = (p: { x: number; y: number } | undefined) => !p || (p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1);
+  if (!inside(clip.hook?.place)) errors.push("La position de l'accroche doit être comprise entre 0 et 1.");
+  if (!inside(clip.subtitles?.place)) errors.push("La position des sous-titres doit être comprise entre 0 et 1.");
   return errors;
 }
 
@@ -351,35 +362,4 @@ export function overlapError(range: { id?: string; start: number; end: number },
   return hit
     ? `Chevauche l'extrait ${hit.number} (${mmss(hit.clip.start)} – ${mmss(hit.clip.end)}). Choisissez un autre passage.`
     : null;
-}
-
-/** Limites dans lesquelles un extrait peut bouger sans toucher ses voisins (pour la timeline). */
-export function freeBounds(clip: { id?: string; start: number; end: number }, clips: Clip[], duration: number) {
-  let min = 0;
-  let max = duration;
-  for (const c of clips) {
-    if (c.id === clip.id) continue;
-    if (c.end <= clip.start + EPS) min = Math.max(min, c.end);
-    if (c.start >= clip.end - EPS) max = Math.min(max, c.start);
-  }
-  return { min, max };
-}
-
-/**
- * Premier passage libre d'au moins MIN_CLIP_SECONDS à partir de `from` (puis depuis le début),
- * long de `length` au plus. Sert à placer le nouvel extrait proposé sans chevauchement.
- */
-export function freeSlot(clips: Clip[], from: number, length: number, duration: number): { start: number; end: number } | null {
-  const sorted = [...clips].sort((a, b) => a.start - b.start);
-  const gaps: { start: number; end: number }[] = [];
-  let cursor = 0;
-  for (const c of sorted) {
-    if (c.start - cursor >= MIN_CLIP_SECONDS) gaps.push({ start: cursor, end: c.start });
-    cursor = Math.max(cursor, c.end);
-  }
-  if (duration - cursor >= MIN_CLIP_SECONDS) gaps.push({ start: cursor, end: duration });
-  const pick = gaps.find((g) => g.end - Math.max(g.start, from) >= MIN_CLIP_SECONDS) ?? gaps[0];
-  if (!pick) return null;
-  const start = pick.end - Math.max(pick.start, from) >= MIN_CLIP_SECONDS ? Math.max(pick.start, from) : pick.start;
-  return { start, end: Math.min(start + length, pick.end) };
 }

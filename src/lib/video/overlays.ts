@@ -533,11 +533,44 @@ export function hookGuides(clip: Clip, t: number, W: number, H: number): { x: Ho
     if (Math.abs(face - split.sep * H) > H * 0.01) y.push({ at: face, anchor: "start", label: "Sous le visage" });
   }
   if (clip.subtitles?.cues.length) {
-    // Sous-titres : centrés à 70 % (80 % en paysage), deux lignes au plus.
+    // Sous-titres : centrés sur leur position (habituelle ou choisie), deux lignes au plus.
     const unit = Math.min(W, H);
     const lineH = unit * (clip.subtitles.style === "karaoke" ? 0.084 : 0.068) * 1.22;
-    y.push({ at: H * (W < H ? 0.7 : 0.8) - lineH - unit * 0.02, anchor: "end", label: "Au-dessus des sous-titres" });
+    y.push({ at: captionCenterY(clip.subtitles, W, H) - lineH - unit * 0.02, anchor: "end", label: "Au-dessus des sous-titres" });
   }
+  return { x, y };
+}
+
+/** Bas de la zone sûre : en dessous, l'interface de TikTok, Reels et Shorts (légende, boutons) cache l'image. */
+const SAFE_BOTTOM = 0.8;
+
+/**
+ * Repères pour placer les sous-titres à la souris (mêmes règles que l'accroche) :
+ * - verticaux : centre de l'image, marges de sécurité ;
+ * - horizontaux : centre, position habituelle, limite basse de la zone sûre, sous l'accroche
+ *   (si elle est affichée : `hookRect`) ; en écran partagé, la jonction webcam / écran.
+ */
+export function subtitleGuides(
+  clip: Clip,
+  t: number,
+  W: number,
+  H: number,
+  hookRect: { y: number; h: number } | null,
+): { x: HookGuide[]; y: HookGuide[] } {
+  const unit = Math.min(W, H);
+  const x: HookGuide[] = [
+    { at: W / 2, anchor: "center" },
+    { at: W * SAFE_SIDE, anchor: "start", label: "Marge" },
+    { at: W * (1 - SAFE_SIDE), anchor: "end", label: "Marge" },
+  ];
+  const y: HookGuide[] = [
+    { at: H / 2, anchor: "center" },
+    { at: H * captionDefaultY(W, H), anchor: "center", label: "Position habituelle" },
+  ];
+  if (W < H) y.push({ at: H * SAFE_BOTTOM, anchor: "end", label: "Limite basse (interface)" });
+  if (hookRect) y.push({ at: hookRect.y + hookRect.h + unit * 0.02, anchor: "start", label: "Sous l'accroche" });
+  const split = splitHookLayout(clip, t);
+  if (split && split.weight >= 1) y.push({ at: split.sep * H, anchor: "center", label: "Jonction webcam / écran" });
   return { x, y };
 }
 
@@ -568,12 +601,40 @@ export function snapHook(
   return { dx: sx.delta, dy: sy.delta, x: sx.guide, y: sy.guide };
 }
 
-/** Sous-titres : texte blanc très gras cerné de noir, mot prononcé en pastille (karaoké). */
-function drawCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, style: Subtitles["style"], t: number, family: string) {
-  const { page } = frame;
+/** Hauteur habituelle du centre des sous-titres (fraction de la hauteur). */
+const captionDefaultY = (W: number, H: number) => (W < H ? 0.7 : 0.8);
+/** Centre vertical des sous-titres (pixels) : position choisie à la souris, sinon habituelle. */
+const captionCenterY = (subtitles: Subtitles, W: number, H: number) => (subtitles.place?.y ?? captionDefaultY(W, H)) * H;
+
+interface CaptionLayout {
+  size: number;
+  /** Index des mots de chaque ligne. */
+  lines: number[][];
+  lineH: number;
+  space: number;
+  /** Centre du bloc (pixels). */
+  cx: number;
+  cy: number;
+  /** Bloc occupé par le texte et son contour. */
+  rect: { x: number; y: number; w: number; h: number };
+}
+
+/**
+ * Mise en page d'une page de sous-titres : même calcul pour le dessin (aperçu, export) et pour le
+ * déplacement à la souris. Deux lignes au plus ; centrée sur la position choisie (`place`) ou
+ * habituelle ; le bloc reste toujours entièrement dans l'image.
+ */
+function layoutCaption(
+  ctx: Ctx,
+  W: number,
+  H: number,
+  texts: string[],
+  subtitles: Subtitles,
+  family: string,
+): CaptionLayout {
+  const { style } = subtitles;
   const unit = Math.min(W, H);
   const maxW = W * (W < H ? 0.8 : 0.7);
-  const texts = page.words.map((w) => w.text);
 
   // Taille réduite si besoin : 2 lignes au plus, aucun mot plus large que la zone.
   let size = unit * (style === "karaoke" ? 0.084 : 0.068);
@@ -591,7 +652,32 @@ function drawCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, style:
 
   const space = ctx.measureText(" ").width * (style === "karaoke" ? 1.2 : 1);
   const lineH = size * 1.22;
-  const centerY = H * (W < H ? 0.7 : 0.8);
+  const widest = Math.max(
+    ...lines.map((line) => line.reduce((s, k) => s + ctx.measureText(texts[k]).width, 0) + space * (line.length - 1)),
+  );
+  // Contour noir et pastille du karaoké débordent un peu du texte.
+  const w = widest + size * 0.4;
+  const h = lines.length * lineH;
+  const m = unit * 0.02;
+  const fit = (v: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
+  const cx = fit((subtitles.place?.x ?? 0.5) * W, w / 2 + m, W - w / 2 - m);
+  const cy = fit(captionCenterY(subtitles, W, H), h / 2 + m, H - h / 2 - m);
+  return { size, lines, lineH, space, cx, cy, rect: { x: cx - w / 2, y: cy - h / 2, w, h } };
+}
+
+/** Bloc des sous-titres affichés à l'instant `t` (pixels d'une image W × H), ou null s'il n'y en a pas. */
+export function captionRectAt(ctx: Ctx, W: number, H: number, clip: Clip, t: number, family: string) {
+  const frame = clip.subtitles ? captionFrame(clip.subtitles, t) : null;
+  if (!frame || frame.alpha <= 0 || !clip.subtitles) return null;
+  return layoutCaption(ctx, W, H, frame.page.words.map((w) => w.text), clip.subtitles, family).rect;
+}
+
+/** Sous-titres : texte blanc très gras cerné de noir, mot prononcé en pastille (karaoké). */
+function drawCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, subtitles: Subtitles, t: number, family: string) {
+  const { page } = frame;
+  const { style } = subtitles;
+  const texts = page.words.map((w) => w.text);
+  const { size, lines, lineH, space, cx, cy: centerY } = layoutCaption(ctx, W, H, texts, subtitles, family);
   const top = centerY - ((lines.length - 1) * lineH) / 2;
 
   // Karaoké : mot prononcé et apparition de sa pastille.
@@ -605,9 +691,9 @@ function drawCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, style:
 
   ctx.save();
   ctx.globalAlpha = frame.alpha * clamp01(frame.appear * 2.5);
-  ctx.translate(W / 2, centerY + lift);
+  ctx.translate(cx, centerY + lift);
   ctx.scale(scale, scale);
-  ctx.translate(-W / 2, -centerY);
+  ctx.translate(-cx, -centerY);
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.lineJoin = "round";
@@ -616,7 +702,7 @@ function drawCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, style:
   const placed = lines.flatMap((line, i) => {
     const widths = line.map((k) => ctx.measureText(texts[k]).width);
     const lineWidth = widths.reduce((s, w) => s + w, 0) + space * (line.length - 1);
-    let x = (W - lineWidth) / 2;
+    let x = cx - lineWidth / 2;
     const y = top + i * lineH + size * 0.03;
     return line.map((k, j) => {
       const p = { k, x, y, w: widths[j] };
@@ -660,7 +746,7 @@ export function drawOverlays(ctx: Ctx, W: number, H: number, clip: Clip, t: numb
   const alpha = hookOpacity(clip.hook, clip.start, clip.end, t);
   if (alpha > 0 && clip.hook) drawHook(ctx, W, H, clip.hook, alpha, family, splitHookLayout(clip, t));
   const frame = clip.subtitles ? captionFrame(clip.subtitles, t) : null;
-  if (frame && clip.subtitles && frame.alpha > 0) drawCaption(ctx, W, H, frame, clip.subtitles.style, t, family);
+  if (frame && clip.subtitles && frame.alpha > 0) drawCaption(ctx, W, H, frame, clip.subtitles, t, family);
 }
 
 /** Police des sous-titres et de l'accroche (TikTok Sans), chargée avant de dessiner. */

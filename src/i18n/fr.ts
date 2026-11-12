@@ -8,7 +8,6 @@
 export const fr = {
   steps: {
     lockedNoVideo: "Importez d'abord une vidéo",
-    lockedNoClip: "Ajoutez d'abord un extrait",
   },
   header: {
     exportingBadge: "Export en cours",
@@ -56,17 +55,10 @@ export const fr = {
   studio: {
     noVideoTitle: "Aucune vidéo ouverte",
     noVideoAction: "Importer une vidéo",
-    goToExport: (n: number) => `Exporter ${n} clip${n > 1 ? "s" : ""}`,
+    noClipTitle: "Aucun clip à modifier",
+    noClipAction: "Choisir un clip dans les Résultats",
   },
   clips: {
-    title: "Vos clips",
-    empty: "Aucun clip pour l'instant.",
-    emptyAction: "Ouvrir le studio",
-    edit: "Modifier",
-    remove: "Supprimer",
-    exportAll: (n: number) => `Tout exporter (${n})`,
-    allReadyTitle: "Vos clips sont prêts",
-    another: "Créer d'autres clips",
     keepTabOpen: "Gardez cet onglet ouvert.",
   },
 } as const;

@@ -7,13 +7,13 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { aiConfigured } from "@/lib/ai/config";
-import { findMoments, momentCount, MOMENT_LENGTHS, type Moment, type MomentLengthKey, type VideoInsight } from "@/lib/ai/moments";
+import { findMoments, momentCount, type Moment, type VideoInsight } from "@/lib/ai/moments";
 import { fitLength, soundMoments } from "@/lib/ai/sound-moments";
 import { measureLoudness, transcribeFile, type TranscriptionProgress } from "@/lib/ai/transcribe";
 import { buildCues, dropHallucinatedWords, hasSpeech, type Transcript } from "@/lib/ai/transcript";
-import type { SubtitleCue } from "@/lib/edit-plan";
+import { CLIP_SECONDS, type SubtitleCue } from "@/lib/edit-plan";
 import { loadTranscript, loadValue, saveTranscript, saveValue, transcriptKey } from "@/lib/storage/transcripts";
-import { separateMoments } from "@/lib/journey";
+import { fitMoments } from "@/lib/journey";
 import { OfferLimitError, transcriptionBlocker } from "@/lib/offer";
 import { useAuth } from "./auth";
 import { useProject } from "./project";
@@ -32,7 +32,6 @@ export type AnalysisState =
   | {
       status: "done";
       moments: Moment[];
-      length: MomentLengthKey;
       createdAt: number;
       video?: VideoInsight | null;
       /** Sur quoi reposent les moments : la parole (IA) ou, sans parole exploitable, le son. */
@@ -44,7 +43,8 @@ export type MomentBasis = "speech" | "sound";
 
 interface SavedMoments {
   moments: Moment[];
-  length: MomentLengthKey;
+  /** Durée choisie par les anciennes versions (« short », « medium »…) : plus utilisée. */
+  length?: string;
   createdAt: number;
   /** Ce que l'IA a compris de la vidéo (absent des analyses plus anciennes). */
   video?: VideoInsight | null;
@@ -55,8 +55,8 @@ interface SavedMoments {
  * Moments sans l'IA du texte : d'après l'intensité du son (vidéo sans parole, ou aucun passage
  * retenu dans le texte). Gratuit et local.
  */
-function localMoments(transcript: Transcript, duration: number, length: MomentLengthKey): Moment[] {
-  return soundMoments(transcript.loudness, duration, fitLength(MOMENT_LENGTHS[length], duration), momentCount(duration));
+function localMoments(transcript: Transcript, duration: number): Moment[] {
+  return soundMoments(transcript.loudness, duration, fitLength(CLIP_SECONDS, duration), momentCount(duration));
 }
 
 interface TranscriptContextValue {
@@ -70,7 +70,8 @@ interface TranscriptContextValue {
   ready: boolean;
   start: () => void;
   cancel: () => void;
-  findBestMoments: (length: MomentLengthKey) => void;
+  /** Détection des meilleurs moments (clips de 15 à 45 s). */
+  findBestMoments: () => void;
   cancelAnalysis: () => void;
 }
 
@@ -129,15 +130,15 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
       if (t && raw && t !== raw) void saveTranscript(key, t);
       setState(t ? done(t) : { status: "idle" });
       if (saved?.moments.length) {
-        // Analyses enregistrées avant le correctif : passages qui se chevauchent séparés.
-        const min = (MOMENT_LENGTHS[saved.length] ?? MOMENT_LENGTHS.medium).min * 0.6;
-        setAnalysis({ status: "done", ...saved, moments: separateMoments(saved.moments, min) });
+        // Analyses enregistrées (y compris avec une autre durée de clip) : passages ramenés à
+        // 15–45 s et séparés, sans nouvel appel à l'IA.
+        setAnalysis({ status: "done", ...saved, moments: fitMoments(saved.moments, duration, t?.words) });
       } else if (saved && t) {
         // Ancienne analyse sans aucun passage (vidéo sans parole, ou trop courte) : passages
         // choisis au son, sans nouvel appel à l'IA ; sinon l'analyse pourra être relancée.
-        const moments = localMoments(t, duration, saved.length);
+        const moments = fitMoments(localMoments(t, duration), duration, t.words);
         if (moments.length) {
-          const fixed: SavedMoments = { moments, length: saved.length, createdAt: Date.now(), video: null, basis: "sound" };
+          const fixed: SavedMoments = { moments, createdAt: Date.now(), video: null, basis: "sound" };
           void saveValue(`${key}|moments`, fixed);
           setAnalysis({ status: "done", ...fixed });
         }
@@ -215,7 +216,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const findBestMoments = useCallback(
-    (length: MomentLengthKey) => {
+    () => {
       if (!source || !key || analysisController.current) return;
       const ctrl = new AbortController();
       analysisController.current = ctrl;
@@ -234,7 +235,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         setAnalysis({ status: "running", step: "analysis" });
         const duration = source.info.duration;
         // Vidéo plus courte que la durée demandée : clips aussi longs que la vidéo le permet.
-        const fitted = fitLength(MOMENT_LENGTHS[length], duration);
+        const fitted = fitLength(CLIP_SECONDS, duration);
         let moments: Moment[] = [];
         let video: VideoInsight | null = null;
         let basis: MomentBasis = "speech";
@@ -260,10 +261,12 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
             await saveTranscript(key, measured);
             setState(done(measured));
           }
-          moments = localMoments(measured, duration, length);
+          moments = localMoments(measured, duration);
           basis = "sound";
         }
-        const saved: SavedMoments = { moments, length, createdAt: Date.now(), video, basis };
+        // Durée imposée : chaque passage est ramené entre 15 et 45 s (fin de phrase si possible).
+        moments = fitMoments(moments, duration, transcript.words);
+        const saved: SavedMoments = { moments, createdAt: Date.now(), video, basis };
         await saveValue(`${key}|moments`, saved);
         setAnalysis({ status: "done", ...saved });
       })()

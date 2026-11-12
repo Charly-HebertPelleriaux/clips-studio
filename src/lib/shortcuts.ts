@@ -8,21 +8,13 @@
  *
  * Règles communes : Ctrl sous Windows/Linux, ⌘ sous macOS ; aucun raccourci du navigateur
  * n'est remplacé ; rien ne se déclenche pendant la frappe dans un champ (sauf mention) ni
- * quand une fenêtre (connexion) est ouverte. Seule exception aux actions irréversibles :
- * Suppr / Delete retire l'extrait sélectionné (demande explicite), comme le bouton « Supprimer ».
+ * quand une fenêtre (connexion) est ouverte.
+ *
+ * Studio (un clip à la fois, depuis le 12 novembre 2026) : lecture, déplacement, et
+ * Ctrl/⌘ + Entrée pour exporter le clip. Plus de raccourcis de début, de fin ni d'ajout.
  */
 
-export type ShortcutId =
-  | "playPause"
-  | "markStart"
-  | "markEnd"
-  | "seekBack"
-  | "seekForward"
-  | "addClip"
-  | "removeClip"
-  | "exportAll"
-  | "focusImport"
-  | "leaveField";
+export type ShortcutId = "playPause" | "seekBack" | "seekForward" | "exportClip" | "focusImport" | "leaveField";
 
 /** Ce qu'il faut savoir d'un événement clavier (sous-ensemble de KeyboardEvent, pour les tests). */
 export interface KeyInput {
@@ -57,12 +49,9 @@ const noModifier = (e: KeyInput) => !e.ctrlKey && !e.metaKey && !e.altKey;
 /** Ctrl sous Windows/Linux, ⌘ sous macOS, sans autre modificateur. */
 const mod = (e: KeyInput, mac: boolean) =>
   (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey;
-const letter = (k: string) => (e: KeyInput) => noModifier(e) && !e.shiftKey && e.key.toLowerCase() === k;
 
 export const SHORTCUTS: Record<ShortcutId, ShortcutDef> = {
   playPause: { keys: ["Espace"], aria: () => "Space", match: (e) => noModifier(e) && !e.shiftKey && e.key === " " },
-  markStart: { keys: ["I"], aria: () => "I", match: letter("i"), onControls: true },
-  markEnd: { keys: ["O"], aria: () => "O", match: letter("o"), onControls: true },
   seekBack: {
     keys: ["←"],
     aria: () => "ArrowLeft Shift+ArrowLeft",
@@ -75,22 +64,8 @@ export const SHORTCUTS: Record<ShortcutId, ShortcutDef> = {
     match: (e) => noModifier(e) && e.key === "ArrowRight",
     repeat: true,
   },
-  addClip: {
-    keys: ["Mod", "Entrée"],
-    aria: (mac) => (mac ? "Meta+Enter" : "Control+Enter"),
-    match: (e, mac) => mod(e, mac) && e.key === "Enter",
-    inFields: true,
-    onControls: true,
-  },
-  // Suppr ou Delete (Retour arrière, la touche « delete » des Mac) : retire l'extrait sélectionné.
-  // Jamais dans un champ (ces touches y effacent du texte), ni en touche maintenue (un seul extrait par appui).
-  removeClip: {
-    keys: ["Suppr"],
-    aria: () => "Delete Backspace",
-    match: (e) => noModifier(e) && !e.shiftKey && (e.key === "Delete" || e.key === "Backspace"),
-    onControls: true,
-  },
-  exportAll: {
+  // Studio : exporter le clip ouvert (même fonction que le bouton « Exporter le clip »).
+  exportClip: {
     keys: ["Mod", "Entrée"],
     aria: (mac) => (mac ? "Meta+Enter" : "Control+Enter"),
     match: (e, mac) => mod(e, mac) && e.key === "Enter",
@@ -118,7 +93,7 @@ export function formatShortcut(id: ShortcutId, mac: boolean): string {
   return SHORTCUTS[id].keys.map((k) => (k === "Mod" ? (mac ? "⌘" : "Ctrl") : k)).join(mac ? " " : "+");
 }
 
-/** Texte d'infobulle : « Ajouter à la liste (Ctrl+Entrée) ». */
+/** Texte d'infobulle : « Exporter le clip (Ctrl+Entrée) ». */
 export function withShortcut(label: string, id: ShortcutId, mac: boolean): string {
   return `${label} (${formatShortcut(id, mac)})`;
 }

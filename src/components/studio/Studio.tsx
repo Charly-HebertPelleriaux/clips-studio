@@ -6,60 +6,63 @@ import { IconFilm, IconPauseFill, IconPlayFill } from "@/components/ui/icons";
 import { t } from "@/i18n";
 import { cuesInRange } from "@/lib/ai/transcript";
 import type { Moment } from "@/lib/ai/moments";
-import { clamp, framingAt, setFramingAt } from "@/lib/edit-plan";
-import { formatTime } from "@/lib/time";
-import { useProject } from "@/state/project";
-import { useAuth } from "@/state/auth";
-import { useTranscript } from "@/state/transcript";
-import { useMomentClips } from "@/state/useMomentClips";
-import { useIsMac, useShortcuts } from "@/state/useShortcuts";
+import { clamp, framingAt } from "@/lib/edit-plan";
 import { withShortcut } from "@/lib/shortcuts";
+import { formatTime } from "@/lib/time";
+import { useClipExport } from "@/state/useClipExport";
+import { useMomentClips } from "@/state/useMomentClips";
+import { useProject } from "@/state/project";
+import { useTranscript } from "@/state/transcript";
+import { useIsMac, useShortcuts } from "@/state/useShortcuts";
 import ClipEditor from "./ClipEditor";
-import ClipPicker from "./ClipPicker";
-import MomentsPanel from "./MomentsPanel";
 import CompositionStage from "./CompositionStage";
+import ExportPanel from "./ExportPanel";
+import MomentsPanel from "./MomentsPanel";
+import type { OverlayTarget, Place } from "./OverlayHandle";
 import PreviewStage from "./PreviewStage";
 import Timeline from "./Timeline";
 
 /**
- * Étape « Monter » : choisir et régler les extraits.
- * Les données du projet viennent de l'état partagé ; ce composant ne gère
- * que la lecture (position, lecture/pause, raccourcis clavier).
+ * Studio de montage individuel (refonte du 12 novembre 2026) : un seul clip à la fois, celui
+ * choisi dans les Résultats (« Modifier ») ou dans les moments forts (« Sélectionner »).
+ * On n'y voit que ce clip et sa timeline ; on règle le montage intelligent, l'accroche et les
+ * sous-titres (déplaçables à la souris dans l'aperçu), puis on l'exporte (onglet Exportation).
+ * Ce composant gère la lecture (position, lecture/pause, raccourcis) ; les données du projet
+ * viennent de l'état partagé.
  */
 export default function Studio() {
-  const {
-    state,
-    activeClip,
-    activeNumber,
-    activeErrors,
-    updateActive,
-    addDraft,
-    removeClip,
-    select,
-  } = useProject();
-  const { source, clips, draft, activeId } = state;
+  const { state, activeClip, activeErrors, updateActive, select, busy } = useProject();
+  const { source, clips, activeId, exports } = state;
   const { state: transcript, analysis } = useTranscript();
-  const { status: account } = useAuth();
+  const { actionFor, ensureClip, openMoment } = useMomentClips();
+  const { exportWhenReady } = useClipExport();
   const mac = useIsMac();
+  const clip = activeId ? activeClip : null;
 
-  // Sous-titres : quand on change le début ou la fin de l'extrait, on reprend ceux de la transcription.
+  // Arrivée sans clip choisi (étape « Monter », projet rouvert) : le premier clip s'ouvre.
   useEffect(() => {
-    const subs = activeClip?.subtitles;
-    if (!activeClip || !subs || transcript.status !== "done") return;
-    const cues = cuesInRange(transcript.cues, activeClip.start, activeClip.end);
+    if (!activeId && clips.length > 0) select(clips[0].id);
+  }, [activeId, clips, select]);
+
+  // Sous-titres : si les bornes du clip changent, on reprend ceux de la transcription.
+  useEffect(() => {
+    const subs = clip?.subtitles;
+    if (!clip || !subs || transcript.status !== "done") return;
+    const cues = cuesInRange(transcript.cues, clip.start, clip.end);
     const same =
       cues.length === subs.cues.length &&
       cues[0]?.start === subs.cues[0]?.start &&
       cues[cues.length - 1]?.end === subs.cues[subs.cues.length - 1]?.end;
     if (!same) updateActive({ subtitles: { ...subs, cues } });
-  }, [activeClip, transcript, updateActive]);
+  }, [clip, transcript, updateActive]);
 
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const stopAt = useRef<number | null>(null);
+  const bounds = useRef({ start: 0, end: 0 });
+  bounds.current = { start: clip?.start ?? 0, end: clip?.end ?? 0 };
 
-  // Pendant la lecture : position fluide + arrêt automatique en fin d'extrait.
+  // Pendant la lecture : position fluide, et arrêt à la fin du clip.
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
@@ -67,10 +70,7 @@ export default function Studio() {
       const v = videoRef.current;
       if (v) {
         setTime(v.currentTime);
-        if (stopAt.current !== null && v.currentTime >= stopAt.current) {
-          v.pause();
-          stopAt.current = null;
-        }
+        if (v.currentTime >= bounds.current.end) v.pause();
       }
       raf = requestAnimationFrame(tick);
     };
@@ -78,18 +78,16 @@ export default function Studio() {
     return () => cancelAnimationFrame(raf);
   }, [playing]);
 
-  // Filet de sécurité : quand l'onglet n'est pas affiché, le navigateur suspend la boucle ci-dessus,
-  // mais l'événement « timeupdate » (≈ 4 fois par seconde) continue : l'aperçu s'arrête quand même.
+  // Filet de sécurité : onglet caché, la boucle ci-dessus est suspendue mais « timeupdate »
+  // (≈ 4 fois par seconde) continue : la lecture s'arrête quand même à la fin du clip.
   const sourceUrl = source?.url;
-  // Aperçu « montage automatique » ou recadrage simple : chacun a son lecteur vidéo.
-  const composed = Boolean(activeClip?.composition?.segments.length);
+  const composed = Boolean(clip?.composition?.segments.length);
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
     const onTime = () => {
-      if (stopAt.current !== null && v.currentTime >= stopAt.current) {
+      if (v.currentTime >= bounds.current.end && !v.paused) {
         v.pause();
-        stopAt.current = null;
         setTime(v.currentTime);
       }
     };
@@ -97,7 +95,14 @@ export default function Studio() {
     return () => v.removeEventListener("timeupdate", onTime);
   }, [sourceUrl, composed]);
 
-  // En changeant d'aperçu, le nouveau lecteur reprend à la même position.
+  const seek = useCallback((at: number) => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.currentTime = at;
+    setTime(at);
+  }, []);
+
+  // En changeant d'aperçu (montage automatique prêt), le nouveau lecteur reprend à la même position.
   const timeRef = useRef(time);
   timeRef.current = time;
   useEffect(() => {
@@ -106,147 +111,85 @@ export default function Studio() {
     setPlaying(false);
   }, [composed]);
 
-  const seek = useCallback((at: number) => {
-    const v = videoRef.current;
-    if (!v) return;
-    stopAt.current = null;
-    v.currentTime = at;
-    setTime(at);
-  }, []);
-
-  // Arrivée sur le studio avec un extrait choisi (depuis les Résultats, l'export ou l'historique) :
-  // la tête de lecture et la timeline se placent sur son début.
-  const arrived = useRef(false);
+  // Nouveau clip ouvert : la tête de lecture se place sur son début.
+  const clipId = clip?.id;
+  const clipStart = clip?.start;
   useEffect(() => {
-    if (arrived.current || !activeClip) return;
-    arrived.current = true;
-    if (activeId) seek(activeClip.start);
-  }, [activeClip, activeId, seek]);
+    if (clipId === undefined || clipStart === undefined) return;
+    videoRef.current?.pause();
+    seek(clipStart);
+  }, [clipId, clipStart, seek]);
 
-  /** Avance ou recule de quelques secondes (flèches du clavier), comme la timeline. */
+  /** Avance ou recule de quelques secondes, sans sortir du clip. */
   const seekBy = useCallback(
     (delta: number) => {
       const v = videoRef.current;
-      if (!v || !source) return;
-      seek(clamp(v.currentTime + delta, 0, source.info.duration));
+      if (!v) return;
+      seek(clamp(v.currentTime + delta, bounds.current.start, bounds.current.end));
     },
-    [seek, source],
+    [seek],
   );
 
+  /** Lecture / pause ; à la fin du clip (ou hors du clip), la lecture repart du début. */
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
-    stopAt.current = null;
-    if (v.paused) v.play().catch(console.error);
-    else v.pause();
+    if (!v.paused) return v.pause();
+    const { start, end } = bounds.current;
+    if (v.currentTime < start || v.currentTime >= end - 0.05) v.currentTime = start;
+    v.play().catch(console.error);
   }, []);
 
-  const playRange = (start: number, end: number) => {
-    const v = videoRef.current;
-    if (!v) return;
-    v.currentTime = start;
-    setTime(start);
-    stopAt.current = end;
-    v.play().catch(console.error);
-  };
-  const playActive = () => activeClip && playRange(activeClip.start, activeClip.end);
-
-  /**
-   * Moment proposé par l'IA → extrait prêt, ouvert tout de suite dans l'éditeur :
-   * bornes, accroche (champ « Accroche » rempli) et sous-titres karaoké (si transcription).
-   */
-  const { actionFor, openMoment } = useMomentClips();
-  const addMoment = (m: Moment) => {
-    openMoment(m);
-    seek(m.start);
-  };
-  /** Numéro de l'extrait que ce moment chevaucherait (ajout impossible), sinon null. */
-  const conflictOf = (m: Moment) => {
-    const a = actionFor(m);
-    return a.kind === "overlap" ? a.number : null;
-  };
-  const isAdded = (m: Moment) => actionFor(m).kind === "existing";
-
-  const selectClip = (id: string) => {
-    select(id);
-    const clip = clips.find((c) => c.id === id);
-    if (clip) seek(clip.start);
-  };
-
   // Raccourcis (voir lib/shortcuts.ts) : mêmes fonctions que les boutons de l'écran.
-  const canAdd = activeId === null && activeErrors.length === 0;
-  const addRef = useRef({ canAdd, addDraft });
-  addRef.current = { canAdd, addDraft };
   useShortcuts(
     {
       playPause: () => togglePlay(),
-      markStart: () => updateActive({ start: videoRef.current?.currentTime ?? 0 }),
-      markEnd: () => updateActive({ end: videoRef.current?.currentTime ?? 0 }),
       seekBack: (e) => seekBy(e.shiftKey ? -5 : -1),
       seekForward: (e) => seekBy(e.shiftKey ? 5 : 1),
-      // « Ajouter à la liste » : seulement quand le bouton est là et actif.
-      addClip: (e) => {
-        // Depuis le champ « Début » ou « Fin » : Entrée vient d'y valider la saisie ; on ajoute
-        // l'extrait juste après, une fois cette valeur prise en compte (même résultat que le bouton).
-        if ((e.target as HTMLElement).tagName === "INPUT") {
-          setTimeout(() => addRef.current.canAdd && addRef.current.addDraft(), 0);
-          return;
-        }
-        return canAdd ? addDraft() : false;
-      },
-      // Suppr : retire l'extrait sélectionné (même fonction que le bouton « Supprimer »).
-      // Aucun extrait sélectionné (nouvel extrait en cours) : rien, la touche garde son effet normal.
-      removeClip: () => (activeId ? removeClip(activeId) : false),
-      // Échap dans un champ (début, fin, accroche) : on en sort, les raccourcis reviennent.
+      // Échap dans un champ (accroche) : on en sort, les raccourcis reviennent.
       leaveField: (e) => (e.target as HTMLElement).blur(),
     },
     Boolean(source),
   );
 
-  if (!source || !activeClip) {
+  // ---------- Moments forts : changer de clip, ou en exporter un autre ----------
+  const clipIdOf = (m: Moment) => {
+    const a = actionFor(m);
+    return a.kind === "create" ? null : a.clipId;
+  };
+  const exportMoment = (m: Moment) => {
+    const id = ensureClip(m);
+    if (id) exportWhenReady(id);
+  };
+  const title = clip ? (analysis.status === "done" ? analysis.moments.find((m) => clipIdOf(m) === clip.id)?.title : null) || null : null;
+
+  if (!source) {
     return (
-      <EmptyState
-        icon={<IconFilm className="h-5 w-5" />}
-        title={t.studio.noVideoTitle}
-        href="/"
-        action={t.studio.noVideoAction}
-      />
+      <EmptyState icon={<IconFilm className="h-5 w-5" />} title={t.studio.noVideoTitle} href="/" action={t.studio.noVideoAction} />
+    );
+  }
+  if (!clip) {
+    return (
+      <EmptyState icon={<IconFilm className="h-5 w-5" />} title={t.studio.noClipTitle} href="/resultats" action={t.studio.noClipAction} />
     );
   }
 
-  const duration = source.info.duration;
-  // Instant où s'applique un réglage de cadrage : la tête de lecture, ramenée dans l'extrait.
-  const framingTime = clamp(time, activeClip.start, activeClip.end);
-  // Accroche déplacée à la souris dans l'aperçu.
-  const placeHook = (place: { x: number; y: number }) => {
-    if (activeClip.hook) updateActive({ hook: { ...activeClip.hook, place } });
+  const length = clip.end - clip.start;
+  // Accroche ou sous-titres déplacés à la souris dans l'aperçu.
+  const place = (target: OverlayTarget, at: Place) => {
+    if (target === "hook" && clip.hook) updateActive({ hook: { ...clip.hook, place: at } });
+    if (target === "subtitles" && clip.subtitles) updateActive({ subtitles: { ...clip.subtitles, place: at } });
   };
+  const stageProps = { url: source.url, info: source.info, clip, time, videoRef, onPlayingChange: setPlaying, onPlace: place };
 
   return (
     <main className="grid flex-1 content-start gap-3 p-3 sm:gap-4 sm:p-4 xl:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-w-0 space-y-3 sm:space-y-4">
-{activeClip.composition?.segments.length ? (
-          <CompositionStage
-            url={source.url}
-            info={source.info}
-            clip={activeClip}
-            time={time}
-            videoRef={videoRef}
-            onPlayingChange={setPlaying}
-            onHookPlace={placeHook}
-          />
+        {composed ? (
+          <CompositionStage {...stageProps} />
         ) : (
-                  <PreviewStage
-            url={source.url}
-            info={source.info}
-            clip={activeClip}
-            position={framingAt(activeClip.framing, framingTime)}
-            onPositionChange={(pos) => updateActive({ framing: setFramingAt(activeClip.framing, framingTime, pos) })}
-            time={time}
-            videoRef={videoRef}
-            onPlayingChange={setPlaying}
-            onHookPlace={placeHook}
-          />
+          // Sans montage automatique (en cours, ou ancien clip) : zone 9:16 gardée, sans recadrage à la main.
+          <PreviewStage {...stageProps} position={framingAt(clip.framing, clamp(time, clip.start, clip.end))} />
         )}
         <div className="rounded-2xl border border-line bg-surface p-3 sm:p-4">
           <div className="mb-3 flex items-center gap-3">
@@ -261,49 +204,42 @@ export default function Studio() {
               {playing ? <IconPauseFill className="h-3.5 w-3.5" /> : <IconPlayFill className="ml-0.5 h-3.5 w-3.5" />}
             </button>
             <p className="text-sm font-medium tabular-nums">
-              {formatTime(time)} <span className="font-normal text-subtle">/ {formatTime(duration)}</span>
+              {formatTime(clamp(time, clip.start, clip.end) - clip.start)}{" "}
+              <span className="font-normal text-subtle">/ {formatTime(length)}</span>
             </p>
           </div>
           <Timeline
-            duration={duration}
+            start={clip.start}
+            end={clip.end}
             time={time}
-            clips={clips}
-            draft={draft}
-            activeId={activeId}
             onSeek={seek}
-            onSelect={selectClip}
-            onSelectDraft={() => select(null)}
-            onEdit={(id, patch) => {
-              if (id !== activeId) select(id);
-              updateActive(patch);
-            }}
-            suggestions={account === "signed-in" && analysis.status === "done" ? analysis.moments : []}
+            segments={clip.composition?.segments}
+            cues={clip.subtitles?.cues}
           />
         </div>
         <MomentsPanel
-          onPreview={(m) => playRange(m.start, m.end)}
-          onAdd={addMoment}
-          isAdded={isAdded}
-          conflictOf={conflictOf}
+          onSelect={openMoment}
+          onExport={exportMoment}
+          isCurrent={(m) => clipIdOf(m) === clip.id}
+          exportOf={(m) => {
+            const id = clipIdOf(m);
+            return id ? exports[id] : undefined;
+          }}
+          exportDisabled={busy}
         />
       </div>
 
       <aside className="min-w-0 space-y-3 sm:space-y-4">
         <ClipEditor
-          clip={activeClip}
-          clipNumber={activeNumber}
+          clip={clip}
+          title={title}
           info={source.info}
           time={time}
           errors={activeErrors}
-          notice={state.notice}
           onChange={updateActive}
-          onPlay={playActive}
-          onAdd={addDraft}
-          onRemove={() => activeId && removeClip(activeId)}
-          onNew={() => select(null)}
           onSeek={seek}
         />
-        <ClipPicker clips={clips} activeId={activeId} onSelect={selectClip} />
+        <ExportPanel clip={clip} />
       </aside>
     </main>
   );

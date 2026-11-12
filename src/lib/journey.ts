@@ -1,5 +1,7 @@
 /**
- * Parcours de l'application : Analyse → Résultats → Montage → Export.
+ * Parcours de l'application (refonte du 12 novembre 2026) : Analyse → Résultats → pour chaque
+ * clip, « Exporter » tout de suite ou « Modifier » dans le studio (un seul clip à la fois, exporté
+ * depuis le studio). Les clips durent de 15 à 45 secondes, sans choix de durée.
  *
  * Règles d'accès (décision du 9 novembre 2026, soir) :
  * - sans compte : importer et analyser une vidéo (vérification dans le navigateur), voir la page
@@ -13,7 +15,8 @@
  * Toutes les fonctions ici sont « pures » (tests/journey.test.ts).
  */
 import { pickHook } from "./ai/hooks";
-import { createClip, HOOK_MAX_LENGTH, overlappingClip, type AspectRatio, type Clip, type SubtitleCue } from "./edit-plan";
+import type { TranscriptWord } from "./ai/transcript";
+import { CLIP_SECONDS, createClip, HOOK_MAX_LENGTH, overlappingClip, type AspectRatio, type Clip, type SubtitleCue } from "./edit-plan";
 
 export type AccountStatus = "loading" | "signed-out" | "signed-in";
 
@@ -21,7 +24,6 @@ export type AccountStatus = "loading" | "signed-out" | "signed-in";
 export const ROUTE_ACCESS = {
   "/resultats": "public",
   "/studio": "account",
-  "/clips": "account",
 } as const;
 export type JourneyRoute = keyof typeof ROUTE_ACCESS;
 
@@ -32,11 +34,11 @@ export function routeAccess(route: JourneyRoute, status: AccountStatus): "allow"
   return status === "signed-in" ? "allow" : "sign-in";
 }
 
-export type StepKey = "results" | "edit" | "export";
+export type StepKey = "results" | "edit";
 
 /**
  * Étape verrouillée ? Renvoie la raison (affichée au survol) et si une connexion la débloque.
- * Ordre des vérifications : vidéo, compte, extraits.
+ * Ordre des vérifications : vidéo, compte, clip choisi (le studio monte un clip des Résultats).
  */
 export function stepLock(
   step: StepKey,
@@ -45,7 +47,7 @@ export function stepLock(
   if (!ctx.hasVideo) return { reason: "Importez d'abord une vidéo", signIn: false };
   if (step === "results") return null;
   if (ctx.status !== "signed-in") return { reason: "Connectez-vous pour monter et exporter (gratuit)", signIn: true };
-  if (step === "export" && ctx.clipCount === 0) return { reason: "Ajoutez d'abord un extrait", signIn: false };
+  if (step === "edit" && ctx.clipCount === 0) return { reason: "Choisissez d'abord un clip dans les Résultats", signIn: false };
   return null;
 }
 
@@ -150,4 +152,61 @@ export function separateMoments<T extends { start: number; end: number; score: n
     if (kept.length >= max) break;
   }
   return kept;
+}
+
+// ---------- Durée des clips (15 à 45 s, imposée) ----------
+
+/** Fin de phrase (point, point d'interrogation…), guillemet fermant compris. */
+const SENTENCE_END = /[.!?…]["»”']?$/;
+/** Petite marge après le dernier mot (la voix ne s'arrête pas net). */
+const TAIL = 0.25;
+const round2 = (t: number) => Math.round(t * 100) / 100;
+
+/**
+ * Ramène un passage entre `length.min` et `length.max` secondes (15 à 45 par défaut), en coupant
+ * de préférence à la fin d'une phrase, sinon à la fin d'un mot :
+ * - trop long : la fin recule jusqu'à la dernière fin de phrase (ou de mot) avant la durée maximale ;
+ * - trop court : la fin avance jusqu'à la durée minimale (mot en cours terminé) ; en fin de
+ *   vidéo, c'est le début qui recule.
+ * Vidéo plus courte que la durée minimale : toute la vidéo.
+ */
+export function fitClipBounds(
+  range: { start: number; end: number },
+  duration: number,
+  words: readonly TranscriptWord[] = [],
+  length: { min: number; max: number } = CLIP_SECONDS,
+): { start: number; end: number } {
+  const min = Math.min(length.min, duration);
+  const max = Math.min(length.max, duration);
+  let start = Math.min(Math.max(range.start, 0), duration);
+  let end = Math.min(Math.max(range.end, start), duration);
+  if (end - start > max) {
+    const ends = words.filter((w) => w.end + TAIL >= start + min && w.end + TAIL <= start + max);
+    const last = [...ends].reverse().find((w) => SENTENCE_END.test(w.text.trim())) ?? ends[ends.length - 1];
+    end = last ? last.end + TAIL : start + max;
+  } else if (end - start < min) {
+    if (start + min > duration) start = Math.max(0, duration - min);
+    const target = start + min;
+    const ongoing = words.find((w) => w.start < target && w.end + TAIL > target);
+    end = Math.min(duration, start + max, ongoing ? ongoing.end + TAIL : target);
+  }
+  return { start: round2(start), end: round2(Math.min(end, duration)) };
+}
+
+/**
+ * Passages proposés ramenés à la durée imposée, puis séparés (jamais de chevauchement, chacun
+ * garde au moins la durée minimale). Sert aux nouvelles analyses et aux analyses enregistrées.
+ */
+export function fitMoments<T extends { start: number; end: number; score: number }>(
+  list: readonly T[],
+  duration: number,
+  words: readonly TranscriptWord[] = [],
+  length: { min: number; max: number } = CLIP_SECONDS,
+): T[] {
+  const fitted = list.map((m) => {
+    const b = fitClipBounds(m, duration, words, length);
+    return b.start === m.start && b.end === m.end ? m : { ...m, ...b };
+  });
+  // Une seconde de tolérance : un passage raccourci à la frontière d'un autre reste valable.
+  return separateMoments(fitted, Math.max(1, Math.min(length.min, duration) - 1));
 }

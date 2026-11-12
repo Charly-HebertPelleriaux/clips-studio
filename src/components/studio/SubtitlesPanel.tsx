@@ -16,8 +16,9 @@ import { useTranscript } from "@/state/transcript";
 type Choice = "none" | Subtitles["style"];
 
 /**
- * Sous-titres de l'extrait : transcription de la vidéo (une seule fois par vidéo),
- * puis choix du style. Seul le son est envoyé au service de transcription.
+ * Sous-titres du clip : transcription de la vidéo (une seule fois par vidéo), choix du style,
+ * position (glissée dans l'aperçu, comme l'accroche). Seul le son est envoyé au service de
+ * transcription.
  */
 export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChange: (patch: Partial<Clip>) => void }) {
   const { state, available, hasAudio, start, cancel } = useTranscript();
@@ -44,8 +45,13 @@ export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChang
       return;
     }
     setLockedHint(false);
+    // Changer de style garde la position choisie à la souris.
+    const place = clip.subtitles?.place;
     onChange({
-      subtitles: choice === "none" ? undefined : { style: choice, cues: cuesInRange(state.cues, clip.start, clip.end) },
+      subtitles:
+        choice === "none"
+          ? undefined
+          : { style: choice, cues: cuesInRange(state.cues, clip.start, clip.end), ...(place ? { place } : {}) },
     });
   };
 
@@ -100,6 +106,24 @@ export default function SubtitlesPanel({ clip, onChange }: { clip: Clip; onChang
         {!karaoke && lockedHint && (
           <p role="status" className="mt-2 text-xs text-muted">
             {KARAOKE_LOCKED} <OffersLink />
+          </p>
+        )}
+        {clip.subtitles && (
+          <p className="mt-2 text-xs leading-snug text-subtle">
+            {clip.subtitles.place ? (
+              <>
+                Déplacés à la souris.{" "}
+                <button
+                  type="button"
+                  onClick={() => clip.subtitles && onChange({ subtitles: { style: clip.subtitles.style, cues: clip.subtitles.cues } })}
+                  className="rounded font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
+                >
+                  Replacer automatiquement
+                </button>
+              </>
+            ) : (
+              "Glissez-les dans l'aperçu pour les déplacer, avec des repères d'alignement (mettez en pause pendant qu'un sous-titre est affiché)."
+            )}
           </p>
         )}
       </>

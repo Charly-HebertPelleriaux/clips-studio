@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { ASPECT_RATIOS, clamp, type Clip, type Hook } from "@/lib/edit-plan";
+import { ASPECT_RATIOS, clamp, type Clip } from "@/lib/edit-plan";
 import { computeCrop, cropFractions } from "@/lib/video/crop";
 import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
 import type { VideoInfo } from "@/lib/video/probe";
-import { withHookPlace } from "./CompositionStage";
-import HookHandle from "./HookHandle";
+import OverlayHandle, { withPlaces, type OverlayTarget, type Place, type PlacePreview } from "./OverlayHandle";
 
 type Position = { x: number; y: number };
 
@@ -16,18 +15,22 @@ interface Props {
   clip: Clip;
   /** Position du cadre à l'instant affiché (cadrage animé compris). */
   position: Position;
-  onPositionChange: (position: Position) => void;
+  /**
+   * Recadrage à la souris. Masqué depuis le 12 novembre 2026 (tous les clips en 9:16, montage
+   * automatique) : sans cette fonction, le cadre ne se déplace pas. Gardé pour plus tard.
+   */
+  onPositionChange?: (position: Position) => void;
   time: number;
   videoRef: RefObject<HTMLVideoElement | null>;
   onPlayingChange: (playing: boolean) => void;
-  /** Accroche déplacée à la souris (centre du bloc, fractions de l'image exportée). */
-  onHookPlace: (place: NonNullable<Hook["place"]>) => void;
+  /** Accroche ou sous-titres déplacés à la souris (centre du bloc, fractions de l'image exportée). */
+  onPlace: (target: OverlayTarget, place: Place) => void;
 }
 
 /**
- * Lecteur vidéo + zone de recadrage.
- * La partie claire est ce qui sera gardé ; on la déplace à la souris.
- * L'accroche et les sous-titres y sont dessinés comme à l'export.
+ * Lecteur vidéo + zone gardée à l'export (recadrage simple, sans montage automatique).
+ * La partie claire est ce qui sera gardé. L'accroche et les sous-titres y sont dessinés comme à
+ * l'export et se déplacent à la souris.
  */
 export default function PreviewStage({
   url,
@@ -38,10 +41,10 @@ export default function PreviewStage({
   time,
   videoRef,
   onPlayingChange,
-  onHookPlace,
+  onPlace,
 }: Props) {
   const aspect = clip.aspect;
-  const [preview, setPreview] = useState<Hook["place"] | null>(null);
+  const [preview, setPreview] = useState<PlacePreview | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; start: Position } | null>(null);
 
@@ -52,7 +55,7 @@ export default function PreviewStage({
   );
   const freeX = 1 - crop.width;
   const freeY = 1 - crop.height;
-  const movable = freeX > 0.001 || freeY > 0.001;
+  const movable = Boolean(onPositionChange) && (freeX > 0.001 || freeY > 0.001);
 
   return (
     <div
@@ -74,7 +77,7 @@ export default function PreviewStage({
         onEnded={() => onPlayingChange(false)}
       />
       <div
-        aria-label="Zone gardée à l'export, déplaçable à la souris"
+        aria-label={movable ? "Zone gardée à l'export, déplaçable à la souris" : "Zone gardée à l'export"}
         className={`absolute rounded-sm outline-2 outline-white/90 ${movable ? "cursor-grab active:cursor-grabbing" : ""}`}
         style={{
           left: `${crop.left * 100}%`,
@@ -93,7 +96,7 @@ export default function PreviewStage({
         onPointerMove={(e) => {
           const d = drag.current;
           const stage = stageRef.current;
-          if (!d || !stage) return;
+          if (!d || !stage || !onPositionChange) return;
           const rect = stage.getBoundingClientRect();
           const dx = (e.clientX - d.x) / rect.width;
           const dy = (e.clientY - d.y) / rect.height;
@@ -112,15 +115,19 @@ export default function PreviewStage({
           <span className="absolute inset-x-0 top-1/3 h-px bg-white/15" />
           <span className="absolute inset-x-0 top-2/3 h-px bg-white/15" />
         </span>
-        <OverlayCanvas clip={withHookPlace(clip, preview)} time={time} />
-        <HookHandle
-          clip={clip}
-          time={time}
-          frameW={exportSize(aspect).w}
-          frameH={exportSize(aspect).h}
-          onPreview={setPreview}
-          onCommit={onHookPlace}
-        />
+        <OverlayCanvas clip={withPlaces(clip, preview)} time={time} />
+        {(["subtitles", "hook"] as const).map((target) => (
+          <OverlayHandle
+            key={target}
+            target={target}
+            clip={clip}
+            time={time}
+            frameW={exportSize(aspect).w}
+            frameH={exportSize(aspect).h}
+            onPreview={(place) => setPreview(place ? { [target]: place } : null)}
+            onCommit={(place) => onPlace(target, place)}
+          />
+        ))}
         <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
           {aspect}
         </span>
@@ -129,7 +136,7 @@ export default function PreviewStage({
   );
 }
 
-/** Taille de l'image exportée pour ce format (le grand côté à 1920 pixels) : l'accroche y est placée au pixel près. */
+/** Taille de l'image exportée pour ce format (le grand côté à 1920 pixels) : accroche et sous-titres y sont placés au pixel près. */
 function exportSize(aspect: Clip["aspect"]): { w: number; h: number } {
   const r = ASPECT_RATIOS[aspect];
   const ratio = r.w / r.h;

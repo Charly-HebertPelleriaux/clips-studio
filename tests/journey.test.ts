@@ -10,27 +10,25 @@ import {
   stepLock,
 } from "../src/lib/journey";
 
-test("pages : résultats ouverts à tous, montage et export réservés aux comptes", () => {
+test("pages : résultats ouverts à tous, studio réservé aux comptes", () => {
   for (const status of ["loading", "signed-out", "signed-in"] as const) {
     assert.equal(routeAccess("/resultats", status), "allow");
   }
-  for (const route of ["/studio", "/clips"] as const) {
+  for (const route of ["/studio"] as const) {
     assert.equal(routeAccess(route, "signed-out"), "sign-in", route);
     assert.equal(routeAccess(route, "loading"), "wait", `${route} : on attend de connaître le compte`);
     assert.equal(routeAccess(route, "signed-in"), "allow", route);
   }
 });
 
-test("étapes de l'en-tête : vidéo, puis compte, puis extraits", () => {
+test("étapes de l'en-tête : vidéo, puis compte, puis un clip choisi", () => {
   const base = { hasVideo: true, clipCount: 2, status: "signed-in" as const };
   assert.equal(stepLock("results", base), null);
   assert.equal(stepLock("edit", base), null);
-  assert.equal(stepLock("export", base), null);
   assert.deepEqual(stepLock("results", { ...base, hasVideo: false }), { reason: "Importez d'abord une vidéo", signIn: false });
   assert.equal(stepLock("results", { ...base, status: "signed-out" }), null, "résultats visibles sans compte");
   assert.equal(stepLock("edit", { ...base, status: "signed-out" })?.signIn, true);
-  assert.equal(stepLock("export", { ...base, status: "signed-out" })?.signIn, true);
-  assert.equal(stepLock("export", { ...base, clipCount: 0 })?.reason, "Ajoutez d'abord un extrait");
+  assert.equal(stepLock("edit", { ...base, clipCount: 0 })?.reason, "Choisissez d'abord un clip dans les Résultats");
 });
 
 test("après l'import : résultats, sauf reprise d'un projet (retour au montage)", () => {
@@ -111,4 +109,42 @@ test("deux passages qui se chevauchent : chacun peut devenir un extrait", async 
     assert.equal(action.kind, "create", `${m.start}–${m.end} doit devenir un nouvel extrait`);
     clips.push(clipFromMoment({ ...m, hook: "" }, "9:16", null));
   }
+});
+
+// ---------- Durée imposée : 15 à 45 s ----------
+
+test("durée des clips : trop long → coupé à la dernière fin de phrase avant 45 s", async () => {
+  const { fitClipBounds } = await import("../src/lib/journey");
+  // Une phrase toutes les 10 s (le dernier mot finit par un point), 80 s de parole.
+  const words = Array.from({ length: 80 }, (_, i) => ({ text: i % 10 === 9 ? "fin." : "mot", start: 100 + i, end: 100.8 + i }));
+  const r = fitClipBounds({ start: 100, end: 180 }, 600, words);
+  assert.equal(r.start, 100);
+  assert.ok(r.end - r.start <= 45 && r.end - r.start >= 15, JSON.stringify(r));
+  assert.equal(r.end, 139.8 + 0.25, "après le point de la 4e phrase");
+  // Sans transcription : 45 s pile.
+  assert.deepEqual(fitClipBounds({ start: 10, end: 100 }, 600), { start: 10, end: 55 });
+});
+
+test("durée des clips : trop court → prolongé à 15 s (mot en cours terminé) ; en fin de vidéo, le début recule", async () => {
+  const { fitClipBounds } = await import("../src/lib/journey");
+  const words = [{ text: "longtemps", start: 24.5, end: 25.6 }];
+  assert.deepEqual(fitClipBounds({ start: 10, end: 18 }, 600, words), { start: 10, end: 25.85 });
+  assert.deepEqual(fitClipBounds({ start: 10, end: 18 }, 600), { start: 10, end: 25 });
+  assert.deepEqual(fitClipBounds({ start: 55, end: 58 }, 60), { start: 45, end: 60 }, "fin de vidéo");
+  assert.deepEqual(fitClipBounds({ start: 2, end: 6 }, 9), { start: 0, end: 9 }, "vidéo de 9 s : toute la vidéo");
+  assert.deepEqual(fitClipBounds({ start: 10, end: 40 }, 600), { start: 10, end: 40 }, "déjà dans les clous : inchangé");
+});
+
+test("moments ramenés à 15–45 s puis séparés : jamais de chevauchement", async () => {
+  const { fitMoments } = await import("../src/lib/journey");
+  const list = [
+    { start: 0, end: 90, score: 90 },
+    { start: 50, end: 56, score: 80 },
+    { start: 200, end: 230, score: 70 },
+  ];
+  const out = fitMoments(list, 600);
+  for (const m of out) assert.ok(m.end - m.start >= 14 && m.end - m.start <= 45, JSON.stringify(m));
+  for (const a of out) for (const b of out) if (a !== b) assert.ok(a.end <= b.start || b.end <= a.start);
+  assert.deepEqual(out.map((m) => m.score).sort(), [70, 80, 90]);
+  assert.deepEqual(out.find((m) => m.score === 90), { start: 0, end: 45, score: 90 });
 });
