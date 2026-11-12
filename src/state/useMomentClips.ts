@@ -5,7 +5,7 @@
  * Utilisé par la page Résultats (exporter, modifier, tout exporter) et par le panneau
  * « Moments forts » du studio (exporter, sélectionner). Règles (pures, testées) dans lib/journey.ts.
  */
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import type { Moment } from "@/lib/ai/moments";
 import { overlapError, validateClip, type Clip, type Composition } from "@/lib/edit-plan";
 import { clipFromMoment, momentAction } from "@/lib/journey";
@@ -22,6 +22,11 @@ export function useMomentClips() {
   const karaoke = karaokeAllowed(offer);
   const aspect = state.defaultAspect;
   const cues = transcript.status === "done" ? transcript.cues : null;
+  /** Mots et volume de la vidéo : suppression des hésitations et des silences. */
+  const speech = useMemo(
+    () => (transcript.status === "done" ? { words: transcript.transcript.words, loudness: transcript.transcript.loudness } : null),
+    [transcript],
+  );
 
   /** Ce que le clic ferait : rouvrir un extrait existant, celui qui occupe le passage, ou en créer un. */
   const actionFor = useCallback((m: Moment) => momentAction(m, state.clips), [state.clips]);
@@ -35,9 +40,9 @@ export function useMomentClips() {
     (m: Moment): Clip => {
       const action = momentAction(m, state.clips);
       if (action.kind !== "create") return state.clips.find((c) => c.id === action.clipId)!;
-      return clipFromMoment(m, aspect, cues, karaoke);
+      return clipFromMoment(m, aspect, cues, karaoke, speech);
     },
-    [state.clips, aspect, cues, karaoke],
+    [state.clips, aspect, cues, karaoke, speech],
   );
 
   /**
@@ -51,14 +56,14 @@ export function useMomentClips() {
         if (options.select) select(action.clipId);
         return action.clipId;
       }
-      const clip = clipFromMoment(m, aspect, cues, karaoke);
+      const clip = clipFromMoment(m, aspect, cues, karaoke, speech);
       if (options.composition) clip.composition = options.composition;
       const duration = state.source?.info.duration ?? 0;
       if (validateClip(clip, duration).length > 0 || overlapError(clip, state.clips)) return null;
       addClip(clip, { select: options.select });
       return clip.id;
     },
-    [state.clips, state.source, aspect, cues, karaoke, addClip, select],
+    [state.clips, state.source, aspect, cues, karaoke, speech, addClip, select],
   );
 
   /**

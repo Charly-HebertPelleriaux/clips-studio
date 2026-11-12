@@ -173,6 +173,26 @@ export interface Clip {
    * null : l'utilisateur a choisi le recadrage simple.
    */
   composition?: Composition | null;
+  /**
+   * Suppression des hésitations et des silences (lib/tighten.ts). Absente : pas de coupe
+   * (anciens clips, ou pas de transcription) ; elle peut être activée dans le studio.
+   */
+  tighten?: Tighten;
+}
+
+/** Passage retiré du clip, en secondes de la vidéo source. */
+export interface Cut {
+  start: number;
+  end: number;
+  /** Hésitation (« euh »…) ou silence. */
+  kind: "filler" | "silence";
+}
+
+export interface Tighten {
+  /** Activée par défaut ; désactivable dans le studio si le résultat ne convient pas. */
+  enabled: boolean;
+  /** Passages retirés, triés, sans chevauchement, à l'intérieur du clip. */
+  cuts: Cut[];
 }
 
 export const HOOK_MAX_LENGTH = 120;
@@ -317,7 +337,8 @@ export function needsCompositing(clip: Clip): boolean {
     (clip.composition && clip.composition.segments.length > 0) ||
       (clip.hook && clip.hook.text.trim()) ||
       (clip.subtitles && clip.subtitles.cues.length > 0) ||
-      (clip.framing.keyframes && clip.framing.keyframes.length > 0),
+      (clip.framing.keyframes && clip.framing.keyframes.length > 0) ||
+      (clip.tighten?.enabled && clip.tighten.cuts.length > 0),
   );
 }
 

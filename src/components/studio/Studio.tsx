@@ -9,6 +9,7 @@ import type { Moment } from "@/lib/ai/moments";
 import { clamp, framingAt } from "@/lib/edit-plan";
 import { withShortcut } from "@/lib/shortcuts";
 import { formatTime } from "@/lib/time";
+import { displayClip, outputDuration, outputToSource, skipTarget, sourceToOutput } from "@/lib/tighten";
 import { useClipExport } from "@/state/useClipExport";
 import { useMomentClips } from "@/state/useMomentClips";
 import { useProject } from "@/state/project";
@@ -26,7 +27,8 @@ import Timeline from "./Timeline";
  * Studio de montage individuel (refonte du 12 novembre 2026) : un seul clip à la fois, celui
  * choisi dans les Résultats (« Modifier ») ou dans les moments forts (« Sélectionner »).
  * On n'y voit que ce clip et sa timeline ; on règle le montage intelligent, l'accroche et les
- * sous-titres (déplaçables à la souris dans l'aperçu), puis on l'exporte (onglet Exportation).
+ * sous-titres (déplaçables à la souris dans l'aperçu), les silences et hésitations (retirés : la
+ * lecture saute ces passages, comme l'export), puis on l'exporte (onglet Exportation).
  * Ce composant gère la lecture (position, lecture/pause, raccourcis) ; les données du projet
  * viennent de l'état partagé.
  */
@@ -61,14 +63,24 @@ export default function Studio() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const bounds = useRef({ start: 0, end: 0 });
   bounds.current = { start: clip?.start ?? 0, end: clip?.end ?? 0 };
+  const clipRef = useRef(clip);
+  clipRef.current = clip;
 
-  // Pendant la lecture : position fluide, et arrêt à la fin du clip.
+  /** Passage retiré (hésitation, silence) juste devant : la lecture saute à sa fin. */
+  const skipCut = (v: HTMLVideoElement) => {
+    const c = clipRef.current;
+    const to = c && !v.paused ? skipTarget(c, v.currentTime, 0.03) : null;
+    if (to !== null) v.currentTime = to;
+  };
+
+  // Pendant la lecture : position fluide, passages retirés sautés, et arrêt à la fin du clip.
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
     const tick = () => {
       const v = videoRef.current;
       if (v) {
+        skipCut(v);
         setTime(v.currentTime);
         if (v.currentTime >= bounds.current.end) v.pause();
       }
@@ -86,6 +98,7 @@ export default function Studio() {
     const v = videoRef.current;
     if (!v) return;
     const onTime = () => {
+      skipCut(v);
       if (v.currentTime >= bounds.current.end && !v.paused) {
         v.pause();
         setTime(v.currentTime);
@@ -120,12 +133,13 @@ export default function Studio() {
     seek(clipStart);
   }, [clipId, clipStart, seek]);
 
-  /** Avance ou recule de quelques secondes, sans sortir du clip. */
+  /** Avance ou recule de quelques secondes du clip monté (passages retirés non comptés). */
   const seekBy = useCallback(
     (delta: number) => {
       const v = videoRef.current;
-      if (!v) return;
-      seek(clamp(v.currentTime + delta, bounds.current.start, bounds.current.end));
+      const c = clipRef.current;
+      if (!v || !c) return;
+      seek(outputToSource(c, clamp(sourceToOutput(c, v.currentTime) + delta, 0, outputDuration(c))));
     },
     [seek],
   );
@@ -136,7 +150,8 @@ export default function Studio() {
     if (!v) return;
     if (!v.paused) return v.pause();
     const { start, end } = bounds.current;
-    if (v.currentTime < start || v.currentTime >= end - 0.05) v.currentTime = start;
+    // Au début : un silence retiré en tête de clip est sauté tout de suite.
+    if (v.currentTime < start || v.currentTime >= end - 0.05) v.currentTime = clipRef.current ? outputToSource(clipRef.current, 0) : start;
     v.play().catch(console.error);
   }, []);
 
@@ -174,13 +189,14 @@ export default function Studio() {
     );
   }
 
-  const length = clip.end - clip.start;
+  const length = outputDuration(clip);
   // Accroche ou sous-titres déplacés à la souris dans l'aperçu.
   const place = (target: OverlayTarget, at: Place) => {
     if (target === "hook" && clip.hook) updateActive({ hook: { ...clip.hook, place: at } });
     if (target === "subtitles" && clip.subtitles) updateActive({ subtitles: { ...clip.subtitles, place: at } });
   };
-  const stageProps = { url: source.url, info: source.info, clip, time, videoRef, onPlayingChange: setPlaying, onPlace: place };
+  // Aperçu : les mots retirés (hésitations) disparaissent aussi des sous-titres, comme à l'export.
+  const stageProps = { url: source.url, info: source.info, clip: displayClip(clip), time, videoRef, onPlayingChange: setPlaying, onPlace: place };
 
   return (
     <main className="grid flex-1 content-start gap-3 p-3 sm:gap-4 sm:p-4 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -204,18 +220,11 @@ export default function Studio() {
               {playing ? <IconPauseFill className="h-3.5 w-3.5" /> : <IconPlayFill className="ml-0.5 h-3.5 w-3.5" />}
             </button>
             <p className="text-sm font-medium tabular-nums">
-              {formatTime(clamp(time, clip.start, clip.end) - clip.start)}{" "}
+              {formatTime(sourceToOutput(clip, time))}{" "}
               <span className="font-normal text-subtle">/ {formatTime(length)}</span>
             </p>
           </div>
-          <Timeline
-            start={clip.start}
-            end={clip.end}
-            time={time}
-            onSeek={seek}
-            segments={clip.composition?.segments}
-            cues={clip.subtitles?.cues}
-          />
+          <Timeline clip={clip} time={time} onSeek={seek} />
         </div>
         <MomentsPanel
           onSelect={openMoment}

@@ -1,56 +1,59 @@
 "use client";
 
 import { useRef, type KeyboardEvent } from "react";
-import { clamp, type CompositionSegment, type SubtitleCue } from "@/lib/edit-plan";
+import { clamp, type Clip } from "@/lib/edit-plan";
 import { MODE_LABELS } from "@/lib/montage/labels";
 import { formatTime } from "@/lib/time";
+import { activeCuts, outputDuration, outputToSource, sourceToOutput } from "@/lib/tighten";
 
 interface Props {
-  /** Bornes du clip dans la vidéo source (secondes). */
-  start: number;
-  end: number;
+  clip: Clip;
   /** Tête de lecture (secondes, dans la vidéo source). */
   time: number;
   onSeek: (time: number) => void;
-  /** Plans du montage automatique, montrés comme des bandes. */
-  segments?: CompositionSegment[];
-  /** Sous-titres, montrés comme de petits traits. */
-  cues?: SubtitleCue[];
 }
 
 /**
  * Timeline du clip ouvert, et seulement de lui (refonte du 12 novembre 2026 : le studio ne montre
- * plus le reste de la vidéo). Clic ou glisser pour se déplacer ; flèches du clavier (Maj : 5 s),
- * Début / Fin. Bandes : les plans du montage automatique ; traits : les sous-titres.
+ * plus le reste de la vidéo). Elle montre le clip tel qu'il sera exporté : les hésitations et
+ * silences retirés n'y prennent pas de place, chaque coupe est marquée d'un trait.
+ * Clic ou glisser pour se déplacer ; flèches du clavier (Maj : 5 s), Début / Fin.
+ * Bandes : les plans du montage automatique ; traits du bas : les sous-titres.
  * Les temps affichés partent de 0 (début du clip).
  */
-export default function Timeline({ start, end, time, onSeek, segments = [], cues = [] }: Props) {
+export default function Timeline({ clip, time, onSeek }: Props) {
   const trackRef = useRef<HTMLDivElement>(null);
   const seeking = useRef(false);
-  const length = Math.max(end - start, 0.001);
-  const pct = (t: number) => `${clamp((t - start) / length, 0, 1) * 100}%`;
-  const at = clamp(time, start, end);
+  const length = Math.max(outputDuration(clip), 0.001);
+  const out = (t: number) => sourceToOutput(clip, t);
+  const pct = (t: number) => `${clamp(out(t) / length, 0, 1) * 100}%`;
+  const at = out(time);
+  const seekOut = (o: number) => onSeek(outputToSource(clip, clamp(o, 0, length)));
 
   const seekFromEvent = (clientX: number) => {
     const rect = trackRef.current?.getBoundingClientRect();
     if (!rect) return;
-    onSeek(start + clamp((clientX - rect.left) / rect.width, 0, 1) * length);
+    seekOut(clamp((clientX - rect.left) / rect.width, 0, 1) * length);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? 5 : 1;
     const next =
-      e.key === "ArrowLeft" ? at - step : e.key === "ArrowRight" ? at + step : e.key === "Home" ? start : e.key === "End" ? end : null;
+      e.key === "ArrowLeft" ? at - step : e.key === "ArrowRight" ? at + step : e.key === "Home" ? 0 : e.key === "End" ? length : null;
     if (next === null) return;
     e.preventDefault();
     // Les flèches de la page (raccourcis) ne doivent pas avancer une seconde fois.
     e.stopPropagation();
-    onSeek(clamp(next, start, end));
+    seekOut(next);
   };
 
   // Repères de temps : 0, puis toutes les 5 s (10 s pour un long clip), et la fin.
   const every = length > 40 ? 10 : 5;
   const ticks = Array.from({ length: Math.floor(length / every) }, (_, i) => (i + 1) * every).filter((s) => length - s > every / 2);
+  const segments = clip.composition?.segments ?? [];
+  const cues = clip.subtitles?.cues ?? [];
+  // Coupes au milieu du clip (celles du début et de la fin raccourcissent simplement le clip).
+  const cuts = activeCuts(clip).filter((c) => c.start > clip.start + 0.01 && c.end < clip.end - 0.01);
 
   return (
     <div>
@@ -61,8 +64,8 @@ export default function Timeline({ start, end, time, onSeek, segments = [], cues
         aria-label="Position dans le clip"
         aria-valuemin={0}
         aria-valuemax={Math.round(length)}
-        aria-valuenow={Math.round(at - start)}
-        aria-valuetext={`${formatTime(at - start)} sur ${formatTime(length)}`}
+        aria-valuenow={Math.round(at)}
+        aria-valuetext={`${formatTime(at)} sur ${formatTime(length)}`}
         onKeyDown={onKeyDown}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
@@ -83,7 +86,7 @@ export default function Timeline({ start, end, time, onSeek, segments = [], cues
               i % 2 ? "bg-accent/[0.10]" : "bg-accent/[0.18]"
             }`}
             style={{ left: pct(s.start), width: `calc(${pct(s.end)} - ${pct(s.start)})` }}
-            title={`${MODE_LABELS[s.mode].label} · ${formatTime(s.start - start, false)} – ${formatTime(s.end - start, false)}`}
+            title={`${MODE_LABELS[s.mode].label} · ${formatTime(out(s.start), false)} – ${formatTime(out(s.end), false)}`}
           >
             <span className="truncate">{MODE_LABELS[s.mode].label}</span>
           </span>
@@ -97,8 +100,22 @@ export default function Timeline({ start, end, time, onSeek, segments = [], cues
             style={{ left: pct(c.start), width: `max(2px, calc(${pct(c.end)} - ${pct(c.start)} - 2px))` }}
           />
         ))}
+        {/* Coupes (hésitations, silences retirés). */}
+        {cuts.map((c) => (
+          <span
+            key={c.start}
+            aria-hidden="true"
+            title={`${c.kind === "filler" ? "Hésitation retirée" : "Silence retiré"} (${(c.end - c.start).toFixed(1).replace(".", ",")} s)`}
+            className="absolute inset-y-1 w-px -translate-x-1/2 bg-fg/30"
+            style={{ left: pct(c.start) }}
+          />
+        ))}
         {/* Tête de lecture. */}
-        <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-fg" style={{ left: pct(at) }}>
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-fg"
+          style={{ left: `${clamp(at / length, 0, 1) * 100}%` }}
+        >
           <span className="absolute -top-0.5 left-1/2 h-2 w-2 -translate-x-1/2 rounded-full bg-fg" />
         </span>
       </div>

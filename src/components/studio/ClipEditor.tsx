@@ -5,9 +5,11 @@ import { fieldLabel } from "@/components/ui/button";
 import { IconAlert } from "@/components/ui/icons";
 import MontagePanel from "./MontagePanel";
 import SubtitlesPanel from "./SubtitlesPanel";
+import TightenPanel from "./TightenPanel";
 import { HOOK_MAX_LENGTH, type Clip, type Hook } from "@/lib/edit-plan";
 import type { VideoInfo } from "@/lib/video/probe";
 import { formatTime } from "@/lib/time";
+import { outputDuration } from "@/lib/tighten";
 
 interface Props {
   clip: Clip;
@@ -23,7 +25,7 @@ interface Props {
 const DEFAULT_HOOK: Hook = { text: "", duration: null };
 
 /**
- * Réglages du clip ouvert : montage intelligent, accroche, sous-titres.
+ * Réglages du clip ouvert : montage intelligent, silences et hésitations, accroche, sous-titres.
  * Début, fin et durée ne se règlent plus (refonte du 12 novembre 2026) : le clip garde les
  * bornes choisies par l'analyse (15 à 45 s). Le recadrage à la main est masqué (FramingPanel).
  */
@@ -38,12 +40,14 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
           {title || "Votre clip"}
         </h2>
         <span className="shrink-0 rounded-full bg-raised px-2 py-0.5 text-xs font-semibold tabular-nums text-muted">
-          {formatTime(clip.end - clip.start, false)}
+          {formatTime(outputDuration(clip), false)}
         </span>
       </div>
 
       <div className="space-y-5 p-4">
         <MontagePanel clip={clip} info={info} time={time} onChange={onChange} onSeek={onSeek} />
+
+        <TightenPanel clip={clip} onChange={onChange} />
 
         <div>
           <label htmlFor="hook-text" className={`mb-2 flex items-baseline justify-between ${fieldLabel}`}>

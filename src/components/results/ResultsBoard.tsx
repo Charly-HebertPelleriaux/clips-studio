@@ -39,6 +39,7 @@ import { autoMontage } from "@/lib/montage/engine";
 import { createScratch, drawComposition, videoDraw, type Scratch } from "@/lib/montage/render";
 import { shouldAutoDetect } from "@/lib/journey";
 import { formatTime } from "@/lib/time";
+import { displayClip, outputDuration, outputToSource, skipTarget, sourceToOutput } from "@/lib/tighten";
 import { computeCrop } from "@/lib/video/crop";
 import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
 import type { VideoInfo } from "@/lib/video/probe";
@@ -478,7 +479,8 @@ function ClipCard({
   const { state: transcriptState } = useTranscript();
   const transcript = transcriptState.status === "done" ? transcriptState.transcript : null;
   const [family, setFamily] = useState<string | null>(null);
-  const length = clip.end - clip.start;
+  // Durée du clip monté (hésitations et silences retirés).
+  const length = outputDuration(clip);
   const format = m.editorial?.formats[0];
   const [rw, rh] = RATIO[clip.aspect];
 
@@ -495,7 +497,10 @@ function ClipCard({
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!v || !canvas || !ctx || v.readyState < 2 || !family) return;
-    const c = clipRef.current;
+    const c = displayClip(clipRef.current);
+    // Lecture : les passages retirés (hésitations, silences) sont sautés, comme à l'export.
+    const to = v.paused ? null : skipTarget(c, v.currentTime, 0.03);
+    if (to !== null) v.currentTime = to;
     const t = Math.min(Math.max(v.currentTime, c.start), c.end);
     if (c.composition?.segments.length) {
       // Montage automatique : composition 9:16, comme à l'export.
@@ -529,7 +534,7 @@ function ClipCard({
       v.currentTime = clip.start + 0.05;
     };
     const onTime = () => {
-      setProgress(Math.min(1, Math.max(0, (v.currentTime - clip.start) / length)));
+      setProgress(Math.min(1, Math.max(0, sourceToOutput(clipRef.current, v.currentTime) / length)));
       if (v.currentTime >= clip.end) {
         v.pause();
         v.currentTime = clip.start + 0.05;
@@ -550,6 +555,7 @@ function ClipCard({
     };
   }, [clip.start, clip.end, length]);
 
+
   // Pendant la lecture : on redessine à chaque image (sous-titres karaoké au rythme de la voix).
   useEffect(() => {
     drawRef.current();
@@ -567,7 +573,7 @@ function ClipCard({
     const v = videoRef.current;
     if (!v) return;
     if (v.paused) {
-      if (v.currentTime < clip.start || v.currentTime >= clip.end - 0.1) v.currentTime = clip.start;
+      if (v.currentTime < clip.start || v.currentTime >= clip.end - 0.1) v.currentTime = outputToSource(clip, 0);
       v.play().catch(console.error);
     } else {
       v.pause();

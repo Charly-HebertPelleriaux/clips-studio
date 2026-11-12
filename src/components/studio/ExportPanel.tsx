@@ -13,6 +13,7 @@ import { t } from "@/i18n";
 import type { Clip } from "@/lib/edit-plan";
 import { SHORTCUTS, withShortcut } from "@/lib/shortcuts";
 import { formatTime } from "@/lib/time";
+import { outputDuration } from "@/lib/tighten";
 import { checkCapabilities, type Capabilities } from "@/lib/video/capabilities";
 import { isExportSupported } from "@/lib/video/export-clip";
 import { useProject } from "@/state/project";
@@ -49,7 +50,7 @@ export default function ExportPanel({ clip }: { clip: Clip }) {
           Exportation
         </h2>
         <span className="text-xs tabular-nums text-subtle">
-          9:16 · 1080 × 1920 · {formatTime(clip.end - clip.start, false)}
+          9:16 · 1080 × 1920 · {formatTime(outputDuration(clip), false)}
           {plans > 0 && ` · ${plans} plan${plans > 1 ? "s" : ""}`}
         </span>
       </div>

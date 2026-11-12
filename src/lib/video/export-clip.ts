@@ -9,6 +9,10 @@
  * - image par image : chaque image est recadrée et décorée sur un canevas (drawOverlays),
  *   ce qui permet l'accroche, les sous-titres, le cadrage qui bouge et le montage automatique
  *   (compositions 9:16 : plein écran, carré ou image entière sur fond flouté, écran partagé).
+ *
+ * Hésitations et silences retirés (lib/tighten.ts) : les images et le son des passages retirés
+ * sont écartés et tout ce qui suit est avancé d'autant ; un fondu de 8 ms adoucit chaque coupe
+ * du son (pas de « clic »).
  */
 import {
   ASPECT_RATIOS,
@@ -19,6 +23,7 @@ import {
   type Resolution,
 } from "../edit-plan";
 import { createScratch, drawComposition } from "../montage/render";
+import { activeCuts, displayClip, removedBefore } from "../tighten";
 import { computeCrop, outputSize } from "./crop";
 import { drawOverlays, loadOverlayFont } from "./overlays";
 
@@ -105,6 +110,10 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
       );
     }
 
+    // Passages retirés (hésitations, silences) ; les mots retirés disparaissent aussi des sous-titres.
+    const cuts = activeCuts(clip);
+    const shown = displayClip(clip);
+
     const output = new m.Output({
       format: new m.Mp4OutputFormat(),
       target: new m.BufferTarget(),
@@ -117,7 +126,12 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
           forceTranscode: true,
           processedWidth: size.width,
           processedHeight: size.height,
-          process: await createFrameRenderer(clip, srcWidth, srcHeight, size.width, size.height),
+          process: withCuts(
+            m,
+            clip.start,
+            cuts,
+            await createFrameRenderer(shown, srcWidth, srcHeight, size.width, size.height),
+          ),
         }
       : {
           crop,
@@ -134,10 +148,9 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
       output,
       trim: { start: clip.start, end: clip.end },
       video,
-      audio: {
-        codec: "aac",
-        bitrate: m.QUALITY_HIGH,
-      },
+      audio: cuts.length
+        ? { codec: "aac", bitrate: m.QUALITY_HIGH, forceTranscode: true, process: cutAudio(m, clip.start, cuts) }
+        : { codec: "aac", bitrate: m.QUALITY_HIGH },
     });
 
     const warnings: string[] = [];
@@ -235,5 +248,106 @@ async function createFrameRenderer(clip: Clip, srcWidth: number, srcHeight: numb
     }
     drawOverlays(ctx, W, H, clip, t, family);
     return canvas;
+  };
+}
+
+// ---------- Hésitations et silences retirés ----------
+
+type Mediabunny = typeof import("mediabunny");
+type Cuts = ReturnType<typeof activeCuts>;
+
+/**
+ * Instants fournis par Mediabunny : à partir du début de l'extrait (cas habituel) ou de la source.
+ * Déduit de la première valeur, comme pour le rendu des images.
+ */
+function originOf(clipStart: number) {
+  let offset: number | null = null;
+  return (timestamp: number) => (offset ??= Math.abs(timestamp - clipStart) < Math.abs(timestamp) ? 0 : clipStart);
+}
+
+/** Images : celles des passages retirés sont écartées, les suivantes avancées d'autant. */
+function withCuts(
+  m: Mediabunny,
+  clipStart: number,
+  cuts: Cuts,
+  render: (sample: FrameSample) => HTMLCanvasElement,
+): (sample: import("mediabunny").VideoSample) => HTMLCanvasElement | import("mediabunny").VideoSample | null {
+  if (!cuts.length) return render;
+  const origin = originOf(clipStart);
+  return (sample) => {
+    const offset = origin(sample.timestamp);
+    const mid = sample.timestamp + offset + sample.duration / 2;
+    if (cuts.some((c) => mid >= c.start && mid < c.end)) return null;
+    const canvas = render(sample);
+    const shift = removedBefore(cuts, sample.timestamp + offset);
+    return new m.VideoSample(canvas, { timestamp: sample.timestamp - shift, duration: sample.duration });
+  };
+}
+
+/** Fondu à chaque coupe du son, en secondes. */
+const AUDIO_FADE = 0.008;
+
+/**
+ * Son : les morceaux des passages retirés sont écartés (un échantillon à cheval sur une coupe est
+ * découpé), les suivants avancés d'autant ; fondu très court de part et d'autre de chaque coupe.
+ */
+function cutAudio(m: Mediabunny, clipStart: number, cuts: Cuts) {
+  const origin = originOf(clipStart);
+  /** Gain à l'instant `t` : 0 au bord d'une coupe, 1 à partir de AUDIO_FADE. */
+  const gainAt = (t: number) => {
+    let d = Infinity;
+    for (const c of cuts) d = Math.min(d, t <= c.start ? c.start - t : t >= c.end ? t - c.end : 0);
+    return Math.min(1, d / AUDIO_FADE);
+  };
+  return (sample: import("mediabunny").AudioSample) => {
+    const offset = origin(sample.timestamp);
+    const t0 = sample.timestamp + offset;
+    const t1 = t0 + sample.duration;
+    // Morceaux gardés de [t0, t1].
+    const pieces: [number, number][] = [];
+    let at = t0;
+    for (const c of cuts) {
+      if (c.end <= at || c.start >= t1) continue;
+      if (c.start > at) pieces.push([at, c.start]);
+      at = Math.max(at, c.end);
+    }
+    if (at < t1) pieces.push([at, t1]);
+    if (!pieces.length) return null;
+    const near = cuts.some((c) => [c.start, c.end].some((b) => b > t0 - AUDIO_FADE && b < t1 + AUDIO_FADE));
+    if (!near) {
+      const out = sample.clone();
+      out.setTimestamp(sample.timestamp - removedBefore(cuts, t0));
+      return out;
+    }
+    const rate = sample.sampleRate;
+    const channels = sample.numberOfChannels;
+    const frames = sample.numberOfFrames;
+    const planes = Array.from({ length: channels }, (_, plane) => {
+      const data = new Float32Array(frames);
+      sample.copyTo(data, { planeIndex: plane, format: "f32-planar" });
+      return data;
+    });
+    const out: import("mediabunny").AudioSample[] = [];
+    for (const [a, b] of pieces) {
+      const f0 = Math.max(0, Math.round((a - t0) * rate));
+      const f1 = Math.min(frames, Math.round((b - t0) * rate));
+      const n = f1 - f0;
+      if (n <= 0) continue;
+      const data = new Float32Array(n * channels);
+      for (let i = 0; i < n; i++) {
+        const g = gainAt(t0 + (f0 + i) / rate);
+        for (let c = 0; c < channels; c++) data[c * n + i] = planes[c][f0 + i] * g;
+      }
+      out.push(
+        new m.AudioSample({
+          data,
+          format: "f32-planar",
+          numberOfChannels: channels,
+          sampleRate: rate,
+          timestamp: a - offset - removedBefore(cuts, a),
+        }),
+      );
+    }
+    return out.length ? out : null;
   };
 }
