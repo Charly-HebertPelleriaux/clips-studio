@@ -23,9 +23,12 @@ import {
   mergeFiles,
   VIDEO_ACCEPT,
 } from "@/lib/video-files";
+import type { ChannelVideo } from "@/lib/youtube-account";
+import { formatTime } from "@/lib/time";
 import {
   extractLinks,
   fetchYouTubeInfo,
+  parseYouTubeUrl,
   youtubeStudioUrl,
   youtubeThumbnail,
   type YouTubeInfo,
@@ -33,7 +36,7 @@ import {
 } from "@/lib/youtube";
 import { useAuth } from "@/state/auth";
 import { useProject } from "@/state/project";
-import { useYouTube } from "@/state/youtube";
+import { useYouTube, type Ownership } from "@/state/youtube";
 import { useShortcuts } from "@/state/useShortcuts";
 import { usePresence } from "@/state/usePresence";
 import {
@@ -64,7 +67,11 @@ const c = {
   error: "text-danger",
 } as const;
 
-type LinkItem = { link: YouTubeLink; info: YouTubeInfo | null };
+/**
+ * Lien YouTube collé : `info` vient du service public oEmbed (vidéo publique ou non) ;
+ * `owner` dit si la vidéo est de la chaîne connectée (null pendant la vérification).
+ */
+type LinkItem = { link: YouTubeLink; info: YouTubeInfo | null; owner: Ownership | null };
 type Notice = { kind: "info" | "error"; text: string };
 /** Fichier téléchargé depuis YouTube Studio, rattaché à sa vidéo YouTube (titre repris pour le projet). */
 type LinkedVideo = { title: string; author: string };
@@ -229,21 +236,40 @@ export default function Composer() {
 
   // ---------- Liens YouTube ----------
 
-  const check = (link: YouTubeLink) => {
-    const ctrl = new AbortController();
-    checks.current.set(link.id, ctrl);
-    fetchYouTubeInfo(link, ctrl.signal)
-      .then((info) =>
-        setLinks((list) => list.map((item) => (item.link.id === link.id ? { ...item, info } : item))),
-      )
-      .catch(() => {
-        /* vérification annulée : le lien a été retiré */
-      })
-      .finally(() => checks.current.delete(link.id));
+  const update = (id: string, change: Partial<LinkItem>) => {
+    const next = linksRef.current.map((item) => (item.link.id === id ? { ...item, ...change } : item));
+    linksRef.current = next;
+    setLinks(next);
   };
 
-  /** Ajoute les liens trouvés ; renvoie le nombre de doublons écartés. */
-  const addLinks = (found: YouTubeLink[]): number => {
+  /** Vidéo de la chaîne connectée ? (1 unité de quota YouTube ; sans chaîne connectée : rien) */
+  const checkOwner = (link: YouTubeLink, signal: AbortSignal) =>
+    youtube
+      .checkOwnership(link.id, signal)
+      .then((owner) => update(link.id, { owner }))
+      .catch(() => {
+        /* vérification annulée : le lien a été retiré */
+      });
+
+  const check = (link: YouTubeLink, knownOwner?: ChannelVideo) => {
+    const ctrl = new AbortController();
+    checks.current.set(link.id, ctrl);
+    const info = fetchYouTubeInfo(link, ctrl.signal)
+      .then((found) => update(link.id, { info: found }))
+      .catch(() => {
+        /* vérification annulée : le lien a été retiré */
+      });
+    const owner = knownOwner ? Promise.resolve() : checkOwner(link, ctrl.signal);
+    void Promise.all([info, owner]).finally(() => {
+      if (checks.current.get(link.id) === ctrl) checks.current.delete(link.id);
+    });
+  };
+
+  /**
+   * Ajoute les liens trouvés ; renvoie le nombre de doublons écartés.
+   * `own` : vidéos déjà reconnues comme étant de la chaîne (choisies dans « Ma chaîne YouTube »).
+   */
+  const addLinks = (found: YouTubeLink[], own?: Map<string, ChannelVideo>): number => {
     const known = new Set(linksRef.current.map((l) => l.link.id));
     const fresh: YouTubeLink[] = [];
     let duplicates = 0;
@@ -255,13 +281,48 @@ export default function Composer() {
       }
     }
     if (fresh.length) {
-      const next = [...linksRef.current, ...fresh.map((link) => ({ link, info: null }))];
+      const next = [
+        ...linksRef.current,
+        ...fresh.map((link): LinkItem => {
+          const video = own?.get(link.id);
+          return { link, info: null, owner: video ? { kind: "own", video } : null };
+        }),
+      ];
       linksRef.current = next;
       setLinks(next);
-      fresh.forEach(check);
+      fresh.forEach((link) => check(link, own?.get(link.id)));
     }
     return duplicates;
   };
+
+  // Vidéos choisies dans « Ma chaîne YouTube » › Analyser : elles arrivent ici comme des liens collés.
+  const { queued, clearQueued } = youtube;
+  useEffect(() => {
+    if (queued.length === 0) return;
+    const own = new Map(queued.map((v) => [v.id, v]));
+    const found = queued.map((v) => parseYouTubeUrl(`https://www.youtube.com/watch?v=${v.id}`)).filter((l): l is YouTubeLink => l !== null);
+    clearQueued();
+    const duplicates = addLinks(found, own);
+    setNotice(duplicates ? { kind: "info", text: tx.duplicateLink } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- addLinks lit l'état par des références
+  }, [queued, clearQueued]);
+
+  // Chaîne (re)connectée : on vérifie à nouveau les liens qui n'avaient pas pu l'être.
+  const youtubeConnected = youtube.status === "connected";
+  useEffect(() => {
+    if (!youtubeConnected) return;
+    for (const item of linksRef.current) {
+      const kind = item.owner?.kind;
+      if (kind !== "none" && kind !== "expired" && kind !== "error") continue;
+      update(item.link.id, { owner: null });
+      const ctrl = new AbortController();
+      checks.current.set(item.link.id, ctrl);
+      void checkOwner(item.link, ctrl.signal).finally(() => {
+        if (checks.current.get(item.link.id) === ctrl) checks.current.delete(item.link.id);
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- même raison
+  }, [youtubeConnected]);
 
   const removeLink = (id: string) => {
     checks.current.get(id)?.abort();
@@ -278,7 +339,10 @@ export default function Composer() {
       return;
     }
     addFiles([file]);
-    if (item.info?.status === "ok") {
+    if (item.owner?.kind === "own") {
+      const title = item.owner.video.title;
+      setLinked((map) => ({ ...map, [fileKey(file)]: { title, author: youtube.channel?.title ?? "" } }));
+    } else if (item.info?.status === "ok") {
       const { title, author } = item.info;
       setLinked((map) => ({ ...map, [fileKey(file)]: { title, author } }));
     }
@@ -442,7 +506,7 @@ export default function Composer() {
     notice ??
     (busy
       ? { kind: "info", text: tx.busyExport }
-      : links.some((l) => l.info?.status === "ok") || links.length === 0 || files.length > 0
+      : links.some((l) => l.info?.status === "ok" || l.owner?.kind === "own") || links.length === 0 || files.length > 0
         ? null // le guide YouTube, sous la barre, explique quoi faire
         : { kind: "info", text: tx.onlyLinks });
 
@@ -500,7 +564,10 @@ export default function Composer() {
                 />
               );
             })}
-            {links.map(({ link, info }) => (
+            {links.map(({ link, info, owner }) => {
+              const own = owner?.kind === "own" ? owner.video : null;
+              const name = own?.title ?? (info?.status === "ok" ? info.title : link.url.replace("https://www.", ""));
+              return (
               <Chip
                 key={link.id}
                 visual={
@@ -512,9 +579,15 @@ export default function Composer() {
                     className="h-9 w-16 rounded-lg bg-black/10 object-cover"
                   />
                 }
-                title={info?.status === "ok" ? info.title : link.url.replace("https://www.", "")}
+                title={name}
                 subtitle={
-                  info === null ? (
+                  own ? (
+                    <span className="text-accent">
+                      {[tx.youtubeYours, own.duration > 0 ? formatTime(own.duration, false) : "", t.youtube.privacy[own.privacy]]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  ) : info === null || owner === null ? (
                     <span className="flex items-center gap-1">
                       <IconSpinner className="h-3 w-3" /> {tx.youtubeChecking}
                     </span>
@@ -526,10 +599,11 @@ export default function Composer() {
                     tx.youtubeOffline
                   )
                 }
-                removeLabel={tx.remove(info?.status === "ok" ? info.title : link.url)}
+                removeLabel={tx.remove(name)}
                 onRemove={() => removeLink(link.id)}
               />
-            ))}
+              );
+            })}
           </ul>
         )}
 
@@ -710,31 +784,80 @@ function Chip({
 /**
  * Sous la barre, pour chaque lien YouTube : pourquoi la vidéo ne peut pas être récupérée
  * automatiquement, et le parcours conforme (YouTube Studio, puis ajout du fichier).
+ * Vidéo de la chaîne connectée : elle est reconnue (étape 6.3) ; l'analyse par ses sous-titres
+ * arrive à l'étape 6.4. Accès expiré : « Reprendre l'accès » pour vérifier si elle est à vous.
  */
 function YouTubeGuide({ item, onAttach }: { item: LinkItem; onAttach: () => void }) {
-  const { link, info } = item;
-  if (!info) return null;
-  if (info.status === "network-error") return <p className={c.info}>{tx.youtubeOffline}</p>;
-  if (info.status === "unavailable") return <p className={c.error}>{tx.youtubeUnavailableHelp}</p>;
+  const { link, info, owner } = item;
+  const youtube = useYouTube();
+  if (!info || !owner) return null;
   const action = "font-semibold text-fg underline underline-offset-4 hover:text-accent";
+  const studio = (
+    <>
+      <a href={youtubeStudioUrl(link.id)} target="_blank" rel="noopener noreferrer" className={action}>
+        {tx.youtubeOpenStudio}
+      </a>{" "}
+      ({tx.youtubeStudioSteps}{" "}
+      <button type="button" onClick={onAttach} className={action}>
+        {tx.youtubeAddDownloaded}
+      </button>
+      )
+    </>
+  );
+
+  if (owner.kind === "own") {
+    return (
+      <div className="rounded-xl border border-accent/30 bg-surface/60 px-3 py-2.5 animate-fade-in">
+        <p className="truncate font-medium text-fg" title={owner.video.title}>
+          {owner.video.title}
+        </p>
+        <p className={c.info}>{tx.youtubeOwnRecognized(youtube.channel?.title ?? "")}</p>
+        <p className={c.info}>
+          {tx.youtubeOwnMeanwhile} {studio}.
+        </p>
+      </div>
+    );
+  }
+
+  const reconnect =
+    owner.kind === "expired" ? (
+      <p className={c.info}>
+        {tx.youtubeMaybeYours(youtube.channel?.title ?? "")}{" "}
+        <button type="button" onClick={() => void youtube.connect()} disabled={youtube.status === "connecting"} className={action}>
+          {t.youtube.reconnect}
+        </button>
+      </p>
+    ) : owner.kind === "error" ? (
+      <p className={`text-xs ${c.dim}`}>{owner.message}</p>
+    ) : null;
+
+  if (info.status === "network-error")
+    return (
+      <>
+        <p className={c.info}>{tx.youtubeOffline}</p>
+        {reconnect}
+      </>
+    );
+  if (info.status === "unavailable")
+    return (
+      <>
+        <p className={c.error}>{tx.youtubeUnavailableHelp}</p>
+        {reconnect}
+      </>
+    );
   return (
     <div className="rounded-xl border border-line bg-surface/60 px-3 py-2.5 animate-fade-in">
       <p className="truncate font-medium text-fg" title={info.title}>
         {info.title}
       </p>
       <p className={c.info}>{tx.youtubeWhy}</p>
+      {reconnect}
       <p className={c.info}>
-        {tx.youtubeOwn}{" "}
-        <a href={youtubeStudioUrl(link.id)} target="_blank" rel="noopener noreferrer" className={action}>
-          {tx.youtubeOpenStudio}
-        </a>{" "}
-        ({tx.youtubeStudioSteps}{" "}
-        <button type="button" onClick={onAttach} className={action}>
-          {tx.youtubeAddDownloaded}
-        </button>
-        ).
+        {tx.youtubeOwn} {studio}.
       </p>
-      <p className={`text-xs ${c.dim}`}>{tx.youtubeOther}</p>
+      <p className={`text-xs ${c.dim}`}>
+        {owner.kind === "none" && youtube.available ? tx.youtubeConnectTip : tx.youtubeOther}
+      </p>
     </div>
   );
 }

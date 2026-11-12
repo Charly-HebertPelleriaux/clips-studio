@@ -60,6 +60,14 @@ export const en: UiTexts = {
     youtubeOther: "A video from another channel: ask its creator for the file, and for permission to reuse it.",
     youtubeLinked: (author: string) => (author ? `YouTube · ${author}` : "YouTube"),
     youtubeUnavailableHelp: "This video isn't publicly available: remove the link, or add the file directly if you have it.",
+    youtubeYours: "Your video",
+    youtubeOwnRecognized: (channel: string) =>
+      `Video from your channel${channel ? ` “${channel}”` : ""}: soon, Clips Studio will analyze it directly from its captions, with no download.`,
+    youtubeOwnMeanwhile: "Meanwhile:",
+    youtubeMaybeYours: (channel: string) =>
+      `A video from your channel${channel ? ` “${channel}”` : ""}? Channel access has expired:`,
+    youtubeConnectTip:
+      "Video from your channel? Connect it (“+” menu › Connect my YouTube channel) so it's recognized. Video from another channel: ask its author for the file.",
     youtubeOffline: "Couldn't check (connection?)",
     onlyLinks: "Add a video file.",
     busyExport: "Export in progress: please wait.",
@@ -103,9 +111,9 @@ export const en: UiTexts = {
     videosLabel: "Your videos",
     more: "Show more videos",
     retry: "Try again",
-    analyze: "Analyze",
-    analyzeSoon: "Coming soon",
-    analyzeSoonHint: "Analyzing directly from YouTube is coming soon. Meanwhile, add the video file.",
+    analyze: "Add",
+    analyzeLabel: (title: string) => `Add “${title}” to the import bar`,
+    analyzeHint: "“Add” puts the video in the import bar, like a pasted link.",
     privacy: { public: "Public", unlisted: "Unlisted", private: "Private" } as Record<"public" | "unlisted" | "private", string>,
     settingsLabel: "YouTube channel",
     settingsHint: "Link your channel to analyze your videos from their link.",

@@ -10,6 +10,7 @@
  * Quota : 10 000 unités par jour pour TOUT le site (pas par utilisateur).
  * - chaîne (channels.list) : 1 unité ;
  * - 50 vidéos (playlistItems.list + videos.list) : 2 unités ;
+ * - lien collé : la vidéo est-elle de la chaîne connectée ? (videos.list) : 1 unité ;
  * - plus tard, sous-titres (captions.list 50 + captions.download 200) : environ 250 unités.
  */
 
@@ -144,6 +145,20 @@ export function parseVideos(data: unknown, order: string[]): ChannelVideo[] {
   return order.map((id) => byId.get(id)).filter((v): v is ChannelVideo => v !== undefined);
 }
 
+/** Vidéo d'un lien collé, vue avec l'accès du propriétaire de la chaîne connectée. */
+export type OwnershipResult = { kind: "own"; video: ChannelVideo } | { kind: "other" };
+
+/**
+ * Réponse de videos.list?id=… → la vidéo est-elle de la chaîne connectée ?
+ * Une vidéo privée d'une autre chaîne n'apparaît pas dans la réponse : « other » aussi.
+ */
+export function parseOwnership(data: unknown, channelId: string, videoId: string): OwnershipResult {
+  const item = ((obj(data).items as unknown[] | undefined) ?? []).map(obj).find((it) => str(it.id) === videoId);
+  if (!item || str(obj(item.snippet).channelId) !== channelId) return { kind: "other" };
+  const [video] = parseVideos({ items: [item] }, [videoId]);
+  return video ? { kind: "own", video } : { kind: "other" };
+}
+
 /** Réponse d'erreur de l'API (code HTTP + corps JSON) → cas affiché à l'utilisateur. */
 export function apiErrorKind(status: number, body: unknown): YouTubeApiErrorKind {
   const error = obj(obj(body).error);
@@ -213,4 +228,15 @@ export async function fetchMyVideos(
     signal,
   );
   return { videos: parseVideos(data, page.ids), nextPageToken: page.nextPageToken };
+}
+
+/** La vidéo d'un lien appartient-elle à la chaîne connectée ? (1 unité de quota) */
+export async function fetchOwnership(
+  token: string,
+  channelId: string,
+  videoId: string,
+  signal?: AbortSignal,
+): Promise<OwnershipResult> {
+  const data = await call(token, "videos", { part: "snippet,contentDetails,status", id: videoId }, signal);
+  return parseOwnership(data, channelId, videoId);
 }

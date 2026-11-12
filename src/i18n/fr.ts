@@ -64,6 +64,14 @@ export const fr = {
     youtubeOther: "Vidéo d'une autre chaîne : demandez le fichier à son auteur, avec son accord pour la réutiliser.",
     youtubeLinked: (author: string) => (author ? `YouTube · ${author}` : "YouTube"),
     youtubeUnavailableHelp: "Cette vidéo n'est pas accessible publiquement : retirez le lien, ou ajoutez directement le fichier si vous l'avez.",
+    youtubeYours: "Votre vidéo",
+    youtubeOwnRecognized: (channel: string) =>
+      `Vidéo de votre chaîne${channel ? ` « ${channel} »` : ""} : bientôt, Clips Studio l'analysera directement grâce à ses sous-titres, sans téléchargement.`,
+    youtubeOwnMeanwhile: "En attendant :",
+    youtubeMaybeYours: (channel: string) =>
+      `Vidéo de votre chaîne${channel ? ` « ${channel} »` : ""} ? L'accès à la chaîne a expiré :`,
+    youtubeConnectTip:
+      "Vidéo de votre chaîne ? Connectez-la (menu « + » › Connecter ma chaîne YouTube) pour qu'elle soit reconnue. Vidéo d'une autre chaîne : demandez le fichier à son auteur.",
     youtubeOffline: "Vérification impossible (connexion ?)",
     onlyLinks: "Ajoutez un fichier vidéo.",
     busyExport: "Export en cours : patientez.",
@@ -108,9 +116,9 @@ export const fr = {
     videosLabel: "Vos vidéos",
     more: "Afficher plus de vidéos",
     retry: "Réessayer",
-    analyze: "Analyser",
-    analyzeSoon: "Bientôt disponible",
-    analyzeSoonHint: "L'analyse directe depuis YouTube arrive bientôt. En attendant, ajoutez le fichier de la vidéo.",
+    analyze: "Ajouter",
+    analyzeLabel: (title: string) => `Ajouter « ${title} » à la barre d'import`,
+    analyzeHint: "« Ajouter » place la vidéo dans la barre d'import, comme un lien collé.",
     privacy: { public: "Publique", unlisted: "Non répertoriée", private: "Privée" } as Record<"public" | "unlisted" | "private", string>,
     settingsLabel: "Chaîne YouTube",
     settingsHint: "Reliez votre chaîne pour analyser vos vidéos à partir de leur lien.",

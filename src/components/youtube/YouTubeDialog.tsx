@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { button, iconButton } from "@/components/ui/button";
 import { IconAlert, IconClose, IconSpinner } from "@/components/ui/icons";
@@ -19,13 +20,21 @@ type VideoList =
 
 /**
  * Fenêtre « Ma chaîne YouTube » : connexion de la chaîne (Google), puis liste de ses vidéos.
- * « Analyser » arrive à l'étape 6.4 (sous-titres) : le bouton est visible mais pas encore actif.
+ * « Ajouter » place la vidéo dans la barre d'import (page d'accueil), déjà reconnue comme étant
+ * de la chaîne ; son analyse par les sous-titres arrive à l'étape 6.4.
  */
 export default function YouTubeDialog({ leaving = false, onClose }: { leaving?: boolean; onClose: () => void }) {
   const tx = t.youtube;
   const { theme } = usePreferences();
   const { status: authStatus, requireAccount } = useAuth();
   const yt = useYouTube();
+  const router = useRouter();
+  const pathname = usePathname();
+  const pick = (video: ChannelVideo) => {
+    yt.queueVideo(video);
+    onClose();
+    if (pathname !== "/") router.push("/");
+  };
   const [list, setList] = useState<VideoList>({ kind: "idle" });
   const panel = useRef<HTMLDivElement>(null);
   const loadCtrl = useRef<AbortController | null>(null);
@@ -125,7 +134,7 @@ export default function YouTubeDialog({ leaving = false, onClose }: { leaving?: 
 
         {signedIn && connected && (
           <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-2 py-2">
-            <VideoRows list={list} onMore={(next) => list.kind !== "idle" && void load(next, list.videos)} />
+            <VideoRows list={list} onPick={pick} onMore={(next) => list.kind !== "idle" && void load(next, list.videos)} />
           </div>
         )}
       </div>
@@ -220,7 +229,15 @@ function ChannelHeader() {
   );
 }
 
-function VideoRows({ list, onMore }: { list: VideoList; onMore: (next: string | null) => void }) {
+function VideoRows({
+  list,
+  onPick,
+  onMore,
+}: {
+  list: VideoList;
+  onPick: (video: ChannelVideo) => void;
+  onMore: (next: string | null) => void;
+}) {
   const tx = t.youtube;
   if (list.kind === "idle") return null;
   const { videos } = list;
@@ -248,7 +265,7 @@ function VideoRows({ list, onMore }: { list: VideoList; onMore: (next: string | 
                   {date(v.publishedAt) && <span>{date(v.publishedAt)}</span>}
                 </p>
               </div>
-              <button type="button" disabled title={tx.analyzeSoon} aria-label={`${tx.analyze} — ${tx.analyzeSoon}`} className={button("secondary", "sm")}>
+              <button type="button" onClick={() => onPick(v)} aria-label={tx.analyzeLabel(v.title)} className={button("secondary", "sm")}>
                 {tx.analyze}
               </button>
             </li>
@@ -277,7 +294,7 @@ function VideoRows({ list, onMore }: { list: VideoList; onMore: (next: string | 
           </button>
         </div>
       )}
-      <p className="px-3 pb-2 pt-1 text-center text-[11.5px] text-subtle">{tx.analyzeSoonHint}</p>
+      <p className="px-3 pb-2 pt-1 text-center text-[11.5px] text-subtle">{tx.analyzeHint}</p>
     </div>
   );
 }

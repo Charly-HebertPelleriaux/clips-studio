@@ -12,8 +12,15 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import YouTubeDialog from "@/components/youtube/YouTubeDialog";
-import { requestGoogleAccess, revokeGoogleAccess, type GoogleAccess } from "@/lib/google-identity";
-import { fetchMyChannel, youtubeConnectConfigured, type YouTubeChannel } from "@/lib/youtube-account";
+import { GoogleAuthError, requestGoogleAccess, revokeGoogleAccess, type GoogleAccess } from "@/lib/google-identity";
+import {
+  fetchMyChannel,
+  fetchOwnership,
+  YouTubeApiError,
+  youtubeConnectConfigured,
+  type ChannelVideo,
+  type YouTubeChannel,
+} from "@/lib/youtube-account";
 import { youtubeErrorMessage } from "@/lib/youtube-errors";
 import { useAuth } from "./auth";
 import { usePresence } from "./usePresence";
@@ -28,6 +35,17 @@ export type YouTubeStatus =
   /** Chaîne connue, mais accès expiré (ou page rechargée) : un clic pour reprendre. */
   | "expired"
   | "connected";
+
+/** Un lien collé est-il une vidéo de la chaîne connectée ? (étape 6.3) */
+export type Ownership =
+  /** Aucune chaîne connectée (ou fonction non configurée) : parcours habituel. */
+  | { kind: "none" }
+  /** Chaîne connue mais accès expiré : « Reprendre l'accès » pour vérifier. */
+  | { kind: "expired" }
+  | { kind: "own"; video: ChannelVideo }
+  | { kind: "other" }
+  /** Vérification impossible (quota, réseau…) : parcours habituel, avec le message. */
+  | { kind: "error"; message: string };
 
 interface YouTubeContextValue {
   /** La fonction est-elle proposée (identifiant Google configuré) ? */
@@ -47,6 +65,12 @@ interface YouTubeContextValue {
   /** Texte d'erreur pour une erreur de l'API YouTube ou de Google. */
   describeError: (e: unknown) => string;
   openYouTube: () => void;
+  /** Vérifie si la vidéo d'un lien vient de la chaîne connectée (1 unité de quota). */
+  checkOwnership: (videoId: string, signal?: AbortSignal) => Promise<Ownership>;
+  /** Vidéos choisies dans « Ma chaîne YouTube » › Analyser, en attente dans la barre d'import. */
+  queued: ChannelVideo[];
+  queueVideo: (video: ChannelVideo) => void;
+  clearQueued: () => void;
 }
 
 const YouTubeContext = createContext<YouTubeContextValue | null>(null);
@@ -134,7 +158,9 @@ export function YouTubeProvider({ children }: { children: ReactNode }) {
       setStatus("connected");
       return true;
     } catch (e) {
-      console.error(e);
+      // Fenêtre fermée ou accès refusé : choix de l'utilisateur, pas une panne.
+      if (e instanceof GoogleAuthError && (e.kind === "closed" || e.kind === "denied")) console.warn(e.message);
+      else console.error(e);
       setError(youtubeErrorMessage(e));
       setStatus(known ? "expired" : "disconnected");
       return false;
@@ -146,6 +172,35 @@ export function YouTubeProvider({ children }: { children: ReactNode }) {
     forget();
     if (token) await revokeGoogleAccess(token);
   }, [forget]);
+
+  const checkOwnership = useCallback(
+    async (videoId: string, signal?: AbortSignal): Promise<Ownership> => {
+      if (!youtubeConnectConfigured || !channel) return { kind: "none" };
+      const token = getToken();
+      if (!token) {
+        markExpired();
+        return { kind: "expired" };
+      }
+      try {
+        return await fetchOwnership(token, channel.id, videoId, signal);
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        if (e instanceof YouTubeApiError && e.kind === "unauthorized") {
+          markExpired();
+          return { kind: "expired" };
+        }
+        console.error(e);
+        return { kind: "error", message: youtubeErrorMessage(e) };
+      }
+    },
+    [channel, getToken, markExpired],
+  );
+
+  const [queued, setQueued] = useState<ChannelVideo[]>([]);
+  const queueVideo = useCallback((video: ChannelVideo) => {
+    setQueued((list) => (list.some((v) => v.id === video.id) ? list : [...list, video]));
+  }, []);
+  const clearQueued = useCallback(() => setQueued([]), []);
 
   const openYouTube = useCallback(() => setDialogOpen(true), []);
   const closeDialog = useCallback(() => setDialogOpen(false), []);
@@ -162,8 +217,12 @@ export function YouTubeProvider({ children }: { children: ReactNode }) {
       markExpired,
       describeError: youtubeErrorMessage,
       openYouTube,
+      checkOwnership,
+      queued,
+      queueVideo,
+      clearQueued,
     }),
-    [status, channel, error, connect, disconnect, getToken, markExpired, openYouTube],
+    [status, channel, error, connect, disconnect, getToken, markExpired, openYouTube, checkOwnership, queued, queueVideo, clearQueued],
   );
 
   return (

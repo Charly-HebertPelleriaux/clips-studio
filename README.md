@@ -36,7 +36,10 @@ Pas encore disponible : sous-titres, IA, comptes, paiement.
   PUBLIQUE, dans `.env.local`). Le code secret du client Google n'est jamais utilisé.
 - Code : `src/lib/youtube-account.ts` (API YouTube), `src/lib/google-identity.ts` (fenêtre de Google),
   `src/state/youtube.tsx`, `src/components/youtube/YouTubeDialog.tsx`.
-- « Analyser » depuis la liste arrive à l'étape 6.4 (sous-titres).
+- Étape 6.3 : un lien collé est vérifié avec la chaîne connectée (videos.list, 1 unité de quota) ;
+  une vidéo de la chaîne est marquée « Votre vidéo » (même privée). Accès expiré : « Reprendre l'accès »
+  sous le lien. « Ajouter » dans la liste des vidéos place la vidéo dans la barre d'import.
+- L'analyse par les sous-titres arrive à l'étape 6.4.
 
 ## Lancer le projet (Git Bash)
 

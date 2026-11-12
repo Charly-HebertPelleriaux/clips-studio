@@ -10,6 +10,7 @@ import {
   apiErrorKind,
   parseChannel,
   parseIsoDuration,
+  parseOwnership,
   parsePlaylistPage,
   parseVideos,
   YouTubeApiError,
@@ -130,4 +131,28 @@ test("messages affichés, en français et en anglais", () => {
   } finally {
     setUiLanguage("fr");
   }
+});
+
+test("lien collé : vidéo de la chaîne connectée ou d'une autre chaîne", () => {
+  const item = (channelId: string) => ({
+    items: [
+      {
+        id: "aaaaaaaaaaa",
+        snippet: { channelId, title: "Ma vidéo privée", publishedAt: "2026-11-01T10:00:00Z", thumbnails: {} },
+        contentDetails: { duration: "PT27M48S" },
+        status: { privacyStatus: "private" },
+      },
+    ],
+  });
+  const own = parseOwnership(item("UC123"), "UC123", "aaaaaaaaaaa");
+  assert.equal(own.kind, "own");
+  if (own.kind === "own") {
+    assert.equal(own.video.title, "Ma vidéo privée");
+    assert.equal(own.video.duration, 1668);
+    assert.equal(own.video.privacy, "private");
+  }
+  assert.deepEqual(parseOwnership(item("UCautre"), "UC123", "aaaaaaaaaaa"), { kind: "other" });
+  // Vidéo privée d'une autre chaîne ou supprimée : absente de la réponse.
+  assert.deepEqual(parseOwnership({ items: [] }, "UC123", "aaaaaaaaaaa"), { kind: "other" });
+  assert.deepEqual(parseOwnership(item("UC123"), "UC123", "bbbbbbbbbbb"), { kind: "other" });
 });
