@@ -1,8 +1,10 @@
 "use client";
 
 /**
- * Montage automatique dans l'éditeur : lancer le moteur, voir chaque plan (composition, durée,
- * raison du choix) et le modifier à la main. Calcul fait sur l'ordinateur, sans coût.
+ * Montage intelligent dans l'éditeur : la liste des scènes du clip (étape 1 : une scène à chaque
+ * changement de l'image), chacune avec son cadrage (étape 2 : recalculé pour elle seule), la
+ * raison du choix, et le choix à la main pour cette scène seulement. C'est le seul endroit où l'on
+ * change le cadrage (la timeline montre les scènes, sans menu). Calcul fait sur l'ordinateur, sans coût.
  */
 import { useEffect, useRef, useState } from "react";
 import { button, fieldLabel } from "@/components/ui/button";
@@ -13,6 +15,7 @@ import { autoMontage } from "@/lib/montage/engine";
 import { camOf, withSegmentMode } from "@/lib/montage/geometry";
 import { KIND_LABELS, MODE_LABELS } from "@/lib/montage/labels";
 import { formatTime } from "@/lib/time";
+import { sourceToOutput } from "@/lib/tighten";
 import type { VideoInfo } from "@/lib/video/probe";
 import { useProject } from "@/state/project";
 import { useTranscript } from "@/state/transcript";
@@ -54,7 +57,6 @@ export default function MontagePanel({
       const done = transcript.status === "done" ? transcript.transcript : null;
       const r = await autoMontage(source.file, clip.start, clip.end, {
         loudness: done?.loudness,
-        words: done?.words,
         fresh,
         signal: ctrl.signal,
         onProgress: perPercent((progress) => setStatus({ kind: "running", progress })),
@@ -84,7 +86,7 @@ export default function MontagePanel({
         <p className={fieldLabel}>{t.studio.montage}</p>
         {c && (
           <span className="text-xs text-subtle">
-            {KIND_LABELS[c.kind]} · {t.studio.shots(c.segments.length)}
+            {KIND_LABELS[c.kind]} · {t.studio.scenes(c.segments.length)}
           </span>
         )}
       </div>
@@ -92,20 +94,22 @@ export default function MontagePanel({
       {c ? (
         <ol aria-label={t.studio.montageShots} className="space-y-1.5">
           {c.segments.map((s, i) => {
-            const here = time >= s.start && time < s.end;
+            const here = time >= s.start && (time < s.end || i === c.segments.length - 1);
             return (
               <li
                 key={`${s.start}-${i}`}
                 className={`rounded-xl border px-2.5 py-1.5 transition-colors ${here ? "border-accent/60 bg-accent/[0.06]" : "border-line"}`}
               >
                 <div className="flex items-center gap-2">
+                  {/* Temps du clip (comme la timeline : 0:00 = début du clip, passages retirés exclus). */}
                   <button
                     type="button"
                     onClick={() => onSeek(s.start)}
                     title={t.studio.goToShot}
-                    className="w-[5.5rem] shrink-0 text-left text-xs tabular-nums text-muted hover:text-fg"
+                    className="w-[6.5rem] shrink-0 text-left text-xs tabular-nums text-muted hover:text-fg"
                   >
-                    {formatTime(s.start, false)} – {formatTime(s.end, false)}
+                    {c.segments.length > 1 && <span className="block text-[11px] font-semibold text-fg">{t.studio.sceneN(i + 1)}</span>}
+                    {formatTime(sourceToOutput(clip, s.start), false)} – {formatTime(sourceToOutput(clip, s.end), false)}
                   </button>
                   <select
                     value={s.mode}

@@ -110,7 +110,7 @@ export default function ResultsBoard() {
       if (known) return known;
       if (!source) return Promise.resolve(null);
       setMontages((s) => ({ ...s, [key]: { status: "running" } }));
-      const job = autoMontage(source.file, m.start, m.end, { loudness: done?.loudness, words: done?.words })
+      const job = autoMontage(source.file, m.start, m.end, { loudness: done?.loudness })
         .then((r) => {
           setMontages((s) => ({ ...s, [key]: { status: "done", composition: r.composition, plans: r.composition.segments.length } }));
           return r.composition;

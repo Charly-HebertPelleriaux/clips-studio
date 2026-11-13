@@ -1,10 +1,22 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { iconButton } from "@/components/ui/button";
-import { IconClose, IconFilm, IconFolder, IconPlay, IconPlus, IconSpinner } from "@/components/ui/icons";
-import { section } from "@/i18n";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
+import { button, iconButton } from "@/components/ui/button";
+import { IconClose, IconCloud, IconFilm, IconFolder, IconLink, IconPlay, IconPlus, IconSpinner } from "@/components/ui/icons";
+import { section, t } from "@/i18n";
+import {
+  CLOUD_PROVIDERS,
+  CloudError,
+  isAbort,
+  isCloudReady,
+  looksLikeMegaLink,
+  megaItemFromLink,
+  missingSettings,
+  pickFromCloud,
+  type CloudItem,
+  type CloudProviderId,
+} from "@/lib/cloud";
 import {
   canPickDirectory,
   canPickFiles,
@@ -40,11 +52,28 @@ const c = {
 
 type Notice = { kind: "info" | "error"; text: string };
 
+/** Import depuis un drive en cours : choix (ou connexion) dans le service, puis téléchargement. */
+type CloudState =
+  | { phase: "open" | "signin"; service: string }
+  | { phase: "download"; service: string; name?: string; index: number; count: number; received: number; total?: number };
+
+/**
+ * Drives proposés dans le menu « + ». En développement, ceux qui ne sont pas encore configurés
+ * apparaissent aussi (« À configurer ») ; sur le site publié, ils sont masqués.
+ */
+const SHOW_UNCONFIGURED = process.env.NODE_ENV !== "production";
+const MENU_PROVIDERS = CLOUD_PROVIDERS.filter((p) => SHOW_UNCONFIGURED || isCloudReady(p.id));
+
+/** Progression lisible : « 42 % » si la taille est connue, sinon « 120 Mo ». */
+function progressText(received: number, total?: number): string {
+  return total ? `${Math.min(99, Math.floor((received / total) * 100))} %` : formatBytes(received);
+}
+
 /**
  * Import des vidéos, au centre de l'accueil : une capsule symétrique, « + » (fichiers, dossier,
- * vidéo de test) collé au bouton principal. Sans vidéo, le bouton ouvre le sélecteur de fichiers ;
- * dès qu'une vidéo est ajoutée, il devient « Analyser ». Glisser-déposer sur toute la zone, et
- * coller un fichier (Ctrl+V), restent possibles.
+ * drives, vidéo de test) collé au bouton principal. Sans vidéo, le bouton ouvre le sélecteur de
+ * fichiers ; dès qu'une vidéo est ajoutée, il devient « Analyser ». Glisser-déposer sur toute la
+ * zone, et coller un fichier ou un lien MEGA (Ctrl+V), restent possibles.
  */
 export default function Composer() {
   const router = useRouter();
@@ -59,6 +88,12 @@ export default function Composer() {
   const [dragOver, setDragOver] = useState(false);
   const [sampleLoading, setSampleLoading] = useState(false);
   const [canPickFolder, setCanPickFolder] = useState(false);
+  const [cloud, setCloud] = useState<CloudState | null>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [link, setLink] = useState("");
+  /** Import depuis un drive en cours (pour l'annuler). */
+  const cloudAbort = useRef<AbortController | null>(null);
+  const linkInput = useRef<HTMLInputElement>(null);
 
   const filesRef = useRef(files);
   filesRef.current = files;
@@ -161,15 +196,137 @@ export default function Composer() {
     }
   };
 
-  // Coller un fichier vidéo (Ctrl+V) n'importe où sur la page, hors champ de saisie.
+  // ---------- Drives (Google Drive, OneDrive, Dropbox, MEGA) ----------
+
+  const startCloud = (state: CloudState) => {
+    cloudAbort.current?.abort();
+    const ctrl = new AbortController();
+    cloudAbort.current = ctrl;
+    setNotice(null);
+    setCloud(state);
+    return ctrl;
+  };
+
+  const endCloud = (ctrl: AbortController) => {
+    if (cloudAbort.current !== ctrl) return;
+    cloudAbort.current = null;
+    setCloud(null);
+    // Le bouton principal redevient utilisable : il devient « Analyser » s'il y a des vidéos.
+    if (filesRef.current.length > 0 && !window.matchMedia("(pointer: coarse)").matches) {
+      requestAnimationFrame(() => mainButton.current?.focus({ preventScroll: true }));
+    }
+  };
+
+  const cloudFailed = (e: unknown, ctrl: AbortController, service: string) => {
+    if (ctrl.signal.aborted || isAbort(e)) setNotice({ kind: "info", text: tx.cloudCancelled });
+    else if (e instanceof CloudError) setNotice({ kind: "error", text: e.message });
+    else {
+      console.error(e);
+      setNotice({ kind: "error", text: t.cloud.unexpected(service) });
+    }
+  };
+
+  /** Télécharge les vidéos choisies l'une après l'autre ; chacune est ajoutée dès qu'elle est prête. */
+  const downloadItems = async (items: CloudItem[], service: string, ctrl: AbortController) => {
+    let already = 0;
+    for (const [index, item] of items.entries()) {
+      if (ctrl.signal.aborted) break;
+      // Même nom et même taille qu'une vidéo déjà ajoutée : inutile de la télécharger.
+      if (item.name && item.size !== undefined && filesRef.current.some((f) => f.name === item.name && f.size === item.size)) {
+        already++;
+        continue;
+      }
+      setCloud({ phase: "download", service, name: item.name, index, count: items.length, received: 0, total: item.size });
+      const file = await item.download(ctrl.signal, (received, total) =>
+        setCloud((c) => (c?.phase === "download" && c.index === index ? { ...c, received, total: total ?? c.total } : c)),
+      );
+      addFiles([file]);
+    }
+    if (already > 0) setNotice({ kind: "info", text: tx.cloudAlreadyAdded(already) });
+  };
+
+  const fromCloud = (id: CloudProviderId) => {
+    const provider = CLOUD_PROVIDERS.find((p) => p.id === id)!;
+    const missing = missingSettings(id);
+    if (missing.length > 0) {
+      setNotice({ kind: "info", text: tx.cloudNotConfigured(provider.label, missing.join(", ")) });
+      return;
+    }
+    if (provider.kind === "link") {
+      setNotice(null);
+      setLinkOpen(true);
+      requestAnimationFrame(() => linkInput.current?.focus());
+      return;
+    }
+    const ctrl = startCloud({ phase: "open", service: provider.label });
+    // Appel immédiat, dans le clic : OneDrive y ouvre sa fenêtre de connexion (sinon bloquée).
+    const picking = pickFromCloud(id as Exclude<CloudProviderId, "mega">, ctrl.signal, () =>
+      setCloud({ phase: "signin", service: provider.label }),
+    );
+    void (async () => {
+      try {
+        const items = await picking;
+        if (items?.length) await downloadItems(items, provider.label, ctrl);
+      } catch (e) {
+        cloudFailed(e, ctrl, provider.label);
+      } finally {
+        endCloud(ctrl);
+      }
+    })();
+  };
+
+  /** Lien MEGA collé dans le champ, ou n'importe où sur la page (Ctrl+V). */
+  const fromMegaLink = (text: string) => {
+    const service = "MEGA";
+    const ctrl = startCloud({ phase: "open", service });
+    void (async () => {
+      try {
+        const item = await megaItemFromLink(text, ctrl.signal);
+        setLinkOpen(false);
+        setLink("");
+        await downloadItems([item], service, ctrl);
+      } catch (e) {
+        cloudFailed(e, ctrl, service);
+      } finally {
+        endCloud(ctrl);
+      }
+    })();
+  };
+
+  const submitLink = (e: FormEvent) => {
+    e.preventDefault();
+    if (link.trim() && !cloud) fromMegaLink(link);
+  };
+
+  const closeLink = () => {
+    setLinkOpen(false);
+    setLink("");
+    if (notice?.kind === "error") setNotice(null);
+    plusButton.current?.focus();
+  };
+
+  // Changement de page pendant un téléchargement : on l'arrête.
+  useEffect(() => () => cloudAbort.current?.abort(), []);
+
+  // Coller un fichier vidéo, ou un lien MEGA (Ctrl+V), n'importe où sur la page, hors champ de saisie.
   const addFilesRef = useRef(addFiles);
   addFilesRef.current = addFiles;
+  const pasteLinkRef = useRef<(text: string) => void>(() => {});
+  pasteLinkRef.current = (text: string) => {
+    if (!running && !cloudAbort.current) fromMegaLink(text);
+  };
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       const el = document.activeElement;
       if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement | null)?.isContentEditable) return;
       const pasted = Array.from(e.clipboardData?.files ?? []);
-      if (pasted.length === 0) return;
+      if (pasted.length === 0) {
+        const text = e.clipboardData?.getData("text") ?? "";
+        if (!looksLikeMegaLink(text)) return;
+        e.preventDefault();
+        pasteLinkRef.current(text.trim());
+        return;
+      }
       e.preventDefault();
       addFilesRef.current(pasted);
     };
@@ -222,7 +379,7 @@ export default function Composer() {
   // ---------- Analyse ----------
 
   const hasFiles = files.length > 0;
-  const canSubmit = hasFiles && !running && !busy && !sampleLoading;
+  const canSubmit = hasFiles && !running && !busy && !sampleLoading && !cloud;
 
   const submit = async () => {
     if (!canSubmit || submitting.current) return;
@@ -267,7 +424,44 @@ export default function Composer() {
 
   const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
   const hint: Notice | null = notice ?? (busy ? { kind: "info", text: tx.busyExport } : null);
-  const working = running || sampleLoading;
+  const working = running || sampleLoading || cloud !== null;
+
+  /** Texte du bouton principal pendant un import depuis un drive. */
+  const cloudLabel = (s: CloudState) => {
+    if (s.phase !== "download") return tx.cloudConnecting(s.service);
+    const progress = progressText(s.received, s.total);
+    return s.count > 1 ? tx.cloudDownloadingCount(s.index + 1, s.count, progress) : tx.cloudDownloading(progress);
+  };
+  /** Ligne sous la capsule pendant un import depuis un drive. */
+  const cloudStatus = (s: CloudState) =>
+    s.phase === "signin"
+      ? tx.cloudSignIn(s.service)
+      : s.phase === "download" && s.name
+        ? tx.cloudFile(s.name, s.service)
+        : s.service;
+
+  const cloudMenuItem = (id: CloudProviderId, label: string, isLink: boolean) => {
+    const ready = isCloudReady(id);
+    const sub = !ready ? tx.cloudToConfigure : isLink ? tx.megaHint : "";
+    return (
+      <button
+        key={id}
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          setMenuOpen(false);
+          fromCloud(id);
+        }}
+        className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-1.5 text-left outline-none transition-colors ${c.menuItem}`}
+      >
+        <span className="grid h-7 w-9 shrink-0 place-items-center rounded-lg border border-line bg-raised text-muted">
+          {isLink ? <IconLink className="h-4 w-4" /> : <IconCloud className="h-4 w-4" />}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-fg">{label}</span>
+        {sub && <span className={`shrink-0 text-xs ${ready ? c.dim : "text-warning"}`}>{sub}</span>}
+      </button>
+    );
+  };
 
   const menuItem = (icon: ReactNode, label: string, sub: string, onClick: () => void) => (
     <button
@@ -313,7 +507,7 @@ export default function Composer() {
             title={tx.add}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            disabled={running}
+            disabled={running || cloud !== null}
             onClick={() => setMenuOpen((o) => !o)}
             className={`grid h-12 w-12 place-items-center rounded-full border transition-[background-color,border-color,transform] active:scale-95 disabled:opacity-40 ${c.plus}`}
           >
@@ -330,6 +524,17 @@ export default function Composer() {
               {menuItem(<IconFilm className="h-5 w-5" />, tx.addFiles, tx.addFilesHint, () => void chooseFiles())}
               {canPickFolder && menuItem(<IconFolder />, tx.addFolder, tx.addFolderHint, () => void chooseFolder())}
               {menuItem(<IconPlay />, tx.addSample, tx.addSampleHint, () => void addSample())}
+              {MENU_PROVIDERS.length > 0 && (
+                <>
+                  <div role="separator" className="mx-2 my-1.5 h-px bg-line" />
+                  <div role="group" aria-label={tx.fromCloud}>
+                    <p aria-hidden="true" className={`px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] ${c.dim}`}>
+                      {tx.fromCloud}
+                    </p>
+                    {MENU_PROVIDERS.map((p) => cloudMenuItem(p.id, p.label, p.kind === "link"))}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -349,6 +554,11 @@ export default function Composer() {
               <IconSpinner />
               {tx.analyzing(progress.done, progress.total)}
             </>
+          ) : cloud ? (
+            <>
+              <IconSpinner />
+              <span className="tabular-nums">{cloudLabel(cloud)}</span>
+            </>
           ) : sampleLoading ? (
             <>
               <IconSpinner />
@@ -365,9 +575,57 @@ export default function Composer() {
         </button>
       </div>
 
-      <p className={`mt-3 text-center text-[12.5px] ${c.dim}`}>
-        {hasFiles ? `${tx.videoCount(files.length)} · ${formatBytes(totalBytes)}` : tx.dropHint}
-      </p>
+      {cloud ? (
+        <p role="status" className={`mt-3 flex max-w-md items-center justify-center gap-2 text-center text-[12.5px] ${c.dim}`}>
+          <span className="min-w-0 truncate">{cloudStatus(cloud)}</span>
+          <button
+            type="button"
+            onClick={() => cloudAbort.current?.abort()}
+            className="shrink-0 font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
+          >
+            {tx.cloudCancel}
+          </button>
+        </p>
+      ) : (
+        <p className={`mt-3 text-center text-[12.5px] ${c.dim}`}>
+          {hasFiles ? `${tx.videoCount(files.length)} · ${formatBytes(totalBytes)}` : tx.dropHint}
+        </p>
+      )}
+
+      {linkOpen && (
+        <form
+          onSubmit={submitLink}
+          className={`mt-3 flex w-full max-w-md items-center gap-1.5 rounded-full border py-1 pl-3.5 pr-1 animate-pop-in ${c.capsule}`}
+        >
+          <IconLink className="h-4 w-4 shrink-0 text-muted" />
+          <input
+            ref={linkInput}
+            type="text"
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && closeLink()}
+            disabled={cloud !== null}
+            aria-label={tx.megaLabel}
+            placeholder={tx.megaPlaceholder}
+            className="h-9 min-w-0 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-subtle disabled:opacity-60"
+          />
+          <button type="submit" disabled={!link.trim() || cloud !== null} className={button("primary", "md")}>
+            {tx.megaImport}
+          </button>
+          <button
+            type="button"
+            aria-label={tx.megaClose}
+            title={tx.megaClose}
+            onClick={closeLink}
+            className={iconButton("md", "rounded-full")}
+          >
+            <IconClose className="h-4 w-4" />
+          </button>
+        </form>
+      )}
 
       {hasFiles && (
         <ul aria-label={tx.added} className="mt-3 flex max-h-48 w-full flex-wrap justify-center gap-2 overflow-y-auto">

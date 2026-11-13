@@ -1,16 +1,23 @@
 /**
- * Analyse du contenu d'un extrait, à partir d'observations d'images (visages, mouvement, coupes)
- * et du volume de la voix. Calcul pur (tests/montage.test.ts) : la lecture de la vidéo est
- * dans ./observe.ts.
+ * Analyse du contenu d'un extrait, à partir d'observations d'images (visages, mouvement,
+ * empreinte de l'image) et du volume de la voix. Calcul pur (tests/montage.test.ts) : la lecture
+ * de la vidéo est dans ./observe.ts.
  *
- * Ce qui est MESURÉ : position et taille des visages, mouvement par zone, changements de plan,
- * pics de voix. Ce qui est DÉDUIT (règles explicites, réglables) : nature de la vidéo, webcam
- * incrustée, sujet principal, intensité des réactions.
+ * Montage intelligent en deux étapes :
+ * 1. ici : découpage de l'extrait en SCÈNES (coupures de l'image : ./scenes.ts ; puis ce que
+ *    montre chaque scène : webcam incrustée, écran seul, streamer en plein écran) ;
+ * 2. ./decide.ts : le cadrage de chaque scène, recalculé pour elle seule.
+ *
+ * Ce qui est MESURÉ : position et taille des visages, mouvement par zone, empreinte de l'image,
+ * pics de voix. Ce qui est DÉDUIT (règles explicites, réglables) : scènes, nature de la vidéo,
+ * webcam incrustée, sujet principal, intensité des réactions.
  */
 import { followSubject, type FaceBox } from "../ai/faces";
 import type { ContentKind, LiveSceneKind, Rect } from "../edit-plan";
 import type { Loudness } from "../video/loudness";
+import { edgesOver, type EdgeFrames } from "./edges";
 import { clampRect } from "./geometry";
+import { findCuts } from "./scenes";
 
 /** Grille de mesure du mouvement. */
 export const GRID_COLS = 8;
@@ -25,6 +32,11 @@ export interface Observation {
   /** Différence moyenne avec l'image précédente (0 à 1) : forte = changement de plan. */
   diff: number;
   /**
+   * Empreinte de l'image (couleurs par zone et répartition des couleurs : scenes.ts) : sert à
+   * trouver les changements de scène. Absente des observations simulées : on se fie à `diff`.
+   */
+  sig?: ArrayLike<number>;
+  /**
    * Détails par case (contours, textes, objets), même immobiles (0 à 1) : la « densité
    * d'information » de l'image. Absent des observations simulées : on se fie alors au mouvement.
    */
@@ -34,8 +46,6 @@ export interface Observation {
 export const ANALYSIS = {
   minFaceScore: 0.6,
   minFaceHeight: 0.04,
-  /** Au-delà, la différence entre deux images signe un changement de plan. */
-  sceneCutDiff: 0.28,
   /**
    * Webcam incrustée : un visage au même endroit, vers un bord de l'image, une bonne partie du
    * temps. Deux degrés de preuve :
@@ -119,14 +129,18 @@ export interface Moment {
   /** Live : visage du streamer non repéré sur cette image, gardé d'une image voisine (ou supposé). */
   subjectHeld?: boolean;
   /**
-   * Live avec webcam : ce que montre l'image à cet instant (voir liveScenes) :
+   * Live avec webcam : ce que montre la scène de cet instant (voir analyze) :
    * - overlay : la webcam incrustée et l'écran (cas habituel) ;
    * - screen : l'écran seul (le streamer a retiré sa webcam pour montrer son écran) ;
    * - camera : le streamer en plein écran (on ne voit que lui).
    */
   scene?: LiveScene;
+  /** Live : webcam de la scène de cet instant (null : pas de webcam dans cette scène). */
+  cam?: Rect | null;
+  /** Numéro de la scène de cet instant (Traits.scenes). */
+  sceneIndex?: number;
   activity: Activity;
-  /** Changement de plan juste avant cet instant. */
+  /** Coupure de l'image juste avant cet instant (début d'un plan). */
   cut: boolean;
   /** Intensité de réaction estimée (0 à 1) : voix qui monte, visage qui bouge. */
   reaction: number;
@@ -138,11 +152,13 @@ export interface Traits {
   kind: ContentKind;
   srcW: number;
   srcH: number;
-  /** Webcam incrustée (live) : zone de la webcam. */
+  /** Webcam incrustée (live) : zone de la webcam (celle de la scène principale). */
   cam: Rect | null;
   /** Part des instants avec au moins un visage. */
   faceCoverage: number;
   moments: Moment[];
+  /** Étape 1 : scènes de l'extrait, dans l'ordre, sans trou (vide sans observation). */
+  scenes: SceneSpan[];
 }
 
 const median = (values: number[]) => {
@@ -448,210 +464,478 @@ function voicePeak(loudness: Loudness | undefined, t: number, typical: number): 
 
 export type LiveScene = LiveSceneKind;
 
-/** Réglages du repérage des changements de scène d'un live (hypothèses explicites). */
+/**
+ * Réglages du découpage en scènes (hypothèses explicites, réglables). Les coupures de l'image
+ * sont trouvées par ./scenes.ts ; ici on regroupe les plans en scènes selon ce qu'ils montrent.
+ */
 export const SCENES = {
-  /** Écran seul : au moins ce temps sans visage dans la webcam, entre deux changements de plan. */
-  screenMinSeconds: 2.5,
-  /** Plein écran du streamer : au moins ce temps. */
-  cameraMinSeconds: 1,
+  /** Images de transition (fondu, animation) : un plan plus court que ça rejoint le suivant. */
+  transitionSeconds: 0.7,
+  /** Une scène plus courte rejoint sa voisine (pas de bascule éclair). */
+  minSeconds: 2,
+  /** Webcam cherchée dans un plan seul (elle a pu changer de place) : plan d'au moins tant de secondes. */
+  ownCamSeconds: 2,
   /**
-   * Visage « gros » pour le plein écran : part de la hauteur de l'image, et rapport à son visage
-   * dans la webcam. Un streamer assis à son bureau, filmé en plein écran : visage de 12 à 35 %.
+   * Visage « gros » (streamer en plein écran) : part de la hauteur de l'image, et rapport à son
+   * visage dans la webcam. Un streamer assis à son bureau, filmé en plein écran : visage de 12 à 35 %.
    */
   cameraFace: 0.12,
   cameraFaceRatio: 1.4,
-  /**
-   * Une scène est jugée sur l'ensemble de ses images (le repérage des visages rate souvent une
-   * image sur deux) : plein écran si le gros visage est vu sur au moins cette part des images, et
-   * plus souvent que le visage de la webcam ; écran seul si le visage de la webcam est vu sur
-   * au plus `screenCamShare` des images.
-   */
+  /** Plein écran : gros visage sur au moins cette part des images du plan (le repérage en rate souvent). */
   cameraShare: 0.25,
-  screenCamShare: 0.15,
+  /** Webcam visible dans un plan : visage de la webcam sur plus de cette part de ses images. */
+  camShare: 0.15,
   /** Écran seul : gros visage presque jamais vu (sinon c'est un plein écran mal repéré). */
   screenBigShare: 0.1,
+  /** Écran seul : au moins ce temps, entre deux coupures nettes. */
+  screenMinSeconds: 2.5,
+  /** Plein écran : au moins ce temps. */
+  cameraMinSeconds: 1,
   /**
-   * Webcam « absente » : visage de la webcam vu sur au plus `screenCamShare` des images dans
-   * ± `fadeWindow` s. Plein écran arrivé sans coupure nette (fondu lent) : accepté s'il dure au
-   * moins `fadeMinSeconds`.
+   * Passage en plein écran sans coupure (fondu lent) : chaque image est jugée sur ± fadeWindow s ;
+   * le plan est coupé en deux si chaque partie dure au moins fadeMinSeconds.
    */
   fadeWindow: 1.5,
   fadeMinSeconds: 3,
-  /** Une scène plus courte rejoint sa voisine (pas de bascule éclair). */
-  minSeconds: 2,
-  /** Un changement de scène se recale sur un changement de plan proche (secondes). */
-  snapToCut: 0.8,
-  /** Images de transition (fondu, animation) : un plan plus court que ça rejoint le suivant. */
-  transitionSeconds: 0.7,
-  /**
-   * Bascule de scène vue dans l'image : un pic de différence avec l'image précédente, nettement
-   * au-dessus du mouvement habituel autour (`spike` fois la médiane des images voisines, et au
-   * moins `minDiff`). Sur toute l'image (changement de scène complet) ou seulement dans la zone de
-   * la webcam (incrustation retirée ou remise pendant que le jeu continue). Mesuré sur de vraies
-   * vidéos : mouvement habituel 0,01 à 0,04 ; bascules 0,10 à 0,26.
-   */
-  spike: 3,
-  minDiff: 0.07,
-  /** Images voisines comparées, de chaque côté (à 3 images/s : 1,5 s). */
-  spikeWindow: 4,
 };
 
-/** Indices des images qui sont un pic franc de `values` par rapport à leurs voisines. */
-export function spikes(values: readonly number[]): boolean[] {
-  return values.map((v, i) => {
-    if (i === 0 || v < SCENES.minDiff) return false;
-    const around = values
-      .slice(Math.max(0, i - SCENES.spikeWindow), i + SCENES.spikeWindow + 1)
-      .filter((_, k) => k !== Math.min(i, SCENES.spikeWindow))
-      .sort((a, b) => a - b);
-    const med = around.length ? around[Math.floor(around.length / 2)] : 0;
-    return v >= SCENES.spike * Math.max(med, 0.005);
-  });
+/**
+ * Une scène de l'extrait (résultat de l'étape 1) : une période où l'image montre la même chose
+ * (même disposition), entre deux changements de scène.
+ */
+export interface SceneSpan {
+  /** Images de la scène (indices des observations, bornes comprises). */
+  from: number;
+  to: number;
+  /** Début et fin, en secondes de la vidéo source (la fin = le début de la scène suivante). */
+  start: number;
+  end: number;
+  /** Commence sur une coupure de l'image (sinon : début de l'extrait, ou fondu lent). */
+  cut: boolean;
+  /** Force de la coupure du début (0 à 1). */
+  change: number;
+  /** Live : ce que montre la scène (webcam incrustée, écran seul, streamer en plein écran). */
+  kind?: LiveScene;
+  /** Live : zone de la webcam dans cette scène (elle peut changer de place d'une scène à l'autre). */
+  cam?: Rect | null;
 }
 
-export interface SceneFrame {
+/** Coupure trouvée : première image de la nouvelle scène et instant exact (secondes). */
+export interface FoundCut {
+  index: number;
   t: number;
-  /** Visage du streamer vu dans sa webcam. */
-  camFace: boolean;
-  /** Gros visage (streamer en plein écran), où qu'il soit. */
-  bigFace: boolean;
-  /** Changement de plan (bascule de scène dans le logiciel du streamer). */
+  change?: number;
+}
+
+export interface AnalyzeExtras {
+  /** Coupures déjà trouvées, à l'instant exact (moteur : relecture image par image). Sinon : findCuts. */
+  cuts?: FoundCut[];
+  /** Luminance de chaque image : contours d'une seule scène (webcam qui change de place). */
+  edgeFrames?: EdgeFrames;
+}
+
+const insideRect = (f: { cx: number; cy: number }, r: Rect) => f.cx >= r.x && f.cx <= r.x + r.w && f.cy >= r.y && f.cy <= r.y + r.h;
+function iou(a: Rect, b: Rect): number {
+  const w = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const h = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const inter = w * h;
+  return inter / Math.max(1e-9, a.w * a.h + b.w * b.h - inter);
+}
+/** Même webcam (même zone, à peu près) ? */
+const sameCam = (a: Rect | null | undefined, b: Rect | null | undefined, min = 0.5) => (!a && !b) || (!!a && !!b && iou(a, b) >= min);
+
+/** Plan : images entre deux coupures. */
+interface Shot {
+  from: number;
+  to: number;
+  /** Commence sur une coupure de l'image. */
   cut: boolean;
+  change: number;
+  start: number;
 }
 
 /**
- * Scène de chaque instant d'un live avec webcam (moteur 10).
- * 1. L'extrait est découpé en plans aux changements d'image (`cut`) ; les images de transition
- *    (fondu, animation) rejoignent le plan suivant.
- * 2. Chaque période où la webcam n'est plus vue (sur ± 1,5 s, sans franchir une coupure) est
- *    mise à part comme une scène, et jugée sur l'ensemble de ses images, pas image par image :
- *    un visage raté une image sur deux ou un mouvement brusque ne la découpe plus.
- *    - gros visage assez souvent → `camera` (streamer en plein écran), même arrivé en fondu lent ;
- *    - sinon, assez longue et entourée de coupures nettes → `screen` (écran seul) ;
- *    - sinon → `overlay` (un streamer qui regarde ailleurs, sans coupure, ne change rien).
- *    Écran seul puis plein écran sans retour de la webcam : chaque plan net à part.
- * 3. Scène trop courte : elle rejoint sa voisine ; chaque changement se cale sur la coupure.
- * Calcul pur (tests/montage.test.ts).
+ * Analyse complète d'un extrait.
+ *
+ * ÉTAPE 1 — découpage en scènes :
+ * 1. l'image est coupée en plans à chaque changement franc (coupure ou fondu court : scenes.ts) ;
+ *    les images de transition (animation, fondu) rejoignent le plan suivant ;
+ * 2. chaque plan est examiné SEUL : la webcam est-elle là (et où : elle peut changer de place),
+ *    le streamer est-il en plein écran (gros visage), ou ne voit-on que l'écran ? Le repérage des
+ *    visages rate souvent une image sur deux : chaque plan est jugé sur l'ensemble de ses images ;
+ *    une suite de plans sans webcam est jugée d'un bloc. Un passage en plein écran par un fondu
+ *    lent (sans coupure) coupe aussi le plan ;
+ * 3. les plans voisins qui montrent la même chose forment une scène (un nouveau sujet du jeu,
+ *    une nouvelle image montrée sous la webcam ne changent pas la scène) ; une scène de moins de
+ *    2 s rejoint sa voisine.
+ * L'ÉTAPE 2 (cadrage de chaque scène) est dans ./decide.ts.
  */
-export function liveScenes(frames: SceneFrame[]): LiveScene[] {
-  const n = frames.length;
-  if (!n) return [];
-  const dt = n > 1 ? (frames[n - 1].t - frames[0].t) / (n - 1) : 0;
-  const spanOf = (from: number, to: number) => frames[to].t - frames[from].t + dt;
+export function analyze(
+  observations: Observation[],
+  srcW: number,
+  srcH: number,
+  loudness?: Loudness,
+  edges?: EdgeMap,
+  extras: AnalyzeExtras = {},
+): Traits {
+  const a = ANALYSIS;
+  const n = observations.length;
+  const valid = (f: FaceBox) => f.score >= a.minFaceScore && f.h >= a.minFaceHeight;
+  const landscape = srcW / srcH >= 0.8;
+  const dt = n > 1 ? (observations[n - 1].t - observations[0].t) / (n - 1) : 1 / 3;
+  const clipEnd = n ? observations[n - 1].t + dt : 0;
 
-  // 1. Plans entre deux changements d'image ; images de transition rattachées au plan suivant.
-  type Shot = { from: number; to: number };
+  // ---------- Étape 1.1 : plans, entre deux coupures de l'image ----------
+  const found: FoundCut[] =
+    extras.cuts ?? findCuts(observations).map((c) => ({ index: c.index, t: observations[c.index].t, change: c.change }));
+  const cutAt = new Map(found.filter((c) => c.index > 0 && c.index < n).map((c) => [c.index, c]));
   let shots: Shot[] = [];
-  frames.forEach((f, i) => {
+  for (let i = 0; i < n; i++) {
+    const c = cutAt.get(i);
     const last = shots[shots.length - 1];
-    if (last && !(f.cut && i > 0)) last.to = i;
-    else shots.push({ from: i, to: i });
-  });
-  shots = shots.reduce<Shot[]>((out, s, k) => {
-    const prev = out[out.length - 1];
-    // Plan de transition (fondu, animation) : il rejoint le suivant (ou le précédent en fin d'extrait).
-    if (prev && spanOf(prev.from, prev.to) < SCENES.transitionSeconds) {
-      prev.to = s.to;
-      return out;
-    }
-    if (k === shots.length - 1 && prev && spanOf(s.from, s.to) < SCENES.transitionSeconds) {
-      prev.to = s.to;
-      return out;
-    }
-    out.push({ ...s });
-    return out;
-  }, []);
-
-  const shotOf: number[] = new Array(n);
-  shots.forEach((s, k) => {
-    for (let i = s.from; i <= s.to; i++) shotOf[i] = k;
-  });
-
-  // 2. Webcam absente : visage de la webcam vu sur au plus `screenCamShare` des images autour
-  //    (± fadeWindow s, sans franchir un changement de plan : la bascule reste nette).
-  const absent = frames.map((f, i) => {
-    let cam = 0;
-    let count = 0;
-    for (let j = i; j >= 0 && shotOf[j] === shotOf[i] && f.t - frames[j].t <= SCENES.fadeWindow; j--, count++) if (frames[j].camFace) cam++;
-    for (let j = i + 1; j < n && shotOf[j] === shotOf[i] && frames[j].t - f.t <= SCENES.fadeWindow; j++, count++) if (frames[j].camFace) cam++;
-    return cam / count <= SCENES.screenCamShare;
-  });
-
-  // 3. Chaque période sans webcam est une scène à part, jugée sur l'ensemble de ses images (le
-  //    repérage des visages rate souvent une image sur deux, des mouvements brusques créent de
-  //    fausses coupures : ni l'un ni l'autre ne la découpe).
-  const labels: LiveScene[] = new Array(n).fill("overlay");
-  const share = (from: number, to: number, key: "bigFace" | "camFace") => {
-    let c = 0;
-    for (let i = from; i <= to; i++) if (frames[i][key]) c++;
-    return c / (to - from + 1);
-  };
-  for (let i = 0; i < n; ) {
-    if (!absent[i]) {
-      i++;
+    if (last && !c) last.to = i;
+    else shots.push({ from: i, to: i, cut: Boolean(c), change: c?.change ?? 1, start: c ? Math.min(Math.max(c.t, observations[i - 1].t), observations[i].t) : observations[i].t });
+  }
+  const startOf = (s: { from: number; start: number }) => s.start;
+  const endOf = (list: { start: number }[], k: number) => (k + 1 < list.length ? list[k + 1].start : clipEnd);
+  // Images de transition : un plan très court rejoint le suivant (le dernier rejoint le précédent).
+  for (let k = 0; k < shots.length && shots.length > 1; ) {
+    if (endOf(shots, k) - startOf(shots[k]) >= SCENES.transitionSeconds) {
+      k++;
       continue;
     }
-    let j = i;
-    while (j + 1 < n && absent[j + 1]) j++;
-    const span = spanOf(i, j);
-    const big = share(i, j, "bigFace");
-    // Bascule franche : changement de plan (ou début / fin de l'extrait) aux deux bouts.
-    const sharpStart = i === 0 || shotOf[i] !== shotOf[i - 1];
-    const sharpEnd = j === n - 1 || shotOf[j] !== shotOf[j + 1];
-    const sharp = sharpStart && sharpEnd && shots.length > 1;
-    let verdict: LiveScene = "overlay";
-    if (big >= SCENES.cameraShare && span >= SCENES.cameraMinSeconds && (sharpStart || sharpEnd || span >= SCENES.fadeMinSeconds))
-      verdict = "camera";
-    else if (big <= SCENES.screenBigShare && sharp && span >= SCENES.screenMinSeconds) verdict = "screen";
-    else if (sharp && span >= SCENES.screenMinSeconds) verdict = big >= SCENES.screenBigShare * 2 ? "camera" : "screen";
-    for (let q = i; q <= j; q++) labels[q] = verdict;
-    // Écran seul puis plein écran sans retour de la webcam entre les deux : chaque plan net à part.
-    if (verdict !== "overlay")
-      for (let k = shotOf[i]; k <= shotOf[j]; k++) {
-        const from = Math.max(shots[k].from, i);
-        const to = Math.min(shots[k].to, j);
-        const b = share(from, to, "bigFace");
-        const sharpShot = (from > i || sharpStart) && (to < j || sharpEnd);
-        if (verdict === "camera" && b <= SCENES.screenBigShare && spanOf(from, to) >= SCENES.screenMinSeconds && sharpShot)
-          for (let q = from; q <= to; q++) labels[q] = "screen";
-        if (verdict === "screen" && b >= SCENES.cameraShare * 2 && spanOf(from, to) >= SCENES.minSeconds) for (let q = from; q <= to; q++) labels[q] = "camera";
-      }
-    i = j + 1;
+    if (k + 1 < shots.length) {
+      shots[k + 1] = { ...shots[k + 1], from: shots[k].from, start: shots[k].start, cut: shots[k].cut, change: Math.max(shots[k].change, shots[k + 1].change) };
+    } else shots[k - 1].to = shots[k].to;
+    shots.splice(k, 1);
   }
 
-  // 4. Scènes trop courtes : elles rejoignent la voisine la plus longue.
-  type Run = { scene: LiveScene; from: number; to: number };
-  const runsOf = () => {
-    const runs: Run[] = [];
-    labels.forEach((l, i) => {
-      const last = runs[runs.length - 1];
-      if (last && last.scene === l) last.to = i;
-      else runs.push({ scene: l, from: i, to: i });
-    });
-    return runs;
+  // ---------- Étape 1.2 : ce que montre chaque plan ----------
+  // Webcam de tout l'extrait (référence), puis visages « de webcam » et « gros visages ».
+  let refCam = landscape ? findWebcam(observations, srcW, srcH, edges) : null;
+  const candidate = (f: FaceBox) => f.score >= a.camCandidateScore && f.h >= a.camMinFaceHeight;
+  const faceHeightIn = (cam: Rect, from: number, to: number) => {
+    const zone = camZone(cam);
+    const hs: number[] = [];
+    for (let i = from; i <= to; i++) {
+      const f = observations[i].faces.filter((x) => candidate(x) && insideRect(x, zone)).sort((x, y) => y.score - x.score)[0];
+      if (f) hs.push(f.h);
+    }
+    return median(hs);
   };
-  let runs = runsOf();
+  let bigLimit = Math.max(SCENES.cameraFace, (refCam ? faceHeightIn(refCam, 0, n - 1) : 0) * SCENES.cameraFaceRatio);
+  const camFaceIn = (o: Observation, cam: Rect | null | undefined, maxH = Infinity): FaceBox | null => {
+    if (!cam) return null;
+    const zone = camZone(cam);
+    return o.faces.filter((f) => candidate(f) && f.h < maxH && insideRect(f, zone)).sort((x, y) => y.score - x.score)[0] ?? null;
+  };
+  // Repérage plus tolérant que pour les autres visages : en plein écran, le streamer bouge, se
+  // tourne, l'image est compressée ; le jugement se fait ensuite sur tout le plan.
+  const bigFaceOf = (o: Observation) =>
+    o.faces.filter((f) => f.score >= a.camCandidateScore && f.h >= bigLimit).sort((x, y) => y.h - x.h)[0] ?? null;
+  const spanOf = (from: number, to: number) => observations[to].t - observations[from].t + dt;
+
+  // Webcam d'un plan, cherchée dans ses seules images (elle a pu changer de place, ou n'être là
+  // qu'une partie de l'extrait). Un « webcam » dont le visage est gros est un plein écran.
+  const ownCams = new Map<number, Rect | null>();
+  const ownCamOf = (k: number): Rect | null => {
+    if (ownCams.has(k)) return ownCams.get(k)!;
+    const s = shots[k];
+    let cam: Rect | null = null;
+    if (landscape && spanOf(s.from, s.to) >= SCENES.ownCamSeconds) {
+      const e = extras.edgeFrames ? (edgesOver(extras.edgeFrames, s.from, s.to) ?? undefined) : edges;
+      const c = findWebcam(observations.slice(s.from, s.to + 1), srcW, srcH, e);
+      if (c && faceHeightIn(c, s.from, s.to) < bigLimit) cam = refCam && sameCam(c, refCam, 0.3) ? refCam : c;
+    }
+    ownCams.set(k, cam);
+    return cam;
+  };
+  // Pas de webcam sur tout l'extrait (streamer en plein écran la plupart du temps) : celle du plus
+  // long plan où elle se voit sert de référence.
+  if (landscape && !refCam) {
+    const order = shots.map((_, k) => k).sort((x, y) => spanOf(shots[y].from, shots[y].to) - spanOf(shots[x].from, shots[x].to));
+    for (const k of order) {
+      const c = ownCamOf(k);
+      if (c) {
+        refCam = c;
+        bigLimit = Math.max(SCENES.cameraFace, faceHeightIn(c, shots[k].from, shots[k].to) * SCENES.cameraFaceRatio);
+        ownCams.clear();
+        break;
+      }
+    }
+  }
+
+  const evidence = (from: number, to: number, cam: Rect | null) => {
+    let c = 0;
+    let b = 0;
+    for (let i = from; i <= to; i++) {
+      if (camFaceIn(observations[i], cam, bigLimit)) c++;
+      if (bigFaceOf(observations[i])) b++;
+    }
+    const len = Math.max(1, to - from + 1);
+    return { camShare: c / len, bigShare: b / len };
+  };
+  const camVisible = (e: { camShare: number; bigShare: number }) =>
+    e.camShare > SCENES.camShare && !(e.bigShare >= SCENES.cameraShare && e.bigShare >= e.camShare);
+
+  // Passage en plein écran (ou retour) par un fondu lent, sans coupure : le plan est coupé là où
+  // le visage de la webcam laisse durablement la place à un gros visage.
+  if (refCam) {
+    const split: Shot[] = [];
+    for (const s of shots) {
+      if (spanOf(s.from, s.to) < 2 * SCENES.fadeMinSeconds) {
+        split.push(s);
+        continue;
+      }
+      const labels: ("cam" | "big" | null)[] = [];
+      for (let i = s.from; i <= s.to; i++) {
+        let lo = i;
+        let hi = i;
+        while (lo > s.from && observations[i].t - observations[lo - 1].t <= SCENES.fadeWindow) lo--;
+        while (hi < s.to && observations[hi + 1].t - observations[i].t <= SCENES.fadeWindow) hi++;
+        const e = evidence(lo, hi, refCam);
+        labels.push(e.bigShare >= SCENES.cameraShare && e.bigShare >= e.camShare ? "big" : e.camShare > SCENES.camShare ? "cam" : null);
+      }
+      // Images sans indice : comme la précédente (ou la suivante au début).
+      const firstKnown = labels.find((l) => l !== null) ?? null;
+      let lastLabel = firstKnown;
+      const filled = labels.map((l) => (lastLabel = l ?? lastLabel));
+      type Run = { label: "cam" | "big" | null; from: number; to: number };
+      let runs: Run[] = [];
+      filled.forEach((l, j) => {
+        const last = runs[runs.length - 1];
+        if (last && last.label === l) last.to = s.from + j;
+        else runs.push({ label: l, from: s.from + j, to: s.from + j });
+      });
+      // Parties trop courtes : elles rejoignent la précédente.
+      for (let r = 0; r < runs.length && runs.length > 1; ) {
+        if (spanOf(runs[r].from, runs[r].to) >= SCENES.fadeMinSeconds) {
+          r++;
+          continue;
+        }
+        if (r > 0) runs[r - 1].to = runs[r].to;
+        else runs[1].from = runs[0].from;
+        runs.splice(r, 1);
+        runs = runs.reduce<Run[]>((out, x) => {
+          const last = out[out.length - 1];
+          if (last && last.label === x.label) last.to = x.to;
+          else out.push({ ...x });
+          return out;
+        }, []);
+        r = 0;
+      }
+      if (runs.length <= 1) {
+        split.push(s);
+        continue;
+      }
+      runs.forEach((r, k) =>
+        split.push(k === 0 ? { ...s, to: r.to } : { from: r.from, to: r.to, cut: false, change: 0, start: observations[r.from].t }),
+      );
+    }
+    shots = split;
+  }
+
+  // Chaque plan : webcam visible (et laquelle), sinon « absente ».
+  const shotCam: (Rect | null)[] = [];
+  const visible: boolean[] = shots.map((s, k) => {
+    let e = evidence(s.from, s.to, refCam);
+    let cam = refCam;
+    if (!camVisible(e)) {
+      const own = ownCamOf(k);
+      if (own && !sameCam(own, refCam)) {
+        const e2 = evidence(s.from, s.to, own);
+        if (camVisible(e2)) {
+          e = e2;
+          cam = own;
+        }
+      }
+    }
+    shotCam.push(cam);
+    return camVisible(e);
+  });
+  const live = landscape && Boolean(refCam);
+
+  // Suites de plans sans webcam : jugées d'un bloc (plein écran, écran seul, ou rien ne change :
+  // le streamer regarde ailleurs, sans coupure).
+  const kinds: LiveScene[] = shots.map(() => "overlay");
+  const share = (from: number, to: number) => {
+    let b = 0;
+    for (let i = from; i <= to; i++) if (bigFaceOf(observations[i])) b++;
+    return b / Math.max(1, to - from + 1);
+  };
+  if (live)
+    for (let k = 0; k < shots.length; ) {
+      if (visible[k]) {
+        k++;
+        continue;
+      }
+      let j = k;
+      while (j + 1 < shots.length && !visible[j + 1]) j++;
+      const from = shots[k].from;
+      const to = shots[j].to;
+      const span = spanOf(from, to);
+      const big = share(from, to);
+      const sharpStart = k === 0 || shots[k].cut;
+      const sharpEnd = j === shots.length - 1 || shots[j + 1].cut;
+      const sharp = sharpStart && sharpEnd && shots.length > 1;
+      let verdict: LiveScene = "overlay";
+      if (big >= SCENES.cameraShare && span >= SCENES.cameraMinSeconds && (sharpStart || sharpEnd || span >= SCENES.fadeMinSeconds))
+        verdict = "camera";
+      else if (big <= SCENES.screenBigShare && sharp && span >= SCENES.screenMinSeconds) verdict = "screen";
+      else if (sharp && span >= SCENES.screenMinSeconds) verdict = big >= SCENES.screenBigShare * 2 ? "camera" : "screen";
+      for (let q = k; q <= j; q++) {
+        kinds[q] = verdict;
+        if (verdict === "overlay") continue;
+        // Écran seul puis plein écran sans retour de la webcam : chaque plan net à part.
+        const s = shots[q];
+        const b = share(s.from, s.to);
+        const sharpShot = (q > k || sharpStart) && (q < j || sharpEnd);
+        if (verdict === "camera" && b <= SCENES.screenBigShare && spanOf(s.from, s.to) >= SCENES.screenMinSeconds && sharpShot) kinds[q] = "screen";
+        if (verdict === "screen" && b >= SCENES.cameraShare * 2 && spanOf(s.from, s.to) >= SCENES.minSeconds) kinds[q] = "camera";
+      }
+      // Rien ne change : la webcam du plan voisin reste montrée.
+      if (verdict === "overlay") {
+        const neighbor = shotCam[k - 1] ?? shotCam[j + 1] ?? refCam;
+        for (let q = k; q <= j; q++) shotCam[q] = neighbor;
+      }
+      k = j + 1;
+    }
+
+  // ---------- Étape 1.3 : scènes = plans voisins qui montrent la même chose ----------
+  let spans: SceneSpan[] = shots.map((s, k) => ({
+    from: s.from,
+    to: s.to,
+    start: s.start,
+    end: 0,
+    cut: s.cut,
+    change: s.change,
+    ...(live ? { kind: kinds[k], cam: kinds[k] === "overlay" ? shotCam[k] : null } : {}),
+  }));
+  const same = (x: SceneSpan, y: SceneSpan) => live && x.kind === y.kind && sameCam(x.cam, y.cam);
+  const regroup = () => {
+    spans = spans.reduce<SceneSpan[]>((out, s) => {
+      const last = out[out.length - 1];
+      if (last && same(last, s)) last.to = s.to;
+      else out.push({ ...s });
+      return out;
+    }, []);
+  };
+  regroup();
+  // Scène trop courte : elle rejoint une voisine. Live : la plus longue (elle en prend la
+  // disposition) ; sinon : de l'autre côté de la coupure la moins nette.
   for (;;) {
-    const k = runs.findIndex((r) => spanOf(r.from, r.to) < SCENES.minSeconds);
-    if (k < 0 || runs.length < 2) break;
-    const prev = runs[k - 1];
-    const next = runs[k + 1];
-    const into = !prev ? next : !next ? prev : spanOf(prev.from, prev.to) >= spanOf(next.from, next.to) ? prev : next;
-    for (let i = runs[k].from; i <= runs[k].to; i++) labels[i] = into.scene;
-    runs = runsOf();
+    const k = spans.findIndex((s, i) => endOf(spans, i) - s.start < SCENES.minSeconds - 1e-6);
+    if (k < 0 || spans.length < 2) break;
+    const prev = spans[k - 1];
+    const next = spans[k + 1];
+    const into = !prev
+      ? "next"
+      : !next
+        ? "prev"
+        : live
+          ? endOf(spans, k - 1) - prev.start >= endOf(spans, k + 1) - next.start
+            ? "prev"
+            : "next"
+          : spans[k].change <= next.change
+            ? "prev"
+            : "next";
+    if (into === "prev") prev.to = spans[k].to;
+    else spans[k + 1] = { ...next, from: spans[k].from, start: spans[k].start, cut: spans[k].cut, change: spans[k].change };
+    spans.splice(k, 1);
+    regroup();
   }
-  // Chaque changement se cale sur le changement de plan le plus proche.
-  for (let r = 1; r < runs.length; r++) {
-    const at = runs[r].from;
-    const cuts = frames
-      .map((f, i) => ({ i, d: Math.abs(f.t - frames[at].t) }))
-      .filter(({ i, d }) => frames[i].cut && d <= SCENES.snapToCut && i > runs[r - 1].from && i < runs[r].to);
-    if (!cuts.length) continue;
-    const to = cuts.sort((a, b) => a.d - b.d)[0].i;
-    if (to < at) for (let i = to; i < at; i++) labels[i] = runs[r].scene;
-    else for (let i = at; i < to; i++) labels[i] = runs[r - 1].scene;
-  }
-  return labels;
+  spans.forEach((s, k) => (s.end = endOf(spans, k)));
+
+  // ---------- Ce que l'on voit à chaque instant (sujet, action, réaction) ----------
+  const sceneOf: number[] = new Array(n);
+  spans.forEach((s, k) => {
+    for (let i = s.from; i <= s.to; i++) sceneOf[i] = k;
+  });
+  const followed = followSubject(observations.map((o) => ({ t: o.t, faces: o.faces.filter(valid) })));
+  const typical = loudness
+    ? median(loudness.db.slice(Math.floor((observations[0]?.t ?? 0) / loudness.step), Math.ceil((observations.at(-1)?.t ?? 0) / loudness.step) + 1).filter((v) => v > -55))
+    : 0;
+
+  // Webcam : une image où le repérage rate le streamer ne doit pas faire croire qu'il a disparu :
+  // on garde le visage repéré le plus proche dans la même scène (jusqu'à camHoldSeconds), sinon un
+  // visage supposé au centre de la webcam.
+  const camFaces = observations.map((o, i) => (live ? camFaceIn(o, spans[sceneOf[i]].cam) : null));
+  const assumedIn = (cam: Rect): FaceBox => {
+    const seen = camFaces.filter((f): f is FaceBox => f !== null && insideRect(f, camZone(cam)));
+    return {
+      cx: cam.x + cam.w / 2,
+      cy: cam.y + cam.h * 0.45,
+      h: seen.length ? median(seen.map((f) => f.h)) : cam.h * 0.4,
+      w: seen.length ? median(seen.map((f) => f.w)) : ((cam.h * 0.4 * srcH) / srcW) * 0.8,
+      score: 0,
+    };
+  };
+  const nearestIn = (i: number, pick: (j: number) => FaceBox | null, maxGap = Infinity): FaceBox | null => {
+    let best: FaceBox | null = null;
+    let gap = Infinity;
+    const s = spans[sceneOf[i]];
+    for (let j = s.from; j <= s.to; j++) {
+      const f = pick(j);
+      const d = Math.abs(observations[j].t - observations[i].t);
+      if (f && d <= maxGap && d < gap) {
+        best = f;
+        gap = d;
+      }
+    }
+    return best;
+  };
+
+  let previous: FaceBox | null = null;
+  const moments: Moment[] = observations.map((o, i) => {
+    const faces = o.faces.filter(valid);
+    const span = spans[sceneOf[i]];
+    const scene = live ? span.kind : undefined;
+    const cam = live ? (span.cam ?? null) : undefined;
+    let subject: FaceBox | null;
+    let held = false;
+    if (scene === "screen") {
+      // Écran seul : pas de streamer (on n'en suppose pas).
+      subject = null;
+      held = true;
+    } else if (scene === "camera") {
+      // Plein écran : son gros visage ; raté sur une image → le plus proche dans la même scène.
+      const own = bigFaceOf(o);
+      subject = own ?? nearestIn(i, (j) => bigFaceOf(observations[j])) ?? followed[i];
+      held = !own;
+    } else if (scene === "overlay" && cam) {
+      subject = camFaces[i] ?? nearestIn(i, (j) => camFaces[j], a.camHoldSeconds) ?? assumedIn(cam);
+      held = !camFaces[i];
+    } else subject = followed[i];
+    // Mouvement du visage : seulement entre deux visages réellement repérés.
+    const faceMove =
+      subject && previous && !held ? Math.min(1, (Math.abs(subject.cx - previous.cx) + Math.abs(subject.h - previous.h) * 2) / 0.08) : 0;
+    if (!held) previous = subject ?? previous;
+    const reaction = Math.min(1, 0.75 * voicePeak(loudness, o.t, typical) + 0.25 * faceMove);
+    return {
+      t: o.t,
+      faces,
+      subject,
+      subjectHeld: live ? held : undefined,
+      ...(scene ? { scene } : {}),
+      ...(live ? { cam } : {}),
+      sceneIndex: sceneOf[i],
+      // L'action se cherche hors de la webcam, sauf quand elle n'est plus là (écran seul, plein écran).
+      activity: activityOf(o.motion, scene === "overlay" && cam ? cellsIn(camZone(cam)) : undefined),
+      cut: cutAt.has(i),
+      reaction,
+      motion: o.motion,
+      detail: o.detail,
+    };
+  });
+
+  const count = Math.max(1, moments.length);
+  const faceCoverage = moments.filter((m) => m.faces.length > 0).length / count;
+  const twoFaces = moments.filter((m) => m.faces.filter((f) => f.h >= 0.08).length >= 2).length / count;
+  const largeFaces = moments.filter((m) => m.faces.some((f) => f.h >= a.largeFace)).length / count;
+  const meanEnergy = moments.reduce((s, m) => s + m.activity.energy, 0) / count;
+  const cam = live ? refCam : null;
+  const kind = classify({ srcW, srcH, cam, faceCoverage, twoFaces, largeFaces, meanEnergy });
+  return { kind, srcW, srcH, cam, faceCoverage, moments, scenes: spans };
 }
 
 /** Nature de la vidéo, à partir des mesures (règles explicites). */
@@ -670,158 +954,4 @@ export function classify(ctx: {
   if (ctx.largeFaces >= 0.5) return "interview";
   if (ctx.faceCoverage < 0.15 && ctx.meanEnergy >= ANALYSIS.activeMotion) return "screen";
   return "classic";
-}
-
-/** Analyse complète d'un extrait. */
-export function analyze(
-  observations: Observation[],
-  srcW: number,
-  srcH: number,
-  loudness?: Loudness,
-  edges?: EdgeMap,
-): Traits {
-  const a = ANALYSIS;
-  const valid = (f: FaceBox) => f.score >= a.minFaceScore && f.h >= a.minFaceHeight;
-  const cam = srcW / srcH >= 0.8 ? findWebcam(observations, srcW, srcH, edges) : null;
-  const zone = cam ? camZone(cam) : null;
-  const camCells = zone ? cellsIn(zone) : undefined;
-  const inCam = (f: FaceBox) =>
-    !!zone && f.cx >= zone.x && f.cx <= zone.x + zone.w && f.cy >= zone.y && f.cy <= zone.y + zone.h;
-
-  // Sujet principal : la webcam en live ; sinon le visage suivi (même logique que le cadrage auto).
-  const followed = followSubject(observations.map((o) => ({ t: o.t, faces: o.faces.filter(valid) })));
-  const typical = loudness
-    ? median(loudness.db.slice(Math.floor((observations[0]?.t ?? 0) / loudness.step), Math.ceil((observations.at(-1)?.t ?? 0) / loudness.step) + 1).filter((v) => v > -55))
-    : 0;
-
-  // En live, le streamer reste dans sa webcam pendant tout le clip. Une image où le repérage le
-  // rate ne doit pas faire croire qu'il a disparu : on garde le visage repéré le plus proche dans
-  // le temps (jusqu'à camHoldSeconds), sinon un visage supposé au centre de la webcam.
-  const camFaces: (FaceBox | null)[] = observations.map((o) =>
-    cam
-      ? (o.faces
-          .filter((f) => f.score >= a.camCandidateScore && f.h >= a.camMinFaceHeight && inCam(f))
-          .sort((x, y) => y.score - x.score)[0] ?? null)
-      : null,
-  );
-  const seenCam = camFaces.filter((f): f is FaceBox => f !== null);
-  const assumed: FaceBox | null = cam
-    ? {
-        cx: cam.x + cam.w / 2,
-        cy: cam.y + cam.h * 0.45,
-        h: seenCam.length ? median(seenCam.map((f) => f.h)) : cam.h * 0.4,
-        w: seenCam.length ? median(seenCam.map((f) => f.w)) : ((cam.h * 0.4 * srcH) / srcW) * 0.8,
-        score: 0,
-      }
-    : null;
-  const camSubject = (i: number): { face: FaceBox | null; held: boolean } => {
-    if (!cam) return { face: null, held: false };
-    if (camFaces[i]) return { face: camFaces[i], held: false };
-    let best: FaceBox | null = null;
-    let gap = Infinity;
-    camFaces.forEach((f, j) => {
-      const d = Math.abs(observations[j].t - observations[i].t);
-      if (f && d <= a.camHoldSeconds && d < gap) {
-        best = f;
-        gap = d;
-      }
-    });
-    return { face: best ?? assumed, held: true };
-  };
-
-  // Live : scène de chaque instant (webcam incrustée, écran seul, streamer en plein écran).
-  const camFaceH = seenCam.length ? median(seenCam.map((f) => f.h)) : 0;
-  // Gros visage : bien plus grand que celui de la webcam (où qu'il soit : en plein écran, le
-  // visage du streamer peut passer devant l'ancienne zone de la webcam).
-  const bigLimit = Math.max(SCENES.cameraFace, camFaceH * SCENES.cameraFaceRatio);
-  // Repérage plus tolérant que pour les autres visages : en plein écran, le streamer bouge, se
-  // tourne, l'image est compressée ; le jugement se fait ensuite sur toute la scène.
-  const bigFaceOf = (o: Observation) =>
-    o.faces
-      .filter((f) => f.score >= a.camCandidateScore && f.h >= bigLimit)
-      .sort((x, y) => y.h - x.h)[0] ?? null;
-  // Changement de plan pour les scènes : toute l'image, ou seulement la zone de la webcam
-  // (incrustation retirée ou remise pendant que le jeu continue).
-  const camCellIndexes = camCells ? camCells.flatMap((inside, k) => (inside ? [k] : [])) : [];
-  const camDiff = observations.map((o) =>
-    camCellIndexes.length ? camCellIndexes.reduce((sum, k) => sum + (o.motion[k] ?? 0), 0) / camCellIndexes.length : 0,
-  );
-  const wholeSpike = spikes(observations.map((o) => o.diff));
-  const camSpike = spikes(camDiff);
-  const scenes = cam
-    ? liveScenes(
-        observations.map((o, i) => ({
-          t: o.t,
-          // Visage de la taille de celui de la webcam (un gros visage n'est pas la webcam).
-          camFace: camFaces[i] !== null && camFaces[i]!.h < bigLimit,
-          bigFace: bigFaceOf(o) !== null,
-          cut: i > 0 && (o.diff >= a.sceneCutDiff || wholeSpike[i] || camSpike[i]),
-        })),
-      )
-    : [];
-
-  // Plein écran : visage raté sur une image → le gros visage repéré le plus proche dans la même
-  // scène (jamais l'ancienne position de la webcam), sinon le visage suivi.
-  const heldBigFace = (i: number): FaceBox | null => {
-    let best: FaceBox | null = null;
-    let gap = Infinity;
-    for (let j = i; j >= 0 && scenes[j] === "camera"; j--) {
-      const f = bigFaceOf(observations[j]);
-      if (f) {
-        best = f;
-        gap = i - j;
-        break;
-      }
-    }
-    for (let j = i; j < observations.length && scenes[j] === "camera" && j - i < gap; j++) {
-      const f = bigFaceOf(observations[j]);
-      if (f) {
-        best = f;
-        break;
-      }
-    }
-    return best ?? followed[i];
-  };
-
-  let previous: FaceBox | null = null;
-  const moments: Moment[] = observations.map((o, i) => {
-    const faces = o.faces.filter(valid);
-    const scene = cam ? scenes[i] : undefined;
-    // Écran seul : pas de streamer (on n'en suppose pas) ; plein écran : son gros visage.
-    const live =
-      scene === "screen"
-        ? { face: null, held: true }
-        : scene === "camera"
-          ? { face: bigFaceOf(o) ?? heldBigFace(i), held: !bigFaceOf(o) }
-          : camSubject(i);
-    const subject = cam ? live.face : followed[i];
-    // Mouvement du visage : seulement entre deux visages réellement repérés.
-    const faceMove =
-      subject && previous && !live.held
-        ? Math.min(1, (Math.abs(subject.cx - previous.cx) + Math.abs(subject.h - previous.h) * 2) / 0.08)
-        : 0;
-    if (!live.held) previous = subject ?? previous;
-    const reaction = Math.min(1, 0.75 * voicePeak(loudness, o.t, typical) + 0.25 * faceMove);
-    return {
-      t: o.t,
-      faces,
-      subject,
-      subjectHeld: cam ? live.held : undefined,
-      ...(scene ? { scene } : {}),
-      // L'action se cherche hors de la webcam, sauf quand elle n'est plus là (écran seul, plein écran).
-      activity: activityOf(o.motion, scene && scene !== "overlay" ? undefined : camCells),
-      cut: i > 0 && o.diff >= a.sceneCutDiff,
-      reaction,
-      motion: o.motion,
-      detail: o.detail,
-    };
-  });
-
-  const n = Math.max(1, moments.length);
-  const faceCoverage = moments.filter((m) => m.faces.length > 0).length / n;
-  const twoFaces = moments.filter((m) => m.faces.filter((f) => f.h >= 0.08).length >= 2).length / n;
-  const largeFaces = moments.filter((m) => m.faces.some((f) => f.h >= a.largeFace)).length / n;
-  const meanEnergy = moments.reduce((s, m) => s + m.activity.energy, 0) / n;
-  const kind = classify({ srcW, srcH, cam, faceCoverage, twoFaces, largeFaces, meanEnergy });
-  return { kind, srcW, srcH, cam, faceCoverage, moments };
 }

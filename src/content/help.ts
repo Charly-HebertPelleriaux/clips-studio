@@ -85,11 +85,35 @@ const fr: HelpContent = {
             {
               list: [
                 "**Importer une vidéo** ouvre le sélecteur de fichiers. Vous pouvez aussi **glisser-déposer** un ou plusieurs fichiers (ou un dossier entier) sur la zone d'import, ou coller un fichier ([[Ctrl]] + [[V]]).",
-                "Le bouton **+** propose : **Fichiers vidéo**, **Dossier** (Chrome et Edge) et une **Vidéo de test** d'une minute pour essayer.",
+                "Le bouton **+** propose : **Fichiers vidéo**, **Dossier** (Chrome et Edge), une **Vidéo de test** d'une minute pour essayer, et l'import **depuis un drive** (voir ci-dessous).",
                 "Jusqu'à 20 vidéos par analyse. Formats conseillés : **MP4**, **MOV** ou **WebM**.",
                 "Une fois les vidéos ajoutées, le bouton devient **Analyser** ; [[Entrée]] lance l'analyse et [[/]] ramène au bouton depuis n'importe où sur l'accueil.",
               ],
             },
+          ],
+        },
+        {
+          id: "drive",
+          title: "Importer depuis un drive",
+          blocks: [
+            {
+              p: "**+** › **Depuis un drive** importe une vidéo rangée sur **Google Drive**, **OneDrive** (compte Microsoft personnel), **Dropbox** ou **MEGA**, sans passer par votre ordinateur.",
+            },
+            {
+              steps: [
+                "Choisissez le service : sa fenêtre s'ouvre (la première fois, il vous demande votre accord).",
+                "Sélectionnez une ou plusieurs vidéos.",
+                "Votre navigateur les télécharge, puis les ajoute comme des fichiers de l'ordinateur. **Annuler** arrête le téléchargement.",
+              ],
+            },
+            {
+              list: [
+                "**MEGA** : collez le lien de partage du fichier, clé comprise (après « # »), dans le champ qui s'ouvre, ou directement sur la page ([[Ctrl]] + [[V]]). Les liens de dossier ne sont pas pris en charge.",
+                "Accès limité : Google Drive et Dropbox ne donnent accès qu'aux vidéos choisies, OneDrive en lecture seule. La vidéo va directement du service à votre navigateur, sans passer par nos serveurs.",
+                "Jusqu'à 4 Go par vidéo ; la durée dépend de votre connexion.",
+              ],
+            },
+            { tip: "La fenêtre de connexion ne s'ouvre pas ? Autorisez les fenêtres pop-up pour ce site, puis réessayez." },
           ],
         },
         {
@@ -165,7 +189,7 @@ const fr: HelpContent = {
           title: "Montage intelligent",
           blocks: [
             {
-              p: "Le clip est découpé en **plans**, chacun avec une composition adaptée à ce qu'il montre :",
+              p: "Le montage intelligent travaille en deux étapes. **1. Découpage en scènes** : le clip est coupé à chaque changement de l'image (le streamer passe en plein écran, revient à sa webcam, la retire…), pile sur la coupure. **2. Cadrage de chaque scène** : chaque scène est examinée seule et reçoit la composition adaptée à ce qu'elle montre :",
             },
             {
               list: [
@@ -176,7 +200,7 @@ const fr: HelpContent = {
               ],
             },
             {
-              p: "Pour changer la composition d'un plan, cliquez sur son nom dans la timeline ou sélectionnez-le, puis choisissez. Le choix ne vaut que pour cette période. **Recalculer** relance le montage automatique.",
+              p: "La timeline montre les scènes (une coupure à chaque changement de scène). Pour changer le cadrage d'une scène, choisissez-le dans la liste des scènes du panneau **Montage intelligent** : le choix ne vaut que pour cette scène. **Recalculer** relance le montage automatique.",
             },
           ],
         },
@@ -400,11 +424,35 @@ const en: HelpContent = {
             {
               list: [
                 "**Import a video** opens the file picker. You can also **drag and drop** one or more files (or a whole folder) onto the import area, or paste a file ([[Ctrl]] + [[V]]).",
-                "The **+** button offers **Video files**, **Folder** (Chrome and Edge) and a one-minute **Sample video** to try things out.",
+                "The **+** button offers **Video files**, **Folder** (Chrome and Edge), a one-minute **Sample video** to try things out, and importing **from a cloud drive** (see below).",
                 "Up to 20 videos per analysis. Recommended formats: **MP4**, **MOV** or **WebM**.",
                 "Once videos are added, the button becomes **Analyze**; [[Enter]] starts the analysis and [[/]] brings you back to the button from anywhere on the home page.",
               ],
             },
+          ],
+        },
+        {
+          id: "drive",
+          title: "Importing from a cloud drive",
+          blocks: [
+            {
+              p: "**+** › **From a cloud drive** imports a video stored on **Google Drive**, **OneDrive** (personal Microsoft account), **Dropbox** or **MEGA**, without going through your computer.",
+            },
+            {
+              steps: [
+                "Choose the service: its window opens (the first time, it asks for your permission).",
+                "Select one or more videos.",
+                "Your browser downloads them, then adds them like files from your computer. **Cancel** stops the download.",
+              ],
+            },
+            {
+              list: [
+                "**MEGA**: paste the file's share link, including the key (after “#”), into the field that opens, or straight onto the page ([[Ctrl]] + [[V]]). Folder links aren't supported.",
+                "Limited access: Google Drive and Dropbox only share the videos you choose, OneDrive is read-only. The video goes straight from the service to your browser, never through our servers.",
+                "Up to 4 GB per video; how long it takes depends on your connection.",
+              ],
+            },
+            { tip: "The sign-in window doesn't open? Allow pop-ups for this site, then try again." },
           ],
         },
         {
@@ -479,7 +527,9 @@ const en: HelpContent = {
           id: "montage",
           title: "Smart editing",
           blocks: [
-            { p: "The clip is split into **shots**, each with a layout that suits what it shows:" },
+            {
+              p: "Smart editing works in two steps. **1. Splitting into scenes**: the clip is cut at every change of the picture (the streamer goes full screen, back to the webcam, removes it…), right on the cut. **2. Framing each scene**: each scene is looked at on its own and gets the layout that suits what it shows:",
+            },
             {
               list: [
                 "**Full screen**: a 9:16 frame that follows the subject.",
@@ -489,7 +539,7 @@ const en: HelpContent = {
               ],
             },
             {
-              p: "To change a shot's layout, click its name in the timeline or select it, then pick one. The choice only applies to that period. **Recompute** runs the automatic edit again.",
+              p: "The timeline shows the scenes (a cut at every scene change). To change a scene's framing, pick it in the scene list of the **Smart editing** panel: the choice only applies to that scene. **Recompute** runs the automatic edit again.",
             },
           ],
         },

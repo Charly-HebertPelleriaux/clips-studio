@@ -264,7 +264,7 @@ export default function MontageLab() {
             )}
             <span className="text-muted">
               {" "}
-              · {result.composition.segments.length} plans · {result.summary.switches} changements · plan moyen{" "}
+              · {result.composition.segments.length} scènes · {result.summary.switches} changements de cadrage · scène moyenne{" "}
               {result.summary.meanSegment.toFixed(1)} s · note moyenne {result.summary.meanScore.toFixed(2)} · analyse{" "}
               {result.seconds.toFixed(1)} s
             </span>

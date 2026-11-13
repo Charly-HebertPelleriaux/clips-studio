@@ -51,7 +51,7 @@ export default function ExportPanel({ clip }: { clip: Clip }) {
         </h2>
         <span className="text-xs tabular-nums text-subtle">
           9:16 · 1080 × 1920 · {formatTime(outputDuration(clip), false)}
-          {plans > 0 && ` · ${t.studio.shots(plans)}`}
+          {plans > 0 && ` · ${t.studio.scenes(plans)}`}
         </span>
       </div>
 

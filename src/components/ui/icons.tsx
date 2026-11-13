@@ -81,6 +81,23 @@ export function IconFolder({ className = "h-5 w-5" }: IconProps) {
   );
 }
 
+export function IconCloud({ className = "h-5 w-5" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1 4.7 4.7 0 0 0 7 18.5z" />
+    </svg>
+  );
+}
+
+export function IconLink({ className = "h-5 w-5" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1.2 1.2" />
+      <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1.2-1.2" />
+    </svg>
+  );
+}
+
 export function IconPlay({ className = "h-5 w-5" }: IconProps) {
   return (
     <svg {...base} className={className}>

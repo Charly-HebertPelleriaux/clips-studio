@@ -6,10 +6,11 @@
  * - square : carré net au centre, sur le même plan agrandi et flouté ;
  * - fit : image entière à pleine largeur, sur fond flouté ;
  * - split : webcam en haut, écran en bas, séparés par un fin trait.
- * Changement de composition : fondu de 0,25 s (pas de coupe brutale).
+ * Changement de composition : fondu de 0,25 s ; sur un changement de scène (coupure de l'image),
+ * changement net, pile sur la coupure.
  */
 import type { Composition, CompositionSegment } from "../edit-plan";
-import { fitAspect, mainRectAt, segmentIndexAt, TRANSITION_SECONDS, type PixelRect } from "./geometry";
+import { fadesIn, fitAspect, mainRectAt, segmentIndexAt, TRANSITION_SECONDS, type PixelRect } from "./geometry";
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -127,7 +128,7 @@ export function drawComposition(
   const since = t - seg.start;
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, W, H);
-  if (i > 0 && since >= 0 && since < TRANSITION_SECONDS) {
+  if (fadesIn(c, i) && since >= 0 && since < TRANSITION_SECONDS) {
     drawSegment(ctx, W, H, draw, srcW, srcH, c.segments[i - 1], t, scratch);
     ctx.save();
     ctx.globalAlpha = ease(since / TRANSITION_SECONDS);

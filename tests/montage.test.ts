@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FaceBox } from "../src/lib/ai/faces";
 import type { Composition, Rect } from "../src/lib/edit-plan";
-import { analyze, findWebcam, GRID_COLS, GRID_ROWS, liveScenes, type Observation } from "../src/lib/montage/analyze";
+import { analyze, findWebcam, GRID_COLS, GRID_ROWS, type Observation } from "../src/lib/montage/analyze";
 import { decide, MONTAGE, readability, trackPoints } from "../src/lib/montage/decide";
 import { fitAspect, largestWindow, mainRectAt, segmentIndexAt, trackCenter } from "../src/lib/montage/geometry";
 import type { Loudness } from "../src/lib/video/loudness";
@@ -53,22 +53,22 @@ function checkTimeline(c: Composition, start: number, end: number) {
 }
 
 // ---------- 1. Live avec webcam et jeu ----------
-test("live webcam + jeu : webcam repérée, écran partagé, gros plan sur la réaction", () => {
+test("live webcam + jeu, une seule scène : webcam repérée, écran partagé du début à la fin (même pendant une réaction)", () => {
   const cam = face(0.1, 0.84, 0.09);
   const obs = observe(30, () => ({ faces: [cam], motion: motionIn(0.25, 1, 0, 0.75) }));
   const traits = analyze(obs, 1920, 1080, voice(30, [[14, 17]]));
   assert.equal(traits.kind, "live-webcam");
+  assert.equal(traits.scenes.length, 1, "aucun changement de scène");
   const c0 = traits.cam!;
   assert.ok(c0.x <= 0.1 && c0.x + c0.w >= 0.1 && c0.y <= 0.84 - 0.045 && c0.y + c0.h >= 0.84 + 0.045, "le cadre contient le visage");
   assert.ok(c0.h <= 0.09 * 2.7 && Math.abs((c0.w * 1920) / (c0.h * 1080) - 4 / 3) < 0.01, "cadre serré (tête et épaules, 4:3) : il ne déborde pas sur le jeu");
-  const { composition: c, summary } = decide(traits, 0, 30);
+  const { composition: c } = decide(traits, 0, 30);
   checkTimeline(c, 0, 30);
-  assert.ok(c.segments.some((s) => s.mode === "split"), "écran partagé utilisé");
-  const close = c.segments.find((s) => s.mode === "full");
-  assert.ok(close && close.start >= 12 && close.start <= 15, `gros plan au moment de la réaction (${close?.start})`);
-  assert.equal(close!.reason, "Gros plan sur le visage : réaction forte");
-  assert.ok(summary.switches <= 3, "changements justifiés seulement");
-  const split = c.segments.find((s) => s.mode === "split")!;
+  // Une scène = un plan, un cadrage : pas de gros plan au milieu d'une scène.
+  assert.deepEqual(c.segments.map((s) => s.mode), ["split"]);
+  const split = c.segments[0];
+  assert.equal(split.scene, "overlay");
+  assert.equal(split.reason, "Webcam visible : webcam en haut, écran en bas");
   assert.ok(split.cam && split.camShare, "zone webcam et proportion");
   assert.ok(split.main.x >= c0.x + c0.w - 1e-9, "le cadre du jeu évite l'incrustation (pas de streamer en double)");
 });
@@ -631,27 +631,6 @@ test("vues agrandies : toutes examinées régulièrement, celle du streamer à c
 
 // ---------- Changements de scène dans un live (moteur 9) ----------
 
-test("scènes d'un live : visage raté sans changement de plan = rien ne change ; bascule franche = nouvelle scène", () => {
-  const frames = (n: number, at: (i: number) => Partial<{ camFace: boolean; bigFace: boolean; cut: boolean }>) =>
-    Array.from({ length: n }, (_, i) => ({ t: i / 3, camFace: true, bigFace: false, cut: false, ...at(i) }));
-  // Visage raté 4 s, sans changement de plan : toujours la webcam.
-  const missed = liveScenes(frames(60, (i) => (i >= 20 && i < 32 ? { camFace: false } : {})));
-  assert.ok(missed.every((s) => s === "overlay"));
-  // Webcam retirée de 10 à 20 s avec changements de plan : écran seul, calé sur les coupes.
-  const removed = liveScenes(frames(90, (i) => ({ camFace: i < 30 || i >= 60, cut: i === 30 || i === 60 })));
-  assert.equal(removed[29], "overlay");
-  assert.equal(removed[30], "screen");
-  assert.equal(removed[59], "screen");
-  assert.equal(removed[60], "overlay");
-  // Plein écran du streamer (gros visage hors webcam) de 5 à 12 s.
-  const camera = liveScenes(frames(60, (i) => (i >= 15 && i < 36 ? { camFace: false, bigFace: true, cut: i === 15 } : {})));
-  assert.equal(camera[20], "camera");
-  assert.equal(camera[40], "overlay");
-  // Bascule éclair (1 s) : ignorée.
-  const flash = liveScenes(frames(60, (i) => (i >= 30 && i < 33 ? { camFace: false, bigFace: true, cut: i === 30 } : {})));
-  assert.ok(flash.every((s) => s === "overlay"));
-});
-
 test("live : le streamer retire sa webcam puis passe en plein écran → écran partagé, carré flouté, plein écran ; jamais d'image entière", () => {
   const cam = face(0.1, 0.84, 0.09);
   // 0–10 s : webcam + jeu ; 10–20 s : écran seul ; 20–30 s : streamer en plein écran ; 30–40 s : retour.
@@ -668,7 +647,7 @@ test("live : le streamer retire sa webcam puis passe en plein écran → écran 
   const at = (t: number) => c.segments.find((s) => t >= s.start && t < s.end)!;
   assert.equal(at(5).mode, "split");
   assert.equal(at(15).mode, "square");
-  assert.match(at(15).reason, /la webcam disparaît/);
+  assert.match(at(15).reason, /Webcam retirée/);
   assert.equal(at(25).mode, "full");
   assert.match(at(25).reason, /plein écran/);
   // Plein écran sur le streamer : le cadre suit son visage (pas l'ancienne zone de la webcam).
@@ -676,7 +655,10 @@ test("live : le streamer retire sa webcam puis passe en plein écran → écran 
   assert.ok(full.x < 0.5 && full.x + full.w > 0.5 && full.w > traits.cam!.w, "cadre autour du visage en grand");
   assert.equal(at(35).mode, "split");
   assert.ok(!c.segments.some((s) => s.mode === "fit"), "pas d'image entière");
-  for (const s of c.segments.slice(1)) assert.ok([10, 20, 30].some((b) => Math.abs(s.start - b) <= 0.5), `changement à ${s.start} s, sur la coupe`);
+  for (const s of c.segments.slice(1)) {
+    assert.ok([10, 20, 30].some((b) => Math.abs(s.start - b) < 1e-6), `changement à ${s.start} s, pile sur la coupe`);
+    assert.equal(s.cut, true, "changement net (sans fondu) sur la coupure");
+  }
 });
 
 test("live : streamer qui regarde ailleurs 5 s (sans changement de plan) → écran partagé tout du long", () => {
@@ -769,9 +751,9 @@ test("vrai live : écran seul puis plein écran sans retour de la webcam → car
   assert.equal(modesOf(c), "0-14:split 14-21:square 21-28:full 28-40:split");
 });
 
-test("timeline : chaque scène du live est un plan à part, même quand le cadrage ne change pas", () => {
-  // Réaction forte (gros plan sur la webcam) juste avant le passage en plein écran : même cadrage
-  // « plein écran » des deux côtés, mais deux scènes → deux plans, coupés au changement de scène.
+test("timeline : chaque scène du live est un plan à part, avec sa scène ; une réaction ne coupe pas une scène", () => {
+  // Réaction forte juste avant le passage en plein écran : la scène webcam reste en écran partagé
+  // jusqu'à la coupure, puis plein écran sur le streamer.
   const obs = realLive(
     7,
     (t, i, rnd) => ({ faces: rnd() < 0.6 ? [{ ...face(0.5, 0.42, 0.24), score: 0.7 }] : [], motion: motionIn(0.3, 0.7, 0, 1, 0.03) }),
@@ -779,15 +761,10 @@ test("timeline : chaque scène du live est un plan à part, même quand le cadra
   const traits = analyze(obs, 1920, 1080, voice(40, [[10.5, 14]]));
   const { composition: c } = decide(traits, 0, 40);
   checkTimeline(c, 0, 40);
-  const cutAt14 = c.segments.findIndex((s) => Math.abs(s.start - 14) < 1e-6);
-  assert.ok(cutAt14 > 0, `coupure au changement de scène : ${modesOf(c)}`);
-  assert.equal(c.segments[cutAt14].scene, "camera");
-  assert.equal(c.segments[cutAt14 - 1].scene, "overlay");
-  assert.equal(c.segments[cutAt14 - 1].mode, "full", "gros plan de réaction avant");
-  assert.equal(c.segments[cutAt14].mode, "full", "plein écran sur le streamer après");
+  assert.equal(modesOf(c), "0-14:split 14-28:full 28-40:split");
+  assert.deepEqual(c.segments.map((s) => s.scene), ["overlay", "camera", "overlay"]);
   // Aucun plan ne chevauche deux scènes ; chaque plan d'un live connaît sa scène.
   for (const s of c.segments) {
-    assert.ok(s.scene, "scène renseignée");
     const inside = traits.moments.filter((m) => m.t >= s.start + 0.01 && m.t < s.end - 0.01);
     assert.ok(inside.every((m) => (m.scene ?? "overlay") === s.scene), `plan ${s.start}-${s.end} sur une seule scène`);
   }

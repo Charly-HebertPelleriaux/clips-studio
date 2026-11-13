@@ -113,7 +113,7 @@ export interface Rect {
 
 /**
  * Scène d'un live avec webcam : webcam incrustée visible (`overlay`), écran seul sans webcam
- * (`screen`), streamer en plein écran (`camera`). Voir liveScenes (montage/analyze.ts).
+ * (`screen`), streamer en plein écran (`camera`). Voir analyze (montage/analyze.ts), étape 1.
  */
 export type LiveSceneKind = "overlay" | "screen" | "camera";
 
@@ -132,11 +132,18 @@ export interface CompositionSegment {
   track?: { t: number; x: number; y: number }[];
   /** Pourquoi cette composition (affiché dans l'éditeur). */
   reason: string;
+  /** Écran partagé : bas du visage du streamer dans la zone montrée en haut (0 à 1), pour l'accroche. */
+  camFaceBottom?: number;
   /**
-   * Live avec webcam : scène de ce plan. Un plan ne chevauche jamais deux scènes : chaque
-   * changement de scène coupe la timeline, même si le cadrage reste le même des deux côtés.
+   * Live avec webcam : ce que montre la scène de ce plan. Depuis le moteur 12, un plan = une scène
+   * (montage intelligent en deux étapes : découpage en scènes, puis cadrage de chaque scène).
    */
   scene?: LiveSceneKind;
+  /**
+   * Le plan commence sur une coupure de l'image (changement de scène) : le cadrage change net, pile
+   * sur la coupure, sans fondu.
+   */
+  cut?: boolean;
 }
 
 /** Nature de la vidéo, déduite de l'analyse. */
@@ -329,8 +336,12 @@ export function removeKeyframe(framing: Framing, t: number): Framing {
  *   webcam est jugée d'un bloc (visage raté une image sur deux, fausses coupures, fondu lent).
  * 11 (12 novembre 2026) : chaque scène est un plan à part dans la timeline (coupure à chaque
  *   changement de scène), sélectionnable pour changer son cadrage à la main.
+ * 12 (13 novembre 2026) : montage intelligent en deux étapes. 1. Découpage en scènes à chaque
+ *   changement de l'image (coupure ou fondu, instant exact retrouvé image par image) ; 2. pour
+ *   chaque scène, cadrage recalculé pour elle seule (webcam, plein écran, écran seul ; webcam
+ *   cherchée dans la scène). Un plan par scène.
  */
-export const MONTAGE_ENGINE = 11;
+export const MONTAGE_ENGINE = 12;
 
 export function needsAutoMontage(clip: Clip): boolean {
   const c = clip.composition;

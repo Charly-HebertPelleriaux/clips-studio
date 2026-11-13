@@ -1,12 +1,12 @@
 /**
- * Moteur de montage automatique : observation de l'extrait → analyse → décision.
+ * Moteur de montage automatique : observation de l'extrait → étape 1, découpage en scènes
+ * (analyze.ts, scenes.ts) → étape 2, cadrage de chaque scène (decide.ts).
  *
  * - Un extrait n'est analysé qu'une fois : résultat gardé dans ce navigateur (IndexedDB) et
  *   en mémoire pendant la visite ; jamais d'analyse en double.
  * - Un seul montage calculé à la fois (le processeur reste disponible pour le reste).
  * - Gratuit : tout est calculé sur l'ordinateur de l'utilisateur.
  */
-import type { TranscriptWord } from "../ai/transcript";
 import { MONTAGE_ENGINE, type Composition, type ContentKind } from "../edit-plan";
 import { loadValue, saveValue } from "../storage/transcripts";
 import type { Loudness } from "../video/loudness";
@@ -25,18 +25,6 @@ export interface MontageResult {
   steps?: Decision["steps"];
   traits?: Traits;
   seconds: number;
-}
-
-/** Pauses de la voix (milieu des silences de plus d'une demi-seconde) : bons moments pour changer. */
-export function speechPauses(words: TranscriptWord[] | undefined, start: number, end: number): number[] {
-  if (!words?.length) return [];
-  const out: number[] = [];
-  for (let i = 1; i < words.length; i++) {
-    const gap = words[i].start - words[i - 1].end;
-    const mid = words[i - 1].end + gap / 2;
-    if (gap >= 0.5 && mid > start && mid < end) out.push(mid);
-  }
-  return out;
 }
 
 const keyOf = (file: File, start: number, end: number) =>
@@ -70,12 +58,13 @@ function startJob(key: string, file: File, start: number, end: number, options: 
     const run = queue.then(async () => {
       if (controller.signal.aborted) throw aborted();
       const startedAt = performance.now();
-      const { observations, edges, width, height } = await observeClip(file, start, end, {
+      const { observations, edges, edgeFrames, cuts, width, height } = await observeClip(file, start, end, {
         signal: controller.signal,
         onProgress: (p) => listeners.forEach((l) => l(p)),
       });
-      const traits = analyze(observations, width, height, options.loudness, edges ?? undefined);
-      const decision = decide(traits, start, end, { pauses: speechPauses(options.words, start, end) });
+      // Étape 1 : scènes ; étape 2 : cadrage de chaque scène.
+      const traits = analyze(observations, width, height, options.loudness, edges ?? undefined, { cuts, edgeFrames });
+      const decision = decide(traits, start, end);
       return {
         composition: decision.composition,
         kind: traits.kind,
@@ -101,7 +90,6 @@ function startJob(key: string, file: File, start: number, end: number, options: 
 
 export interface MontageOptions {
   loudness?: Loudness;
-  words?: TranscriptWord[];
   /** Recalcule (ignore le résultat gardé) et renvoie aussi le détail des notes. */
   fresh?: boolean;
   signal?: AbortSignal;

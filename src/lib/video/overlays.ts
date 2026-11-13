@@ -16,7 +16,7 @@
  */
 import type { Clip, Hook, SubtitleCue, Subtitles } from "../edit-plan";
 import { emojiOnly } from "../emoji";
-import { CAM_FACE_BOTTOM_DEFAULT, SPLIT_SHARE, segmentIndexAt, TRANSITION_SECONDS } from "../montage/geometry";
+import { CAM_FACE_BOTTOM_DEFAULT, fadesIn, SPLIT_SHARE, segmentIndexAt, TRANSITION_SECONDS } from "../montage/geometry";
 import { t as ui } from "../../i18n";
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -132,7 +132,7 @@ export function splitHookLayout(clip: Clip, t: number): SplitHookLayout | null {
   const seg = c.segments[i];
   const prev = i > 0 ? c.segments[i - 1] : null;
   const since = t - seg.start;
-  const fading = prev !== null && since >= 0 && since < TRANSITION_SECONDS;
+  const fading = prev !== null && fadesIn(c, i) && since >= 0 && since < TRANSITION_SECONDS;
   let weight: number;
   let share: number;
   if (seg.mode === "split") {
@@ -144,7 +144,8 @@ export function splitHookLayout(clip: Clip, t: number): SplitHookLayout | null {
     share = prev.camShare ?? SPLIT_SHARE;
   }
   if (weight <= 0) return null;
-  const inCam = Math.min(1, Math.max(0, c.camFaceBottom ?? CAM_FACE_BOTTOM_DEFAULT));
+  const shown = seg.mode === "split" ? seg : prev;
+  const inCam = Math.min(1, Math.max(0, shown?.camFaceBottom ?? c.camFaceBottom ?? CAM_FACE_BOTTOM_DEFAULT));
   return { weight, sep: share, faceBottom: share * inCam };
 }
 

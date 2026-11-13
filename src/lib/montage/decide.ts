@@ -1,7 +1,8 @@
 /**
- * Décision du montage : quelle composition, à quel moment, avec quel cadre.
+ * Montage intelligent, ÉTAPE 2 : le cadrage de chaque scène (les scènes viennent de l'étape 1,
+ * analyze.ts). Chaque scène est recalculée pour elle seule : un plan par scène, un cadrage par plan.
  *
- * 1. Toutes les 0,5 s, chaque composition possible reçoit des mesures OBJECTIVES (0 à 1) :
+ * Mesures : toutes les 0,5 s, chaque composition possible reçoit des mesures OBJECTIVES (0 à 1) :
  *    - visible : part du sujet (visage(s) ou zone d'action) qui reste à l'image ;
  *    - size : taille du visage à l'écran du téléphone (lisibilité d'une expression) ;
  *    - safe : part de l'information gardée : mouvement ET détails immobiles (textes, objets)
@@ -9,15 +10,13 @@
  *    - readable : netteté (ni trop réduit, ni trop agrandi) ;
  *    - fill : part de l'écran 9:16 occupée par la vidéo (le reste est flouté) ;
  *    - moment : adéquation au moment (réaction → gros plan ; jeu actif → écran partagé…).
- * 2. Ces mesures sont combinées avec des PONDÉRATIONS qui sont des hypothèses éditoriales
- *    (MONTAGE.weights) : à ajuster avec de vraies statistiques, pas une prédiction de TikTok.
- * 3. Choix dans le temps (programmation dynamique) : la meilleure suite de compositions, avec un
- *    coût à chaque changement (moins cher sur un changement de plan, une réaction ou une pause
- *    de la voix) et une durée minimale par plan : pas de clignotement artificiel.
- * 4. Live avec webcam : le cadrage suit la scène (analyze.ts, liveScenes). Webcam incrustée :
- *    écran partagé (gros plan sur la webcam pendant une réaction) ; écran seul (webcam retirée) :
- *    carré flouté ; streamer en plein écran : plein écran sur lui. Jamais d'image entière : on ne
- *    passe pas d'un extrême (écran partagé) à l'autre.
+ * Ces mesures sont combinées avec des PONDÉRATIONS qui sont des hypothèses éditoriales
+ * (MONTAGE.weights) : à ajuster avec de vraies statistiques, pas une prédiction de TikTok.
+ *
+ * Live avec webcam : règle explicite selon la scène (LIVE_MODES). Webcam visible : écran partagé ;
+ * streamer en plein écran : plein écran sur lui ; webcam retirée : carré flouté. Jamais d'image
+ * entière : on ne passe pas d'un extrême (écran partagé) à l'autre.
+ * Autres vidéos : la composition la mieux notée en moyenne sur la scène.
  *
  * Calcul pur (tests/montage.test.ts).
  */
@@ -34,8 +33,10 @@ const OUT_H = 1920;
 export const MODES: CompositionMode[] = ["full", "square", "fit", "split"];
 
 /**
- * Live avec webcam : compositions permises selon la scène. Jamais d'image entière (d'un extrême à
- * l'autre avec l'écran partagé) : l'écran seul passe en carré flouté, le streamer seul en plein écran.
+ * Live avec webcam : cadrage de chaque scène, par ordre de préférence (le premier possible est
+ * retenu). Webcam visible : écran partagé (gros plan sur la webcam s'il n'y a pas la place pour
+ * l'écran) ; écran seul : carré flouté ; streamer en plein écran : plein écran sur lui. Jamais
+ * d'image entière (d'un extrême à l'autre avec l'écran partagé).
  */
 export const LIVE_MODES: Record<LiveScene, CompositionMode[]> = {
   overlay: ["split", "full"],
@@ -54,11 +55,7 @@ export const MONTAGE = {
   /** Bonus des compositions qui montrent le visage pendant les 2 premières secondes (accroche). */
   openingBonus: 0.05,
   openingSeconds: 2,
-  /** Coût d'un changement de composition (en points de note cumulés). */
-  switchCost: 0.6,
-  /** Coût réduit sur un changement de plan, une réaction ou une pause de la voix. */
-  cheapSwitchCost: 0.15,
-  /** Durée minimale d'un plan, en secondes. */
+  /** Durée minimale d'un plan (= d'une scène, SCENES.minSeconds), en secondes. */
   minSegment: 2,
   /** Écran partagé : part de la hauteur pour la webcam. */
   splitShare: 0.42,
@@ -116,7 +113,9 @@ export function subjectOf(m: Moment, kind: Traits["kind"]): { rect: Rect; face: 
 
 /** Cadres de chaque composition à cet instant (null = composition impossible). */
 export function viewsAt(m: Moment, t: Traits): Record<CompositionMode, View | null> {
-  const { srcW, srcH, kind, cam } = t;
+  const { srcW, srcH, kind } = t;
+  // Live : la webcam de la scène de cet instant (elle peut changer de place, ou être absente).
+  const cam = m.cam !== undefined ? m.cam : t.cam;
   const subject = subjectOf(m, kind);
   const sx = subject.rect.x + subject.rect.w / 2;
   const sy = subject.rect.y + subject.rect.h / 2;
@@ -336,186 +335,109 @@ export function trackPoints(
   return pts;
 }
 
-const REASONS: Record<
-  CompositionMode,
-  (ctx: { reaction: boolean; kind: Traits["kind"]; scene?: LiveScene }) => string
-> = {
-  full: ({ reaction, kind, scene }) =>
-    scene === "camera"
-      ? t.montageReasons.sceneCamera
-      : reaction
-        ? t.montageReasons.reaction
-        : kind === "vertical"
-          ? t.montageReasons.vertical
-          : t.montageReasons.full,
-  square: ({ kind, scene }) =>
-    scene === "screen"
-      ? t.montageReasons.sceneScreen
-      : kind === "podcast"
-        ? t.montageReasons.podcast
-        : t.montageReasons.square,
+const REASONS: Record<CompositionMode, (ctx: { reaction: boolean; kind: Traits["kind"] }) => string> = {
+  full: ({ reaction, kind }) => (reaction ? t.montageReasons.reaction : kind === "vertical" ? t.montageReasons.vertical : t.montageReasons.full),
+  square: ({ kind }) => (kind === "podcast" ? t.montageReasons.podcast : t.montageReasons.square),
   fit: () => t.montageReasons.fit,
   split: () => t.montageReasons.split,
 };
 
-/** Décide la composition de l'extrait [start, end]. */
-export function decide(
-  traits: Traits,
-  start: number,
-  end: number,
-  options: { pauses?: number[] } = {},
-): Decision {
+/** Live : raison affichée selon la scène et le cadrage choisi. */
+const liveReason = (scene: LiveScene, mode: CompositionMode) =>
+  scene === "camera"
+    ? t.montageReasons.sceneCamera
+    : scene === "screen"
+      ? t.montageReasons.sceneScreen
+      : mode === "split"
+        ? t.montageReasons.sceneOverlay
+        : t.montageReasons.sceneOverlayClose;
+
+/**
+ * ÉTAPE 2 du montage intelligent : le cadrage de chaque scène (étape 1 : analyze.ts), recalculé
+ * pour elle seule. Une scène = un plan, un seul cadrage, coupé pile au changement de scène.
+ * - Live avec webcam (règle explicite, LIVE_MODES) : webcam visible → écran partagé avec la
+ *   webcam de CETTE scène (gros plan sur la webcam s'il n'y a pas la place) ; streamer en plein
+ *   écran → plein écran sur lui ; webcam retirée → l'écran seul en carré flouté.
+ * - Autres vidéos : chaque composition est notée toutes les 0,5 s sur la scène (mesures
+ *   objectives pondérées, measureView) ; la meilleure en moyenne sur la scène est retenue.
+ */
+export function decide(traits: Traits, start: number, end: number): Decision {
   const step = MONTAGE.step;
-  const times: number[] = [];
-  for (let t = start; t < end - 1e-6; t += step) times.push(t);
-  if (!times.length) times.push(start);
   const moments = traits.moments.length
     ? traits.moments
     : [{ t: start, faces: [], subject: null, activity: { x: 0.5, y: 0.5, spread: 0, energy: 0 }, cut: false, reaction: 0, motion: [] }];
-
-  // 1. Notes de chaque composition, à chaque pas.
-  // Live avec webcam : selon la scène (voir LIVE_MODES). Avec la webcam incrustée, carré et image
-  // entière montreraient le streamer minuscule dans un coin : ils restent proposés au choix
-  // manuel dans l'éditeur, pas dans le montage automatique.
   const live = traits.kind === "live-webcam" && Boolean(traits.cam);
-  const steps: DecisionStep[] = times.map((time) => {
-    const m = nearest(moments, time);
-    const allowed = live ? LIVE_MODES[m.scene ?? "overlay"] : MODES;
-    const views = viewsAt(m, traits);
-    const scores: DecisionStep["scores"] = {};
-    for (const mode of MODES) {
-      const v = views[mode];
-      if (v && allowed.includes(mode)) scores[mode] = measureView(mode, v, m, traits, time, start);
-    }
-    // Écran seul sans cadre possible (cas extrême) : le carré reste toujours disponible.
-    if (!Object.keys(scores).length && views.square) scores.square = measureView("square", views.square, m, traits, time, start);
-    return { t: time, scores, chosen: "full" };
-  });
 
-  // 2. Meilleure suite (programmation dynamique) avec coût de changement.
-  const pauses = options.pauses ?? [];
-  const cheapAt = (i: number) => {
-    const m = nearest(moments, times[i]);
-    const prev = i > 0 ? nearest(moments, times[i - 1]) : null;
-    const reactionOnset = prev ? m.reaction >= MONTAGE.reactionThreshold !== prev.reaction >= MONTAGE.reactionThreshold : false;
-    const cutHere = moments.some((x) => x.cut && x.t > times[i] - step && x.t <= times[i] + 1e-6);
-    const sceneChange = i > 0 && m.scene !== nearest(moments, times[i - 1]).scene;
-    if (sceneChange) return true;
-    const pauseHere = pauses.some((p) => Math.abs(p - times[i]) <= step / 2);
-    return cutHere || reactionOnset || pauseHere;
+  // Scènes bornées au clip (sans observation : une seule scène).
+  const raw = traits.scenes?.length ? traits.scenes : [{ from: 0, to: moments.length - 1, start, end, cut: false, change: 1 }];
+  const scenes = raw
+    .map((s, k) => ({ ...s, index: k, start: k === 0 ? start : Math.min(end, Math.max(start, s.start)), end: k === raw.length - 1 ? end : Math.min(end, Math.max(start, s.end)) }))
+    .filter((s) => s.end - s.start > 1e-6);
+  if (!scenes.length) scenes.push({ ...raw[0], index: 0, start, end });
+
+  // Moment le plus proche d'un instant, dans la même scène.
+  const momentAt = (time: number, scene: number) => {
+    const own = moments.filter((m) => m.sceneIndex === undefined || m.sceneIndex === scene);
+    return nearest(own.length ? own : moments, time);
   };
-  const value: number[][] = [];
-  const from: number[][] = [];
-  steps.forEach((s, i) => {
-    value.push([]);
-    from.push([]);
-    MODES.forEach((mode, k) => {
-      const own = s.scores[mode]?.score;
-      if (own === undefined) {
-        value[i][k] = -Infinity;
-        from[i][k] = -1;
-        return;
+
+  const steps: DecisionStep[] = [];
+  const segments: CompositionSegment[] = scenes.map((scene, k) => {
+    // Pas de 0,5 s dans la scène (au moins un).
+    const times: number[] = [];
+    for (let i = Math.ceil((scene.start - start) / step - 1e-6); start + i * step < scene.end - 1e-6; i++) times.push(start + i * step);
+    if (!times.length) times.push(scene.start);
+    const inScene: DecisionStep[] = times.map((time) => {
+      const m = momentAt(time, scene.index);
+      const views = viewsAt(m, traits);
+      const scores: DecisionStep["scores"] = {};
+      for (const mode of MODES) {
+        const v = views[mode];
+        if (v) scores[mode] = measureView(mode, v, m, traits, time, start);
       }
-      if (i === 0) {
-        value[i][k] = own;
-        from[i][k] = -1;
-        return;
-      }
-      const cost = cheapAt(i) ? MONTAGE.cheapSwitchCost : MONTAGE.switchCost;
-      let best = -Infinity;
-      let arg = -1;
-      MODES.forEach((_, j) => {
-        const v = value[i - 1][j] - (j === k ? 0 : cost);
-        if (v > best) {
-          best = v;
-          arg = j;
-        }
-      });
-      value[i][k] = best + own;
-      from[i][k] = arg;
+      return { t: time, scores, chosen: "full" };
     });
-  });
-  let k = value[steps.length - 1].indexOf(Math.max(...value[steps.length - 1]));
-  for (let i = steps.length - 1; i >= 0; i--) {
-    steps[i].chosen = MODES[k];
-    k = from[i][k] >= 0 ? from[i][k] : k;
-  }
 
-  // 3. Plans trop courts fusionnés avec le voisin le mieux noté sur ce passage. Un plan ne
-  //    franchit jamais un changement de scène (live) : chaque scène reste coupée dans la timeline,
-  //    même quand le cadrage est le même des deux côtés.
-  type Run = { mode: CompositionMode; from: number; to: number; scene?: LiveScene };
-  const sceneOf = (i: number): LiveScene | undefined => (live ? (nearest(moments, times[i]).scene ?? "overlay") : undefined);
-  const runs: Run[] = [];
-  steps.forEach((s, i) => {
-    const last = runs[runs.length - 1];
-    const scene = sceneOf(i);
-    if (last && last.mode === s.chosen && last.scene === scene) last.to = i;
-    else runs.push({ mode: s.chosen, from: i, to: i, scene });
-  });
-  const minSteps = Math.ceil(MONTAGE.minSegment / step);
-  let changed = true;
-  while (changed && runs.length > 1) {
-    changed = false;
-    for (let r = 0; r < runs.length; r++) {
-      const run = runs[r];
-      if (run.to - run.from + 1 >= minSteps) continue;
-      const sumFor = (mode: CompositionMode) => {
-        let s = 0;
-        for (let i = run.from; i <= run.to; i++) s += steps[i].scores[mode]?.score ?? -1;
-        return s;
-      };
-      // Voisins de la même scène seulement (une scène courte garde son propre plan).
-      const prev = runs[r - 1]?.scene === run.scene ? runs[r - 1] : undefined;
-      const next = runs[r + 1]?.scene === run.scene ? runs[r + 1] : undefined;
-      if (!prev && !next) continue;
-      const target = !prev ? next! : !next ? prev : sumFor(prev.mode) >= sumFor(next.mode) ? prev : next;
-      if (target === prev) prev.to = run.to;
-      else target.from = run.from;
-      runs.splice(r, 1);
-      // Deux voisins devenus identiques (même cadrage, même scène) : on les réunit.
-      for (let q = 1; q < runs.length; q++)
-        if (runs[q].mode === runs[q - 1].mode && runs[q].scene === runs[q - 1].scene) {
-          runs[q - 1].to = runs[q].to;
-          runs.splice(q, 1);
-          q--;
-        }
-      changed = true;
-      break;
+    // Le cadrage de la scène : parmi les compositions possibles sur toute la scène.
+    const kind: LiveScene = scene.kind ?? "overlay";
+    const everywhere = (x: CompositionMode) => inScene.every((s) => s.scores[x]);
+    const possible = MODES.filter(everywhere);
+    let mode: CompositionMode;
+    if (live) mode = LIVE_MODES[kind].find(everywhere) ?? possible[0] ?? "full";
+    else {
+      const total = (x: CompositionMode) => inScene.reduce((sum, s) => sum + (s.scores[x]?.score ?? 0), 0);
+      mode = possible.reduce<CompositionMode>((best, x) => (total(x) > total(best) ? x : best), possible[0] ?? "full");
     }
-  }
-  runs.forEach((run) => {
-    for (let i = run.from; i <= run.to; i++) steps[i].chosen = run.mode;
-  });
+    inScene.forEach((s) => (s.chosen = mode));
+    steps.push(...inScene);
 
-  // 4. Segments : cadres et suivi du sujet.
-  const segments: CompositionSegment[] = runs.map((run, idx) => {
-    const segStart = idx === 0 ? start : times[run.from];
-    const segEnd = idx === runs.length - 1 ? end : times[runs[idx + 1].from];
-    const inRun = steps.slice(run.from, run.to + 1);
-    const views = inRun.map((s) => viewsAt(nearest(moments, s.t), traits)[run.mode]!);
-    const reaction = inRun.some((s) => nearest(moments, s.t).reaction >= MONTAGE.reactionThreshold);
-    const scenes = inRun.map((s) => nearest(moments, s.t).scene);
-    const scene = scenes.find((x) => x && x !== "overlay");
+    // Cadres à chaque pas (un pas sans cadre possible garde celui du pas voisin).
+    const raw = inScene.map((s) => viewsAt(momentAt(s.t, scene.index), traits)[mode]);
+    const fallback = raw.find(Boolean) ?? viewsAt(momentAt(scene.start, scene.index), traits).square ?? viewsAt(momentAt(scene.start, scene.index), traits).full!;
+    let last = fallback;
+    const views = raw.map((v) => (last = v ?? last));
+    const reaction = mode === "full" && inScene.some((s) => momentAt(s.t, scene.index).reaction >= MONTAGE.reactionThreshold);
     const first = views[0].parts;
     const seg: CompositionSegment = {
-      start: segStart,
-      end: segEnd,
-      mode: run.mode,
-      main: run.mode === "split" ? first[1].rect : first[0].rect,
-      reason: REASONS[run.mode]({ reaction: run.mode === "full" && reaction, kind: traits.kind, scene }),
-      ...(run.scene ? { scene: run.scene } : {}),
+      start: scene.start,
+      end: scene.end,
+      mode,
+      main: mode === "split" ? first[1].rect : first[0].rect,
+      reason: live ? liveReason(kind, mode) : REASONS[mode]({ reaction, kind: traits.kind }),
+      ...(live ? { scene: kind } : {}),
+      // Changement de scène sur une coupure de l'image : le cadrage change net, sans fondu.
+      ...(k > 0 && scene.cut ? { cut: true } : {}),
     };
-    if (run.mode === "split") {
+    if (mode === "split") {
       seg.cam = first[0].rect;
       seg.camShare = MONTAGE.splitShare;
+      seg.camFaceBottom = faceBottom(first[0].rect, moments.filter((m) => m.t >= scene.start - step && m.t < scene.end + step && (m.sceneIndex ?? scene.index) === scene.index));
     }
-    // Suivi du sujet en plein écran et en carré. Pas en écran partagé : l'écran du bas reste fixe
-    // (son cadre ne dépend que de la webcam, identique sur tout le clip).
-    if (run.mode === "full" || run.mode === "square") {
-      const centers = inRun.map((s, i) => {
+    // Suivi du sujet en plein écran et en carré. Pas en écran partagé : l'écran du bas reste fixe.
+    if (mode === "full" || mode === "square") {
+      const centers = inScene.map((s, i) => {
         const r = views[i].parts[0].rect;
-        return { t: s.t, x: r.x + r.w / 2, y: r.y + r.h / 2, cut: nearest(moments, s.t).cut };
+        return { t: s.t, x: r.x + r.w / 2, y: r.y + r.h / 2, cut: momentAt(s.t, scene.index).cut };
       });
       const track = trackPoints(centers);
       if (track.length > 1) seg.track = track;
@@ -525,14 +447,11 @@ export function decide(
 
   // Webcam (même si l'écran partagé n'a pas été choisi : activable à la main) et bas du visage du
   // streamer dans la zone montrée en haut, pour placer l'accroche en dessous.
-  const camView = traits.cam ? viewsAt(moments[0], traits).split?.parts[0].rect : undefined;
-  let camFaceBottom: number | undefined;
-  if (camView) {
-    const bottoms = moments
-      .filter((m) => m.t >= start - step && m.t <= end + step && m.subject && !m.subjectHeld)
-      .map((m) => (m.subject!.cy + m.subject!.h / 2 - camView.y) / camView.h);
-    camFaceBottom = bottoms.length ? Math.min(1, Math.max(0, Math.max(...bottoms))) : CAM_FACE_BOTTOM_DEFAULT;
-  }
+  const camView = traits.cam ? viewsAt({ ...moments[0], cam: traits.cam }, traits).split?.parts[0].rect : undefined;
+  const firstSplit = segments.find((s) => s.mode === "split" && s.cam && camView && Math.abs(s.cam.x - camView.x) < 1e-9 && Math.abs(s.cam.y - camView.y) < 1e-9);
+  const camFaceBottom = camView
+    ? (firstSplit?.camFaceBottom ?? faceBottom(camView, moments.filter((m) => m.t >= start - step && m.t <= end + step && (!m.scene || m.scene === "overlay"))))
+    : undefined;
 
   // Résumé (mesurable) du montage obtenu.
   const share = { full: 0, square: 0, fit: 0, split: 0 } as Record<CompositionMode, number>;
@@ -549,10 +468,16 @@ export function decide(
     },
     steps,
     summary: {
-      switches: segments.length - 1,
+      switches: segments.filter((s, i) => i > 0 && s.mode !== segments[i - 1].mode).length,
       meanSegment: (end - start) / segments.length,
       share,
       meanScore,
     },
   };
+}
+
+/** Bas du visage du streamer dans la zone montrée en haut (0 à 1), au plus bas : l'accroche va dessous. */
+function faceBottom(camView: Rect, moments: Moment[]): number {
+  const bottoms = moments.filter((m) => m.subject && !m.subjectHeld).map((m) => (m.subject!.cy + m.subject!.h / 2 - camView.y) / camView.h);
+  return bottoms.length ? Math.min(1, Math.max(0, Math.max(...bottoms))) : CAM_FACE_BOTTOM_DEFAULT;
 }

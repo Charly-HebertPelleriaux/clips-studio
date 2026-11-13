@@ -34,6 +34,61 @@ Pas encore disponible : sous-titres, IA, comptes, paiement.
 - La partie YouTube (liens, connexion de chaîne, sous-titres) a été retirée : les règles de YouTube
   interdisent de récupérer le fichier d'une vidéo. Elle reste dans l'historique Git (étapes 6.2 à 6.4).
 
+## Import depuis un drive (13 novembre 2026)
+
+Menu **+** › **Depuis un drive** : Google Drive, OneDrive, Dropbox et MEGA. Chaque service ouvre son
+propre sélecteur officiel ; la vidéo choisie est téléchargée **par le navigateur** (rien ne passe par
+nos serveurs, aucun coût d'hébergement) puis ajoutée comme un fichier de l'ordinateur. 4 Go maximum.
+Code : `src/lib/cloud/` ; page de retour de connexion : `public/oauth-retour.html`.
+
+- **MEGA** : rien à configurer. On colle le lien d'un fichier (`mega.nz/file/…#clé`) dans le champ
+  qui s'ouvre, ou directement sur l'accueil (Ctrl+V). Le navigateur déchiffre lui-même la vidéo avec
+  la clé du lien. Liens de dossier non pris en charge.
+- **Google Drive, OneDrive, Dropbox** : chacun demande un identifiant d'application, gratuit, à mettre
+  dans `.env.local` (voir `.env.example`) **et** dans les variables de Cloudflare Pages, puis
+  redéployer. Sans identifiant, le service apparaît « À configurer » avec `npm run dev`, et il est
+  masqué sur le site publié.
+
+### Google Drive (gratuit, sans carte bancaire)
+
+Dans la console Google Cloud, projet `clips-studio` (le client OAuth existe déjà :
+`NEXT_PUBLIC_GOOGLE_CLIENT_ID` est dans `.env.local`).
+
+1. API et services › Bibliothèque : activer **Google Picker API** et **Google Drive API**.
+2. Identifiants › Créer des identifiants › **Clé API**. Restreindre la clé : sites web
+   `http://localhost:3000/*`, `https://clips-studio-e8a.pages.dev/*` et `https://docs.google.com/*`
+   (indispensable : la fenêtre de Google vient de là, sinon « API developer key is invalid ») ;
+   API : Google Picker API. → `NEXT_PUBLIC_GOOGLE_API_KEY`.
+3. IAM et administration › Paramètres : **Numéro du projet** (des chiffres) → `NEXT_PUBLIC_GOOGLE_APP_ID`.
+4. Client OAuth existant : origines JavaScript autorisées `http://localhost:3000` et
+   `https://clips-studio-e8a.pages.dev`.
+5. Écran de consentement OAuth › Accès aux données : ajouter `…/auth/drive.file` (accès aux seuls
+   fichiers choisis, autorisation « non sensible »). En mode Test, ajouter les adresses de l'équipe
+   comme utilisateurs test.
+
+### Dropbox (gratuit, sans carte bancaire)
+
+1. https://www.dropbox.com/developers/apps › Create app › Scoped access › App folder (aucun accès
+   au compte n'est demandé : le sélecteur de Dropbox s'en passe).
+2. Onglet Settings › **Chooser / Saver / Embedder domains** : `localhost` et
+   `clips-studio-e8a.pages.dev`.
+3. **App key** → `NEXT_PUBLIC_DROPBOX_APP_KEY` (jamais l'« App secret »).
+
+### OneDrive (comptes Microsoft personnels)
+
+Attention : Microsoft n'autorise plus l'inscription d'une application avec un simple compte
+personnel. Il faut un « annuaire » Microsoft Entra, obtenu en ouvrant un compte Azure gratuit
+(vérification par carte bancaire, sans prélèvement). **Décision à prendre avant de le faire.**
+
+1. Portail Azure › Microsoft Entra ID › Inscriptions d'applications › Nouvelle inscription ;
+   types de comptes : **Comptes Microsoft personnels uniquement**.
+2. Authentification › Ajouter une plateforme › **Application monopage** ; URI de redirection :
+   `http://localhost:3000/oauth-retour.html` et `https://clips-studio-e8a.pages.dev/oauth-retour.html`.
+3. Autorisations d'API › Microsoft Graph › Déléguées › `Files.Read`.
+4. **ID d'application (client)** → `NEXT_PUBLIC_MICROSOFT_CLIENT_ID`.
+
+Les comptes OneDrive professionnels ou scolaires ne sont pas pris en charge pour l'instant.
+
 ## Lancer le projet (Git Bash)
 
 ```bash
@@ -61,6 +116,7 @@ src/
   lib/
     edit-plan.ts       le « plan de montage » : contrat entre décision (humain ou IA) et exécution
     time.ts            affichage et saisie des durées
+    cloud/             import depuis Google Drive, OneDrive, Dropbox et MEGA
     video/
       probe.ts         lecture des infos d'une vidéo
       crop.ts          calcul du recadrage et des tailles de sortie
@@ -82,7 +138,7 @@ Le site est statique : Cloudflare Pages le construit à chaque envoi sur GitHub 
 | Commande de construction | `npm run build` |
 | Dossier de sortie | `out` |
 | Version de Node | fichier `.node-version` (22.23.4, celle de Cloudflare par défaut) |
-| Variables (valeurs PUBLIQUES de `.env.local`) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
+| Variables (valeurs PUBLIQUES de `.env.local`) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, et celles des drives configurés (voir « Import depuis un drive ») |
 
 Côté Supabase, la même adresse est ajoutée :
 - Authentication › URL Configuration › Redirect URLs : `https://<adresse>.pages.dev/**` ;

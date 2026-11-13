@@ -92,6 +92,12 @@ export function mainRectAt(seg: CompositionSegment, t: number): Rect {
 /** Durée des transitions entre deux compositions (fondu), en secondes. */
 export const TRANSITION_SECONDS = 0.25;
 
+/**
+ * Le plan `i` arrive-t-il en fondu depuis le précédent ? Non s'il commence sur une coupure de
+ * l'image (changement de scène) : l'ancien cadrage appliqué à la nouvelle image n'aurait pas de sens.
+ */
+export const fadesIn = (c: Composition, i: number) => i > 0 && !c.segments[i]?.cut;
+
 /** Part de la hauteur donnée à la webcam dans l'écran partagé (valeur par défaut). */
 export const SPLIT_SHARE = 0.42;
 
@@ -161,7 +167,14 @@ export function retarget(
   if (mode === seg.mode) return seg;
   const c = trackCenter(seg, seg.start);
   // La scène repérée reste attachée au plan (coupure gardée dans la timeline).
-  const base = { start: seg.start, end: seg.end, mode, reason: t.montageReasons.manual, ...(seg.scene ? { scene: seg.scene } : {}) };
+  const base = {
+    start: seg.start,
+    end: seg.end,
+    mode,
+    reason: t.montageReasons.manual,
+    ...(seg.scene ? { scene: seg.scene } : {}),
+    ...(seg.cut ? { cut: true } : {}),
+  };
   if (mode === "fit") return { ...base, main: { x: 0, y: 0, w: 1, h: 1 } };
   if (mode === "split") {
     // Même cadre que le montage automatique : l'écran, sans la webcam (le plan d'origine peut être

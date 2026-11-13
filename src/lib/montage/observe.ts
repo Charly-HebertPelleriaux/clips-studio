@@ -1,8 +1,10 @@
 /**
- * Lecture de l'extrait pour le montage automatique, en UN seul passage de décodage :
+ * Lecture de l'extrait pour le montage automatique, en UN passage de décodage principal :
  * à chaque image analysée (3 par seconde), visages (MediaPipe, dans le navigateur),
- * mouvement par zone et différence avec l'image précédente (changements de plan) ; sur tout
- * l'extrait, contours stables (bords d'une webcam incrustée).
+ * mouvement par zone, différence avec l'image précédente et empreinte de l'image (changements de
+ * scène, scenes.ts) ; sur tout l'extrait et pour chaque scène, contours stables (bords d'une
+ * webcam incrustée). Puis, autour de chaque changement de scène trouvé, une courte relecture image
+ * par image retrouve l'instant exact de la coupure (le cadrage changera pile dessus).
  * Visages en deux passes : l'image entière, puis des vues agrandies des bords de l'image, là où
  * se trouvent les webcams (MediaPipe réduit chaque image à 192 × 192 pixels : sur l'image entière,
  * le visage d'une petite webcam n'y mesure que 4 à 8 pixels et passe inaperçu).
@@ -11,8 +13,12 @@
 import type { FaceBox } from "../ai/faces";
 import type { Rect } from "../edit-plan";
 import { FaceDetectionError, facesIn, loadDetector } from "../video/face-detection";
-import { GRID_COLS, GRID_ROWS, type EdgeMap, type Observation } from "./analyze";
+import { GRID_COLS, GRID_ROWS, type EdgeMap, type FoundCut, type Observation } from "./analyze";
+import { EdgeAccumulator, type EdgeFrames } from "./edges";
+import { findCuts, inNewScene, refineWindow, signatureOf } from "./scenes";
 import { t } from "../../i18n";
+
+export { EdgeAccumulator } from "./edges";
 
 export const OBSERVE_FPS = 3;
 /**
@@ -38,11 +44,17 @@ const MOTION_W = GRID_COLS * CELL;
 const MOTION_H = GRID_ROWS * CELL;
 /** Largeur de l'image des contours stables (bords de webcam : précision d'environ 0,6 %). */
 const EDGE_W = 160;
+/** Relecture autour d'un changement de scène : une image tous les 1/30 s. */
+const REFINE_STEP = 1 / 30;
 
 export interface ObserveResult {
   observations: Observation[];
   /** Contours stables de l'extrait (null si aucune image lue). */
   edges: EdgeMap | null;
+  /** Luminance de chaque image lue, pour les contours d'une seule scène. */
+  edgeFrames: EdgeFrames;
+  /** Changements de scène, à l'instant exact (relecture image par image). */
+  cuts: FoundCut[];
   /** Dimensions affichées de la vidéo (rotation comprise). */
   width: number;
   height: number;
@@ -139,58 +151,6 @@ export function detailOf(cur: Float32Array): number[] {
   return detail;
 }
 
-/**
- * Cumul des contours stables sur tout l'extrait, deux indices complémentaires :
- * - contours moyens, signe compris : un bord fixe garde le même signe d'une image à l'autre et
- *   s'additionne ; un contour qui bouge change de place et de signe, et s'annule ;
- * - frontière entre ce qui bouge et ce qui reste immobile (écart type de chaque pixel dans le
- *   temps) : le jeu scintille, le fond d'une webcam ne bouge pas, même sans liseré.
- */
-export class EdgeAccumulator {
-  private readonly sum: Float32Array;
-  private readonly sumSq: Float32Array;
-  private readonly sgx: Float32Array;
-  private readonly sgy: Float32Array;
-  private frames = 0;
-  constructor(
-    readonly w: number,
-    readonly h: number,
-  ) {
-    this.sum = new Float32Array(w * h);
-    this.sumSq = new Float32Array(w * h);
-    this.sgx = new Float32Array(w * h);
-    this.sgy = new Float32Array(w * h);
-  }
-  add(lum: Float32Array) {
-    const { w, h } = this;
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const i = y * w + x;
-        const v = lum[i];
-        this.sum[i] += v;
-        this.sumSq[i] += v * v;
-        if (x < w - 1) this.sgx[i] += lum[i + 1] - v;
-        if (y < h - 1) this.sgy[i] += lum[i + w] - v;
-      }
-    this.frames++;
-  }
-  result(): EdgeMap | null {
-    const n = this.frames;
-    if (!n) return null;
-    const { w, h } = this;
-    const std = this.sum.map((s, i) => Math.sqrt(Math.max(0, this.sumSq[i] / n - (s / n) ** 2)));
-    const gx = new Float32Array(w * h);
-    const gy = new Float32Array(w * h);
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const i = y * w + x;
-        if (x < w - 1) gx[i] = Math.abs(this.sgx[i]) / n + Math.abs(std[i + 1] - std[i]);
-        if (y < h - 1) gy[i] = Math.abs(this.sgy[i]) / n + Math.abs(std[i + w] - std[i]);
-      }
-    return { w, h, gx, gy, std };
-  }
-}
-
 export async function observeClip(
   file: File,
   start: number,
@@ -227,6 +187,14 @@ export async function observeClip(
     const bctx = big.getContext("2d", { willReadFrequently: true });
     if (!sctx || !bctx) throw new FaceDetectionError(t.errors.canvasRefused);
     const edges = new EdgeAccumulator(EDGE_W, edgeH);
+    const edgeFrames: EdgeFrames = { w: EDGE_W, h: edgeH, frames: [] };
+    // Empreinte d'une image (couleurs par zone, répartition des couleurs) lue en 160 px de large :
+    // assez de pixels par zone pour ne pas dépendre du moindre mouvement.
+    const signature = (canvas: unknown) => {
+      bctx.drawImage(canvas as CanvasImageSource, 0, 0, EDGE_W, edgeH);
+      const px = bctx.getImageData(0, 0, EDGE_W, edgeH).data;
+      return { px, sig: signatureOf(px, EDGE_W, edgeH) };
+    };
     // Vue agrandie d'un bord, donnée telle quelle (carrée) à MediaPipe.
     const views = borderViews(width, height);
     const zoom = document.createElement("canvas");
@@ -249,7 +217,9 @@ export async function observeClip(
       stop();
       const t = times[observations.length];
       if (!wrapped) {
-        observations.push({ t, faces: [], motion: new Array(GRID_COLS * GRID_ROWS).fill(0), diff: 0 });
+        // Image non lue : même empreinte que la précédente (pas de faux changement de scène).
+        observations.push({ t, faces: [], motion: new Array(GRID_COLS * GRID_ROWS).fill(0), diff: 0, sig: observations.at(-1)?.sig });
+        edgeFrames.frames.push(null);
         continue;
       }
       const { canvas } = wrapped;
@@ -275,16 +245,42 @@ export async function observeClip(
       const lum = luminance(sctx.getImageData(0, 0, MOTION_W, MOTION_H).data);
       const { motion, diff } = motionBetween(previous, lum);
       previous = lum;
-      observations.push({ t, faces, motion, diff, detail: detailOf(lum) });
-      bctx.drawImage(canvas as CanvasImageSource, 0, 0, EDGE_W, edgeH);
-      edges.add(luminance(bctx.getImageData(0, 0, EDGE_W, edgeH).data));
-      onProgress?.(observations.length / times.length);
+      const { px, sig } = signature(canvas);
+      const edgeLum = luminance(px);
+      edges.add(edgeLum);
+      edgeFrames.frames.push(Uint8Array.from(edgeLum, (v) => Math.round(v * 255)));
+      observations.push({ t, faces, motion, diff, detail: detailOf(lum), sig });
+      onProgress?.((observations.length / times.length) * 0.97);
       if (performance.now() - lastPause > 50) {
         await new Promise((r) => setTimeout(r, 0));
         lastPause = performance.now();
       }
     }
-    return { observations, edges: edges.result(), width, height, seconds: (performance.now() - startedAt) / 1000 };
+
+    // Instant exact de chaque changement de scène : relecture image par image entre la dernière
+    // image de l'ancienne scène et la première de la nouvelle (plus large pour un fondu). La
+    // coupure est la première image plus proche de la nouvelle scène que de l'ancienne.
+    const windows = findCuts(observations).map((cut) => {
+      const o = observations;
+      const { from, to } = refineWindow(o, cut);
+      const fine: number[] = [];
+      for (let x = o[from].t + REFINE_STEP; x < o[to].t - 1e-6; x += REFINE_STEP) fine.push(x);
+      return { i: cut.index, change: cut.change, cells: cut.cells, before: o[from].sig, after: o[to].sig, fine, found: null as number | null };
+    });
+    const all = windows.flatMap((w, k) => w.fine.map((time) => ({ time, k }))).sort((a, b) => a.time - b.time);
+    if (all.length) {
+      let n = 0;
+      for await (const wrapped of sink.canvasesAtTimestamps(all.map((x) => x.time))) {
+        stop();
+        const w = windows[all[n++].k];
+        if (!wrapped || w.found !== null || !w.before || !w.after) continue;
+        const { sig } = signature(wrapped.canvas);
+        if (inNewScene(sig, w.before, w.after, w.cells)) w.found = wrapped.timestamp;
+      }
+    }
+    const cuts: FoundCut[] = windows.map((w) => ({ index: w.i, change: w.change, t: w.found ?? observations[w.i].t }));
+    onProgress?.(1);
+    return { observations, edges: edges.result(), edgeFrames, cuts, width, height, seconds: (performance.now() - startedAt) / 1000 };
   } finally {
     input.dispose();
   }

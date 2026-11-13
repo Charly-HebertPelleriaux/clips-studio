@@ -45,7 +45,7 @@ export function useAutoMontage() {
         const key = keyOf(clip);
         if (started.current.has(key)) continue;
         started.current.add(key);
-        autoMontage(file, clip.start, clip.end, { loudness: done?.loudness, words: done?.words })
+        autoMontage(file, clip.start, clip.end, { loudness: done?.loudness })
           .then((r) => {
             const now = clipsRef.current.find((c) => c.id === clip.id);
             if (now && keyOf(now) === key && needsAutoMontage(now)) setComposition(clip.id, r.composition);
