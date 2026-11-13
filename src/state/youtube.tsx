@@ -22,6 +22,17 @@ import {
   type YouTubeChannel,
 } from "@/lib/youtube-account";
 import { youtubeErrorMessage } from "@/lib/youtube-errors";
+import type { Transcript } from "@/lib/ai/transcript";
+import { loadTranscript, saveTranscript } from "@/lib/storage/transcripts";
+import {
+  captionsToTranscript,
+  CaptionDownloadForbidden,
+  downloadCaptionTrack,
+  fetchCaptionTracks,
+  pickCaptionTrack,
+  youtubeTranscriptKey,
+  type CaptionKind,
+} from "@/lib/youtube-captions";
 import { useAuth } from "./auth";
 import { usePresence } from "./usePresence";
 
@@ -47,6 +58,25 @@ export type Ownership =
   /** Vérification impossible (quota, réseau…) : parcours habituel, avec le message. */
   | { kind: "error"; message: string };
 
+/** Sous-titres d'une vidéo de la chaîne, convertis en transcription (étape 6.4). */
+export type CaptionsResult =
+  | { kind: "ready"; transcript: Transcript; source: CaptionKind; cached: boolean }
+  /** Aucune piste utilisable (vidéo trop récente, sous-titres automatiques désactivés…). */
+  | { kind: "none" }
+  /** YouTube refuse de fournir la piste : la publier dans YouTube Studio. */
+  | { kind: "forbidden" }
+  /** Pistes présentes, mais sans parole exploitable. */
+  | { kind: "empty" }
+  | { kind: "expired" }
+  | { kind: "error"; message: string };
+
+/** Origine d'une transcription issue des sous-titres YouTube (null : pas de YouTube). */
+export function captionSource(transcript: Transcript): CaptionKind | null {
+  if (transcript.model === "youtube-captions:standard") return "standard";
+  if (transcript.model === "youtube-captions:asr") return "asr";
+  return null;
+}
+
 interface YouTubeContextValue {
   /** La fonction est-elle proposée (identifiant Google configuré) ? */
   available: boolean;
@@ -67,6 +97,11 @@ interface YouTubeContextValue {
   openYouTube: () => void;
   /** Vérifie si la vidéo d'un lien vient de la chaîne connectée (1 unité de quota). */
   checkOwnership: (videoId: string, signal?: AbortSignal) => Promise<Ownership>;
+  /**
+   * Sous-titres d'une vidéo de la chaîne → transcription, gardée dans ce navigateur.
+   * Environ 250 unités de quota la première fois, 0 ensuite.
+   */
+  fetchCaptions: (videoId: string, signal?: AbortSignal) => Promise<CaptionsResult>;
   /** Vidéos choisies dans « Ma chaîne YouTube » › Analyser, en attente dans la barre d'import. */
   queued: ChannelVideo[];
   queueVideo: (video: ChannelVideo) => void;
@@ -196,6 +231,41 @@ export function YouTubeProvider({ children }: { children: ReactNode }) {
     [channel, getToken, markExpired],
   );
 
+  const fetchCaptions = useCallback(
+    async (videoId: string, signal?: AbortSignal): Promise<CaptionsResult> => {
+      const key = youtubeTranscriptKey(videoId);
+      const saved = await loadTranscript(key);
+      const savedSource = saved && captionSource(saved);
+      if (saved && savedSource && saved.words.length > 0) {
+        return { kind: "ready", transcript: saved, source: savedSource, cached: true };
+      }
+      const token = getToken();
+      if (!token) {
+        markExpired();
+        return { kind: "expired" };
+      }
+      try {
+        const track = pickCaptionTrack(await fetchCaptionTracks(token, videoId, signal));
+        if (!track) return { kind: "none" };
+        const vtt = await downloadCaptionTrack(token, track.id, signal);
+        const transcript = captionsToTranscript(vtt, track);
+        if (transcript.words.length === 0) return { kind: "empty" };
+        await saveTranscript(key, transcript);
+        return { kind: "ready", transcript, source: track.kind, cached: false };
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        if (e instanceof CaptionDownloadForbidden) return { kind: "forbidden" };
+        if (e instanceof YouTubeApiError && e.kind === "unauthorized") {
+          markExpired();
+          return { kind: "expired" };
+        }
+        console.error(e);
+        return { kind: "error", message: youtubeErrorMessage(e) };
+      }
+    },
+    [getToken, markExpired],
+  );
+
   const [queued, setQueued] = useState<ChannelVideo[]>([]);
   const queueVideo = useCallback((video: ChannelVideo) => {
     setQueued((list) => (list.some((v) => v.id === video.id) ? list : [...list, video]));
@@ -218,11 +288,12 @@ export function YouTubeProvider({ children }: { children: ReactNode }) {
       describeError: youtubeErrorMessage,
       openYouTube,
       checkOwnership,
+      fetchCaptions,
       queued,
       queueVideo,
       clearQueued,
     }),
-    [status, channel, error, connect, disconnect, getToken, markExpired, openYouTube, checkOwnership, queued, queueVideo, clearQueued],
+    [status, channel, error, connect, disconnect, getToken, markExpired, openYouTube, checkOwnership, fetchCaptions, queued, queueVideo, clearQueued],
   );
 
   return (

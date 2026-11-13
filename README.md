@@ -39,7 +39,10 @@ Pas encore disponible : sous-titres, IA, comptes, paiement.
 - Étape 6.3 : un lien collé est vérifié avec la chaîne connectée (videos.list, 1 unité de quota) ;
   une vidéo de la chaîne est marquée « Votre vidéo » (même privée). Accès expiré : « Reprendre l'accès »
   sous le lien. « Ajouter » dans la liste des vidéos place la vidéo dans la barre d'import.
-- L'analyse par les sous-titres arrive à l'étape 6.4.
+- Étape 6.4 : pour une vidéo de la chaîne, « Analyser » récupère ses sous-titres (captions.list
+  50 unités + captions.download 200 unités), les convertit en transcription mot par mot
+  (`src/lib/youtube-captions.ts`) et les garde dans le navigateur (clé `youtube:<id>`). Aucun son
+  envoyé, aucune minute d'IA. L'analyse des moments à partir de ce texte arrive à l'étape 6.5.
 
 ## Lancer le projet (Git Bash)
 

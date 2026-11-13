@@ -61,13 +61,25 @@ export const en: UiTexts = {
     youtubeLinked: (author: string) => (author ? `YouTube · ${author}` : "YouTube"),
     youtubeUnavailableHelp: "This video isn't publicly available: remove the link, or add the file directly if you have it.",
     youtubeYours: "Your video",
-    youtubeOwnRecognized: (channel: string) =>
-      `Video from your channel${channel ? ` “${channel}”` : ""}: soon, Clips Studio will analyze it directly from its captions, with no download.`,
     youtubeOwnMeanwhile: "Meanwhile:",
     youtubeMaybeYours: (channel: string) =>
       `A video from your channel${channel ? ` “${channel}”` : ""}? Channel access has expired:`,
     youtubeConnectTip:
       "Video from your channel? Connect it (“+” menu › Connect my YouTube channel) so it's recognized. Video from another channel: ask its author for the file.",
+    captionsIdle: (channel: string) =>
+      `Video from your channel${channel ? ` “${channel}”` : ""}: “Analyze” fetches its YouTube captions, without sending the audio or using AI minutes.`,
+    captionsLoading: "Captions…",
+    captionsLoadingLong: "Fetching captions from YouTube…",
+    captionsReady: (language: "fr" | "en" | null, source: "standard" | "asr", words: string, cached: boolean) =>
+      `Captions: ${language === "fr" ? "French" : language === "en" ? "English" : "other language"} (${source === "asr" ? "automatic" : "yours"}) · ${words} words${cached ? " · already fetched" : ""}`,
+    captionsReadyNext: "Captions ready. Analyzing moments from YouTube comes in the next step.",
+    captionsNone:
+      "No captions for this video (too recent, or automatic captions turned off). Add some in YouTube Studio, or add the file.",
+    captionsForbidden:
+      "YouTube doesn't provide these automatic captions. In YouTube Studio › Subtitles, open them with “Duplicate and edit”, publish them, then try again.",
+    captionsOpenStudio: "Open subtitles",
+    captionsEmpty: "These captions contain no speech (music only?). Add the video file.",
+    captionsExpired: "Channel access has expired:",
     youtubeOffline: "Couldn't check (connection?)",
     onlyLinks: "Add a video file.",
     busyExport: "Export in progress: please wait.",

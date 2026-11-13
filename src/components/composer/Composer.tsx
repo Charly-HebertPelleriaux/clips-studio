@@ -12,7 +12,7 @@ import {
 } from "react";
 import { button, iconButton } from "@/components/ui/button";
 import { IconChannel, IconClose, IconFilm, IconFolder, IconPlay, IconPlus, IconSpinner } from "@/components/ui/icons";
-import { section, t } from "@/i18n";
+import { section, t, uiLocale } from "@/i18n";
 import { preloadGoogle } from "@/lib/google-identity";
 import {
   collectDroppedFiles,
@@ -36,7 +36,7 @@ import {
 } from "@/lib/youtube";
 import { useAuth } from "@/state/auth";
 import { useProject } from "@/state/project";
-import { useYouTube, type Ownership } from "@/state/youtube";
+import { useYouTube, type CaptionsResult, type Ownership } from "@/state/youtube";
 import { useShortcuts } from "@/state/useShortcuts";
 import { usePresence } from "@/state/usePresence";
 import {
@@ -71,7 +71,13 @@ const c = {
  * Lien YouTube collé : `info` vient du service public oEmbed (vidéo publique ou non) ;
  * `owner` dit si la vidéo est de la chaîne connectée (null pendant la vérification).
  */
-type LinkItem = { link: YouTubeLink; info: YouTubeInfo | null; owner: Ownership | null };
+type LinkItem = {
+  link: YouTubeLink;
+  info: YouTubeInfo | null;
+  owner: Ownership | null;
+  /** Sous-titres de la vidéo (vidéos de la chaîne seulement) : null tant qu'on ne les a pas demandés. */
+  captions: CaptionsResult | { kind: "loading" } | null;
+};
 type Notice = { kind: "info" | "error"; text: string };
 /** Fichier téléchargé depuis YouTube Studio, rattaché à sa vidéo YouTube (titre repris pour le projet). */
 type LinkedVideo = { title: string; author: string };
@@ -120,6 +126,7 @@ export default function Composer() {
   const linksRef = useRef(links);
   linksRef.current = links;
   const checks = useRef(new Map<string, AbortController>());
+  const captionCtrls = useRef(new Map<string, AbortController>());
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -285,7 +292,7 @@ export default function Composer() {
         ...linksRef.current,
         ...fresh.map((link): LinkItem => {
           const video = own?.get(link.id);
-          return { link, info: null, owner: video ? { kind: "own", video } : null };
+          return { link, info: null, owner: video ? { kind: "own", video } : null, captions: null };
         }),
       ];
       linksRef.current = next;
@@ -326,6 +333,7 @@ export default function Composer() {
 
   const removeLink = (id: string) => {
     checks.current.get(id)?.abort();
+    captionCtrls.current.get(id)?.abort();
     const next = linksRef.current.filter((l) => l.link.id !== id);
     linksRef.current = next;
     setLinks(next);
@@ -456,10 +464,54 @@ export default function Composer() {
 
   // ---------- Analyse ----------
 
-  const canSubmit = files.length > 0 && !running && !busy && !sampleLoading;
+  /**
+   * Vidéos de la chaîne connectée, sans fichier joint : « Analyser » récupère leurs sous-titres
+   * (étape 6.4, environ 250 unités de quota par vidéo, puis gardés dans ce navigateur).
+   * L'analyse des moments à partir de ces sous-titres arrive à l'étape 6.5.
+   */
+  const ownLinks = links.filter((l) => l.owner?.kind === "own");
+  const captionsLoading = links.some((l) => l.captions?.kind === "loading");
+  const canFetchCaptions = files.length === 0 && ownLinks.length > 0 && !captionsLoading;
+  const canSubmit = (files.length > 0 || canFetchCaptions) && !running && !busy && !sampleLoading;
+
+  const prepareCaptions = async () => {
+    let ready = 0;
+    // Une vidéo après l'autre : le quota de YouTube est partagé par tout le site.
+    for (const item of linksRef.current.filter((l) => l.owner?.kind === "own")) {
+      if (!linksRef.current.some((l) => l.link.id === item.link.id)) continue; // retiré entre-temps
+      if (item.captions?.kind === "ready") {
+        ready++;
+        continue;
+      }
+      const ctrl = new AbortController();
+      captionCtrls.current.set(item.link.id, ctrl);
+      update(item.link.id, { captions: { kind: "loading" } });
+      try {
+        const result = await youtube.fetchCaptions(item.link.id, ctrl.signal);
+        update(item.link.id, { captions: result });
+        if (result.kind === "ready") ready++;
+        if (result.kind === "expired") break; // un seul « Reprendre l'accès » suffit
+      } catch {
+        /* lien retiré pendant la récupération */
+      } finally {
+        captionCtrls.current.delete(item.link.id);
+      }
+    }
+    if (ready > 0) setNotice({ kind: "info", text: tx.captionsReadyNext });
+  };
 
   const submit = async () => {
     if (!canSubmit || submitting.current) return;
+    if (files.length === 0) {
+      submitting.current = true;
+      setNotice(null);
+      try {
+        await prepareCaptions();
+      } finally {
+        submitting.current = false;
+      }
+      return;
+    }
     submitting.current = true;
     setNotice(null);
     const titles = new Map(Object.entries(linked).map(([key, v]) => [key, v.title]));
@@ -681,11 +733,16 @@ export default function Composer() {
             type="button"
             onClick={() => void submit()}
             disabled={!canSubmit}
-            aria-busy={running}
+            aria-busy={running || captionsLoading}
             title={running ? undefined : tx.submitTitle}
             className={button("primary", "md", "ml-auto min-w-[6.5rem]")}
           >
-            {running && progress ? (
+            {captionsLoading ? (
+              <>
+                <IconSpinner />
+                {tx.captionsLoading}
+              </>
+            ) : running && progress ? (
               <>
                 <IconSpinner />
                 {tx.analyzing(progress.done, progress.total)}
@@ -811,8 +868,8 @@ function YouTubeGuide({ item, onAttach }: { item: LinkItem; onAttach: () => void
         <p className="truncate font-medium text-fg" title={owner.video.title}>
           {owner.video.title}
         </p>
-        <p className={c.info}>{tx.youtubeOwnRecognized(youtube.channel?.title ?? "")}</p>
-        <p className={c.info}>
+        <CaptionsStatus item={item} />
+        <p className={`text-xs ${c.dim}`}>
           {tx.youtubeOwnMeanwhile} {studio}.
         </p>
       </div>
@@ -860,4 +917,54 @@ function YouTubeGuide({ item, onAttach }: { item: LinkItem; onAttach: () => void
       </p>
     </div>
   );
+}
+
+/** Vidéo de la chaîne : où en sont ses sous-titres (étape 6.4). */
+function CaptionsStatus({ item }: { item: LinkItem }) {
+  const youtube = useYouTube();
+  const captions = item.captions;
+  const action = "font-semibold text-fg underline underline-offset-4 hover:text-accent";
+  if (!captions) return <p className={c.info}>{tx.captionsIdle(youtube.channel?.title ?? "")}</p>;
+  switch (captions.kind) {
+    case "loading":
+      return (
+        <p className={`flex items-center gap-1.5 ${c.info}`}>
+          <IconSpinner className="h-3 w-3" /> {tx.captionsLoadingLong}
+        </p>
+      );
+    case "ready": {
+      const { transcript, source, cached } = captions;
+      const words = transcript.words.length.toLocaleString(uiLocale());
+      return <p className="text-fg">{tx.captionsReady(transcript.language, source, words, cached)}</p>;
+    }
+    case "none":
+      return <p className={c.error}>{tx.captionsNone}</p>;
+    case "forbidden":
+      return (
+        <p className={c.error}>
+          {tx.captionsForbidden}{" "}
+          <a
+            href={`https://studio.youtube.com/video/${item.link.id}/translations`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={action}
+          >
+            {tx.captionsOpenStudio}
+          </a>
+        </p>
+      );
+    case "empty":
+      return <p className={c.error}>{tx.captionsEmpty}</p>;
+    case "expired":
+      return (
+        <p className={c.info}>
+          {tx.captionsExpired}{" "}
+          <button type="button" onClick={() => void youtube.connect()} disabled={youtube.status === "connecting"} className={action}>
+            {t.youtube.reconnect}
+          </button>
+        </p>
+      );
+    case "error":
+      return <p className={c.error}>{captions.message}</p>;
+  }
 }

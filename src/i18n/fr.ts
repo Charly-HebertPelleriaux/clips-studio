@@ -65,13 +65,25 @@ export const fr = {
     youtubeLinked: (author: string) => (author ? `YouTube · ${author}` : "YouTube"),
     youtubeUnavailableHelp: "Cette vidéo n'est pas accessible publiquement : retirez le lien, ou ajoutez directement le fichier si vous l'avez.",
     youtubeYours: "Votre vidéo",
-    youtubeOwnRecognized: (channel: string) =>
-      `Vidéo de votre chaîne${channel ? ` « ${channel} »` : ""} : bientôt, Clips Studio l'analysera directement grâce à ses sous-titres, sans téléchargement.`,
     youtubeOwnMeanwhile: "En attendant :",
     youtubeMaybeYours: (channel: string) =>
       `Vidéo de votre chaîne${channel ? ` « ${channel} »` : ""} ? L'accès à la chaîne a expiré :`,
     youtubeConnectTip:
       "Vidéo de votre chaîne ? Connectez-la (menu « + » › Connecter ma chaîne YouTube) pour qu'elle soit reconnue. Vidéo d'une autre chaîne : demandez le fichier à son auteur.",
+    captionsIdle: (channel: string) =>
+      `Vidéo de votre chaîne${channel ? ` « ${channel} »` : ""} : « Analyser » récupère ses sous-titres YouTube, sans envoyer le son ni utiliser de minutes d'IA.`,
+    captionsLoading: "Sous-titres…",
+    captionsLoadingLong: "Récupération des sous-titres sur YouTube…",
+    captionsReady: (language: "fr" | "en" | null, source: "standard" | "asr", words: string, cached: boolean) =>
+      `Sous-titres : ${language === "fr" ? "français" : language === "en" ? "anglais" : "autre langue"} (${source === "asr" ? "automatiques" : "les vôtres"}) · ${words} mots${cached ? " · déjà récupérés" : ""}`,
+    captionsReadyNext: "Sous-titres prêts. L'analyse des moments à partir de YouTube arrive à l'étape suivante.",
+    captionsNone:
+      "Pas de sous-titres pour cette vidéo (trop récente, ou sous-titres automatiques désactivés). Ajoutez-en dans YouTube Studio, ou ajoutez le fichier.",
+    captionsForbidden:
+      "YouTube ne fournit pas ces sous-titres automatiques. Dans YouTube Studio › Sous-titres, ouvrez-les avec « Dupliquer et modifier », publiez-les, puis réessayez.",
+    captionsOpenStudio: "Ouvrir les sous-titres",
+    captionsEmpty: "Ces sous-titres ne contiennent pas de parole (musique seule ?). Ajoutez le fichier de la vidéo.",
+    captionsExpired: "L'accès à la chaîne a expiré :",
     youtubeOffline: "Vérification impossible (connexion ?)",
     onlyLinks: "Ajoutez un fichier vidéo.",
     busyExport: "Export en cours : patientez.",
