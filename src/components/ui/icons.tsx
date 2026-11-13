@@ -313,14 +313,3 @@ export function IconBell({ className = "h-4 w-4" }: IconProps) {
     </svg>
   );
 }
-
-/** Chaîne vidéo : un écran avec son antenne (icône générique, pas un logo de marque). */
-export function IconChannel({ className = "h-4 w-4" }: IconProps) {
-  return (
-    <svg {...base} className={className}>
-      <rect x="3" y="7" width="18" height="13" rx="2.5" />
-      <path d="M8.5 3l3.5 4 3.5-4" />
-      <path d="M10.5 11.5v5l4-2.5-4-2.5z" />
-    </svg>
-  );
-}

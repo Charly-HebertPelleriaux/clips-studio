@@ -14,7 +14,7 @@ import { t } from "@/i18n";
  * Page d'accueil : on y dépose ses vidéos. (Composant « client » : ses textes suivent la langue
  * choisie sans recharger la page.)
  *
- * Une seule colonne, centrée et symétrique : salutation, titre, barre d'import (l'action
+ * Une seule colonne, centrée et symétrique : salutation, titre, bouton d'import (l'action
  * principale) et avantages ; en bas, les trois étapes ; tout en bas à droite, la mention du nom.
  * Ordinateur et tablette : tout tient dans la hauteur de l'écran (tailles et marges suivent la
  * hauteur disponible) ; la page ne défile que si son contenu grandit (beaucoup de vidéos
@@ -47,8 +47,10 @@ export default function Home() {
               {t.home.titleLine3}
             </h1>
 
-            <div id="importer" className="mt-[clamp(20px,4.2vh,44px)] scroll-mt-6 text-left">
-              <ResumeBanner />
+            <div id="importer" className="mt-[clamp(14px,3vh,32px)] scroll-mt-6">
+              <div className="text-left">
+                <ResumeBanner />
+              </div>
               <Composer />
             </div>
 

@@ -40,8 +40,7 @@ export function useVideoAnalysis() {
   const runningRef = useRef(false);
 
   /**
-   * `titles` : nom à donner au projet pour certains fichiers (clé : fileKey), par exemple
-   * le titre YouTube d'une vidéo téléchargée depuis YouTube Studio.
+   * `titles` : nom à donner au projet pour certains fichiers (clé : fileKey).
    */
   const analyze = async (files: File[], titles?: Map<string, string>): Promise<AnalysisResult | null> => {
     if (runningRef.current || files.length === 0) return null; // pas de double envoi ni d'envoi vide

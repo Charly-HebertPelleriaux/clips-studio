@@ -76,7 +76,7 @@ const fr: HelpContent = {
     {
       id: "importer",
       title: "Importer une vidéo",
-      intro: "La barre de l'accueil accepte vos fichiers vidéo, et reconnaît les liens YouTube.",
+      intro: "Le bouton « Importer une vidéo » de l'accueil accepte vos fichiers vidéo.",
       articles: [
         {
           id: "ajouter",
@@ -84,29 +84,12 @@ const fr: HelpContent = {
           blocks: [
             {
               list: [
-                "**Glisser-déposer** un ou plusieurs fichiers (ou un dossier entier) sur la barre.",
+                "**Importer une vidéo** ouvre le sélecteur de fichiers. Vous pouvez aussi **glisser-déposer** un ou plusieurs fichiers (ou un dossier entier) sur la zone d'import, ou coller un fichier ([[Ctrl]] + [[V]]).",
                 "Le bouton **+** propose : **Fichiers vidéo**, **Dossier** (Chrome et Edge) et une **Vidéo de test** d'une minute pour essayer.",
                 "Jusqu'à 20 vidéos par analyse. Formats conseillés : **MP4**, **MOV** ou **WebM**.",
-                "[[Entrée]] lance l'analyse ; [[/]] place le curseur dans la barre depuis n'importe où sur l'accueil.",
+                "Une fois les vidéos ajoutées, le bouton devient **Analyser** ; [[Entrée]] lance l'analyse et [[/]] ramène au bouton depuis n'importe où sur l'accueil.",
               ],
             },
-          ],
-        },
-        {
-          id: "youtube",
-          title: "Et les liens YouTube ?",
-          blocks: [
-            {
-              p: "Collez un lien YouTube : le site affiche le titre et la chaîne de la vidéo. En revanche, il ne peut pas la télécharger à votre place : les conditions d'utilisation de YouTube l'interdisent.",
-            },
-            {
-              steps: [
-                "S'il s'agit de **votre** vidéo, ouvrez-la dans **YouTube Studio** (lien proposé sous la barre).",
-                "Menu **⋮ › Télécharger** pour récupérer le fichier.",
-                "Cliquez sur **ajouter le fichier téléchargé** : il remplace le lien.",
-              ],
-            },
-            { tip: "Vidéo d'une autre chaîne : demandez le fichier à son auteur, avec son accord pour la réutiliser." },
           ],
         },
         {
@@ -408,7 +391,7 @@ const en: HelpContent = {
     {
       id: "importer",
       title: "Importing a video",
-      intro: "The bar on the home page takes your video files, and recognizes YouTube links.",
+      intro: "The “Import a video” button on the home page takes your video files.",
       articles: [
         {
           id: "ajouter",
@@ -416,29 +399,12 @@ const en: HelpContent = {
           blocks: [
             {
               list: [
-                "**Drag and drop** one or more files (or a whole folder) onto the bar.",
+                "**Import a video** opens the file picker. You can also **drag and drop** one or more files (or a whole folder) onto the import area, or paste a file ([[Ctrl]] + [[V]]).",
                 "The **+** button offers **Video files**, **Folder** (Chrome and Edge) and a one-minute **Sample video** to try things out.",
                 "Up to 20 videos per analysis. Recommended formats: **MP4**, **MOV** or **WebM**.",
-                "[[Enter]] starts the analysis; [[/]] puts the cursor in the bar from anywhere on the home page.",
+                "Once videos are added, the button becomes **Analyze**; [[Enter]] starts the analysis and [[/]] brings you back to the button from anywhere on the home page.",
               ],
             },
-          ],
-        },
-        {
-          id: "youtube",
-          title: "What about YouTube links?",
-          blocks: [
-            {
-              p: "Paste a YouTube link: the site shows the video's title and channel. However, it can't download the video for you: YouTube's terms of service forbid it.",
-            },
-            {
-              steps: [
-                "If it's **your** video, open it in **YouTube Studio** (link shown below the bar).",
-                "Use the **⋮ › Download** menu to get the file.",
-                "Click **add the downloaded file**: it replaces the link.",
-              ],
-            },
-            { tip: "A video from another channel: ask its creator for the file, and for permission to reuse it." },
           ],
         },
         {

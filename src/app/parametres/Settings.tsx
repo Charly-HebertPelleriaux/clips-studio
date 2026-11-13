@@ -4,7 +4,7 @@
  * Page « Paramètres » (menu du profil › Paramètres), en trois onglets :
  * - Général : langue de l'interface, apparence, animations ;
  * - Montage : réglages appliqués aux nouveaux clips, notification de fin d'export ;
- * - Compte : adresse, offre et crédits, chaîne YouTube, déconnexion (ici ou partout), données de ce navigateur.
+ * - Compte : adresse, offre et crédits, déconnexion (ici ou partout), données de ce navigateur.
  *
  * L'onglet ouvert est dans l'adresse (#general, #montage, #compte) : un lien peut y mener
  * directement. Les choix sont gardés dans ce navigateur (state/preferences.tsx).
@@ -25,7 +25,6 @@ import { clearValues } from "@/lib/storage/transcripts";
 import { useAuth } from "@/state/auth";
 import { usePreferences } from "@/state/preferences";
 import { useProject } from "@/state/project";
-import { useYouTube } from "@/state/youtube";
 
 type TabId = "general" | "editing" | "account";
 /** Onglet ↔ ancre de l'adresse (en français, comme les autres adresses du site). */
@@ -459,8 +458,6 @@ function AccountPanel() {
         )}
       </Row>
 
-      <YouTubeRow />
-
       <Row label={t.common.signOut} hint={t.settings.account.signOutHint}>
         <button type="button" disabled={busy} onClick={() => void signOut("local")} className={button("secondary", "sm")}>
           {t.common.signOut}
@@ -474,36 +471,5 @@ function AccountPanel() {
 
       {dataRow}
     </div>
-  );
-}
-
-/** Chaîne YouTube reliée : nom et « Voir mes vidéos », ou « Connecter » (fenêtre « Ma chaîne YouTube »). */
-function YouTubeRow() {
-  const { available, channel, status, openYouTube } = useYouTube();
-  if (!available) return null;
-  return (
-    <Row
-      label={t.youtube.settingsLabel}
-      hint={
-        channel ? (
-          <span className="flex min-w-0 items-center gap-2">
-            {channel.thumbnail && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={channel.thumbnail} alt="" referrerPolicy="no-referrer" className="h-5 w-5 shrink-0 rounded-full object-cover" />
-            )}
-            <span className="truncate text-fg" title={channel.title}>
-              {channel.title}
-            </span>
-            <span className="shrink-0 text-subtle">· {status === "connected" ? t.youtube.connected : t.youtube.expiredShort}</span>
-          </span>
-        ) : (
-          t.youtube.settingsHint
-        )
-      }
-    >
-      <button type="button" onClick={openYouTube} className={button("secondary", "sm")}>
-        {channel ? t.youtube.settingsOpen : t.youtube.settingsConnect}
-      </button>
-    </Row>
   );
 }

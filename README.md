@@ -26,23 +26,13 @@ Pas encore disponible : sous-titres, IA, comptes, paiement.
   nouveaux clips, notification de fin d'export, compte et déconnexion partout, données du navigateur.
 - **Aide** (`/aide`) : manuel d'utilisation, texte dans `src/content/help.ts` (français et anglais).
 
-## Chaîne YouTube (étape 6.2, 12 novembre 2026)
+## Accueil : import des vidéos (13 novembre 2026)
 
-- « + › Connecter ma chaîne YouTube » (ou Paramètres › Compte) : l'utilisateur autorise Clips Studio
-  dans la fenêtre de Google, puis voit la liste de ses vidéos (y compris non répertoriées).
-- Tout se passe dans le navigateur : l'accès donné par Google dure environ 1 h et reste en mémoire,
-  rien n'est enregistré sur nos serveurs. Seuls le nom et l'image de la chaîne sont gardés dans le navigateur.
-- Configuration : `bash scripts/configurer-google.sh` (ajoute `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, valeur
-  PUBLIQUE, dans `.env.local`). Le code secret du client Google n'est jamais utilisé.
-- Code : `src/lib/youtube-account.ts` (API YouTube), `src/lib/google-identity.ts` (fenêtre de Google),
-  `src/state/youtube.tsx`, `src/components/youtube/YouTubeDialog.tsx`.
-- Étape 6.3 : un lien collé est vérifié avec la chaîne connectée (videos.list, 1 unité de quota) ;
-  une vidéo de la chaîne est marquée « Votre vidéo » (même privée). Accès expiré : « Reprendre l'accès »
-  sous le lien. « Ajouter » dans la liste des vidéos place la vidéo dans la barre d'import.
-- Étape 6.4 : pour une vidéo de la chaîne, « Analyser » récupère ses sous-titres (captions.list
-  50 unités + captions.download 200 unités), les convertit en transcription mot par mot
-  (`src/lib/youtube-captions.ts`) et les garde dans le navigateur (clé `youtube:<id>`). Aucun son
-  envoyé, aucune minute d'IA. L'analyse des moments à partir de ce texte arrive à l'étape 6.5.
+- Au centre de l'accueil, une capsule : **+** (fichiers, dossier, vidéo de test) et le bouton
+  principal **Importer une vidéo**, qui devient **Analyser** dès qu'une vidéo est ajoutée.
+- Glisser-déposer sur la zone d'import, et coller un fichier (Ctrl+V), restent possibles.
+- La partie YouTube (liens, connexion de chaîne, sous-titres) a été retirée : les règles de YouTube
+  interdisent de récupérer le fichier d'une vidéo. Elle reste dans l'historique Git (étapes 6.2 à 6.4).
 
 ## Lancer le projet (Git Bash)
 
@@ -92,7 +82,7 @@ Le site est statique : Cloudflare Pages le construit à chaque envoi sur GitHub 
 | Commande de construction | `npm run build` |
 | Dossier de sortie | `out` |
 | Version de Node | fichier `.node-version` (22.23.4, celle de Cloudflare par défaut) |
-| Variables (valeurs PUBLIQUES de `.env.local`) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID` |
+| Variables (valeurs PUBLIQUES de `.env.local`) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
 
 Côté Supabase, la même adresse est ajoutée :
 - Authentication › URL Configuration › Redirect URLs : `https://<adresse>.pages.dev/**` ;

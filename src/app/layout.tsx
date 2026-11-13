@@ -7,7 +7,6 @@ import { PREFERENCES_BOOT_SCRIPT } from "@/lib/preferences";
 import { PreferencesProvider } from "@/state/preferences";
 import { ProjectProvider } from "@/state/project";
 import { TranscriptProvider } from "@/state/transcript";
-import { YouTubeProvider } from "@/state/youtube";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -51,17 +50,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: PREFERENCES_BOOT_SCRIPT }} />
       </head>
       <body className="font-sans">
-        {/* Préférences (langue, thème), compte, chaîne YouTube, puis projet en cours : ils restent en mémoire quand
+        {/* Préférences (langue, thème), compte, puis projet en cours : ils restent en mémoire quand
             on change de page ou de langue. */}
         <PreferencesProvider>
           <AuthProvider>
-            <YouTubeProvider>
-              <ProjectProvider>
-                <TranscriptProvider>
-                  <LanguageBoundary>{children}</LanguageBoundary>
-                </TranscriptProvider>
-              </ProjectProvider>
-            </YouTubeProvider>
+            <ProjectProvider>
+              <TranscriptProvider>
+                <LanguageBoundary>{children}</LanguageBoundary>
+              </TranscriptProvider>
+            </ProjectProvider>
           </AuthProvider>
         </PreferencesProvider>
       </body>

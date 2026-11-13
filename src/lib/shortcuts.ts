@@ -73,7 +73,7 @@ export const SHORTCUTS: Record<ShortcutId, ShortcutDef> = {
     inFields: true,
     onControls: true,
   },
-  // « / » : convention des sites (YouTube, GitHub) pour aller au champ principal.
+  // « / » : convention des sites (GitHub…) pour aller à l'action principale (bouton d'import).
   // Sur un clavier AZERTY, « / » demande Maj : Maj est donc accepté.
   focusImport: { keys: ["/"], aria: () => "/", match: (e) => noModifier(e) && e.key === "/", onControls: true },
   leaveField: { keys: ["Escape"], aria: () => "Escape", match: (e) => noModifier(e) && e.key === "Escape", onlyInFields: true },
