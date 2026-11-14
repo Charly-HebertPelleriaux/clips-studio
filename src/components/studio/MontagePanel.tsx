@@ -8,10 +8,12 @@
  * - Le plan ouvert (celui sous la tête de lecture, ou celui dont on touche la vignette) se déplie
  *   sous sa scène : les quatre cadrages possibles, chacun montré sur l'image de CE plan, et
  *   « … pour toute la scène ». Pas de lecture depuis le panneau (la lecture se fait dans l'aperçu).
- * - Corriger une coupure (rare) : replié sous le plan. Déplacer d'une image, retirer la coupure,
- *   réunir deux scènes ; « Couper ici » et « Rétablir » en bas. Des corrections qui s'annulent
- *   ramènent l'automatique (rien n'est compté comme modifié : plus de « Rétablir »).
- *   Un découpage corrigé n'est jamais remplacé sans confirmation.
+ * - Corriger une coupure (rare) : replié sous le plan, sur une ligne : « ‹ 1 image », « 1 image › »,
+ *   « Retirer la coupure » (et « Réunir à la scène précédente » au début d'une scène). En bas :
+ *   « Rétablir » (si corrigé) et « Recalculer » / « Nouvelle analyse », pleine largeur.
+ *   « Couper ici » et « Recalculer le cadrage » retirés le 14/11 au soir (demande du porteur).
+ *   Des corrections qui s'annulent ramènent l'automatique (rien n'est compté comme modifié :
+ *   plus de « Rétablir »). Un découpage corrigé n'est jamais remplacé sans confirmation.
  * - Le montage automatique calcule le cadrage optimal de CHAQUE plan (moteur 15) ; plus de
  *   transitions : le cadrage change net, pile au changement de plan (render.ts, GLIDING). C'est le
  *   seul endroit où l'on change un cadrage.
@@ -19,7 +21,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { button } from "@/components/ui/button";
-import { IconAlert, IconChevronRight, IconScissors, IconSparkle, IconSpinner } from "@/components/ui/icons";
+import { IconAlert, IconChevronRight, IconSparkle, IconSpinner } from "@/components/ui/icons";
 import type { Clip, Composition, CompositionMode, SceneSensitivity, SceneStructure, StructureShot } from "@/lib/edit-plan";
 import { perPercent } from "@/lib/async";
 import { autoMontage } from "@/lib/montage/engine";
@@ -29,13 +31,11 @@ import {
   editCount,
   mergeSceneWithPrevious,
   mergeShotWithPrevious,
-  MIN_MANUAL_SHOT,
   moveShotStart,
   normalize,
   restoreAuto,
   scenesOf,
   shotIndexAt,
-  splitShotAt,
   structureFromSegments,
   type DerivedScene,
 } from "@/lib/montage/structure";
@@ -97,7 +97,6 @@ export default function MontagePanel({
   useEffect(() => () => controller.current?.abort(), []);
 
   const c = clip.composition;
-  const legacy = Boolean(c && !c.structure);
   // Découpage borné au clip (ses bornes ont pu changer) ; ancien montage : un plan par cadrage.
   const structure: SceneStructure | null = useMemo(() => {
     if (!c) return null;
@@ -158,8 +157,8 @@ export default function MontagePanel({
     };
   }, [file, thumbTimes]);
 
-  /** Analyse : nouvelle (sensibilité donnée) ou cadrage seul (découpage gardé). */
-  const run = async (mode: "analyze" | "reframe", sens: SceneSensitivity = sensitivity) => {
+  /** Nouvelle analyse complète : découpage puis cadrage (sensibilité donnée). */
+  const run = async (sens: SceneSensitivity = sensitivity) => {
     const source = state.source;
     if (!source) return;
     const id = clip.id;
@@ -174,7 +173,6 @@ export default function MontagePanel({
         loudness: done?.loudness,
         fresh: true,
         sensitivity: sens,
-        ...(mode === "reframe" && structure && !legacy ? { structure } : {}),
         signal: ctrl.signal,
         onProgress: perPercent((progress) => setStatus({ kind: "running", progress })),
       });
@@ -190,7 +188,7 @@ export default function MontagePanel({
   /** Nouvelle analyse : confirmation d'abord si elle remplacerait des corrections. */
   const reanalyze = (sens: SceneSensitivity = sensitivity) => {
     if (structure?.edited) setPending({ kind: "reanalyze", sensitivity: sens });
-    else void run("analyze", sens);
+    else void run(sens);
   };
 
   // Corrections du découpage : le montage devient « modifié à la main » (jamais recalculé seul).
@@ -219,9 +217,6 @@ export default function MontagePanel({
   const seconds = (a: number, b: number) => `${(out(b) - out(a)).toFixed(1).replace(".", t.units.decimal)} s`;
   const here = (a: number, b: number, last: boolean) => time >= a && (time < b || last);
 
-  // « Couper ici » : possible si la tête de lecture est dans un plan, loin de ses bornes.
-  const canCut = Boolean(structure) && playing >= 0 && time > shots[playing].start + MIN_MANUAL_SHOT && time < shots[playing].end - MIN_MANUAL_SHOT;
-
   // Les quatre cadrages du plan ouvert, chacun calculé et dessiné sur l'image de ce plan.
   const openShot = shots[open] as StructureShot | undefined;
   const options = useMemo(() => {
@@ -231,7 +226,10 @@ export default function MontagePanel({
   }, [c, openShot?.start, openShot?.end, info.width, info.height]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
-  const chip = "h-7 rounded-md border border-line bg-surface px-2 text-[12px] text-fg transition-colors hover:bg-raised disabled:opacity-40";
+  /** Petit bouton du panneau : même forme que les boutons du site (pilule, bordure), en plus petit. */
+  const chip =
+    "inline-flex h-7 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line-strong bg-raised/40 px-3 text-[12px] font-medium text-fg " +
+    "transition-[background-color,border-color,transform,opacity] hover:border-fg/30 hover:bg-raised active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40";
 
   /** Vignette d'un plan : son image exportée (9:16) et sa durée. */
   const tile = (s: StructureShot, k: number) => {
@@ -354,19 +352,18 @@ export default function MontagePanel({
               </button>
             </div>
             {fixing && (
-              <div className="mt-1.5 space-y-1.5 rounded-lg bg-raised/50 p-2">
-                <p className="text-[12px] text-muted">{t.splitter.moveCut}</p>
-                <div className="flex flex-wrap items-center gap-1">
-                  <button type="button" className={chip} title={t.splitter.startEarlier} onClick={() => moveStart(k, s.start - frame)}>
+              <div className="mt-1.5 space-y-1.5 rounded-xl bg-raised/50 p-1.5">
+                {/* Les trois corrections sur une seule ligne, de même largeur. */}
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button type="button" disabled={running} className={chip} title={t.splitter.startEarlier} aria-label={t.splitter.startEarlier} onClick={() => moveStart(k, s.start - frame)}>
                     {t.splitter.earlier}
                   </button>
-                  <button type="button" className={chip} title={t.splitter.startLater} onClick={() => moveStart(k, s.start + frame)}>
+                  <button type="button" disabled={running} className={chip} title={t.splitter.startLater} aria-label={t.splitter.startLater} onClick={() => moveStart(k, s.start + frame)}>
                     {t.splitter.later}
                   </button>
-                </div>
-                <div className="flex flex-wrap gap-1 pt-1">
                   <button
                     type="button"
+                    disabled={running}
                     className={chip}
                     title={t.splitter.mergeHint}
                     onClick={() => {
@@ -375,14 +372,14 @@ export default function MontagePanel({
                       setFixing(false);
                     }}
                   >
-                    {t.splitter.mergePrevious}
+                    <span className="truncate">{t.splitter.mergePrevious}</span>
                   </button>
-                  {sceneStart && (
-                    <button type="button" className={chip} onClick={() => edit(mergeSceneWithPrevious(structure, k))}>
-                      {t.splitter.mergeScene}
-                    </button>
-                  )}
                 </div>
+                {sceneStart && (
+                  <button type="button" disabled={running} className={`${chip} w-full`} onClick={() => edit(mergeSceneWithPrevious(structure, k))}>
+                    {t.splitter.mergeScene}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -464,7 +461,7 @@ export default function MontagePanel({
         <div role="alertdialog" aria-label={t.splitter.confirmText} className="mt-2 rounded-xl border border-warning/50 bg-warning/[0.07] p-2.5">
           <p className="text-[12px] leading-snug text-fg">{t.splitter.confirmText}</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <button type="button" className={button("primary", "sm")} onClick={() => void run("analyze", pending.sensitivity)}>
+            <button type="button" className={button("primary", "sm")} onClick={() => void run(pending.sensitivity)}>
               {t.splitter.confirmYes}
             </button>
             <button type="button" className={button("secondary", "sm")} onClick={() => setPending(null)}>
@@ -474,36 +471,19 @@ export default function MontagePanel({
         </div>
       )}
 
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        {c && structure && (
-          <button
-            type="button"
-            disabled={!canCut || running}
-            onClick={() => {
-              const next = splitShotAt(structure, time);
-              edit(next);
-              if (next !== structure) setSelected(time);
-            }}
-            title={canCut ? t.splitter.splitHereHint : t.splitter.splitImpossible}
-            className={button("secondary", "sm")}
-          >
-            <IconScissors className="h-3.5 w-3.5" />
-            {t.splitter.splitHere}
-          </button>
-        )}
+      {/* Actions du découpage : pleine largeur ; deux colonnes égales quand « Rétablir » est là. */}
+      <div className={`mt-3 grid gap-1.5 ${structure?.edited && edits > 0 ? "grid-cols-2" : "grid-cols-1"}`}>
         {structure?.edited && edits > 0 && (
-          <button type="button" disabled={running} onClick={() => edit(restoreAuto(structure))} title={t.splitter.restore} className={button("ghost", "sm")}>
+          <button type="button" disabled={running} onClick={() => edit(restoreAuto(structure))} title={t.splitter.restore} className={button("secondary", "sm", "w-full")}>
             {t.splitter.restoreShort}
           </button>
         )}
-        <span className="ml-auto" />
-        {c && structure?.edited && !legacy && (
-          <button type="button" disabled={running} onClick={() => void run("reframe")} title={t.splitter.reframeHint} className={button("ghost", "sm")}>
-            <IconSparkle className="h-3.5 w-3.5" />
-            {t.splitter.reframe}
-          </button>
-        )}
-        <button type="button" disabled={running} onClick={() => (c ? reanalyze() : void run("analyze"))} className={button(c || waiting ? "ghost" : "primary", "sm")}>
+        <button
+          type="button"
+          disabled={running}
+          onClick={() => (c ? reanalyze() : void run())}
+          className={button(c || waiting ? "secondary" : "primary", "sm", "w-full")}
+        >
           <IconSparkle className="h-3.5 w-3.5" />
           {c ? (structure?.edited ? t.splitter.reanalyze : t.studio.recompute) : t.studio.autoEdit}
         </button>
