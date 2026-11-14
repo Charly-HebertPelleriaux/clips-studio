@@ -5,7 +5,7 @@
  */
 import { abortableSleep } from "../async";
 import { OFFER_LIMIT_CODES, OfferLimitError } from "../offer";
-import { extractAudioChunks } from "../video/extract-audio";
+import { extractAudioChunks, type AudioChunk } from "../video/extract-audio";
 import { LoudnessMeter, type Loudness } from "../video/loudness";
 import { aiConfigured, functionHeaders, functionUrl, sessionExpiredMessage } from "./config";
 import { detectLanguage, mergeChunks, type ChunkResult, type Transcript } from "./transcript";
@@ -115,29 +115,82 @@ export async function measureLoudness(
 
 export async function transcribeFile(
   file: File,
-  options: { onProgress?: (p: TranscriptionProgress) => void; signal?: AbortSignal } = {},
+  options: {
+    onProgress?: (p: TranscriptionProgress) => void;
+    signal?: AbortSignal;
+    /** Extraction du son (remplaçable dans les tests). */
+    extract?: typeof extractAudioChunks;
+  } = {},
 ): Promise<Transcript> {
   const { onProgress, signal } = options;
+  const extract = options.extract ?? extractAudioChunks;
   if (!aiConfigured) throw new TranscriptionError(t.errors.transcriptionNotConfigured);
 
   onProgress?.({ step: "audio", progress: 0 });
   const meter = new LoudnessMeter();
-  const chunks = await extractAudioChunks(file, {
-    signal,
-    meter,
-    onProgress: (progress) => onProgress?.({ step: "audio", progress }),
-  });
+  const idOf = (c: AudioChunk) => `${file.name}|${file.size}|${file.lastModified}|${c.start}|${c.end}`;
 
+  // Envoi à la file : chaque tranche part dès qu'elle est extraite, pendant que la suivante
+  // s'extrait (avant : toutes les tranches étaient extraites, puis envoyées une par une).
+  // Les envois restent un par un, dans l'ordre (mêmes limites de fréquence chez Groq).
   const results: ChunkResult[] = [];
-  for (const [i, chunk] of chunks.entries()) {
-    onProgress?.({ step: "transcription", progress: i / chunks.length, chunk: i + 1, chunks: chunks.length });
-    const id = `${file.name}|${file.size}|${file.lastModified}|${chunk.start}|${chunk.end}`;
-    const meta = { videoSeconds: chunks[chunks.length - 1].end, chunkSeconds: chunk.end - chunk.start };
-    const r = doneChunks.get(id) ?? (await sendChunk(chunk.blob, `tranche-${i}.${chunk.extension}`, meta, signal));
-    doneChunks.set(id, r);
-    results.push({ start: chunk.start, end: chunk.end, ...r });
+  let sent = 0;
+  let count = 0;
+  let extracted = false;
+  let failure: { error: unknown } | null = null;
+  // Un envoi en échec arrête l'extraction (inutile d'extraire la suite).
+  const stopExtraction = new AbortController();
+  const onAbort = () => stopExtraction.abort();
+  if (signal?.aborted) stopExtraction.abort();
+  else signal?.addEventListener("abort", onAbort, { once: true });
+
+  const report = () => {
+    if (extracted && count > 0) {
+      onProgress?.({ step: "transcription", progress: sent / count, chunk: Math.min(sent + 1, count), chunks: count });
+    }
+  };
+  let queue: Promise<void> = Promise.resolve();
+  const enqueue = (chunk: AudioChunk, info: { duration: number; count: number }) => {
+    count = info.count;
+    queue = queue.then(async () => {
+      if (failure) return;
+      try {
+        const id = idOf(chunk);
+        const meta = { videoSeconds: info.duration, chunkSeconds: chunk.end - chunk.start };
+        const r = doneChunks.get(id) ?? (await sendChunk(chunk.blob, `tranche-${chunk.index}.${chunk.extension}`, meta, signal));
+        doneChunks.set(id, r);
+        results[chunk.index] = { start: chunk.start, end: chunk.end, ...r };
+        sent++;
+        report();
+      } catch (error) {
+        failure ??= { error };
+        stopExtraction.abort();
+      }
+    });
+  };
+
+  let chunks: AudioChunk[];
+  try {
+    chunks = await extract(file, {
+      signal: stopExtraction.signal,
+      meter,
+      onProgress: (progress) => onProgress?.({ step: "audio", progress }),
+      onChunk: enqueue,
+    });
+  } catch (error) {
+    // Extraction arrêtée par un envoi en échec : c'est l'erreur de l'envoi qui compte.
+    failure ??= { error };
+    await queue;
+    throw failure.error;
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
   }
-  for (const chunk of chunks) doneChunks.delete(`${file.name}|${file.size}|${file.lastModified}|${chunk.start}|${chunk.end}`);
+  extracted = true;
+  count = chunks.length;
+  report();
+  await queue;
+  if (failure) throw (failure as { error: unknown }).error;
+  for (const chunk of chunks) doneChunks.delete(idOf(chunk));
   onProgress?.({ step: "transcription", progress: 1, chunk: chunks.length, chunks: chunks.length });
 
   return {

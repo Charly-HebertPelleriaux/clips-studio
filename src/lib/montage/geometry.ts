@@ -89,6 +89,12 @@ export function mainRectAt(seg: CompositionSegment, t: number): Rect {
   return rectAround(c.x, c.y, seg.main.w, seg.main.h);
 }
 
+/**
+ * Glissement du cadrage d'une disposition à l'autre (rendu, accroche) : désactivé depuis le
+ * 14/11/2026, tous les changements de cadrage sont nets. Mettre à true pour retrouver les transitions.
+ */
+export const GLIDING = false;
+
 /** Durée des transitions entre deux compositions (fondu), en secondes. */
 export const TRANSITION_SECONDS = 0.25;
 
@@ -205,4 +211,66 @@ export function withSegmentMode(
   const cam = camOf(c);
   const segments = c.segments.map((s, k) => (k === index ? retarget(s, mode, srcW, srcH, cam) : s));
   return { ...c, segments, auto: false };
+}
+
+/**
+ * Coupure déplacée à la main (de `from` à `to`) : la limite de cadrage qui était dessus la suit,
+ * pour que le cadrage change toujours pile au changement de plan. Sans limite à cet instant (même
+ * cadrage de part et d'autre), ou si le déplacement effacerait un plan de cadrage : inchangée.
+ */
+export function moveSegmentBoundary(c: Composition, from: number, to: number): Composition {
+  const i = c.segments.findIndex((s, k) => k > 0 && Math.abs(s.start - from) < 0.02);
+  if (i <= 0) return c;
+  const prev = c.segments[i - 1];
+  const seg = c.segments[i];
+  if (to <= prev.start + 0.02 || to >= seg.end - 0.02) return c;
+  const segments = c.segments.slice();
+  segments[i - 1] = { ...prev, end: to };
+  segments[i] = { ...seg, start: to };
+  return { ...c, segments };
+}
+
+/** Cadrages utilisés entre `start` et `end` (dans l'ordre, sans doublon). */
+export function modesIn(c: Composition, start: number, end: number): CompositionSegment["mode"][] {
+  const out: CompositionSegment["mode"][] = [];
+  for (const s of c.segments) if (s.end > start + 1e-6 && s.start < end - 1e-6 && !out.includes(s.mode)) out.push(s.mode);
+  return out;
+}
+
+/**
+ * La composition avec le cadrage `mode` sur toute la plage [start, end] (un plan ou une scène,
+ * choix fait à la main) : les plans de cadrage sont coupés aux bornes de la plage, ceux de
+ * l'intérieur passent au nouveau cadrage, puis ceux qui se suivent avec le même cadrage choisi à
+ * la main sont réunis. Le montage devient « modifié à la main ».
+ */
+export function withRangeMode(
+  c: Composition,
+  start: number,
+  end: number,
+  mode: CompositionSegment["mode"],
+  srcW: number,
+  srcH: number,
+): Composition {
+  const cam = camOf(c);
+  const pieces: CompositionSegment[] = [];
+  for (const s of c.segments) {
+    const cuts = [s.start, ...[start, end].filter((x) => x > s.start + 1e-6 && x < s.end - 1e-6), s.end];
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const piece: CompositionSegment = { ...s, start: cuts[k], end: cuts[k + 1] };
+      // Le morceau qui commence au milieu d'un plan de cadrage n'est pas une coupure de l'image.
+      if (k > 0) delete piece.cut;
+      pieces.push(piece);
+    }
+  }
+  const inside = (s: CompositionSegment) => s.start >= start - 1e-6 && s.end <= end + 1e-6;
+  const changed = pieces.map((s) => (inside(s) ? retarget(s, mode, srcW, srcH, cam) : s));
+  // Morceaux voisins identiques (même cadrage choisi à la main, sans coupure entre eux) : réunis.
+  const merged: CompositionSegment[] = [];
+  for (const s of changed) {
+    const last = merged[merged.length - 1];
+    if (last && inside(last) && inside(s) && last.mode === s.mode && !s.cut && last.reason === s.reason) {
+      merged[merged.length - 1] = { ...last, end: s.end, ...(last.track && s.track ? { track: [...last.track, ...s.track] } : {}) };
+    } else merged.push(s);
+  }
+  return { ...c, segments: merged, auto: false };
 }

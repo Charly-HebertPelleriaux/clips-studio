@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import EmptyState from "@/components/ui/EmptyState";
 import { IconFilm, IconPauseFill, IconPlayFill } from "@/components/ui/icons";
 import { t } from "@/i18n";
@@ -63,6 +63,8 @@ export default function Studio() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const bounds = useRef({ start: 0, end: 0 });
   bounds.current = { start: clip?.start ?? 0, end: clip?.end ?? 0 };
+  /** Lecture d'un passage (plan, scène) : arrêt à sa fin. */
+  const stopAt = useRef<number | null>(null);
   const clipRef = useRef(clip);
   clipRef.current = clip;
 
@@ -82,7 +84,10 @@ export default function Studio() {
       if (v) {
         skipCut(v);
         setTime(v.currentTime);
-        if (v.currentTime >= bounds.current.end) v.pause();
+        if (v.currentTime >= Math.min(bounds.current.end, stopAt.current ?? Infinity)) {
+          v.pause();
+          stopAt.current = null;
+        }
       }
       raf = requestAnimationFrame(tick);
     };
@@ -99,8 +104,9 @@ export default function Studio() {
     if (!v) return;
     const onTime = () => {
       skipCut(v);
-      if (v.currentTime >= bounds.current.end && !v.paused) {
+      if (v.currentTime >= Math.min(bounds.current.end, stopAt.current ?? Infinity) && !v.paused) {
         v.pause();
+        stopAt.current = null;
         setTime(v.currentTime);
       }
     };
@@ -148,6 +154,7 @@ export default function Studio() {
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
+    stopAt.current = null;
     if (!v.paused) return v.pause();
     const { start, end } = bounds.current;
     // Au début : un silence retiré en tête de clip est sauté tout de suite.
@@ -168,15 +175,35 @@ export default function Studio() {
   );
 
   // ---------- Moments forts : changer de clip, ou en exporter un autre ----------
-  const clipIdOf = (m: Moment) => {
-    const a = actionFor(m);
-    return a.kind === "create" ? null : a.clipId;
-  };
-  const exportMoment = (m: Moment) => {
-    const id = ensureClip(m);
-    if (id) exportWhenReady(id);
-  };
+  // Fonctions stables (useCallback) : le panneau des moments forts, mémorisé, n'est pas redessiné
+  // à chaque image pendant la lecture.
+  const clipIdOf = useCallback(
+    (m: Moment) => {
+      const a = actionFor(m);
+      return a.kind === "create" ? null : a.clipId;
+    },
+    [actionFor],
+  );
+  const exportMoment = useCallback(
+    (m: Moment) => {
+      const id = ensureClip(m);
+      if (id) exportWhenReady(id);
+    },
+    [ensureClip, exportWhenReady],
+  );
+  const currentId = clip?.id;
+  const isCurrent = useCallback((m: Moment) => clipIdOf(m) === currentId, [clipIdOf, currentId]);
+  const exportOf = useCallback(
+    (m: Moment) => {
+      const id = clipIdOf(m);
+      return id ? exports[id] : undefined;
+    },
+    [clipIdOf, exports],
+  );
   const title = clip ? (analysis.status === "done" ? analysis.moments.find((m) => clipIdOf(m) === clip.id)?.title : null) || null : null;
+  // Aperçu : les mots retirés (hésitations) disparaissent aussi des sous-titres, comme à l'export.
+  // Calculé une fois par version du clip, pas à chaque image de la lecture.
+  const shownClip = useMemo(() => (clip ? displayClip(clip) : null), [clip]);
 
   if (!source) {
     return (
@@ -195,8 +222,7 @@ export default function Studio() {
     if (target === "hook" && clip.hook) updateActive({ hook: { ...clip.hook, place: at } });
     if (target === "subtitles" && clip.subtitles) updateActive({ subtitles: { ...clip.subtitles, place: at } });
   };
-  // Aperçu : les mots retirés (hésitations) disparaissent aussi des sous-titres, comme à l'export.
-  const stageProps = { url: source.url, info: source.info, clip: displayClip(clip), time, videoRef, onPlayingChange: setPlaying, onPlace: place };
+  const stageProps = { url: source.url, info: source.info, clip: shownClip ?? displayClip(clip), time, videoRef, onPlayingChange: setPlaying, onPlace: place };
 
   return (
     <main className="grid flex-1 content-start gap-3 p-3 sm:gap-4 sm:p-4 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -229,11 +255,8 @@ export default function Studio() {
         <MomentsPanel
           onSelect={openMoment}
           onExport={exportMoment}
-          isCurrent={(m) => clipIdOf(m) === clip.id}
-          exportOf={(m) => {
-            const id = clipIdOf(m);
-            return id ? exports[id] : undefined;
-          }}
+          isCurrent={isCurrent}
+          exportOf={exportOf}
           exportDisabled={busy}
         />
       </div>

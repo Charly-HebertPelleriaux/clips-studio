@@ -1,78 +1,82 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createClip } from "../src/lib/edit-plan";
+import { createClip, type Clip, type Tighten } from "../src/lib/edit-plan";
 import {
+  activeCuts,
   displayClip,
   findCuts,
   isFiller,
+  needsTightening,
   outputDuration,
   outputToSource,
+  pendingTighten,
   removedBefore,
   skipTarget,
   sourceToOutput,
+  TIGHTEN_ENGINE,
+  tighteningPending,
 } from "../src/lib/tighten";
 import { clipFromMoment } from "../src/lib/journey";
 
-/** Phrase parlée : un mot toutes les 0,4 s à partir de `at` ; renvoie les mots et la fin. */
+/** Phrase parlée : un mot toutes les 0,4 s à partir de `at`. */
 function say(text: string, at: number) {
-  const words = text.split(" ").map((t, i) => ({ text: t, start: at + i * 0.4, end: at + i * 0.4 + 0.35 }));
-  return words;
+  return text.split(" ").map((t, i) => ({ text: t, start: at + i * 0.4, end: at + i * 0.4 + 0.35 }));
 }
 
-test("hésitations reconnues (euh, heuu, hmm, um…), pas les vrais mots (eux, heure, hum… dans « humain »)", () => {
+/** Coupes vérifiées sur le son (moteur actuel) pour un clip. */
+const checked = (cuts: Tighten["cuts"], enabled = true, range?: [number, number]): Tighten => ({
+  enabled,
+  cuts,
+  engine: TIGHTEN_ENGINE,
+  basis: "audio",
+  ...(range ? { range } : {}),
+});
+
+test("hésitations reconnues (euh, heuu, hmm, um…), pas les vrais mots (eux, heure, humain, ben…)", () => {
   for (const w of ["euh", "Euh,", "heuuu", "hmm", "Hum…", "um", "uh", "mmh", "erm", "euhm"]) assert.ok(isFiller(w), w);
   for (const w of ["eux", "heure", "humain", "un", "ben", "hein", "mais"]) assert.ok(!isFiller(w), w);
 });
 
-test("silences et hésitations retirés, avec une respiration autour des mots ; jamais un mot coupé", () => {
-  // Clip de 0 à 30 s : phrase, blanc, « euh », phrase, blanc de 0,3 s (gardé), phrases, blanc de fin.
+test("sans le son (repli) : seules les longues pauses sont raccourcies, avec de larges marges ; aucune hésitation retirée", () => {
   const words = [
-    ...say("on est partis tôt le matin", 1),
-    ...say("euh", 5.5),
-    ...say("et on a marché longtemps", 7),
-    ...say("vraiment très longtemps", 9.3),
-    ...say("jusqu'au sommet de la montagne", 11),
-    ...say("et là on a vu toute la vallée", 15),
+    ...say("on est partis tôt le matin.", 1),
+    ...say("euh", 4.5),
+    ...say("et on a marché longtemps", 5.5),
+    ...say("vraiment très longtemps.", 7.8), // blanc de 0,35 s : gardé
+    ...say("jusqu'au sommet de la montagne.", 11), // blanc de 2 s : raccourci
+    ...say("et là on a vu la vallée", 16),
     ...say("c'était magnifique franchement", 20),
-    ...say("on y retournera", 25),
+    ...say("on y retournera.", 25),
   ];
   const cuts = findCuts(words, 0, 28.5);
-  const fillerCut = cuts.find((c) => c.kind === "filler")!;
-  assert.ok(fillerCut.start < 5.5 && fillerCut.end > 5.85, "le « euh » est retiré");
-  assert.ok(fillerCut.start >= 3.35 + 0.1 && fillerCut.end <= 7 - 0.09, "respiration gardée autour");
+  assert.ok(!cuts.some((c) => c.kind === "filler"), "aucune hésitation retirée sans le son");
   for (const c of cuts) {
     for (const w of words.filter((w) => !isFiller(w.text))) {
-      assert.ok(c.end <= w.start + 1e-9 || c.start >= w.end - 1e-9, `coupe ${JSON.stringify(c)} dans « ${w.text} »`);
+      assert.ok(c.end <= w.start - 0.18 || c.start >= w.end + 0.2, `coupe ${JSON.stringify(c)} trop près de « ${w.text} »`);
     }
   }
-  assert.ok(!cuts.some((c) => c.start > 8.9 && c.end < 9.3), "blanc de 0,3 s gardé");
-  assert.ok(cuts.reduce((t, c) => t + c.end - c.start, 0) <= 28.5 * 0.35 + 1e-9, "35 % au plus (les plus longues coupes d'abord)");
-  const late = Array.from({ length: 40 }, (_, i) => ({ text: "mot", start: 3 + i * 0.45, end: 3.4 + i * 0.45 }));
-  assert.deepEqual(findCuts(late, 0, 21.5)[0], { start: 0, end: 2.9, kind: "silence" }, "blanc du début raccourci");
-  assert.ok(cuts.some((c) => c.end === 28.5), "blanc de fin raccourci");
+  assert.ok(!cuts.some((c) => c.start > 9.2 && c.end < 9.8), "blanc court gardé");
+  const long = cuts.find((c) => c.start > 9 && c.end < 11);
+  assert.ok(long, "longue pause raccourcie");
+  assert.ok(11 - 9.35 - (long.end - long.start) >= 0.45, "il reste une vraie pause");
   for (let i = 1; i < cuts.length; i++) assert.ok(cuts[i].start >= cuts[i - 1].end, "triées, sans chevauchement");
-});
-
-test("garde-fous : silence bruyant (rires, musique) gardé ; 15 s gardées au moins ; 35 % retirés au plus", () => {
-  const words = [...say("une phrase ici", 0), ...say("et une autre là", 4)];
-  // Voix vers -20 dB ; blanc de 1,2 → 4 s : fort (-22 dB, des rires) ou calme (-60 dB).
-  const loud = { step: 0.5, db: Array.from({ length: 40 }, (_, i) => (i >= 3 && i < 8 ? -22 : -20)) };
-  const calm = { step: 0.5, db: Array.from({ length: 40 }, (_, i) => (i >= 3 && i < 8 ? -60 : -20)) };
-  const inner = (cuts: ReturnType<typeof findCuts>) => cuts.filter((c) => c.start > 1 && c.end < 4);
-  assert.equal(inner(findCuts(words, 0, 30, loud)).length, 0, "rires : gardés");
-  assert.equal(inner(findCuts(words, 0, 30, calm)).length, 1, "vrai silence : retiré");
-  // Clip de 30 s avec 25 s de blanc : on garde au moins 15 s.
-  const sparse = [...say("bonjour à tous", 0), ...say("au revoir", 27)];
-  const cuts = findCuts(sparse, 0, 30);
-  const removed = cuts.reduce((s, c) => s + c.end - c.start, 0);
-  assert.ok(30 - removed >= 15 - 1e-9 && removed <= 30 * 0.35 + 1e-9, `retiré ${removed}`);
   assert.deepEqual(findCuts([], 0, 30), [], "sans transcription : rien");
+  // Volume mesuré : un « blanc » bruyant (rires, musique) n'est pas raccourci.
+  const sparse = [...say("une phrase ici.", 0), ...say("et une autre là.", 4)];
+  const loud = { step: 0.5, db: Array.from({ length: 60 }, (_, i) => (i >= 3 && i < 8 ? -22 : -20)) };
+  const calm = { step: 0.5, db: Array.from({ length: 60 }, (_, i) => (i >= 3 && i < 8 ? -60 : -20)) };
+  const inner = (c: ReturnType<typeof findCuts>) => c.filter((x) => x.start > 1 && x.end < 4);
+  assert.equal(inner(findCuts(sparse, 0, 30, loud)).length, 0, "rires : gardés");
+  assert.equal(inner(findCuts(sparse, 0, 30, calm)).length, 1, "vrai silence : raccourci");
 });
 
 test("temps du clip monté : durée, correspondance dans les deux sens, saut pendant la lecture", () => {
   const clip = {
     ...createClip(10, 30, "9:16"),
-    tighten: { enabled: true, cuts: [{ start: 12, end: 14, kind: "silence" as const }, { start: 20, end: 21, kind: "filler" as const }] },
+    tighten: checked([
+      { start: 12, end: 14, kind: "silence" as const },
+      { start: 20, end: 21, kind: "filler" as const },
+    ]),
   };
   assert.equal(outputDuration(clip), 17);
   assert.equal(removedBefore(clip.tighten.cuts, 25), 3);
@@ -89,12 +93,30 @@ test("temps du clip monté : durée, correspondance dans les deux sens, saut pen
   assert.equal(skipTarget(off, 12.5), null);
 });
 
+test("coupes appliquées seulement une fois vérifiées sur le son par la version actuelle", () => {
+  const cuts = [{ start: 12, end: 14, kind: "silence" as const }];
+  const base = createClip(10, 30, "9:16");
+  const old: Clip = { ...base, tighten: { enabled: true, cuts } }; // ancienne version (texte seul)
+  assert.deepEqual(activeCuts(old), [], "anciennes coupes ignorées");
+  assert.ok(needsTightening(old) && tighteningPending(old), "recalculées");
+  const pending: Clip = { ...base, tighten: pendingTighten(true) };
+  assert.equal(outputDuration(pending), 20, "en attente : rien n'est retiré");
+  assert.ok(needsTightening(pending));
+  const done: Clip = { ...base, tighten: checked(cuts, true, [10, 30]) };
+  assert.equal(outputDuration(done), 18);
+  assert.ok(!needsTightening(done), "à jour");
+  assert.ok(needsTightening({ ...done, end: 25 }), "bornes changées : recalcul");
+  assert.deepEqual(activeCuts({ ...done, start: 13 }), [], "une coupe hors du clip n'est pas appliquée");
+  const text: Clip = { ...base, tighten: { ...checked(cuts, true, [10, 30]), basis: "text" } };
+  assert.equal(outputDuration(text), 18, "repli d'après le texte : appliqué");
+});
+
 test("sous-titres : les hésitations retirées disparaissent du texte affiché", () => {
   const words = say("alors euh on y va", 10);
   const clip = {
     ...createClip(10, 30, "9:16"),
     subtitles: { style: "karaoke" as const, cues: [{ start: 10, end: 12, text: "alors euh on y va", words }] },
-    tighten: { enabled: true, cuts: [{ start: 10.36, end: 10.79, kind: "filler" as const }] },
+    tighten: checked([{ start: 10.36, end: 10.79, kind: "filler" as const }]),
   };
   const shown = displayClip(clip);
   assert.equal(shown.subtitles!.cues[0].text, "alors on y va");
@@ -102,10 +124,13 @@ test("sous-titres : les hésitations retirées disparaissent du texte affiché",
   assert.equal(displayClip({ ...clip, tighten: { ...clip.tighten, enabled: false } }).subtitles!.cues[0].text, "alors euh on y va");
 });
 
-test("clip créé depuis un moment : coupes calculées et activées si la transcription est là", () => {
+test("clip créé depuis un moment : silences et hésitations activés, calcul d'après le son en attente", () => {
   const words = [...say("on commence", 0), ...say("euh", 2), ...say("la suite arrive maintenant", 4), ...say("et ça continue encore", 12)];
-  const withSpeech = clipFromMoment({ start: 0, end: 20, hook: "" }, "9:16", null, false, { words });
+  const withSpeech = clipFromMoment({ start: 0, end: 20, hook: "" }, "9:16", null, false, { words }, true, { mode: "strong" });
   assert.equal(withSpeech.tighten?.enabled, true);
-  assert.ok(withSpeech.tighten!.cuts.some((c) => c.kind === "filler"));
+  assert.deepEqual(withSpeech.tighten?.cuts, [], "rien n'est retiré avant l'analyse du son");
+  assert.equal(withSpeech.tighten?.settings?.mode, "strong");
+  assert.ok(needsTightening(withSpeech));
+  assert.equal(clipFromMoment({ start: 0, end: 20, hook: "" }, "9:16", null, false, { words }, false).tighten?.enabled, false, "option désactivée dans les Paramètres");
   assert.equal(clipFromMoment({ start: 0, end: 20, hook: "" }, "9:16", null).tighten, undefined, "sans transcription");
 });

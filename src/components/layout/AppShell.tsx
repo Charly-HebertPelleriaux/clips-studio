@@ -12,6 +12,7 @@ import { formatTime } from "@/lib/time";
 import { useAuth } from "@/state/auth";
 import { useProject } from "@/state/project";
 import { AutoMontage } from "@/state/useAutoMontage";
+import { AutoTighten } from "@/state/useAutoTighten";
 import BrowserNotice from "./BrowserNotice";
 import SidebarFrame, { MenuButton } from "./SidebarFrame";
 
@@ -31,6 +32,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     >
       {/* Montage automatique de chaque extrait, sur toutes les pages de travail. */}
       <AutoMontage />
+      <AutoTighten />
       {/* Changement d'étape : la nouvelle page apparaît en fondu court (l'en-tête, lui, ne bouge pas). */}
       <PageTransition>{children}</PageTransition>
     </SidebarFrame>

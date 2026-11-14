@@ -6,11 +6,14 @@
  * - square : carré net au centre, sur le même plan agrandi et flouté ;
  * - fit : image entière à pleine largeur, sur fond flouté ;
  * - split : webcam en haut, écran en bas, séparés par un fin trait.
- * Changement de composition : fondu de 0,25 s ; sur un changement de scène (coupure de l'image),
- * changement net, pile sur la coupure.
+ * Changement de composition : NET, pile au changement de plan (transitions annulées le 14/11/2026,
+ * demande du porteur). Le glissement d'une disposition à l'autre reste écrit (GLIDING) : les zones
+ * glissaient vers leur nouvelle place (0,25 s, ou toute la durée d'une transition de la source).
  */
 import type { Composition, CompositionSegment } from "../edit-plan";
-import { fadesIn, fitAspect, mainRectAt, segmentIndexAt, TRANSITION_SECONDS, type PixelRect } from "./geometry";
+import { fadesIn, fitAspect, GLIDING, mainRectAt, segmentIndexAt, TRANSITION_SECONDS, type PixelRect } from "./geometry";
+
+export { GLIDING };
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -64,6 +67,75 @@ function drawBackground(ctx: Ctx, W: number, H: number, draw: SourceDraw, srcW: 
 const put = (ctx: Ctx, draw: SourceDraw, p: PixelRect, dx: number, dy: number, dw: number, dh: number) =>
   draw(ctx, p.left, p.top, p.width, p.height, dx, dy, dw, dh);
 
+/**
+ * Une zone de l'image finale (x, y, w, h) et la partie de la source qu'elle montre. Rôle : ce que
+ * montre la zone (webcam, écran du direct, ou sujet d'une vidéo ordinaire), pour qu'un changement de
+ * cadrage fasse glisser chaque chose vers sa nouvelle place.
+ */
+interface Panel {
+  role: "cam" | "screen" | "main";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  src: PixelRect;
+}
+
+interface Layout {
+  panels: Panel[];
+  /** Fond flouté (carré, image entière). */
+  blurred: boolean;
+  /** Écran partagé : hauteur du trait entre la webcam et l'écran. */
+  line?: number;
+}
+
+/** Disposition d'un segment à l'instant t sur toute l'image W × H. */
+function layoutOf(seg: CompositionSegment, t: number, W: number, H: number, srcW: number, srcH: number): Layout {
+  const main = mainRectAt(seg, t);
+  const role = seg.scene === "camera" ? "cam" : seg.scene === "screen" ? "screen" : "main";
+  switch (seg.mode) {
+    case "full":
+      return { blurred: false, panels: [{ role, x: 0, y: 0, w: W, h: H, src: fitAspect(main, W / H, srcW, srcH) }] };
+    case "square": {
+      const side = W;
+      return { blurred: true, panels: [{ role, x: 0, y: Math.round((H - side) / 2), w: side, h: side, src: fitAspect(main, 1, srcW, srcH) }] };
+    }
+    case "fit": {
+      const h = Math.round((W * srcH) / srcW);
+      return { blurred: true, panels: [{ role, x: 0, y: Math.round((H - h) / 2), w: W, h, src: { left: 0, top: 0, width: srcW, height: srcH } }] };
+    }
+    case "split": {
+      const topH = Math.round(H * (seg.camShare ?? 0.42));
+      const cam = seg.cam ?? main;
+      return {
+        blurred: false,
+        line: topH,
+        panels: [
+          { role: "cam", x: 0, y: 0, w: W, h: topH, src: fitAspect(cam, W / topH, srcW, srcH) },
+          { role: "screen", x: 0, y: topH, w: W, h: H - topH, src: fitAspect(main, W / (H - topH), srcW, srcH) },
+        ],
+      };
+    }
+  }
+}
+
+function drawLayout(ctx: Ctx, W: number, H: number, draw: SourceDraw, srcW: number, srcH: number, l: Layout, scratch: Scratch | null, blur = l.blurred ? 1 : 0, lineAlpha = 1) {
+  if (blur > 0) {
+    ctx.save();
+    ctx.globalAlpha = blur;
+    drawBackground(ctx, W, H, draw, srcW, srcH, scratch);
+    ctx.restore();
+  }
+  for (const p of l.panels) if (p.w >= 1 && p.h >= 1) put(ctx, draw, p.src, p.x, p.y, p.w, p.h);
+  if (l.line !== undefined && lineAlpha > 0) {
+    ctx.save();
+    ctx.globalAlpha = lineAlpha;
+    ctx.fillStyle = "rgba(0, 0, 0, 0.85)";
+    ctx.fillRect(0, l.line - Math.max(1, Math.round(H * 0.001)), W, Math.max(2, Math.round(H * 0.002)));
+    ctx.restore();
+  }
+}
+
 /** Dessine un segment à l'instant t sur toute l'image W × H. */
 export function drawSegment(
   ctx: Ctx,
@@ -76,36 +148,145 @@ export function drawSegment(
   t: number,
   scratch: Scratch | null,
 ) {
-  const main = mainRectAt(seg, t);
-  switch (seg.mode) {
-    case "full":
-      put(ctx, draw, fitAspect(main, W / H, srcW, srcH), 0, 0, W, H);
-      return;
-    case "square": {
-      drawBackground(ctx, W, H, draw, srcW, srcH, scratch);
-      const side = W;
-      put(ctx, draw, fitAspect(main, 1, srcW, srcH), 0, Math.round((H - side) / 2), side, side);
-      return;
-    }
-    case "fit": {
-      drawBackground(ctx, W, H, draw, srcW, srcH, scratch);
-      const h = Math.round((W * srcH) / srcW);
-      draw(ctx, 0, 0, srcW, srcH, 0, Math.round((H - h) / 2), W, h);
-      return;
-    }
-    case "split": {
-      const topH = Math.round(H * (seg.camShare ?? 0.42));
-      const cam = seg.cam ?? main;
-      put(ctx, draw, fitAspect(cam, W / topH, srcW, srcH), 0, 0, W, topH);
-      put(ctx, draw, fitAspect(main, W / (H - topH), srcW, srcH), 0, topH, W, H - topH);
-      ctx.fillStyle = "rgba(0, 0, 0, 0.85)";
-      ctx.fillRect(0, topH - Math.max(1, Math.round(H * 0.001)), W, Math.max(2, Math.round(H * 0.002)));
-      return;
-    }
-  }
+  drawLayout(ctx, W, H, draw, srcW, srcH, layoutOf(seg, t, W, H, srcW, srcH), scratch);
 }
 
 const ease = (p: number) => p * p * (3 - 2 * p);
+const mix = (a: number, b: number, p: number) => a + (b - a) * p;
+
+/** Partie de la source entre deux autres, au format de la zone qui la montre (sans déformer). */
+function mixSource(a: PixelRect, b: PixelRect, p: number, aspect: number, srcW: number, srcH: number): PixelRect {
+  const cx = mix(a.left + a.width / 2, b.left + b.width / 2, p);
+  const cy = mix(a.top + a.height / 2, b.top + b.height / 2, p);
+  const area = mix(a.width, b.width, p) * mix(a.height, b.height, p);
+  let width = Math.sqrt(area * aspect);
+  let height = width / aspect;
+  const shrink = Math.min(1, srcW / width, srcH / height);
+  width *= shrink;
+  height *= shrink;
+  return {
+    left: Math.min(srcW - width, Math.max(0, cx - width / 2)),
+    top: Math.min(srcH - height, Math.max(0, cy - height / 2)),
+    width,
+    height,
+  };
+}
+
+/**
+ * Passage progressif d'une disposition à l'autre (p de 0 à 1) : chaque zone glisse et change de
+ * taille vers sa nouvelle place, la partie montrée de la source suit (la webcam qui devient plein
+ * écran grandit, l'écran remonte en carré…) ; une zone qui n'existe que d'un côté se replie vers son
+ * bord ou s'ouvre depuis lui ; le fond flouté apparaît ou disparaît en fondu.
+ */
+function morphLayouts(a: Layout, b: Layout, p: number, H: number, srcW: number, srcH: number): { layout: Layout; blur: number; lineAlpha: number } {
+  const used = new Set<number>();
+  // Même rôle de part et d'autre (la webcam reste la webcam) ; sinon, s'il n'y a qu'une zone d'un
+  // côté ou de l'autre, la plus grande des zones libres.
+  const pairOf = (q: Panel): number => {
+    const free = a.panels.map((_, i) => i).filter((i) => !used.has(i));
+    const same = free.find((i) => a.panels[i].role === q.role && q.role !== "main");
+    if (same !== undefined) return same;
+    if (q.role !== "main" && a.panels.length > 1 && b.panels.length > 1) return -1;
+    if (q.role !== "main" && a.panels.some((x) => x.role === q.role)) return -1;
+    return free.reduce((best, i) => (best < 0 || a.panels[i].w * a.panels[i].h > a.panels[best].w * a.panels[best].h ? i : best), -1);
+  };
+  const collapse = (q: Panel, toward: Panel): Panel => {
+    // Bord le plus proche de la zone (haut ou bas de l'image) : la zone s'y replie.
+    const top = q.y + q.h / 2 < H / 2;
+    return { ...q, y: top ? 0 : H, h: 0, src: toward.src };
+  };
+  const panels: Panel[] = [];
+  const pairs: [Panel, Panel][] = [];
+  for (const q of b.panels) {
+    const k = pairOf(q);
+    if (k >= 0) {
+      used.add(k);
+      pairs.push([a.panels[k], q]);
+    } else pairs.push([collapse(q, q), q]);
+  }
+  a.panels.forEach((q, i) => {
+    if (!used.has(i)) pairs.unshift([q, collapse(q, q)]);
+  });
+  for (const [x, y] of pairs) {
+    const w = mix(x.w, y.w, p);
+    const h = mix(x.h, y.h, p);
+    panels.push({
+      role: y.role,
+      x: mix(x.x, y.x, p),
+      y: mix(x.y, y.y, p),
+      w,
+      h,
+      src: h >= 1 && w >= 1 ? mixSource(x.src, y.src, p, w / h, srcW, srcH) : y.src,
+    });
+  }
+  // Le trait de l'écran partagé suit le bas de la zone de la webcam.
+  const cam = panels.find((x) => x.role === "cam");
+  const line = cam ? cam.y + cam.h : a.line !== undefined && b.line !== undefined ? mix(a.line, b.line, p) : (a.line ?? b.line);
+  const lineAlpha = a.line !== undefined && b.line !== undefined ? 1 : a.line !== undefined ? 1 - p : p;
+  return { layout: { panels, blurred: a.blurred || b.blurred, line }, blur: mix(a.blurred ? 1 : 0, b.blurred ? 1 : 0, p), lineAlpha };
+}
+
+/**
+ * Transition de la source (fondu, volet, glissé, webcam qui s'agrandit…) au début du segment i :
+ * le cadrage change avec elle, sur toute sa durée, au lieu de changer net au milieu (l'ancien
+ * cadrage appliqué aux images de transition, puis un saut). L'intervalle mesuré est un peu élargi :
+ * les premières et dernières images d'une transition changent peu mais la montrent déjà.
+ */
+export function blendAt(c: Composition, i: number): { from: number; to: number } | null {
+  if (i <= 0 || i >= c.segments.length) return null;
+  const seg = c.segments[i];
+  const prev = c.segments[i - 1];
+  const shot = c.structure?.shots.find(
+    (s) => s.transitionStart !== undefined && s.transitionEnd !== undefined && seg.start >= s.transitionStart - 0.2 && seg.start <= s.transitionEnd + 0.2,
+  );
+  if (!shot) return null;
+  const pad = Math.min(0.2, (shot.transitionEnd! - shot.transitionStart!) / 2);
+  let from = Math.min(shot.transitionStart! - pad, seg.start - TRANSITION_SECONDS / 2);
+  let to = Math.max(shot.transitionEnd! + pad, seg.start + TRANSITION_SECONDS / 2);
+  from = Math.max(from, prev.start + (prev.end - prev.start) / 2);
+  to = Math.min(to, seg.start + (seg.end - seg.start) / 2);
+  return to - from > 0.04 ? { from, to } : null;
+}
+
+/** Plan du découpage où commence le segment i (celui dont la transition l'entoure, sinon celui qui le contient). */
+function shotOf(c: Composition, i: number) {
+  const shots = c.structure?.shots;
+  if (!shots || i <= 0 || i >= c.segments.length) return null;
+  const t = c.segments[i].start;
+  return (
+    shots.find((s) => (s.transitionStart !== undefined && s.transitionEnd !== undefined && t >= s.transitionStart - 0.2 && t <= s.transitionEnd + 0.2) || Math.abs(t - s.start) <= 0.2) ??
+    shots.find((s) => t >= s.start && t < s.end) ??
+    null
+  );
+}
+
+/** Le segment i arrive-t-il en glissant (transition de la source ou changement de cadrage sans coupure) ? */
+export function glidesIn(c: Composition, i: number, glide = GLIDING): boolean {
+  return glide && i > 0 && i < c.segments.length && (blendAt(c, i) !== null || fadesIn(c, i));
+}
+
+/** Transitions retirées à la main pour le plan où commence le segment i : changement net. */
+const transitionOff = (c: Composition, i: number) => Boolean(shotOf(c, i)?.noTransition);
+
+/**
+ * Changement de cadrage en cours à l'instant t : segments de départ et d'arrivée, et avancement.
+ * - transition de la source : sur toute sa durée ;
+ * - changement de cadrage sans coupure de l'image : TRANSITION_SECONDS après le début du segment ;
+ * - coupure franche, ou transitions retirées à la main pour ce plan : aucun (changement net).
+ */
+export function changeAt(c: Composition, t: number, glide = GLIDING): { a: number; b: number; p: number } | null {
+  if (!glide) return null;
+  const i = segmentIndexAt(c, t);
+  if (i < 0) return null;
+  const coming = transitionOff(c, i + 1) ? null : blendAt(c, i + 1);
+  if (coming && t >= coming.from) return { a: i, b: i + 1, p: (t - coming.from) / (coming.to - coming.from) };
+  if (transitionOff(c, i)) return null;
+  const arrived = blendAt(c, i);
+  if (arrived) return t < arrived.to ? { a: i - 1, b: i, p: (t - arrived.from) / (arrived.to - arrived.from) } : null;
+  const since = t - c.segments[i].start;
+  if (fadesIn(c, i) && since >= 0 && since < TRANSITION_SECONDS) return { a: i - 1, b: i, p: since / TRANSITION_SECONDS };
+  return null;
+}
 
 /**
  * Dessine la composition à l'instant t. Renvoie false s'il n'y a rien à dessiner.
@@ -124,18 +305,16 @@ export function drawComposition(
 ): boolean {
   const i = segmentIndexAt(c, t);
   if (i < 0) return false;
-  const seg = c.segments[i];
-  const since = t - seg.start;
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, W, H);
-  if (fadesIn(c, i) && since >= 0 && since < TRANSITION_SECONDS) {
-    drawSegment(ctx, W, H, draw, srcW, srcH, c.segments[i - 1], t, scratch);
-    ctx.save();
-    ctx.globalAlpha = ease(since / TRANSITION_SECONDS);
-    drawSegment(ctx, W, H, draw, srcW, srcH, seg, t, scratch);
-    ctx.restore();
+  const change = changeAt(c, t);
+  if (change) {
+    const a = layoutOf(c.segments[change.a], t, W, H, srcW, srcH);
+    const b = layoutOf(c.segments[change.b], t, W, H, srcW, srcH);
+    const m = morphLayouts(a, b, ease(Math.max(0, Math.min(1, change.p))), H, srcW, srcH);
+    drawLayout(ctx, W, H, draw, srcW, srcH, m.layout, scratch, m.blur, m.lineAlpha);
   } else {
-    drawSegment(ctx, W, H, draw, srcW, srcH, seg, t, scratch);
+    drawSegment(ctx, W, H, draw, srcW, srcH, c.segments[i], t, scratch);
   }
   return true;
 }

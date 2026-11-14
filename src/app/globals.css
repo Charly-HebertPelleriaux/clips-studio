@@ -199,38 +199,8 @@ input[type="range"]:active::-webkit-slider-thumb {
 }
 
 /*
- * Accueil : l'unique séquence d'entrée de l'illustration (components/home/HeroVisual.tsx).
- * Les passages de la vidéo s'allument en orange, puis les clips apparaissent. Une seule fois.
- */
-@keyframes hero-light {
-  to {
-    background-color: var(--color-accent);
-  }
-}
-@keyframes hero-rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-}
-@keyframes hero-draw {
-  from {
-    stroke-opacity: 0;
-  }
-}
-.hero-lit {
-  animation: hero-light 420ms var(--ease-out-soft) both;
-}
-.hero-clip {
-  animation: hero-rise 620ms var(--ease-out-soft) both;
-}
-.hero-link {
-  animation: hero-draw 500ms var(--ease-out-soft) both;
-}
-
-/*
  * Respect du réglage « réduire les animations » du système : tout passe directement à l'état final.
- * Les délais sont annulés aussi (sinon l'illustration de l'accueil restait invisible jusqu'à 1 s).
+ * Les délais sont annulés aussi (sinon un élément animé restait invisible jusqu'à la fin de son délai).
  * Exception : l'indicateur de chargement continue de tourner, lentement (il signale une attente).
  */
 @media (prefers-reduced-motion: reduce) {

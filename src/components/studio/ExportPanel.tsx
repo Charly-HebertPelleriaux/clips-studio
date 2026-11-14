@@ -5,7 +5,7 @@
  * le clip ouvert s'exporte en un clic, en MP4 1080 × 1920, et se télécharge tout seul.
  * L'export continue si l'on change de page (il vit dans l'état partagé du projet).
  */
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { button } from "@/components/ui/button";
 import { IconAlert, IconCheck, IconDownload } from "@/components/ui/icons";
 import ProgressBar from "@/components/ui/ProgressBar";
@@ -20,7 +20,7 @@ import { useProject } from "@/state/project";
 import { useIsMac, useShortcuts } from "@/state/useShortcuts";
 import { useClipExport } from "@/state/useClipExport";
 
-export default function ExportPanel({ clip }: { clip: Clip }) {
+function ExportPanel({ clip }: { clip: Clip }) {
   const { state, busy, cancelExport } = useProject();
   const { exportAndDownload } = useClipExport();
   const ex = state.exports[clip.id];
@@ -41,8 +41,6 @@ export default function ExportPanel({ clip }: { clip: Clip }) {
   // Ctrl/⌘ + Entrée : même fonction que le bouton, seulement quand il est actif.
   useShortcuts({ exportClip: () => (canExport ? run() : false) });
 
-  const plans = clip.composition?.segments.length ?? 0;
-
   return (
     <section className="rounded-2xl border border-line bg-surface p-4" aria-labelledby="export-title">
       <div className="flex items-baseline justify-between gap-3">
@@ -51,7 +49,6 @@ export default function ExportPanel({ clip }: { clip: Clip }) {
         </h2>
         <span className="text-xs tabular-nums text-subtle">
           9:16 · 1080 × 1920 · {formatTime(outputDuration(clip), false)}
-          {plans > 0 && ` · ${t.studio.scenes(plans)}`}
         </span>
       </div>
 
@@ -88,7 +85,6 @@ export default function ExportPanel({ clip }: { clip: Clip }) {
             <IconDownload />
             {t.studio.downloadAgain}
           </a>
-          <p className="mt-2 text-xs text-subtle">{t.studio.changeNeedsExport}</p>
         </div>
       ) : (
         <div className="mt-3">
@@ -121,3 +117,6 @@ export default function ExportPanel({ clip }: { clip: Clip }) {
     </section>
   );
 }
+
+/** Mémorisé : pendant la lecture, le studio se redessine à chaque image ; ce panneau, qui ne dépend pas de la position de lecture, n'est redessiné que si ses données changent. */
+export default memo(ExportPanel);

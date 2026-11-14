@@ -302,6 +302,18 @@ function EditingPanel() {
           onChange={(on) => setPreference("removeSilences", on)}
         />
       </Row>
+      {preferences.removeSilences && (
+        <Row label={t.settings.editing.silencesMode} hint={t.settings.editing.silencesModeHint}>
+          <div className="w-full sm:w-72">
+            <Segmented
+              label={t.settings.editing.silencesMode}
+              options={(["light", "balanced", "strong"] as const).map((v) => ({ value: v, label: t.studio.tightenModes[v].label }))}
+              value={preferences.tightenMode}
+              onChange={(v) => setPreference("tightenMode", v)}
+            />
+          </div>
+        </Row>
+      )}
       <Row
         label={t.settings.editing.karaoke}
         hint={

@@ -2,12 +2,12 @@
  * Import depuis un drive : services proposés et réglages publics.
  *
  * Les identifiants viennent de .env.local (et des variables de Cloudflare Pages pour le site
- * publié). Ils sont visibles dans le site, c'est normal : ils présentent l'application à Google,
- * Microsoft et Dropbox, et ne donnent accès à rien sans l'accord de l'utilisateur.
+ * publié). Ils sont visibles dans le site, c'est normal : ils présentent l'application à Google
+ * et Dropbox, et ne donnent accès à rien sans l'accord de l'utilisateur.
  * MEGA n'en demande aucun : on colle simplement le lien du fichier.
  */
 
-export type CloudProviderId = "google" | "onedrive" | "dropbox" | "mega";
+export type CloudProviderId = "google" | "dropbox" | "mega";
 
 export interface CloudProviderInfo {
   id: CloudProviderId;
@@ -19,7 +19,6 @@ export interface CloudProviderInfo {
 
 export const CLOUD_PROVIDERS: readonly CloudProviderInfo[] = [
   { id: "google", label: "Google Drive", kind: "picker" },
-  { id: "onedrive", label: "OneDrive", kind: "picker" },
   { id: "dropbox", label: "Dropbox", kind: "picker" },
   { id: "mega", label: "MEGA", kind: "link" },
 ];
@@ -31,7 +30,6 @@ export const CLOUD_ENV = {
   googleClientId: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "",
   googleApiKey: process.env.NEXT_PUBLIC_GOOGLE_API_KEY ?? "",
   googleAppId: process.env.NEXT_PUBLIC_GOOGLE_APP_ID ?? "",
-  microsoftClientId: process.env.NEXT_PUBLIC_MICROSOFT_CLIENT_ID ?? "",
   dropboxAppKey: process.env.NEXT_PUBLIC_DROPBOX_APP_KEY ?? "",
 };
 
@@ -44,11 +42,9 @@ export function missingSettings(id: CloudProviderId, env = CLOUD_ENV): string[] 
           ["NEXT_PUBLIC_GOOGLE_API_KEY", env.googleApiKey],
           ["NEXT_PUBLIC_GOOGLE_APP_ID", env.googleAppId],
         ]
-      : id === "onedrive"
-        ? [["NEXT_PUBLIC_MICROSOFT_CLIENT_ID", env.microsoftClientId]]
-        : id === "dropbox"
-          ? [["NEXT_PUBLIC_DROPBOX_APP_KEY", env.dropboxAppKey]]
-          : [];
+      : id === "dropbox"
+        ? [["NEXT_PUBLIC_DROPBOX_APP_KEY", env.dropboxAppKey]]
+        : [];
   return need.filter(([, value]) => !value.trim()).map(([name]) => name);
 }
 

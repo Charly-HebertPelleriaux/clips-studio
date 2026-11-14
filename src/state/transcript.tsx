@@ -12,7 +12,7 @@ import { fitLength, soundMoments } from "@/lib/ai/sound-moments";
 import { measureLoudness, transcribeFile, type TranscriptionProgress } from "@/lib/ai/transcribe";
 import { buildCues, dropHallucinatedWords, hasSpeech, type Transcript } from "@/lib/ai/transcript";
 import { CLIP_SECONDS, type SubtitleCue } from "@/lib/edit-plan";
-import { loadTranscript, loadValue, saveTranscript, saveValue, transcriptKey } from "@/lib/storage/transcripts";
+import { loadTranscript, loadValue, pruneCache, saveTranscript, saveValue, transcriptKey } from "@/lib/storage/transcripts";
 import { fitMoments } from "@/lib/journey";
 import { OfferLimitError, transcriptionBlocker } from "@/lib/offer";
 import { useAuth } from "./auth";
@@ -296,6 +296,18 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+
+  // Nettoyage du cache du navigateur (montages périmés, valeurs trop anciennes), une fois par
+  // visite, quand la page est au repos : il ne retarde ni l'affichage ni l'analyse.
+  useEffect(() => {
+    const run = () => void pruneCache();
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(run, { timeout: 30_000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(run, 10_000);
+    return () => window.clearTimeout(id);
+  }, []);
 
   const ready = key !== null && loadedKey === key;
   const value = useMemo(

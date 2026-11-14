@@ -15,7 +15,7 @@ import { t } from "@/i18n";
  * choisie sans recharger la page.)
  *
  * Une seule colonne, centrée et symétrique : salutation, titre, bouton d'import (l'action
- * principale) et avantages ; en bas, les trois étapes ; tout en bas à droite, la mention du nom.
+ * principale) et avantages ; en bas, les trois étapes ; tout en bas, centrée, la mention du nom.
  * Ordinateur et tablette : tout tient dans la hauteur de l'écran (tailles et marges suivent la
  * hauteur disponible) ; la page ne défile que si son contenu grandit (beaucoup de vidéos
  * ajoutées). Téléphone : défilement normal.
@@ -67,7 +67,7 @@ export default function Home() {
 
         <FeatureShowcase />
 
-        <footer className="px-5 pb-3 text-right text-[11.5px] text-subtle sm:px-8">
+        <footer className="px-5 pb-3 text-center text-[11.5px] text-subtle sm:px-8">
           © {new Date().getFullYear()} {PRODUCT.name}, {t.home.provisionalName}
         </footer>
       </main>

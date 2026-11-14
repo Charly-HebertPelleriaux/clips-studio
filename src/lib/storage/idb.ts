@@ -1,16 +1,22 @@
 /**
- * Ouverture d'une base IndexedDB à un seul magasin (clé → valeur), commune aux transcriptions
- * et aux accès aux fichiers. La connexion est ouverte une fois puis réutilisée : auparavant,
- * chaque lecture ou écriture ouvrait une nouvelle connexion qui n'était jamais refermée.
+ * Ouverture d'une base IndexedDB (clé → valeur), commune aux transcriptions et aux accès aux
+ * fichiers. La connexion est ouverte une fois puis réutilisée : auparavant, chaque lecture ou
+ * écriture ouvrait une nouvelle connexion qui n'était jamais refermée.
+ *
+ * `stores` : magasins de la base ; `version` : à augmenter quand on en ajoute un (les magasins
+ * manquants sont créés, les données déjà gardées restent en place).
  */
 const connections = new Map<string, Promise<IDBDatabase>>();
 
-export function openStore(dbName: string, store: string): Promise<IDBDatabase> {
+export function openStore(dbName: string, stores: string | readonly string[], version = 1): Promise<IDBDatabase> {
+  const names = typeof stores === "string" ? [stores] : stores;
   let pending = connections.get(dbName);
   if (!pending) {
     pending = new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open(dbName, 1);
-      req.onupgradeneeded = () => req.result.createObjectStore(store);
+      const req = indexedDB.open(dbName, version);
+      req.onupgradeneeded = () => {
+        for (const name of names) if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name);
+      };
       req.onsuccess = () => {
         const db = req.result;
         // Fermée par le navigateur (stockage effacé, mise à jour dans un autre onglet) : on rouvrira.

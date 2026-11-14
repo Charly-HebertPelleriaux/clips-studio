@@ -84,8 +84,8 @@ const fr: HelpContent = {
           blocks: [
             {
               list: [
-                "**Importer une vidéo** ouvre le sélecteur de fichiers. Vous pouvez aussi **glisser-déposer** un ou plusieurs fichiers (ou un dossier entier) sur la zone d'import, ou coller un fichier ([[Ctrl]] + [[V]]).",
-                "Le bouton **+** propose : **Fichiers vidéo**, **Dossier** (Chrome et Edge), une **Vidéo de test** d'une minute pour essayer, et l'import **depuis un drive** (voir ci-dessous).",
+                "**Importer** ouvre le sélecteur de fichiers. Vous pouvez aussi **glisser-déposer** un ou plusieurs fichiers (ou un dossier entier) sur la zone d'import, ou coller un fichier ([[Ctrl]] + [[V]]).",
+                "Le bouton **+** propose : **Fichiers vidéo**, **Dossier** (Chrome et Edge) et **Depuis un drive** (voir ci-dessous).",
                 "Jusqu'à 20 vidéos par analyse. Formats conseillés : **MP4**, **MOV** ou **WebM**.",
                 "Une fois les vidéos ajoutées, le bouton devient **Analyser** ; [[Entrée]] lance l'analyse et [[/]] ramène au bouton depuis n'importe où sur l'accueil.",
               ],
@@ -97,7 +97,7 @@ const fr: HelpContent = {
           title: "Importer depuis un drive",
           blocks: [
             {
-              p: "**+** › **Depuis un drive** importe une vidéo rangée sur **Google Drive**, **OneDrive** (compte Microsoft personnel), **Dropbox** ou **MEGA**, sans passer par votre ordinateur.",
+              p: "**+** › **Depuis un drive** (survolez-le ou cliquez dessus) importe une vidéo rangée sur **Google Drive**, **Dropbox** ou **MEGA**, sans passer par votre ordinateur.",
             },
             {
               steps: [
@@ -109,7 +109,7 @@ const fr: HelpContent = {
             {
               list: [
                 "**MEGA** : collez le lien de partage du fichier, clé comprise (après « # »), dans le champ qui s'ouvre, ou directement sur la page ([[Ctrl]] + [[V]]). Les liens de dossier ne sont pas pris en charge.",
-                "Accès limité : Google Drive et Dropbox ne donnent accès qu'aux vidéos choisies, OneDrive en lecture seule. La vidéo va directement du service à votre navigateur, sans passer par nos serveurs.",
+                "Accès limité : Google Drive et Dropbox ne donnent accès qu'aux vidéos choisies. La vidéo va directement du service à votre navigateur, sans passer par nos serveurs.",
                 "Jusqu'à 4 Go par vidéo ; la durée dépend de votre connexion.",
               ],
             },
@@ -189,7 +189,7 @@ const fr: HelpContent = {
           title: "Montage intelligent",
           blocks: [
             {
-              p: "Le montage intelligent travaille en deux étapes. **1. Découpage en scènes** : le clip est coupé à chaque changement de l'image (le streamer passe en plein écran, revient à sa webcam, la retire…), pile sur la coupure. **2. Cadrage de chaque scène** : chaque scène est examinée seule et reçoit la composition adaptée à ce qu'elle montre :",
+              p: "Le montage intelligent travaille en deux étapes. **1. Découpage** : le clip est découpé en **plans** (chaque changement de prise de vue : coupure franche, fondu, fondu enchaîné…), pile sur la bonne image, puis les plans sont regroupés en **scènes** (une même séquence : même lieu, même décor, mêmes personnes). Un mouvement de caméra, quelqu'un qui bouge, un zoom ou un changement de lumière ne créent pas de plan. **2. Cadrage de chaque plan** : chaque plan est examiné seul et reçoit la composition adaptée à ce qu'il montre :",
             },
             {
               list: [
@@ -200,7 +200,13 @@ const fr: HelpContent = {
               ],
             },
             {
-              p: "La timeline montre les scènes (une coupure à chaque changement de scène). Pour changer le cadrage d'une scène, choisissez-le dans la liste des scènes du panneau **Montage intelligent** : le choix ne vaut que pour cette scène. **Recalculer** relance le montage automatique.",
+              p: "La timeline montre les scènes (bandes) et, à l'intérieur, les plans (traits pointillés). Le panneau **Montage intelligent** montre chaque scène avec ses plans en vignettes verticales : chaque vignette est l'image du plan telle qu'elle sera exportée, avec sa durée. Touchez une vignette (ou lisez le clip) pour ouvrir ce plan : ses quatre cadrages possibles sont montrés sur sa propre image, il suffit de choisir. Le bouton « … pour toute la scène » donne ce cadrage à tous les plans de la scène. Des corrections qui s'annulent (une image à droite puis une à gauche) ramènent le découpage automatique : rien n'est compté comme modifié. Il n'y a pas de transition : le cadrage change net, pile au changement de plan.",
+            },
+            {
+              p: "**Corriger le découpage** : **Couper ici** coupe le plan à la tête de lecture ; sous un plan ouvert, **Corriger la coupure** permet de la déplacer d'une image, de la retirer (le plan rejoint le précédent) ou de réunir deux scènes. Une vignette marquée d'un point jaune est une coupure incertaine, « à vérifier ». Vos corrections sont gardées : **Recalculer le cadrage** refait seulement le cadrage, et une **Nouvelle analyse** demande d'abord votre accord avant de les remplacer. **Rétablir** revient au découpage automatique.",
+            },
+            {
+              p: "**Découpage** : **Moins de plans** ne garde que les changements évidents, **Équilibré** (conseillé) tous les changements de plan nets, **Plus de plans** aussi les changements discrets (au risque de quelques coupures en trop).",
             },
           ],
         },
@@ -209,7 +215,16 @@ const fr: HelpContent = {
           title: "Silences et hésitations",
           blocks: [
             {
-              p: "Les blancs trop longs et les « euh » sont retirés automatiquement, sans jamais couper un mot. Le résumé indique la durée gagnée. L'interrupteur permet de garder toutes les pauses ; le réglage par défaut se change dans **Paramètres › Montage**.",
+              p: "Le son de chaque clip est écouté dans votre navigateur : les pauses trop longues sont raccourcies (pas supprimées) et les « euh » retirés, sans jamais couper un mot ni une respiration. Ce qui reste d'une pause dépend de sa place (entre deux mots, après une virgule, entre deux phrases) et du rythme de la personne : quelqu'un qui parle lentement garde son rythme. Le résumé indique la durée gagnée. L'interrupteur permet de garder toutes les pauses.",
+            },
+            {
+              list: [
+                "**Intensité** : légère (seules les très longues pauses), équilibrée (naturel avant tout, par défaut), intensive (rythme plus serré).",
+                "**Hésitations** : les garder, retirer les évidentes (« euh », « je je »), ou toutes (aussi « hum », « bah » d'hésitation, mots commencés puis repris). Un « hum » de réponse ou un « bah oui » voulu restent toujours.",
+                "**Respirations** et **pauses expressives** (phrase en suspens, silence avant une chute) : gardées par défaut.",
+                "Dans le doute, le son d'origine est gardé : mieux vaut une pause un peu longue qu'un mot abîmé. Chaque raccord est vérifié puis fondu (ni clic, ni trou dans le bruit de fond), et l'image reste synchronisée avec le son.",
+                "L'intensité de départ se change dans **Paramètres › Montage** ; tout le reste se règle clip par clip (bouton **Réglages**).",
+              ],
             },
           ],
         },
@@ -337,7 +352,7 @@ const fr: HelpContent = {
                 "**Langue** de l'interface : automatique (celle du navigateur), français ou anglais. Aussi accessible directement depuis le menu du profil.",
                 "**Apparence** : sombre, claire ou celle du système.",
                 "**Réduire les animations**.",
-                "**Montage** : retirer d'emblée les silences, sous-titres karaoké par défaut (Premium), notification de fin d'export.",
+                "**Montage** : retirer d'emblée les silences et hésitations (et avec quelle intensité), sous-titres karaoké par défaut (Premium), notification de fin d'export.",
                 "**Données de ce navigateur** : effacer les transcriptions et analyses gardées ici.",
               ],
             },
@@ -423,8 +438,8 @@ const en: HelpContent = {
           blocks: [
             {
               list: [
-                "**Import a video** opens the file picker. You can also **drag and drop** one or more files (or a whole folder) onto the import area, or paste a file ([[Ctrl]] + [[V]]).",
-                "The **+** button offers **Video files**, **Folder** (Chrome and Edge), a one-minute **Sample video** to try things out, and importing **from a cloud drive** (see below).",
+                "**Import** opens the file picker. You can also **drag and drop** one or more files (or a whole folder) onto the import area, or paste a file ([[Ctrl]] + [[V]]).",
+                "The **+** button offers **Video files**, **Folder** (Chrome and Edge) and **From a cloud drive** (see below).",
                 "Up to 20 videos per analysis. Recommended formats: **MP4**, **MOV** or **WebM**.",
                 "Once videos are added, the button becomes **Analyze**; [[Enter]] starts the analysis and [[/]] brings you back to the button from anywhere on the home page.",
               ],
@@ -436,7 +451,7 @@ const en: HelpContent = {
           title: "Importing from a cloud drive",
           blocks: [
             {
-              p: "**+** › **From a cloud drive** imports a video stored on **Google Drive**, **OneDrive** (personal Microsoft account), **Dropbox** or **MEGA**, without going through your computer.",
+              p: "**+** › **From a cloud drive** (hover over it or click it) imports a video stored on **Google Drive**, **Dropbox** or **MEGA**, without going through your computer.",
             },
             {
               steps: [
@@ -448,7 +463,7 @@ const en: HelpContent = {
             {
               list: [
                 "**MEGA**: paste the file's share link, including the key (after “#”), into the field that opens, or straight onto the page ([[Ctrl]] + [[V]]). Folder links aren't supported.",
-                "Limited access: Google Drive and Dropbox only share the videos you choose, OneDrive is read-only. The video goes straight from the service to your browser, never through our servers.",
+                "Limited access: Google Drive and Dropbox only share the videos you choose. The video goes straight from the service to your browser, never through our servers.",
                 "Up to 4 GB per video; how long it takes depends on your connection.",
               ],
             },
@@ -528,7 +543,7 @@ const en: HelpContent = {
           title: "Smart editing",
           blocks: [
             {
-              p: "Smart editing works in two steps. **1. Splitting into scenes**: the clip is cut at every change of the picture (the streamer goes full screen, back to the webcam, removes it…), right on the cut. **2. Framing each scene**: each scene is looked at on its own and gets the layout that suits what it shows:",
+              p: "Smart editing works in two steps. **1. Splitting**: the clip is split into **shots** (every change of camera take: hard cut, fade, dissolve…), right on the correct frame, then shots are grouped into **scenes** (one sequence: same place, same set, same people). A camera move, someone moving, a zoom or a lighting change never creates a shot. **2. Framing each shot**: each shot is looked at on its own and gets the layout that suits what it shows:",
             },
             {
               list: [
@@ -539,7 +554,13 @@ const en: HelpContent = {
               ],
             },
             {
-              p: "The timeline shows the scenes (a cut at every scene change). To change a scene's framing, pick it in the scene list of the **Smart editing** panel: the choice only applies to that scene. **Recompute** runs the automatic edit again.",
+              p: "The timeline shows the scenes (bands) and, inside them, the shots (dotted lines). The **Smart editing** panel shows each scene with its shots as vertical thumbnails: each thumbnail is the shot's image as it will be exported, with its duration. Tap a thumbnail (or play the clip) to open that shot: its four possible framings are shown on its own image, just pick one. The “… for the whole scene” button gives that framing to every shot of the scene. Fixes that cancel out (one frame right, then one frame left) bring back the automatic split: nothing counts as edited. There are no transitions: the framing switches at once, right on the shot change.",
+            },
+            {
+              p: "**Fixing the split**: **Cut here** splits the shot at the playhead; under an open shot, **Fix the cut** moves it by one frame, removes it (the shot joins the previous one) or joins two scenes. A thumbnail with a yellow dot is an uncertain cut, to check. Your fixes are kept: **Recompute the framing** only redoes the framing, and a **New analysis** asks before replacing them. **Restore** goes back to the automatic split.",
+            },
+            {
+              p: "**Shots**: **Fewer shots** keeps only obvious changes, **Balanced** (recommended) every clear shot change, **More shots** subtle changes too (at the risk of a few extra cuts).",
             },
           ],
         },
@@ -548,7 +569,16 @@ const en: HelpContent = {
           title: "Silences and filler words",
           blocks: [
             {
-              p: "Overly long pauses and “um”s are removed automatically, without ever cutting a word. The summary shows the time saved. The switch lets you keep every pause; the default is set in **Settings › Editing**.",
+              p: "Each clip's audio is listened to in your browser: overlong pauses are shortened (not removed) and “um”s are taken out, without ever cutting a word or a breath. What remains of a pause depends on where it falls (between two words, after a comma, between two sentences) and on the speaker's own rhythm: someone who speaks slowly keeps their pace. The summary shows the time saved. The switch lets you keep every pause.",
+            },
+            {
+              list: [
+                "**Strength**: light (only very long pauses), balanced (natural first, the default), strong (tighter pace).",
+                "**Filler words**: keep them, remove the obvious ones (“um”, “I I”), or all of them (also hesitant “hmm”s and words started then restarted). A “hmm” used as an answer always stays.",
+                "**Breaths** and **expressive pauses** (trailing sentences, a beat before a punchline): kept by default.",
+                "When in doubt, the original audio is kept: a slightly long pause is better than a damaged word. Every join is checked and crossfaded (no click, no gap in the background noise), and the picture stays in sync with the sound.",
+                "The starting strength is set in **Settings › Editing**; everything else is adjusted clip by clip (**Settings** button).",
+              ],
             },
           ],
         },
@@ -676,7 +706,7 @@ const en: HelpContent = {
                 "Interface **language**: automatic (your browser's), French or English. Also available straight from the profile menu.",
                 "**Appearance**: dark, light or your system's.",
                 "**Reduce motion**.",
-                "**Editing**: remove silences right away, karaoke captions by default (Premium), export notification.",
+                "**Editing**: remove silences and filler words right away (and how strongly), karaoke captions by default (Premium), export notification.",
                 "**Data in this browser**: clear the transcripts and analyses kept here.",
               ],
             },

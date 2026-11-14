@@ -1,0 +1,69 @@
+{
+ "name": "reel-direct",
+ "duration": 72,
+ "boundaries": [
+  {
+   "a": 4.77,
+   "b": 4.77,
+   "type": "cut"
+  },
+  {
+   "a": 6.1,
+   "b": 6.1,
+   "type": "cut"
+  },
+  {
+   "a": 9.4,
+   "b": 9.4,
+   "type": "cut"
+  },
+  {
+   "a": 10.43,
+   "b": 10.53,
+   "type": "fade"
+  },
+  {
+   "a": 17.6,
+   "b": 17.6,
+   "type": "cut"
+  },
+  {
+   "a": 21.13,
+   "b": 21.13,
+   "type": "cut"
+  },
+  {
+   "a": 32.33,
+   "b": 32.33,
+   "type": "cut"
+  },
+  {
+   "a": 34.23,
+   "b": 34.23,
+   "type": "cut"
+  },
+  {
+   "a": 36.47,
+   "b": 36.47,
+   "type": "cut"
+  },
+  {
+   "a": 56.3,
+   "b": 56.3,
+   "type": "cut"
+  },
+  {
+   "a": 67.2,
+   "b": 67.2,
+   "type": "cut"
+  },
+  {
+   "a": 71.27,
+   "b": 71.27,
+   "type": "cut"
+  }
+ ],
+ "sceneBoundaries": null,
+ "description": "Vrai direct Twitch (test-live, 0 à 72 s) : changements de scène OBS, gestes, saccades, incrustations. Annoté à la main.",
+ "checks": []
+}

@@ -3,7 +3,16 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { button, iconButton } from "@/components/ui/button";
-import { IconClose, IconCloud, IconFilm, IconFolder, IconLink, IconPlay, IconPlus, IconSpinner } from "@/components/ui/icons";
+import {
+  IconChevronRight,
+  IconClose,
+  IconCloud,
+  IconFilm,
+  IconFolder,
+  IconLink,
+  IconPlus,
+  IconSpinner,
+} from "@/components/ui/icons";
 import { section, t } from "@/i18n";
 import {
   CLOUD_PROVIDERS,
@@ -29,7 +38,7 @@ import { collectDroppedFiles, formatBytes, isVideoFile, MAX_FILES, mergeFiles, V
 import { useProject } from "@/state/project";
 import { usePresence } from "@/state/usePresence";
 import { useShortcuts } from "@/state/useShortcuts";
-import { loadSampleFile, useVideoAnalysis } from "@/state/useVideoAnalysis";
+import { useVideoAnalysis } from "@/state/useVideoAnalysis";
 
 const tx = section("composer");
 
@@ -54,7 +63,7 @@ type Notice = { kind: "info" | "error"; text: string };
 
 /** Import depuis un drive en cours : choix (ou connexion) dans le service, puis téléchargement. */
 type CloudState =
-  | { phase: "open" | "signin"; service: string }
+  | { phase: "open"; service: string }
   | { phase: "download"; service: string; name?: string; index: number; count: number; received: number; total?: number };
 
 /**
@@ -69,11 +78,15 @@ function progressText(received: number, total?: number): string {
   return total ? `${Math.min(99, Math.floor((received / total) * 100))} %` : formatBytes(received);
 }
 
+/** Délai avant de refermer le sous-menu des drives quand la souris le quitte (trajet en diagonale). */
+const DRIVE_CLOSE_MS = 220;
+
 /**
  * Import des vidéos, au centre de l'accueil : une capsule symétrique, « + » (fichiers, dossier,
- * drives, vidéo de test) collé au bouton principal. Sans vidéo, le bouton ouvre le sélecteur de
+ * drives) collé au bouton principal. Les drives sont regroupés sous « Depuis un drive », qui
+ * ouvre un sous-menu au survol (ou au clic, au doigt, avec Entrée ou →). Sans vidéo, le bouton ouvre le sélecteur de
  * fichiers ; dès qu'une vidéo est ajoutée, il devient « Analyser ». Glisser-déposer sur toute la
- * zone, et coller un fichier ou un lien MEGA (Ctrl+V), restent possibles.
+ * zone, et coller un fichier ou un lien MEGA (Ctrl+V), restent possibles (sans phrase d'aide).
  */
 export default function Composer() {
   const router = useRouter();
@@ -86,9 +99,13 @@ export default function Composer() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menu = usePresence(menuOpen);
   const [dragOver, setDragOver] = useState(false);
-  const [sampleLoading, setSampleLoading] = useState(false);
   const [canPickFolder, setCanPickFolder] = useState(false);
   const [cloud, setCloud] = useState<CloudState | null>(null);
+  /** Sous-menu « Depuis un drive » ouvert. */
+  const [driveOpen, setDriveOpen] = useState(false);
+  const driveClose = useRef<number | null>(null);
+  const driveButton = useRef<HTMLButtonElement>(null);
+  const driveMenu = useRef<HTMLDivElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [link, setLink] = useState("");
   /** Import depuis un drive en cours (pour l'annuler). */
@@ -130,7 +147,13 @@ export default function Composer() {
   // Menu « + » : fermeture au clic à côté ou avec Échap, focus sur le premier choix.
   useEffect(() => {
     if (!menuOpen) return;
-    const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    /** Choix du menu (ou du sous-menu) qui contient le focus. */
+    const items = (within?: Element | null) => {
+      const menuEl = within?.closest('[role="menu"]') ?? menuRef.current?.querySelector('[role="menu"]');
+      return Array.from(menuEl?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []).filter(
+        (el) => el.closest('[role="menu"]') === menuEl,
+      );
+    };
     items()[0]?.focus();
     const onDown = (e: MouseEvent) => {
       if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
@@ -142,7 +165,7 @@ export default function Composer() {
       }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        const list = items();
+        const list = items(document.activeElement);
         const i = list.indexOf(document.activeElement as HTMLElement);
         const next = e.key === "ArrowDown" ? (i + 1) % list.length : (i - 1 + list.length) % list.length;
         list[next]?.focus();
@@ -154,6 +177,13 @@ export default function Composer() {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
+  }, [menuOpen]);
+
+  // Menu refermé : le sous-menu aussi.
+  useEffect(() => {
+    if (menuOpen) return;
+    setDriveOpen(false);
+    if (driveClose.current) window.clearTimeout(driveClose.current);
   }, [menuOpen]);
 
   // ---------- Fichiers ----------
@@ -184,19 +214,7 @@ export default function Composer() {
     if (next.length === 0) setNotice(null);
   };
 
-  const addSample = async () => {
-    setSampleLoading(true);
-    try {
-      addFiles([await loadSampleFile()]);
-    } catch (e) {
-      console.error(e);
-      setNotice({ kind: "error", text: tx.sampleError });
-    } finally {
-      setSampleLoading(false);
-    }
-  };
-
-  // ---------- Drives (Google Drive, OneDrive, Dropbox, MEGA) ----------
+  // ---------- Drives (Google Drive, Dropbox, MEGA) ----------
 
   const startCloud = (state: CloudState) => {
     cloudAbort.current?.abort();
@@ -259,10 +277,8 @@ export default function Composer() {
       return;
     }
     const ctrl = startCloud({ phase: "open", service: provider.label });
-    // Appel immédiat, dans le clic : OneDrive y ouvre sa fenêtre de connexion (sinon bloquée).
-    const picking = pickFromCloud(id as Exclude<CloudProviderId, "mega">, ctrl.signal, () =>
-      setCloud({ phase: "signin", service: provider.label }),
-    );
+    // Appel immédiat, dans le clic : Google y ouvre sa fenêtre de connexion (sinon bloquée).
+    const picking = pickFromCloud(id as Exclude<CloudProviderId, "mega">, ctrl.signal);
     void (async () => {
       try {
         const items = await picking;
@@ -379,7 +395,7 @@ export default function Composer() {
   // ---------- Analyse ----------
 
   const hasFiles = files.length > 0;
-  const canSubmit = hasFiles && !running && !busy && !sampleLoading && !cloud;
+  const canSubmit = hasFiles && !running && !busy && !cloud;
 
   const submit = async () => {
     if (!canSubmit || submitting.current) return;
@@ -424,7 +440,7 @@ export default function Composer() {
 
   const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
   const hint: Notice | null = notice ?? (busy ? { kind: "info", text: tx.busyExport } : null);
-  const working = running || sampleLoading || cloud !== null;
+  const working = running || cloud !== null;
 
   /** Texte du bouton principal pendant un import depuis un drive. */
   const cloudLabel = (s: CloudState) => {
@@ -433,12 +449,7 @@ export default function Composer() {
     return s.count > 1 ? tx.cloudDownloadingCount(s.index + 1, s.count, progress) : tx.cloudDownloading(progress);
   };
   /** Ligne sous la capsule pendant un import depuis un drive. */
-  const cloudStatus = (s: CloudState) =>
-    s.phase === "signin"
-      ? tx.cloudSignIn(s.service)
-      : s.phase === "download" && s.name
-        ? tx.cloudFile(s.name, s.service)
-        : s.service;
+  const cloudStatus = (s: CloudState) => (s.phase === "download" && s.name ? tx.cloudFile(s.name, s.service) : s.service);
 
   const cloudMenuItem = (id: CloudProviderId, label: string, isLink: boolean) => {
     const ready = isCloudReady(id);
@@ -452,9 +463,17 @@ export default function Composer() {
           setMenuOpen(false);
           fromCloud(id);
         }}
-        className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-1.5 text-left outline-none transition-colors ${c.menuItem}`}
+        onKeyDown={(e) => {
+          // ← ou Échap : retour à « Depuis un drive » (le menu principal reste ouvert).
+          if (e.key === "ArrowLeft" || e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            closeDrives(true);
+          }
+        }}
+        className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none transition-colors ${c.menuItem}`}
       >
-        <span className="grid h-7 w-9 shrink-0 place-items-center rounded-lg border border-line bg-raised text-muted">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line bg-raised text-muted">
           {isLink ? <IconLink className="h-4 w-4" /> : <IconCloud className="h-4 w-4" />}
         </span>
         <span className="min-w-0 flex-1 truncate text-sm font-semibold text-fg">{label}</span>
@@ -462,6 +481,78 @@ export default function Composer() {
       </button>
     );
   };
+
+  // ---------- Sous-menu « Depuis un drive » ----------
+
+  const cancelDriveClose = () => {
+    if (driveClose.current) window.clearTimeout(driveClose.current);
+    driveClose.current = null;
+  };
+  /** Ouvre le sous-menu ; `focus` : place le focus sur le premier drive (clavier). */
+  const openDrives = (focus = false) => {
+    cancelDriveClose();
+    setDriveOpen(true);
+    if (focus) requestAnimationFrame(() => driveMenu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus());
+  };
+  const closeDrives = (focusParent = false) => {
+    cancelDriveClose();
+    setDriveOpen(false);
+    if (focusParent) driveButton.current?.focus();
+  };
+  // Souris seulement (pas au doigt : le toucher simule un survol juste avant le clic).
+  const isMouse = (e: { pointerType: string }) => e.pointerType === "mouse";
+
+  const driveItem = (
+    <div
+      className="relative"
+      onPointerEnter={(e) => isMouse(e) && openDrives()}
+      onPointerLeave={(e) => {
+        if (!isMouse(e)) return;
+        cancelDriveClose();
+        driveClose.current = window.setTimeout(() => setDriveOpen(false), DRIVE_CLOSE_MS);
+      }}
+    >
+      <button
+        ref={driveButton}
+        type="button"
+        role="menuitem"
+        aria-haspopup="menu"
+        aria-expanded={driveOpen}
+        onClick={() => (driveOpen ? closeDrives() : openDrives())}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openDrives(true);
+          }
+        }}
+        className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none transition-colors ${c.menuItem} ${
+          driveOpen ? "bg-raised" : ""
+        }`}
+      >
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-raised text-muted">
+          <IconCloud className="h-5 w-5" />
+        </span>
+        <span className="min-w-0 flex-1 text-sm font-semibold text-fg">{tx.fromCloud}</span>
+        <IconChevronRight
+          className={`h-4 w-4 shrink-0 text-subtle transition-transform duration-200 ${driveOpen ? "max-sm:rotate-90" : ""}`}
+        />
+      </button>
+      {driveOpen && (
+        // Grand écran : à droite du menu (la marge transparente garde le survol en passant de l'un
+        // à l'autre). Petit écran : juste en dessous, dans le menu.
+        <div className="max-sm:pl-3 max-sm:pt-1 sm:absolute sm:left-full sm:top-[-6px] sm:pl-2.5">
+          <div
+            ref={driveMenu}
+            role="menu"
+            aria-label={tx.fromCloud}
+            className={`w-full rounded-2xl p-1.5 animate-pop-in sm:w-60 sm:origin-top-left sm:border ${c.menu} max-sm:border-0 max-sm:bg-transparent max-sm:p-0 max-sm:shadow-none`}
+          >
+            {MENU_PROVIDERS.map((p) => cloudMenuItem(p.id, p.label, p.kind === "link"))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   const menuItem = (icon: ReactNode, label: string, sub: string, onClick: () => void) => (
     <button
@@ -471,6 +562,7 @@ export default function Composer() {
         setMenuOpen(false);
         onClick();
       }}
+      onPointerEnter={(e) => isMouse(e) && driveOpen && closeDrives()}
       className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none transition-colors ${c.menuItem}`}
     >
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-raised text-muted">{icon}</span>
@@ -497,8 +589,11 @@ export default function Composer() {
         </div>
       )}
 
-      {/* Capsule : même marge intérieure à gauche et à droite, « + » et bouton de même hauteur. */}
-      <div className={`relative inline-flex items-center gap-1.5 rounded-full border p-1.5 ${c.capsule}`}>
+      {/* Capsule : même marge intérieure à gauche et à droite, « + » et bouton de même hauteur,
+          centrée sur l'axe de la page (comme le titre). Pas de « transform » ici : il ferait passer
+          le menu « + » sous le texte qui suit (menu transparent, sous-menu qui clignote).
+          z-20 : le menu et son sous-menu restent toujours au-dessus du reste de la page. */}
+      <div className={`relative z-20 inline-flex items-center gap-1.5 rounded-full border p-1.5 ${c.capsule}`}>
         <div ref={menuRef} className="relative">
           <button
             ref={plusButton}
@@ -523,18 +618,7 @@ export default function Composer() {
             >
               {menuItem(<IconFilm className="h-5 w-5" />, tx.addFiles, tx.addFilesHint, () => void chooseFiles())}
               {canPickFolder && menuItem(<IconFolder />, tx.addFolder, tx.addFolderHint, () => void chooseFolder())}
-              {menuItem(<IconPlay />, tx.addSample, tx.addSampleHint, () => void addSample())}
-              {MENU_PROVIDERS.length > 0 && (
-                <>
-                  <div role="separator" className="mx-2 my-1.5 h-px bg-line" />
-                  <div role="group" aria-label={tx.fromCloud}>
-                    <p aria-hidden="true" className={`px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] ${c.dim}`}>
-                      {tx.fromCloud}
-                    </p>
-                    {MENU_PROVIDERS.map((p) => cloudMenuItem(p.id, p.label, p.kind === "link"))}
-                  </div>
-                </>
-              )}
+              {MENU_PROVIDERS.length > 0 && driveItem}
             </div>
           )}
         </div>
@@ -559,11 +643,6 @@ export default function Composer() {
               <IconSpinner />
               <span className="tabular-nums">{cloudLabel(cloud)}</span>
             </>
-          ) : sampleLoading ? (
-            <>
-              <IconSpinner />
-              {tx.sampleLoadingShort}
-            </>
           ) : hasFiles ? (
             files.length > 1 ? tx.submitCount(files.length) : tx.submit
           ) : (
@@ -587,9 +666,11 @@ export default function Composer() {
           </button>
         </p>
       ) : (
-        <p className={`mt-3 text-center text-[12.5px] ${c.dim}`}>
-          {hasFiles ? `${tx.videoCount(files.length)} · ${formatBytes(totalBytes)}` : tx.dropHint}
-        </p>
+        hasFiles && (
+          <p className={`mt-3 text-center text-[12.5px] ${c.dim}`}>
+            {tx.videoCount(files.length)} · {formatBytes(totalBytes)}
+          </p>
+        )
       )}
 
       {linkOpen && (

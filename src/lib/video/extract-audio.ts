@@ -1,5 +1,7 @@
 /**
  * Extraction du son d'une vidéo, en tranches, pour la transcription (phase 4).
+ * Chaque tranche est remise dès qu'elle est prête (option `onChunk`) : la transcription peut
+ * envoyer la première pendant que les suivantes sont extraites.
  *
  * Le son est extrait dans le navigateur, en mono et compressé (Opus, sinon AAC) :
  * environ 2 Mo par tranche de 10 minutes, très en dessous des 25 Mo acceptés par envoi
@@ -57,11 +59,13 @@ export interface ExtractAudioOptions {
   signal?: AbortSignal;
   /** Mesure du volume sonore pendant l'extraction (voir lib/video/loudness.ts). */
   meter?: LoudnessMeter;
+  /** Appelé dès qu'une tranche est prête (avec la durée de la vidéo et le nombre de tranches). */
+  onChunk?: (chunk: AudioChunk, info: { duration: number; count: number }) => void;
 }
 
 /** Extrait le son de `file` en tranches compressées, prêtes à être envoyées à la transcription. */
 export async function extractAudioChunks(file: File, options: ExtractAudioOptions = {}): Promise<AudioChunk[]> {
-  const { onProgress, signal, meter } = options;
+  const { onProgress, signal, meter, onChunk } = options;
   const m = await import("mediabunny");
 
   const input = new m.Input({ formats: m.ALL_FORMATS, source: new m.BlobSource(file) });
@@ -132,7 +136,9 @@ export async function extractAudioChunks(file: File, options: ExtractAudioOption
       const buffer = output.target.buffer;
       if (!buffer) throw new AudioExtractError(t.errors.extractEmpty);
       const mimeType = useOpus ? "audio/webm" : "audio/mp4";
-      chunks.push({ ...plan, blob: new Blob([buffer], { type: mimeType }), mimeType, extension: useOpus ? "webm" : "m4a" });
+      const chunk: AudioChunk = { ...plan, blob: new Blob([buffer], { type: mimeType }), mimeType, extension: useOpus ? "webm" : "m4a" };
+      chunks.push(chunk);
+      onChunk?.(chunk, { duration, count: plans.length });
     }
     onProgress?.(1);
     return chunks;

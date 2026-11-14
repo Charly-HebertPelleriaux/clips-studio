@@ -13,7 +13,6 @@
  */
 import { useEffect, useRef } from "react";
 import { needsAutoMontage, type Clip } from "@/lib/edit-plan";
-import { autoMontage } from "@/lib/montage/engine";
 import { useProject } from "./project";
 import { useTranscript } from "./transcript";
 
@@ -45,7 +44,9 @@ export function useAutoMontage() {
         const key = keyOf(clip);
         if (started.current.has(key)) continue;
         started.current.add(key);
-        autoMontage(file, clip.start, clip.end, { loudness: done?.loudness })
+        // Moteur chargé au premier montage (il n'alourdit pas le démarrage des autres pages).
+        import("@/lib/montage/engine")
+          .then(({ autoMontage }) => autoMontage(file, clip.start, clip.end, { loudness: done?.loudness }))
           .then((r) => {
             const now = clipsRef.current.find((c) => c.id === clip.id);
             if (now && keyOf(now) === key && needsAutoMontage(now)) setComposition(clip.id, r.composition);

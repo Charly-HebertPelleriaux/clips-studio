@@ -39,3 +39,28 @@ export function perPercent(onProgress: (progress: number) => void): (progress: n
     onProgress(progress);
   };
 }
+
+/**
+ * Rend la main au navigateur (affichage, clics, bouton Annuler) pendant un long calcul, puis
+ * reprend au plus vite.
+ *
+ * Pas de `setTimeout(…, 0)` : dans un onglet caché, Chrome espace ces minuteurs d'au moins 1 s,
+ * puis d'une minute après 5 min ; un calcul qui rend la main toutes les 50 ms tombait alors
+ * presque à l'arrêt dès qu'on changeait d'onglet. `scheduler.yield()` (Chrome, Edge) et les
+ * messages (MessageChannel, partout ailleurs) ne sont pas bridés de cette façon.
+ */
+export function yieldToMain(): Promise<void> {
+  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (typeof scheduler?.yield === "function") return scheduler.yield();
+  if (typeof MessageChannel === "function") {
+    return new Promise<void>((resolve) => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        resolve();
+      };
+      channel.port2.postMessage(null);
+    });
+  }
+  return new Promise<void>((resolve) => setTimeout(resolve, 0));
+}

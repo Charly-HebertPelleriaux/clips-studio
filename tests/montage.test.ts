@@ -4,7 +4,7 @@ import type { FaceBox } from "../src/lib/ai/faces";
 import type { Composition, Rect } from "../src/lib/edit-plan";
 import { analyze, findWebcam, GRID_COLS, GRID_ROWS, type Observation } from "../src/lib/montage/analyze";
 import { decide, MONTAGE, readability, trackPoints } from "../src/lib/montage/decide";
-import { fitAspect, largestWindow, mainRectAt, segmentIndexAt, trackCenter } from "../src/lib/montage/geometry";
+import { fitAspect, largestWindow, mainRectAt, moveSegmentBoundary, segmentIndexAt, trackCenter } from "../src/lib/montage/geometry";
 import type { Loudness } from "../src/lib/video/loudness";
 
 const face = (cx: number, cy: number, h: number, ratio = 1080 / 1920): FaceBox => ({ cx, cy, h, w: h * ratio, score: 0.9 });
@@ -782,4 +782,59 @@ test("timeline : changer le cadrage d'une scène sélectionnée ne touche que ce
   assert.equal(edited.segments[k].start, 14);
   assert.equal(edited.segments[k].end, 28);
   edited.segments.forEach((s, i) => i !== k && assert.deepEqual(s, c.segments[i], "autres plans intacts"));
+});
+
+// ---------- Moteur 15 : cadrage optimal recalculé pour chaque plan ----------
+
+test("plans exacts : un plein écran de 0,8 s entre deux plans webcam garde son propre cadrage", () => {
+  const cam = face(0.1, 0.84, 0.09);
+  // Plans : 0–5,4 s webcam + jeu ; 5,4–6,2 s streamer en plein écran (0,8 s) ; 6,2–12 s webcam + jeu.
+  const obs = observe(12, (t) =>
+    t >= 5.4 && t < 6.2
+      ? { faces: [face(0.5, 0.42, 0.3)], motion: motionIn(0.3, 0.7, 0, 1, 0.03) }
+      : { faces: [cam], motion: motionIn(0.25, 1, 0, 0.75) },
+  );
+  const cuts = [5.4, 6.2].map((t) => ({ index: obs.findIndex((o) => o.t >= t - 1e-6), t, change: 0.9 }));
+  // Avant (moteur 14) : le plan court rejoignait son voisin, écran partagé partout.
+  const before = decide(analyze(obs, 1920, 1080, voice(12), undefined, { cuts }), 0, 12).composition;
+  assert.equal(modesOf(before), "0-12:split");
+  // Moteur 15 : chaque plan a son cadrage, pile sur ses bornes.
+  const c = decide(analyze(obs, 1920, 1080, voice(12), undefined, { cuts, exactShots: true }), 0, 12).composition;
+  assert.equal(modesOf(c), "0-5.4:split 5.4-6.2:full 6.2-12:split");
+});
+
+test("plans exacts : un plan court sans indice (visage raté) garde la webcam du plan voisin", () => {
+  const cam = face(0.1, 0.84, 0.09);
+  const obs = observe(12, (t) => ({ faces: t >= 5.4 && t < 6 ? [] : [cam], motion: motionIn(0.25, 1, 0, 0.75) }));
+  const cuts = [5.4, 6].map((t) => ({ index: obs.findIndex((o) => o.t >= t - 1e-6), t, change: 0.9 }));
+  const c = decide(analyze(obs, 1920, 1080, voice(12), undefined, { cuts, exactShots: true }), 0, 12).composition;
+  assert.ok(c.segments.every((s) => s.mode === "split"), modesOf(c));
+});
+
+test("plans exacts : vidéo ordinaire, chaque plan reçoit la composition la mieux notée pour lui seul", () => {
+  // 0–4 s : un visage (interview) ; 4–5 s : plan large, action sur toute la largeur ; 5–9 s : visage.
+  const obs = observe(9, (t) =>
+    t >= 4 && t < 5 ? { faces: [], motion: motionIn(0, 1, 0.2, 0.8) } : { faces: [face(0.5, 0.4, 0.3, 1)], motion: motionIn(0.4, 0.6, 0.2, 0.7) },
+  );
+  const cuts = [4, 5].map((t) => ({ index: obs.findIndex((o) => o.t >= t - 1e-6), t, change: 0.9 }));
+  const c = decide(analyze(obs, 1920, 1080, voice(9), undefined, { cuts, exactShots: true }), 0, 9).composition;
+  const at = (t: number) => c.segments.find((s) => t >= s.start && t < s.end)!;
+  assert.equal(at(2).mode, "full");
+  assert.notEqual(at(4.5).mode, "full", modesOf(c));
+  assert.equal(at(7).mode, "full");
+  assert.ok(Math.abs(at(4.5).start - 4) < 1e-9 && Math.abs(at(4.5).end - 5) < 1e-9, modesOf(c));
+});
+
+test("coupure déplacée à la main : la limite de cadrage la suit (changement net, pile sur la coupure)", () => {
+  const seg = (start: number, end: number, mode: Composition["segments"][number]["mode"]) => ({ start, end, mode, main: { x: 0, y: 0, w: 1, h: 1 }, reason: "" });
+  const c: Composition = { version: 1, kind: "classic", auto: true, segments: [seg(10, 14, "split"), seg(14, 20, "full"), seg(20, 25, "square")] };
+  // Coupure de 14 à 14,5 s : le plein écran commence à 14,5 s, le plan d'avant finit là.
+  const moved = moveSegmentBoundary(c, 14, 14.5);
+  assert.deepEqual(moved.segments.map((s) => [s.start, s.end, s.mode]), [[10, 14.5, "split"], [14.5, 20, "full"], [20, 25, "square"]]);
+  assert.equal(c.segments[0].end, 14, "la composition d'origine n'est pas modifiée");
+  // Pas de limite de cadrage à cet instant (même cadrage de part et d'autre) : inchangée.
+  assert.equal(moveSegmentBoundary(c, 16, 16.5), c);
+  // Déplacement qui effacerait un plan de cadrage : refusé.
+  assert.equal(moveSegmentBoundary(c, 14, 20), c);
+  assert.equal(moveSegmentBoundary(c, 14, 9), c);
 });

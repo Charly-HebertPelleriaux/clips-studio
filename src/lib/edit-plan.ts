@@ -149,10 +149,60 @@ export interface CompositionSegment {
 /** Nature de la vidéo, déduite de l'analyse. */
 export type ContentKind = "vertical" | "live-webcam" | "screen" | "podcast" | "interview" | "classic";
 
+/**
+ * Découpage de l'extrait (diviseur de scènes, moteurs 1 et 2 : lib/montage/shots.ts et
+ * narrative.ts) : les PLANS, dans l'ordre et sans trou, chacun marqué s'il commence une SCÈNE
+ * narrative. Les scènes en découlent (lib/montage/structure.ts) : chaque plan appartient à une
+ * scène, une scène contient un ou plusieurs plans.
+ */
+export type ShotTransition = "cut" | "fade-black" | "fade-white" | "fade" | "dissolve" | "wipe";
+export type SceneReason = "start" | "place" | "fade" | "manual";
+export type SceneSensitivity = "low" | "balanced" | "high";
+
+export interface StructureShot {
+  /** Instants, en secondes de la vidéo source (la fin = le début du plan suivant). */
+  start: number;
+  end: number;
+  /** Comment ce plan commence (absent pour le premier plan de l'extrait). */
+  transition?: ShotTransition;
+  /** Transition progressive : son début et sa fin (le plan commence à son milieu). */
+  transitionStart?: number;
+  transitionEnd?: number;
+  /** Confiance dans le début de ce plan (0 à 1). */
+  confidence: number;
+  /** Ce plan commence une scène narrative (toujours vrai pour le premier). */
+  scene?: { reason: SceneReason; confidence: number };
+  /** Début de plan placé ou déplacé à la main. */
+  manual?: boolean;
+  /** Coupure ajoutée à la main (pas trouvée par l'analyse). */
+  added?: boolean;
+  /**
+   * Transitions retirées à la main : au début de ce plan et pendant lui, le cadrage change net
+   * (pas de glissement d'une disposition à l'autre).
+   */
+  noTransition?: boolean;
+}
+
+export interface SceneStructure {
+  version: 1;
+  /** Version du moteur qui l'a calculée (MONTAGE_ENGINE). */
+  engine: number;
+  sensitivity: SceneSensitivity;
+  /** Fréquence d'images mesurée (déplacer une coupure d'une image). */
+  fps?: number;
+  shots: StructureShot[];
+  /** Corrigé à la main : jamais remplacé par une nouvelle analyse sans confirmation. */
+  edited: boolean;
+  /** Découpage automatique d'origine (pour le rétablir après des corrections). */
+  auto?: StructureShot[];
+}
+
 export interface Composition {
   version: 1;
   kind: ContentKind;
   segments: CompositionSegment[];
+  /** Plans et scènes de l'extrait (moteur 13 et suivants). */
+  structure?: SceneStructure;
   /** Calculée par le moteur (true) ou modifiée à la main dans l'éditeur (false). */
   auto: boolean;
   /** Version du moteur qui l'a calculée (MONTAGE_ENGINE) ; absente avant la version 8. */
@@ -197,8 +247,34 @@ export interface Clip {
 export interface Cut {
   start: number;
   end: number;
-  /** Hésitation (« euh »…) ou silence. */
+  /** Hésitation (« euh », répétition, faux départ…) ou morceau de pause. */
   kind: "filler" | "silence";
+  /**
+   * Durée du fondu enchaîné du son au raccord (secondes), choisie par le contrôle qualité
+   * (lib/speech/quality.ts). Absente : 25 ms.
+   */
+  fade?: number;
+  /**
+   * Ressemblance des deux sons superposés au raccord (-0,5 à 1) : règle la forme du fondu
+   * (lib/speech/junction.ts). Absente : 0 (deux ambiances indépendantes).
+   */
+  corr?: number;
+}
+
+/**
+ * Intensité du nettoyage : léger (seules les très longues pauses sont raccourcies), équilibré
+ * (naturel avant tout), intensif (rythme plus serré, jamais de mots collés).
+ */
+export type TightenMode = "light" | "balanced" | "strong";
+
+export interface TightenSettings {
+  mode: TightenMode;
+  /** Garder les respirations (entières). */
+  breaths: boolean;
+  /** Garder les pauses expressives plus longues (phrase en suspens, effet avant une chute…). */
+  expressive: boolean;
+  /** Hésitations : les garder, retirer les évidentes (« euh », « je je »), ou toutes. */
+  hesitations: "keep" | "clear" | "all";
 }
 
 export interface Tighten {
@@ -206,6 +282,20 @@ export interface Tighten {
   enabled: boolean;
   /** Passages retirés, triés, sans chevauchement, à l'intérieur du clip. */
   cuts: Cut[];
+  /** Réglages utilisés (absents : réglages par défaut). */
+  settings?: TightenSettings;
+  /**
+   * Version de l'algorithme qui a calculé les coupes (TIGHTEN_ENGINE, lib/tighten.ts). Absente :
+   * première version (d'après le texte seul) : les coupes sont recalculées.
+   */
+  engine?: number;
+  /**
+   * Sur quoi reposent les coupes : le son du clip (vérifiées) ou, si le son n'a pas pu être lu,
+   * la transcription seule (repli prudent). Absent : calcul pas encore fait (aucune coupe appliquée).
+   */
+  basis?: "audio" | "text";
+  /** Bornes du clip lors du calcul : si elles changent, les coupes sont recalculées. */
+  range?: [number, number];
 }
 
 export const HOOK_MAX_LENGTH = 120;
@@ -340,13 +430,24 @@ export function removeKeyframe(framing: Framing, t: number): Framing {
  *   changement de l'image (coupure ou fondu, instant exact retrouvé image par image) ; 2. pour
  *   chaque scène, cadrage recalculé pour elle seule (webcam, plein écran, écran seul ; webcam
  *   cherchée dans la scène). Un plan par scène.
+ * 13 (14 novembre 2026) : diviseur de scènes à deux niveaux. Toutes les images sont lues (instants
+ *   réels, fréquence variable comprise) ; moteur 1 : plans (coupures, fondus, fondus enchaînés,
+ *   sans couper pour un mouvement de caméra, une personne qui bouge ou la lumière) ; moteur 2 :
+ *   scènes narratives (plans d'un même lieu réunis). Découpage modifiable à la main.
+ * 14 (14 novembre 2026) : transitions de logiciel de direct (webcam qui s'agrandit, « stinger »)
+ *   reconnues comme une seule transition, avec son intervalle ; le cadrage change avec elle.
+ * 15 (14 novembre 2026) : cadrage optimal recalculé pour CHAQUE plan (plus de plan court rattaché à
+ *   son voisin ni de scène de 2 s minimum pour le cadrage) ; transitions de cadrage annulées : le
+ *   cadrage change net, pile au changement de plan.
  */
-export const MONTAGE_ENGINE = 12;
+export const MONTAGE_ENGINE = 15;
 
 export function needsAutoMontage(clip: Clip): boolean {
   const c = clip.composition;
   if (c === undefined) return true;
   if (c === null || !c.auto || !c.segments.length) return false;
+  // Découpage corrigé à la main : jamais remplacé sans confirmation (bouton « Nouvelle analyse »).
+  if (c.structure?.edited) return false;
   // Montage automatique d'une version précédente du moteur : refait une fois.
   if ((c.engine ?? 0) < MONTAGE_ENGINE) return true;
   const first = c.segments[0].start;

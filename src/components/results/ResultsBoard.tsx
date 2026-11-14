@@ -34,12 +34,13 @@ import OffersLink from "@/components/ui/OffersLink";
 import { t } from "@/i18n";
 import { FORMATS } from "@/lib/ai/editorial";
 import type { Moment } from "@/lib/ai/moments";
-import { framingAt, type Clip, type Composition } from "@/lib/edit-plan";
+import { framingAt, type Clip, type Composition, type Tighten } from "@/lib/edit-plan";
 import { autoMontage } from "@/lib/montage/engine";
+import { autoTighten } from "@/lib/speech/engine";
 import { createScratch, drawComposition, videoDraw, type Scratch } from "@/lib/montage/render";
 import { shouldAutoDetect } from "@/lib/journey";
 import { formatTime } from "@/lib/time";
-import { displayClip, outputDuration, outputToSource, skipTarget, sourceToOutput } from "@/lib/tighten";
+import { displayClip, needsTightening, outputDuration, outputToSource, skipTarget, sourceToOutput } from "@/lib/tighten";
 import { computeCrop } from "@/lib/video/crop";
 import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
 import type { VideoInfo } from "@/lib/video/probe";
@@ -136,12 +137,56 @@ export default function ResultsBoard() {
     for (const m of moments) void montageOf(m);
   }, [moments, busy, montageOf]);
 
+  // ---------- Silences et hésitations de chaque clip (d'après son son, dans le navigateur) ----------
+  const [tightens, setTightens] = useState<Record<string, Tighten>>({});
+  const tightenJobs = useRef(new Map<string, Promise<Tighten | null>>());
+  const tightenOf = useCallback(
+    (m: Moment): Promise<Tighten | null> => {
+      const base = clipFor(m);
+      if (!source || !done || !base.tighten || !needsTightening(base)) return Promise.resolve(null);
+      const key = `${momentKey(m)}|${JSON.stringify(base.tighten.settings ?? null)}`;
+      const known = tightenJobs.current.get(key);
+      if (known) return known;
+      const job = autoTighten({
+        file: source.file,
+        start: base.start,
+        end: base.end,
+        words: done.words,
+        loudness: done.loudness,
+        settings: base.tighten.settings,
+        enabled: base.tighten.enabled,
+      })
+        .then((r) => {
+          setTightens((s) => ({ ...s, [momentKey(m)]: r.tighten }));
+          return r.tighten;
+        })
+        .catch((e) => {
+          console.error(e);
+          tightenJobs.current.delete(key);
+          return null;
+        });
+      tightenJobs.current.set(key, job);
+      return job;
+    },
+    [source, done, clipFor],
+  );
+  useEffect(() => {
+    tightenJobs.current = new Map();
+    setTightens({});
+  }, [source, done]);
+  useEffect(() => {
+    for (const m of moments) void tightenOf(m);
+  }, [moments, tightenOf]);
+
   /** Extrait tel qu'il sera exporté : réglages du montage, sinon montage automatique s'il est prêt. */
   const previewClip = (m: Moment): Clip => {
     const base = clipFor(m);
     const mont = montages[momentKey(m)];
+    const tight = tightens[momentKey(m)];
     // Recadrage simple choisi (null) : on le respecte, comme l'export.
-    return base.composition === undefined && mont?.status === "done" ? { ...base, aspect: "9:16", composition: mont.composition } : base;
+    const framed = base.composition === undefined && mont?.status === "done" ? { ...base, aspect: "9:16" as const, composition: mont.composition } : base;
+    // Silences et hésitations calculés d'après le son (l'interrupteur du clip reste maître).
+    return framed.tighten && needsTightening(framed) && tight ? { ...framed, tighten: { ...tight, enabled: framed.tighten.enabled } } : framed;
   };
 
   // ---------- Exports (file d'attente : un clip à la fois, téléchargé dès qu'il est prêt) ----------
@@ -168,8 +213,8 @@ export default function ResultsBoard() {
    * déjà exporté → simple téléchargement.
    */
   const prepare = async (m: Moment): Promise<string | null> => {
-    const composition = await montageOf(m);
-    const id = ensureClip(m, { composition });
+    const [composition, tighten] = await Promise.all([montageOf(m), tightenOf(m)]);
+    const id = ensureClip(m, { composition, tighten });
     // Extrait créé avant le montage automatique : on lui ajoute le montage.
     const existing = id ? state.clips.find((c) => c.id === id) : null;
     if (id && existing && existing.composition === undefined && composition) setComposition(id, composition);
@@ -203,7 +248,7 @@ export default function ResultsBoard() {
    */
   const edit = (m: Moment) => {
     const mont = montages[momentKey(m)];
-    const id = ensureClip(m, { select: true, composition: mont?.status === "done" ? mont.composition : null });
+    const id = ensureClip(m, { select: true, composition: mont?.status === "done" ? mont.composition : null, tighten: tightens[momentKey(m)] ?? null });
     if (id) router.push("/studio");
   };
   const run = (action: Pending) => {

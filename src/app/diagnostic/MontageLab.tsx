@@ -7,9 +7,10 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { button } from "@/components/ui/button";
-import type { Composition, CompositionMode, CompositionSegment } from "@/lib/edit-plan";
+import type { Composition, CompositionMode, CompositionSegment, SceneSensitivity } from "@/lib/edit-plan";
 import { MODES, viewsAt } from "@/lib/montage/decide";
 import { autoMontage, type MontageResult } from "@/lib/montage/engine";
+import { scenesOf } from "@/lib/montage/structure";
 import { KIND_LABELS, MODE_LABELS } from "@/lib/montage/labels";
 import { createScratch, drawComposition, videoDraw, type Scratch } from "@/lib/montage/render";
 import { formatTime } from "@/lib/time";
@@ -69,6 +70,7 @@ export default function MontageLab() {
   const [exported, setExported] = useState<{ url: string; name: string } | null>(null);
   const [overlays, setOverlays] = useState(DEV);
   const [family, setFamily] = useState<string | null>(null);
+  const [sensitivity, setSensitivity] = useState<SceneSensitivity>("balanced");
   useEffect(() => {
     loadOverlayFont().then(setFamily);
   }, []);
@@ -95,6 +97,7 @@ export default function MontageLab() {
     try {
       const r = await autoMontage(file, range.start, range.end, {
         fresh: true,
+        sensitivity,
         onProgress: (p) => setStatus(`Analyse… ${Math.round(p * 100)} %`),
       });
       setResult(r);
@@ -208,6 +211,19 @@ export default function MontageLab() {
             className="h-9 w-24 rounded-lg border border-line bg-raised/60 px-2"
           />
         </label>
+        <label className="flex items-center gap-1.5 text-xs text-muted">
+          Sensibilité
+          <select
+            value={sensitivity}
+            onChange={(e) => setSensitivity(e.target.value as SceneSensitivity)}
+            className="h-8 rounded-lg border border-line bg-raised/60 px-2 text-xs text-fg"
+            data-testid="montage-sensitivity"
+          >
+            <option value="low">Faible</option>
+            <option value="balanced">Équilibrée</option>
+            <option value="high">Élevée</option>
+          </select>
+        </label>
         <button type="button" disabled={!file} onClick={() => void analyzeNow()} className={button("primary", "md")}>
           Analyser
         </button>
@@ -269,6 +285,33 @@ export default function MontageLab() {
               {result.seconds.toFixed(1)} s
             </span>
           </p>
+          {result.composition.structure && (
+            <div data-testid="montage-structure" className="space-y-1 text-xs tabular-nums text-muted">
+              <p className="font-semibold text-fg">
+                Découpage : {result.composition.structure.shots.length} plans · {scenesOf(result.composition.structure).length} scènes (
+                {result.detection?.fps.toFixed(2)} i/s)
+              </p>
+              <ol className="space-y-0.5">
+                {result.composition.structure.shots.map((s, i) => (
+                  <li key={i} data-testid="montage-shot" data-start={s.start.toFixed(3)} data-kind={s.transition ?? "start"} data-scene={s.scene ? "1" : "0"}>
+                    {s.scene ? <strong className="text-fg">Scène · </strong> : "  "}
+                    Plan {i + 1} · {s.start.toFixed(3)} – {s.end.toFixed(3)} s · {s.transition ?? "début"}
+                    {s.transitionStart !== undefined ? ` (${s.transitionStart.toFixed(2)} – ${s.transitionEnd?.toFixed(2)})` : ""} · confiance {Math.round(s.confidence * 100)} %
+                    {s.scene && i > 0 ? ` · scène : ${s.scene.reason}` : ""}
+                  </li>
+                ))}
+              </ol>
+              {result.detection && result.detection.rejected.length > 0 && (
+                <p>
+                  Changements écartés :{" "}
+                  {result.detection.rejected.map((r) => `${r.t.toFixed(2)} s (${r.reason})`).join(", ")}
+                </p>
+              )}
+              {result.detection && result.detection.insets.length > 0 && (
+                <p>Incrustations : {result.detection.insets.map((r) => `${r.t.toFixed(2)} s`).join(", ")}</p>
+              )}
+            </div>
+          )}
           <ol className="space-y-0.5 text-xs tabular-nums text-muted">
             {result.composition.segments.map((s, i) => (
               <li key={i}>

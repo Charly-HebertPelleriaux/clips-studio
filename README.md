@@ -5,15 +5,21 @@ Transformer de longues vidéos en clips courts pour TikTok, Reels et Shorts, dir
 Le nom affiché dans l'application vient d'un seul fichier : `src/config/product.ts`.
 Le nom définitif sera choisi après une recherche d'antériorité à l'INPI.
 
-## État actuel (étape 2, partie 1)
+## Ce que fait le site (état au 14 novembre 2026)
 
-- Page d'accueil (`/`) et studio (`/studio`).
-- Import d'une vidéo locale (glisser-déposer ou bouton), ou vidéo de test.
-- Timeline, points de début et de fin, liste d'extraits.
-- Recadrage 9:16, 1:1, 16:9, cadrage réglable à la souris.
-- Export MP4 (H.264 + AAC) en 720p ou 1080p, entièrement dans le navigateur.
+Site statique (Next.js, dossier `out/`) qui transforme une vidéo longue en clips verticaux 9:16 de
+15 à 45 s, exportés en MP4 1080 × 1920 **dans le navigateur**. La vidéo ne quitte jamais l'ordinateur :
+seuls le son (transcription, Groq Whisper) et le texte transcrit (analyse, Gemini) partent vers
+les fonctions serveur Supabase.
 
-Pas encore disponible : sous-titres, IA, comptes, paiement.
+1. **Import** (accueil) : fichiers, dossier, glisser-déposer, Ctrl+V, ou drive (Google Drive, Dropbox, MEGA).
+2. **Résultats** (`/resultats`) : avec un compte, transcription puis détection des moments forts
+   (note /100, accroche, sous-titres, montage automatique, silences retirés). Export d'un clip ou de tous.
+3. **Studio** (`/studio`) : un clip à la fois — montage intelligent (scènes, plans, cadrage),
+   silences et hésitations, accroche, sous-titres, export.
+
+Sans compte : import et consultation des résultats déjà gardés dans ce navigateur seulement.
+Offres Gratuit / Premium : table `plans` de Supabase (aucun paiement).
 
 ## Langues, paramètres et aide (12 novembre 2026)
 
@@ -28,7 +34,7 @@ Pas encore disponible : sous-titres, IA, comptes, paiement.
 
 ## Accueil : import des vidéos (13 novembre 2026)
 
-- Au centre de l'accueil, une capsule : **+** (fichiers, dossier, vidéo de test) et le bouton
+- Au centre de l'accueil, une capsule : **+** (fichiers, dossier, depuis un drive) et le bouton
   principal **Importer une vidéo**, qui devient **Analyser** dès qu'une vidéo est ajoutée.
 - Glisser-déposer sur la zone d'import, et coller un fichier (Ctrl+V), restent possibles.
 - La partie YouTube (liens, connexion de chaîne, sous-titres) a été retirée : les règles de YouTube
@@ -36,15 +42,16 @@ Pas encore disponible : sous-titres, IA, comptes, paiement.
 
 ## Import depuis un drive (13 novembre 2026)
 
-Menu **+** › **Depuis un drive** : Google Drive, OneDrive, Dropbox et MEGA. Chaque service ouvre son
+Menu **+** › **Depuis un drive** (sous-menu au survol ou au clic) : Google Drive, Dropbox et MEGA.
+OneDrive a été retiré le 13 novembre (compte Azure avec carte bancaire exigé). Chaque service ouvre son
 propre sélecteur officiel ; la vidéo choisie est téléchargée **par le navigateur** (rien ne passe par
 nos serveurs, aucun coût d'hébergement) puis ajoutée comme un fichier de l'ordinateur. 4 Go maximum.
-Code : `src/lib/cloud/` ; page de retour de connexion : `public/oauth-retour.html`.
+Code : `src/lib/cloud/`.
 
 - **MEGA** : rien à configurer. On colle le lien d'un fichier (`mega.nz/file/…#clé`) dans le champ
   qui s'ouvre, ou directement sur l'accueil (Ctrl+V). Le navigateur déchiffre lui-même la vidéo avec
   la clé du lien. Liens de dossier non pris en charge.
-- **Google Drive, OneDrive, Dropbox** : chacun demande un identifiant d'application, gratuit, à mettre
+- **Google Drive, Dropbox** : chacun demande un identifiant d'application, gratuit, à mettre
   dans `.env.local` (voir `.env.example`) **et** dans les variables de Cloudflare Pages, puis
   redéployer. Sans identifiant, le service apparaît « À configurer » avec `npm run dev`, et il est
   masqué sur le site publié.
@@ -74,21 +81,6 @@ Dans la console Google Cloud, projet `clips-studio` (le client OAuth existe déj
    `clips-studio-e8a.pages.dev`.
 3. **App key** → `NEXT_PUBLIC_DROPBOX_APP_KEY` (jamais l'« App secret »).
 
-### OneDrive (comptes Microsoft personnels)
-
-Attention : Microsoft n'autorise plus l'inscription d'une application avec un simple compte
-personnel. Il faut un « annuaire » Microsoft Entra, obtenu en ouvrant un compte Azure gratuit
-(vérification par carte bancaire, sans prélèvement). **Décision à prendre avant de le faire.**
-
-1. Portail Azure › Microsoft Entra ID › Inscriptions d'applications › Nouvelle inscription ;
-   types de comptes : **Comptes Microsoft personnels uniquement**.
-2. Authentification › Ajouter une plateforme › **Application monopage** ; URI de redirection :
-   `http://localhost:3000/oauth-retour.html` et `https://clips-studio-e8a.pages.dev/oauth-retour.html`.
-3. Autorisations d'API › Microsoft Graph › Déléguées › `Files.Read`.
-4. **ID d'application (client)** → `NEXT_PUBLIC_MICROSOFT_CLIENT_ID`.
-
-Les comptes OneDrive professionnels ou scolaires ne sont pas pris en charge pour l'instant.
-
 ## Lancer le projet (Git Bash)
 
 ```bash
@@ -101,29 +93,57 @@ Autres commandes :
 
 | Commande | Rôle |
 | --- | --- |
-| `npm test` | Tests de la logique (recadrage, durées, validation) |
+| `npm test` | Tests de la logique (montage, silences, IA, cache, parcours…) |
 | `npm run typecheck` | Vérifie les types TypeScript |
 | `npm run build` | Construit le site statique dans `out/` |
+| `bash scripts/sauvegarder.sh "titre"` | Types + tests + construction, puis commit et envoi sur GitHub |
+| `bash scripts/deployer-fonctions.sh` | Envoie les fonctions serveur (`supabase/functions`) sur Supabase |
 
 ## Organisation du code
 
 ```
 src/
-  app/                 pages (Next.js)
-    page.tsx           page d'accueil
-    studio/page.tsx    studio
-  components/studio/   interface du studio
+  app/                 pages : accueil, (app)/resultats, (app)/studio, offres, parametres, aide,
+                       connexion (retour du lien e-mail), diagnostic (outil de développement)
+  components/          interface (composer = import, results, studio, layout, auth, ui)
+  state/               état partagé : projet, transcription, compte, préférences, montage auto
   lib/
-    edit-plan.ts       le « plan de montage » : contrat entre décision (humain ou IA) et exécution
-    time.ts            affichage et saisie des durées
-    cloud/             import depuis Google Drive, OneDrive, Dropbox et MEGA
-    video/
-      probe.ts         lecture des infos d'une vidéo
-      crop.ts          calcul du recadrage et des tailles de sortie
-      export-clip.ts   moteur d'export (Mediabunny / WebCodecs)
-public/samples/demo.mp4  vidéo de test (1 min, 1080p)
-tests/                 tests unitaires
+    edit-plan.ts       contrat central : clips, bornes, accroche, sous-titres, composition
+    ai/                transcription, moments forts (préclassement mesuré + contrôle des réponses)
+    montage/           montage intelligent : plans, scènes, cadrage, rendu
+    speech/            silences et hésitations (d'après le son et le texte)
+    video/             lecture, extraction du son, export (Mediabunny / WebCodecs), dessins
+    storage/           cache du navigateur (IndexedDB) et accès aux fichiers
+    cloud/             import depuis Google Drive, Dropbox et MEGA
+  i18n/                textes français et anglais
+supabase/
+  functions/           transcribe (Groq), analyze (Gemini), _shared (comptes, CORS, limites)
+  migrations/          tables, règles RLS, offres (à coller dans l'éditeur SQL de Supabase)
+tests/                 tests unitaires (node:test, lancés par tsx)
+bench/                 banc d'essai du découpage en scènes (hors site, ffmpeg)
+public/samples/demo.mp4  vidéo de test, gardée pour rouvrir les anciens projets qui l'utilisaient
 ```
+
+## Fonctions serveur : secrets Supabase
+
+Edge Functions › Secrets (jamais dans le site ni dans `.env.local`) :
+
+| Secret | Rôle |
+| --- | --- |
+| `GROQ_API_KEY`, `GEMINI_API_KEY` | Clés des services d'IA |
+| `ALLOWED_ORIGINS` | Adresses autorisées à appeler les fonctions (`http://localhost:3000,https://<adresse>.pages.dev`) |
+| `GEMINI_MODEL` | Facultatif : modèle d'analyse (par défaut `gemini-3.5-flash-lite`) |
+| `GEMINI_FALLBACK_MODEL` | Facultatif : modèle de secours si le premier est saturé (par défaut `gemini-3.1-flash-lite`, `none` pour s'en passer) |
+| `GEMINI_THINKING` | Facultatif : niveau de réflexion imposé (`minimal`, `low`, `medium`, `high`) ; sans lui, celui du modèle |
+
+## Données gardées dans le navigateur
+
+- **IndexedDB `clips-studio`** : transcriptions, moments forts et montages calculés (jamais la vidéo).
+  Chaque valeur est datée ; une fois par visite, le site retire les montages d'une ancienne version du
+  moteur, les montages inutilisés depuis 30 jours, les transcriptions inutilisées depuis 120 jours, et
+  les plus anciennes au-delà de 600 entrées. Paramètres › Compte permet de tout effacer.
+- **IndexedDB `clips-studio-files`** : accès aux fichiers (Chrome, Edge) pour rouvrir un projet.
+- **localStorage** : préférences, barre latérale, petit historique de visites (phrase d'accueil).
 
 ## Navigateurs
 

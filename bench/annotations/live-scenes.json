@@ -1,0 +1,19 @@
+{
+ "name": "reel-live-scenes",
+ "duration": 36,
+ "boundaries": [
+  {
+   "a": 8.0,
+   "b": 8.0,
+   "type": "cut"
+  },
+  {
+   "a": 15.6,
+   "b": 16.2,
+   "type": "fade"
+  }
+ ],
+ "sceneBoundaries": null,
+ "description": "Vidéo d'essai du porteur (test-live-scenes) : fractale + webcam, plein écran, mire + webcam (webcam retirée puis remise : incrustations, pas des plans). Annotée à la main.",
+ "checks": []
+}

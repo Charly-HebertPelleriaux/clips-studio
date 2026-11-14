@@ -132,23 +132,14 @@ export default function SubtitlesPanel({
             onSeek={onSeek}
           />
         )}
-        {clip.subtitles && (
-          <p className="mt-2 text-xs leading-snug text-subtle">
-            {clip.subtitles.place ? (
-              <>
-                {t.subtitles.movedByHand}{" "}
-                <button
-                  type="button"
-                  onClick={() => clip.subtitles && onChange({ subtitles: { style: clip.subtitles.style, cues: clip.subtitles.cues } })}
-                  className="rounded font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
-                >
-                  {t.studio.replaceAuto}
-                </button>
-              </>
-            ) : (
-              t.subtitles.dragHint
-            )}
-          </p>
+        {clip.subtitles?.place && (
+          <button
+            type="button"
+            onClick={() => clip.subtitles && onChange({ subtitles: { style: clip.subtitles.style, cues: clip.subtitles.cues } })}
+            className="mt-2 rounded text-xs font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
+          >
+            {t.studio.replaceAuto}
+          </button>
         )}
       </>
     );

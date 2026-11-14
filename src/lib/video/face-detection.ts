@@ -7,6 +7,7 @@
  */
 import type { FaceBox, FaceSample } from "@/lib/ai/faces";
 import { t } from "../../i18n";
+import { yieldToMain } from "../async";
 
 /** Modèle « longue portée » : repère aussi les visages éloignés (plans larges). */
 export const FACE_MODEL = "blaze_face_full_range";
@@ -149,7 +150,7 @@ export async function detectFaces(
       onProgress?.({ step: "analysis", progress: samples.length / times.length });
       // Laisse l'interface respirer (affichage de la progression, bouton Annuler).
       if (performance.now() - lastPause > 50) {
-        await new Promise((r) => setTimeout(r, 0));
+        await yieldToMain();
         lastPause = performance.now();
       }
     }

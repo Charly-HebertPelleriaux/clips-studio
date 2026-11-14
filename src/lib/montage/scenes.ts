@@ -1,6 +1,12 @@
 /**
- * Montage intelligent, ÉTAPE 1 : découper l'extrait en scènes.
+ * Ancien découpage (moteur 12), sur 3 images par seconde seulement. Depuis le moteur 13, les
+ * plans et les scènes viennent du diviseur de scènes (shots.ts, narrative.ts), qui lit toutes
+ * les images. Ce module reste : empreinte des images (signatureOf, utilisée par l'analyse) et repli
+ * de analyze() quand aucune coupure n'est fournie (observations simulées des tests). L'audit du
+ * 14 novembre 2026 (bench/) a mesuré ses limites : seuil fixe, mouvements et lumière pris pour des
+ * coupures, plans courts manqués.
  *
+ * Description d'origine :
  * On ne regarde ici que l'IMAGE (pas les visages) : une scène commence à chaque fois que l'image
  * change d'un coup et durablement (coupure franche ou fondu court), par exemple quand le streamer
  * passe en plein écran, revient à sa webcam, retire sa webcam, ou change de jeu.

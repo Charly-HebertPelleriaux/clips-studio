@@ -2,7 +2,9 @@
 
 import { useRef, type KeyboardEvent } from "react";
 import { clamp, type Clip } from "@/lib/edit-plan";
-import { MODE_LABELS, SCENE_LABELS } from "@/lib/montage/labels";
+import { modesIn } from "@/lib/montage/geometry";
+import { MODE_LABELS } from "@/lib/montage/labels";
+import { normalize, scenesOf, structureFromSegments } from "@/lib/montage/structure";
 import { formatTime } from "@/lib/time";
 import { activeCuts, outputDuration, outputToSource, sourceToOutput } from "@/lib/tighten";
 import { t as ui } from "@/i18n";
@@ -19,9 +21,10 @@ interface Props {
  * plus le reste de la vidéo). Elle montre le clip tel qu'il sera exporté : les hésitations et
  * silences retirés n'y prennent pas de place, chaque coupe est marquée d'un trait.
  * Clic ou glisser pour se déplacer ; flèches du clavier (Maj : 5 s), Début / Fin.
- * Bandes : les scènes du montage intelligent (une coupure nette à chaque changement de scène),
- * chacune avec son cadrage ; traits du bas : les sous-titres. Le cadrage de chaque scène se règle
- * dans le panneau « Montage intelligent » (pas ici : un seul endroit pour le faire).
+ * Bandes : les scènes narratives du montage intelligent (diviseur de scènes, moteur 2), avec leur
+ * cadrage ; traits clairs : chaque changement de plan (moteur 1) ; traits du bas : les
+ * sous-titres. Découpage et cadrage se corrigent dans le panneau « Montage intelligent » (pas ici :
+ * un seul endroit pour le faire).
  * Les temps affichés partent de 0 (début du clip).
  */
 export default function Timeline({ clip, time, onSeek }: Props) {
@@ -53,7 +56,12 @@ export default function Timeline({ clip, time, onSeek }: Props) {
   // Repères de temps : 0, puis toutes les 5 s (10 s pour un long clip), et la fin.
   const every = length > 40 ? 10 : 5;
   const ticks = Array.from({ length: Math.floor(length / every) }, (_, i) => (i + 1) * every).filter((s) => length - s > every / 2);
-  const segments = clip.composition?.segments ?? [];
+  const composition = clip.composition ?? null;
+  const structure = composition
+    ? normalize(composition.structure ?? structureFromSegments(composition.segments), clip.start, clip.end)
+    : null;
+  const scenes = structure ? scenesOf(structure) : [];
+  const shotStarts = structure ? structure.shots.slice(1) : [];
   const cues = clip.subtitles?.cues ?? [];
   // Coupes au milieu du clip (celles du début et de la fin raccourcissent simplement le clip).
   const cuts = activeCuts(clip).filter((c) => c.start > clip.start + 0.01 && c.end < clip.end - 0.01);
@@ -85,28 +93,39 @@ export default function Timeline({ clip, time, onSeek }: Props) {
         }}
         className="relative h-14 cursor-pointer touch-none select-none overflow-hidden rounded-xl bg-raised/60 outline-none ring-accent focus-visible:ring-2"
       >
-        {/* Scènes du montage intelligent : coupure nette à chaque changement de scène. */}
-        {segments.map((s, i) => {
-          const changed = i > 0 && s.mode !== segments[i - 1].mode;
-          const name = MODE_LABELS[s.mode].label;
+        {/* Scènes narratives (bandes) et leur cadrage. */}
+        {scenes.map((sc, i) => {
+          const modes = composition ? modesIn(composition, sc.start, sc.end) : [];
+          const name = modes.length === 1 ? MODE_LABELS[modes[0]].label : ui.splitter.mixedFraming;
           return (
             <span
-              key={`${s.start}-${i}`}
+              key={`${sc.start}-${i}`}
               className={`absolute inset-y-0 flex flex-col items-start overflow-hidden px-1.5 pt-1 ${i === 0 ? "" : "border-l-[3px] border-canvas"} ${
                 i % 2 ? "bg-accent/[0.10]" : "bg-accent/[0.18]"
               }`}
-              style={{ left: pct(s.start), width: `calc(${pct(s.end)} - ${pct(s.start)})` }}
-              title={`${ui.timeline.sceneTitle(i + 1, name)}${s.scene ? ` · ${SCENE_LABELS[s.scene].label}` : ""}\n${s.reason}`}
+              style={{ left: pct(sc.start), width: `calc(${pct(sc.end)} - ${pct(sc.start)})` }}
+              title={`${ui.timeline.sceneTitle(i + 1, name)} · ${ui.splitter.shotsIn(sc.last - sc.first + 1)}\n${ui.splitter.reasons[sc.reason]}`}
             >
-              <span className={`max-w-full truncate text-[10px] font-semibold ${changed ? "text-accent" : "text-muted"}`}>{name}</span>
-              {segments.length > 1 && (
-                <span className="max-w-full truncate text-[9px] font-medium uppercase tracking-wide text-subtle">
-                  {s.scene ? SCENE_LABELS[s.scene].short : ui.timeline.sceneShort(i + 1)}
-                </span>
+              {scenes.length > 1 && (
+                <span className="max-w-full truncate text-[9px] font-medium uppercase tracking-wide text-subtle">{ui.timeline.sceneShort(i + 1)}</span>
               )}
+              <span className="max-w-full truncate text-[10px] font-semibold text-muted">{name}</span>
             </span>
           );
         })}
+        {/* Changements de plan (dans les scènes). Plus de zone de transition : le cadrage change
+            net, pile au changement de plan (transitions annulées le 14/11/2026). */}
+        {shotStarts.map((s, i) =>
+          s.scene ? null : (
+            <span
+              key={`plan-${s.start}-${i}`}
+              aria-hidden="true"
+              title={ui.timeline.shotTitle(i + 2, ui.splitter.transitions[s.added ? "manual" : (s.transition ?? "cut")])}
+              className="absolute inset-y-0 -translate-x-1/2 border-l border-dashed border-fg/45"
+              style={{ left: pct(s.start) }}
+            />
+          ),
+        )}
         {/* Sous-titres. */}
         {cues.map((c, i) => (
           <span
@@ -144,7 +163,6 @@ export default function Timeline({ clip, time, onSeek }: Props) {
         ))}
         <span className="absolute right-0">{formatTime(length, false)}</span>
       </div>
-      {segments.length > 1 && <p className="mt-1 text-[11px] text-subtle">{ui.timeline.scenesHint(segments.length)}</p>}
     </div>
   );
 }

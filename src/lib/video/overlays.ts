@@ -16,7 +16,8 @@
  */
 import type { Clip, Hook, SubtitleCue, Subtitles } from "../edit-plan";
 import { emojiOnly } from "../emoji";
-import { CAM_FACE_BOTTOM_DEFAULT, fadesIn, SPLIT_SHARE, segmentIndexAt, TRANSITION_SECONDS } from "../montage/geometry";
+import { CAM_FACE_BOTTOM_DEFAULT, fadesIn, GLIDING, SPLIT_SHARE, segmentIndexAt, TRANSITION_SECONDS } from "../montage/geometry";
+import { skipTarget } from "../tighten";
 import { t as ui } from "../../i18n";
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -123,7 +124,8 @@ const smoothstep = (p: number) => p * p * (3 - 2 * p);
 
 /**
  * Écran partagé affiché à l'instant `t` (null sinon). Suit exactement la composition dessinée :
- * même segment, même fondu de transition, donc l'accroche bouge avec l'image, à l'aperçu comme à l'export.
+ * même segment, même fondu de transition. Sert aux repères d'alignement (ce qui est à l'image
+ * pendant qu'on déplace un élément) ; la place de l'accroche, elle, est fixée par `hookSplitLayout`.
  */
 export function splitHookLayout(clip: Clip, t: number): SplitHookLayout | null {
   const c = clip.composition;
@@ -132,7 +134,7 @@ export function splitHookLayout(clip: Clip, t: number): SplitHookLayout | null {
   const seg = c.segments[i];
   const prev = i > 0 ? c.segments[i - 1] : null;
   const since = t - seg.start;
-  const fading = prev !== null && fadesIn(c, i) && since >= 0 && since < TRANSITION_SECONDS;
+  const fading = GLIDING && prev !== null && fadesIn(c, i) && since >= 0 && since < TRANSITION_SECONDS;
   let weight: number;
   let share: number;
   if (seg.mode === "split") {
@@ -150,10 +152,29 @@ export function splitHookLayout(clip: Clip, t: number): SplitHookLayout | null {
 }
 
 /**
+ * Disposition qui fixe la place automatique de l'accroche : celle de la PREMIÈRE image du clip
+ * (premier instant gardé, après les silences retirés). L'accroche reste à cet endroit pendant tout
+ * le clip, même si les plans suivants passent en plein écran, carré flouté, image entière ou
+ * écran partagé : elle ne saute pas d'une place à l'autre.
+ * - le clip commence en écran partagé : sur la jonction webcam / écran, sous le visage ;
+ * - sinon (ou sans montage) : null, position habituelle en haut.
+ */
+export function hookSplitLayout(clip: Clip): SplitHookLayout | null {
+  const c = clip.composition;
+  if (!c?.segments.length) return null;
+  const first = skipTarget(clip, clip.start) ?? clip.start;
+  const seg = c.segments[segmentIndexAt(c, first)];
+  if (seg?.mode !== "split") return null;
+  const share = seg.camShare ?? SPLIT_SHARE;
+  const inCam = Math.min(1, Math.max(0, seg.camFaceBottom ?? c.camFaceBottom ?? CAM_FACE_BOTTOM_DEFAULT));
+  return { weight: 1, sep: share, faceBottom: share * inCam };
+}
+
+/**
  * Haut de l'accroche placée automatiquement (pixels), pour un bloc de `total` pixels de haut.
  * - Habituellement : en haut (12 % de la hauteur ; 8 % en paysage).
  * - En écran partagé : centrée sur la jonction webcam / écran, et toujours SOUS le visage du
- *   streamer (jamais sur sa tête) ; transition douce avec la position habituelle.
+ *   streamer (jamais sur sa tête) ; `weight` < 1 donne une position intermédiaire.
  * Toujours centrée horizontalement (dessin). Les sous-titres ne sont pas concernés.
  */
 export function hookTop(total: number, W: number, H: number, split: SplitHookLayout | null): number {
@@ -417,7 +438,8 @@ export const hookMaxWidth = (W: number, H: number) => W * (W < H ? 0.8 : 0.64);
  * Mise en page de l'accroche sur une image W × H : même calcul pour le dessin (aperçu, export)
  * et pour la saisie à la souris dans l'aperçu.
  * - position choisie à la souris (`hook.place`) : le bloc y est centré ;
- * - sinon automatique (`hookTop`) : en haut, ou sur la jonction en écran partagé.
+ * - sinon automatique (`hookTop`) : en haut, ou sur la jonction si le clip commence en écran
+ *   partagé (`hookSplitLayout`) ; même place pendant tout le clip.
  * Le bloc reste toujours entièrement dans l'image.
  */
 export function layoutHook(ctx: Ctx, W: number, H: number, hook: Hook, family: string, split: SplitHookLayout | null): HookLayout | null {
@@ -493,7 +515,7 @@ function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, fam
 /** Bloc de l'accroche affichée à l'instant `t` (pixels d'une image W × H), ou null si elle n'est pas visible. */
 export function hookRectAt(ctx: Ctx, W: number, H: number, clip: Clip, t: number, family: string) {
   if (!clip.hook || hookOpacity(clip.hook, clip.start, clip.end, t) <= 0) return null;
-  return layoutHook(ctx, W, H, clip.hook, family, splitHookLayout(clip, t))?.rect ?? null;
+  return layoutHook(ctx, W, H, clip.hook, family, hookSplitLayout(clip))?.rect ?? null;
 }
 
 // ---------- Repères pour placer l'accroche à la souris ----------
@@ -746,7 +768,7 @@ function drawCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, subtit
 /** Dessine accroche et sous-titres du clip à l'instant `t` sur une image de W × H pixels. */
 export function drawOverlays(ctx: Ctx, W: number, H: number, clip: Clip, t: number, family: string) {
   const alpha = hookOpacity(clip.hook, clip.start, clip.end, t);
-  if (alpha > 0 && clip.hook) drawHook(ctx, W, H, clip.hook, alpha, family, splitHookLayout(clip, t));
+  if (alpha > 0 && clip.hook) drawHook(ctx, W, H, clip.hook, alpha, family, hookSplitLayout(clip));
   const frame = clip.subtitles ? captionFrame(clip.subtitles, t) : null;
   if (frame && clip.subtitles && frame.alpha > 0) drawCaption(ctx, W, H, frame, clip.subtitles, t, family);
 }

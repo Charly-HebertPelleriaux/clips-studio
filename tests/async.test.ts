@@ -50,3 +50,16 @@ test("progression : valeurs hors bornes ramenées entre 0 et 1", () => {
   report(1);
   assert.deepEqual(seen, [-0.5, 1.5]);
 });
+
+test("rendre la main : reprend tout de suite après, sans minuteur", async () => {
+  const { yieldToMain } = await import("../src/lib/async");
+  const order: string[] = [];
+  const p = yieldToMain().then(() => order.push("repris"));
+  order.push("avant");
+  await p;
+  assert.deepEqual(order, ["avant", "repris"]);
+  // 200 pauses de suite : aucune attente de 1 ms ou plus par pause (pas de minuteur bridé).
+  const t0 = performance.now();
+  for (let i = 0; i < 200; i++) await yieldToMain();
+  assert.ok(performance.now() - t0 < 200, "les pauses ne doivent pas attendre un minuteur");
+});

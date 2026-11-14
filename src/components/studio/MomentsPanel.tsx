@@ -1,5 +1,7 @@
 "use client";
 
+import { memo } from "react";
+
 import { button } from "@/components/ui/button";
 import { IconAlert, IconCheck, IconDownload, IconPencil, IconSparkle, IconSpinner } from "@/components/ui/icons";
 import ProgressBar from "@/components/ui/ProgressBar";
@@ -15,7 +17,6 @@ import { useAuth } from "@/state/auth";
 import type { ExportState } from "@/state/project";
 import { useTranscript } from "@/state/transcript";
 import { t } from "@/i18n";
-import { storedHookIssue } from "@/lib/ai/display";
 
 function scoreColor(score: number): string {
   if (score >= 80) return "bg-success/15 text-success";
@@ -29,7 +30,7 @@ function scoreColor(score: number): string {
  * Pour chaque moment : « Exporter » (le clip tel quel, téléchargé) ou « Sélectionner » (l'ouvrir
  * dans le studio, monté, pour le modifier). Clips de 15 à 45 s, sans choix de durée.
  */
-export default function MomentsPanel({
+function MomentsPanel({
   onSelect,
   onExport,
   isCurrent,
@@ -101,11 +102,6 @@ export default function MomentsPanel({
       ) : (
         <>
         {analysis.video && <VideoSummary video={analysis.video} />}
-        {analysis.basis === "sound" && (
-          <p className="mb-2 text-[12px] text-subtle">
-            {t.moments.soundBasis}
-          </p>
-        )}
         <ol className="grid gap-2 sm:grid-cols-2">
           {analysis.moments.map((m) => {
             const current = isCurrent(m);
@@ -144,11 +140,6 @@ export default function MomentsPanel({
                   ) : (
                     <p className="mt-1.5 text-[13px] leading-snug text-fg">{t.moments.quoted(m.hook)}</p>
                   ))}
-                {m.editorial?.hookRejected && !m.hook && (
-                  <p className="mt-1.5 text-xs text-subtle">
-                    {t.moments.rejectedHook(storedHookIssue(m.editorial.hookIssues?.[0]))}
-                  </p>
-                )}
                 <MomentDetails moment={m} transcript={transcript} />
                 <div className="mt-auto pt-3">
                   {ex?.status === "running" && (
@@ -283,3 +274,6 @@ function MomentDetails({ moment, transcript }: { moment: Moment; transcript: Tra
     </details>
   );
 }
+
+/** Mémorisé : pendant la lecture, le studio se redessine à chaque image ; ce panneau, qui ne dépend pas de la position de lecture, n'est redessiné que si ses données changent. */
+export default memo(MomentsPanel);

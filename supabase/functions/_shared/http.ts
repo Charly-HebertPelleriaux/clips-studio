@@ -17,6 +17,9 @@ export function corsHeaders(origin: string | null): Record<string, string> {
     "Access-Control-Allow-Origin": origin && allowed.includes(origin) ? origin : allowed[0],
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
+    // Le navigateur garde la réponse du « pré-vol » 2 h (Chrome plafonne à 2 h) : sans cela, chaque
+    // tranche de son et chaque analyse coûtaient deux requêtes au lieu d'une.
+    "Access-Control-Max-Age": "7200",
     Vary: "Origin",
   };
 }
@@ -28,7 +31,13 @@ export function isAllowedOrigin(origin: string | null): boolean {
 export function json(body: unknown, status: number, headers: Record<string, string>): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...headers, "Content-Type": "application/json; charset=utf-8", "X-Content-Type-Options": "nosniff" },
+    headers: {
+      ...headers,
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
+      // Transcriptions et analyses propres à un compte : jamais gardées par un cache intermédiaire.
+      "Cache-Control": "no-store",
+    },
   });
 }
 

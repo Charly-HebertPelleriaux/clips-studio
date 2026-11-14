@@ -1,9 +1,9 @@
 /**
- * Import depuis un drive : lecture des liens MEGA, déchiffrement, PKCE (OneDrive),
+ * Import depuis un drive : lecture des liens MEGA, déchiffrement,
  * réglages, et téléchargement (serveur simulé : aucun accès réseau pendant les tests).
  */
 import assert from "node:assert/strict";
-import { createCipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, randomBytes } from "node:crypto";
 import { afterEach, test } from "node:test";
 import { missingSettings } from "../src/lib/cloud/config";
 import { CloudError, downloadFile, MAX_CLOUD_BYTES, videoType } from "../src/lib/cloud/download";
@@ -17,7 +17,6 @@ import {
   parseMegaLink,
   splitFileKey,
 } from "../src/lib/cloud/mega";
-import { base64url, pkceChallenge, randomToken } from "../src/lib/cloud/onedrive";
 import { t } from "../src/i18n";
 
 const realFetch = globalThis.fetch;
@@ -212,20 +211,15 @@ test("type de fichier : celui du service s'il s'agit d'une vidéo, sinon l'exten
   assert.equal(videoType("notes.txt", "text/plain"), "text/plain");
 });
 
-// ---------- OneDrive (PKCE) et réglages ----------
+// ---------- Réglages ----------
 
-test("PKCE : empreinte SHA-256 en base64url, comme la calcule Node", async () => {
-  const verifier = randomToken(32);
-  assert.match(verifier, /^[\w-]{43}$/);
-  assert.equal(await pkceChallenge(verifier), createHash("sha256").update(verifier).digest("base64url"));
-  assert.equal(base64url(new Uint8Array([251, 255, 191])), "-_-_");
+test("base64url : décodage des clés MEGA", () => {
   assert.deepEqual([...base64urlDecode("-_-_")], [251, 255, 191]);
 });
 
 test("réglages : variables manquantes par service ; MEGA n'en demande aucune", () => {
-  const env = { googleClientId: "id", googleApiKey: " ", googleAppId: "", microsoftClientId: "", dropboxAppKey: "k" };
+  const env = { googleClientId: "id", googleApiKey: " ", googleAppId: "", dropboxAppKey: "k" };
   assert.deepEqual(missingSettings("google", env), ["NEXT_PUBLIC_GOOGLE_API_KEY", "NEXT_PUBLIC_GOOGLE_APP_ID"]);
-  assert.deepEqual(missingSettings("onedrive", env), ["NEXT_PUBLIC_MICROSOFT_CLIENT_ID"]);
   assert.deepEqual(missingSettings("dropbox", env), []);
   assert.deepEqual(missingSettings("mega", env), []);
 });

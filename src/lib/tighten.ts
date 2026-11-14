@@ -1,146 +1,76 @@
 /**
- * Suppression des hésitations et des silences (« montage serré », jump cuts).
+ * Silences et hésitations (« montage serré ») : quelles parties d'un clip retirer, et le temps du
+ * clip une fois monté.
  *
- * D'après la transcription mot à mot du clip :
- * - hésitations : « euh », « hum », « hmm »… (sons sans sens), retirées avec le petit silence
- *   qui les entoure ;
- * - silences : un blanc de plus de 0,45 s entre deux mots est raccourci, en gardant une petite
- *   respiration de chaque côté (la parole n'est jamais coupée en plein mot) ; idem au début et à
- *   la fin du clip.
- * Garde-fous, pour que le résultat reste naturel :
- * - un « silence » où le son est fort (rires, musique, bruitage) n'est pas coupé (volume mesuré) ;
- * - pas de coupe minuscule (moins de 0,25 s), pas de morceau gardé minuscule entre deux coupes ;
- * - au plus 35 % du clip retiré, et le clip garde au moins 15 s (ou sa durée, s'il est plus court).
+ * Moteur 2 (13 novembre 2026) : les coupes sont choisies d'après le SON du clip et la transcription
+ * (lib/speech/plan.ts) — les pauses sont raccourcies selon leur place dans la phrase et le rythme
+ * de la personne (pas supprimées), les respirations gardées entières, une hésitation n'est retirée
+ * que si le texte et le son le confirment, chaque raccord est vérifié (lib/speech/quality.ts) et
+ * rendu en fondu enchaîné (lib/speech/junction.ts). Le calcul se fait dans le navigateur, en
+ * arrière-plan, pour chaque clip (lib/speech/engine.ts, state/useAutoTighten.ts).
  *
  * Les instants sont ceux de la vidéo source. Fonctions pures (tests/tighten.test.ts) ; l'aperçu,
  * la timeline et l'export s'en servent pour sauter les passages retirés.
  */
-import { CLIP_SECONDS, type Clip, type Cut } from "./edit-plan";
+import type { Clip, Cut, Tighten, TightenSettings } from "./edit-plan";
 import type { Loudness } from "./video/loudness";
+import { isFillerWord } from "./speech/hesitations";
+import { DEFAULT_TIGHTEN_SETTINGS, normalizeSettings, planCuts } from "./speech/plan";
 
-/** Sons d'hésitation (comparés sans accents ni ponctuation, lettres répétées comprises). */
-const FILLER = /^(e+u+h*m*|h+e+u+h*|u+h+|u+m+|u+h+m+|h+u+m+|h+m+|m+h+|m+|e+r+m+)$/;
-/** Blanc à partir duquel on raccourcit, en secondes. */
-const SILENCE_MIN = 0.45;
-/** Respiration gardée après un mot, avant le suivant. */
-const KEEP_AFTER = 0.12;
-const KEEP_BEFORE = 0.1;
-/** Coupe la plus courte qui vaille la peine (en dessous, saut visible pour rien). */
-const CUT_MIN = 0.25;
-/** Morceau gardé le plus court entre deux coupes (sinon les deux coupes fusionnent). */
-const PIECE_MIN = 0.25;
-/** Part maximale du clip retirée. */
-const MAX_SHARE = 0.35;
-/** Un « silence » plus fort que ceci (par rapport à la voix du clip) n'en est pas un : on le garde. */
-const LOUD_MARGIN_DB = 12;
+export { DEFAULT_TIGHTEN_SETTINGS, normalizeSettings };
 
-const bare = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^\p{L}]/gu, "");
+/**
+ * Version de l'algorithme. La changer quand il s'améliore : les coupes calculées par une version
+ * précédente sont recalculées (elles ne sont plus appliquées en attendant).
+ * 1 (12 novembre 2026) : d'après la transcription seule (blancs > 0,45 s ramenés à 0,22 s).
+ * 2 (13 novembre 2026) : d'après le son et le texte (pauses raccourcies selon le contexte et le
+ *   rythme, respirations gardées, hésitations vérifiées, raccords contrôlés et en fondu enchaîné).
+ */
+export const TIGHTEN_ENGINE = 2;
 
-export const isFiller = (word: string) => {
-  const b = bare(word);
-  return b.length > 0 && FILLER.test(b);
-};
+/** Le mot est-il une hésitation sonore (« euh », « hmm »…) ? Sans tenir compte du contexte. */
+export const isFiller = isFillerWord;
 
 type Word = { text: string; start: number; end: number };
 
 /**
- * Volume le plus fort (dB) des tranches de 0,5 s entièrement comprises dans [start, end], ou null
- * (blanc trop court pour en juger : on se fie à la transcription).
+ * Coupes d'après la transcription seule (repli prudent, quand le son du clip ne peut pas être lu) :
+ * seules les longues pauses sont raccourcies, avec de larges marges ; aucune hésitation retirée.
  */
-function levelIn(loudness: Loudness | undefined, start: number, end: number): number | null {
-  if (!loudness?.db.length) return null;
-  const values: number[] = [];
-  for (let i = Math.ceil(start / loudness.step - 1e-9); (i + 1) * loudness.step <= end + 1e-9; i++) {
-    if (loudness.db[i] !== undefined) values.push(loudness.db[i]);
-  }
-  return values.length ? Math.max(...values) : null;
+export function findCuts(words: readonly Word[], start: number, end: number, loudness?: Loudness, settings?: Partial<TightenSettings>): Cut[] {
+  return planCuts({ words, start, end, loudness, settings }).cuts;
 }
 
-/** Volume habituel de la voix dans le clip (médiane des tranches où l'on parle). */
-function voiceLevel(loudness: Loudness | undefined, words: Word[]): number | null {
-  if (!loudness?.db.length || !words.length) return null;
-  const values = words
-    .map((w) => loudness.db[Math.floor((w.start + w.end) / 2 / loudness.step)])
-    .filter((v): v is number => v !== undefined)
-    .sort((a, b) => a - b);
-  return values.length ? values[Math.floor(values.length / 2)] : null;
+/** Suppression à préparer pour un nouveau clip : réglages choisis, coupes calculées ensuite (son). */
+export function pendingTighten(enabled: boolean, settings?: Partial<TightenSettings> | null): Tighten {
+  return { enabled, cuts: [], settings: normalizeSettings(settings), engine: TIGHTEN_ENGINE };
 }
 
-/**
- * Passages à retirer du clip [start, end] : hésitations et silences, triés, sans chevauchement.
- * `words` : la transcription de la vidéo (seuls les mots du clip comptent).
- */
-export function findCuts(words: readonly Word[], start: number, end: number, loudness?: Loudness): Cut[] {
-  const inside = words.filter((w) => w.end > start && w.start < end);
-  if (!inside.length) return [];
-  const speech = inside.filter((w) => !isFiller(w.text));
-  const voice = voiceLevel(loudness, speech);
-  const quiet = (a: number, b: number) => {
-    const level = levelIn(loudness, a, b);
-    return voice === null || level === null || level < voice - LOUD_MARGIN_DB;
-  };
-
-  const raw: Cut[] = [];
-  // Passages de parole (mots gardés) ; tout ce qui est entre eux est candidat.
-  if (!speech.length) return [];
-  const first = speech[0];
-  const last = speech[speech.length - 1];
-  // Avant le premier mot et après le dernier : le blanc est raccourci.
-  if (first.start - start > SILENCE_MIN) raw.push({ start, end: first.start - KEEP_BEFORE, kind: "silence" });
-  for (let i = 0; i < speech.length - 1; i++) {
-    const a = speech[i];
-    const b = speech[i + 1];
-    const between = inside.filter((w) => w.start >= a.end - 0.01 && w.end <= b.start + 0.01 && isFiller(w.text));
-    const gap = b.start - a.end;
-    const cutStart = a.end + KEEP_AFTER;
-    const cutEnd = b.start - KEEP_BEFORE;
-    if (between.length) {
-      // Hésitation : on retire le « euh » et le blanc autour (pas les mots voisins).
-      if (cutEnd - cutStart >= CUT_MIN) raw.push({ start: cutStart, end: cutEnd, kind: "filler" });
-    } else if (gap > SILENCE_MIN && quiet(a.end, b.start)) {
-      raw.push({ start: cutStart, end: cutEnd, kind: "silence" });
-    }
-  }
-  if (end - last.end > SILENCE_MIN + 0.15) raw.push({ start: last.end + KEEP_AFTER + 0.1, end, kind: "silence" });
-
-  // Bornes du clip, coupes trop courtes écartées, coupes rapprochées fusionnées.
-  const merged: Cut[] = [];
-  for (const c of raw
-    .map((c) => ({ ...c, start: Math.max(start, c.start), end: Math.min(end, c.end) }))
-    .filter((c) => c.end - c.start >= CUT_MIN)
-    .sort((a, b) => a.start - b.start)) {
-    const prev = merged[merged.length - 1];
-    if (prev && c.start - prev.end < PIECE_MIN && !inside.some((w) => !isFiller(w.text) && w.start < c.start && w.end > prev.end)) {
-      prev.end = Math.max(prev.end, c.end);
-      if (c.kind === "filler") prev.kind = "filler";
-    } else merged.push({ ...c });
-  }
-
-  // Plafonds : 35 % du clip au plus, et au moins 15 s gardées. Les plus petites coupes partent d'abord.
-  const length = end - start;
-  const keepAtLeast = Math.min(CLIP_SECONDS.min, length);
-  const budget = Math.min(length * MAX_SHARE, length - keepAtLeast);
-  const bySize = [...merged].sort((a, b) => b.end - b.start - (a.end - a.start));
-  const kept: Cut[] = [];
-  let removed = 0;
-  for (const c of bySize) {
-    if (removed + (c.end - c.start) > budget + 1e-9) continue;
-    kept.push(c);
-    removed += c.end - c.start;
-  }
-  const round = (t: number) => Math.round(t * 1000) / 1000;
-  return kept.sort((a, b) => a.start - b.start).map((c) => ({ start: round(c.start), end: round(c.end), kind: c.kind }));
+/** Les coupes de ce clip sont-elles à (re)calculer ? (jamais calculées, ancienne version, bornes changées) */
+export function needsTightening(clip: Pick<Clip, "start" | "end" | "tighten">): boolean {
+  const t = clip.tighten;
+  if (!t) return false;
+  if (t.engine !== TIGHTEN_ENGINE || !t.basis) return true;
+  const r = t.range;
+  return !r || Math.abs(r[0] - clip.start) > 0.02 || Math.abs(r[1] - clip.end) > 0.02;
 }
+
+/** Calcul en attente : le clip est joué sans coupe en attendant (rien n'est retiré par erreur). */
+export const tighteningPending = (clip: Pick<Clip, "tighten">) => Boolean(clip.tighten && (!clip.tighten.basis || clip.tighten.engine !== TIGHTEN_ENGINE));
 
 // ---------- Temps du clip monté (après coupes) ----------
 
-/** Coupes en vigueur pour ce clip (aucune si l'option est désactivée). */
-export const activeCuts = (clip: Pick<Clip, "tighten">): Cut[] => (clip.tighten?.enabled ? clip.tighten.cuts : []);
+/**
+ * Coupes en vigueur pour ce clip : aucune si l'option est désactivée ou si les coupes n'ont pas
+ * encore été calculées par la version actuelle (anciennes coupes d'après le texte : ignorées).
+ */
+export const activeCuts = (clip: Pick<Clip, "tighten"> & Partial<Pick<Clip, "start" | "end">>): Cut[] => {
+  const t = clip.tighten;
+  if (!t?.enabled || !t.basis || t.engine !== TIGHTEN_ENGINE) return [];
+  if (clip.start === undefined || clip.end === undefined) return t.cuts;
+  const { start, end } = clip;
+  return t.cuts.filter((c) => c.start >= start - 1e-6 && c.end <= end + 1e-6);
+};
 
 /** Durée retirée avant l'instant source `t`. */
 export function removedBefore(cuts: readonly Cut[], t: number): number {
@@ -174,7 +104,7 @@ export function outputToSource(clip: Pick<Clip, "start" | "end" | "tighten">, ou
 }
 
 /** Lecture : si `t` tombe dans un passage retiré (ou juste avant, `lead`), l'instant où reprendre ; sinon null. */
-export function skipTarget(clip: Pick<Clip, "tighten">, t: number, lead = 0): number | null {
+export function skipTarget(clip: Pick<Clip, "tighten"> & Partial<Pick<Clip, "start" | "end">>, t: number, lead = 0): number | null {
   const c = activeCuts(clip).find((c) => t >= c.start - lead && t < c.end - 0.005);
   return c ? c.end : null;
 }

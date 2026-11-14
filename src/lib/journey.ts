@@ -16,9 +16,9 @@
  */
 import { pickHook } from "./ai/hooks";
 import type { TranscriptWord } from "./ai/transcript";
-import { findCuts } from "./tighten";
+import { pendingTighten } from "./tighten";
 import type { Loudness } from "./video/loudness";
-import { CLIP_SECONDS, createClip, HOOK_MAX_LENGTH, overlappingClip, type AspectRatio, type Clip, type SubtitleCue } from "./edit-plan";
+import { CLIP_SECONDS, createClip, HOOK_MAX_LENGTH, overlappingClip, type AspectRatio, type Clip, type SubtitleCue, type TightenSettings } from "./edit-plan";
 import { t } from "../i18n";
 
 export type AccountStatus = "loading" | "signed-out" | "signed-in";
@@ -113,7 +113,8 @@ export function momentAction(
 /**
  * Extrait prérempli à partir d'un moment : bornes, accroche (en haut, tout le clip) et, si la
  * transcription est là, sous-titres karaoké du passage et suppression des hésitations et des
- * silences (activée par défaut, `speech` : mots et volume de la vidéo).
+ * silences (activée par défaut, `speech` : mots et volume de la vidéo). Les coupes elles-mêmes sont
+ * calculées ensuite d'après le son du clip (state/useAutoTighten.ts) ; en attendant, rien n'est retiré.
  */
 export function clipFromMoment(
   m: MomentLike,
@@ -123,6 +124,8 @@ export function clipFromMoment(
   speech?: { words: readonly TranscriptWord[]; loudness?: Loudness } | null,
   /** Silences et hésitations retirés d'emblée (Paramètres › Montage) ; les coupes sont calculées dans tous les cas. */
   removeSilences = true,
+  /** Réglages par défaut (Paramètres › Montage : intensité). */
+  tightenSettings?: Partial<TightenSettings> | null,
 ): Clip {
   const clip = createClip(m.start, m.end, aspect);
   // Accroche : celle de l'IA qui tient le mieux à l'écran dans ce format ; les autres restent
@@ -131,7 +134,7 @@ export function clipFromMoment(
   if (ideas.length) clip.hook = { text: pickHook(ideas, aspect), duration: null, ...(ideas.length > 1 ? { ideas } : {}) };
   // Karaoké : offre Premium seulement ; sinon sous-titres classiques.
   if (cues) clip.subtitles = { style: karaoke ? "karaoke" : "classic", cues: cues.filter((c) => c.end > m.start && c.start < m.end) };
-  if (speech?.words.length) clip.tighten = { enabled: removeSilences, cuts: findCuts(speech.words, m.start, m.end, speech.loudness) };
+  if (speech?.words.length) clip.tighten = pendingTighten(removeSilences, tightenSettings);
   return clip;
 }
 

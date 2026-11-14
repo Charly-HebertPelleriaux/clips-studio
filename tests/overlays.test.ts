@@ -251,9 +251,9 @@ test("accroche en écran partagé : centrée sur la jonction, jamais sur le visa
       assert.ok(hookTop(t, W, H, l) >= l.faceBottom * H + 0.02 * H - 1e-6, `visage ${faceBottom}, accroche ${t}px`);
     }
 
-  // Après l'écran partagé : retour en douceur à la position habituelle, puis position habituelle.
-  const leaving = splitHookLayout(clip, 20.1)!;
-  assert.ok(leaving.weight > 0 && leaving.weight < 1, "fondu de sortie, comme l'image");
+  // Après l'écran partagé : position habituelle tout de suite (changement de cadrage net, comme l'image).
+  assert.equal(splitHookLayout(clip, 19.99)?.weight, 1);
+  assert.equal(splitHookLayout(clip, 20.1), null);
   assert.equal(splitHookLayout(clip, 21), null);
 
   // Montage ancien (bas du visage non mesuré) : hypothèse prudente.
@@ -325,6 +325,54 @@ test("accroche à position libre : centrée sur le point choisi, toujours entiè
   // Même position relative à une autre taille d'image (aperçu ou export) : le rendu est proportionnel.
   const small = hookRectAt(ctx, 540, 960, { ...clip, hook: { ...clip.hook, place: { x: 0.4, y: 0.3 } } }, 12, "x")!;
   assert.ok(Math.abs(small.y * 2 - r.y) < 1e-6 && Math.abs(small.x * 2 - r.x) < 1e-6);
+});
+
+test("accroche automatique : garde sa place du début à la fin du clip, quels que soient les cadrages suivants", async () => {
+  const { hookRectAt, hookSplitLayout } = await import("../src/lib/video/overlays");
+  const { TIGHTEN_ENGINE } = await import("../src/lib/tighten");
+  const ctx = measuringCtx();
+  type Mode = "full" | "split" | "square" | "fit";
+  const seg = (start: number, end: number, mode: Mode, cut = false) => ({
+    start,
+    end,
+    mode,
+    cut,
+    main: { x: 0.3, y: 0, w: 0.55, h: 1 },
+    ...(mode === "split" ? { cam: { x: 0, y: 0.6, w: 0.27, h: 0.36 }, camShare: 0.42 } : {}),
+    reason: "",
+  });
+  const withSegments = (segments: ReturnType<typeof seg>[]) => {
+    const clip = splitClip();
+    return { ...clip, composition: { ...clip.composition, segments } } as ReturnType<typeof splitClip>;
+  };
+  const times = [10, 12, 15.05, 15.1, 15.2, 16, 20.1, 20.2, 22, 25.1, 29.9];
+  const rects = (clip: ReturnType<typeof splitClip>) => times.map((t) => hookRectAt(ctx, 1080, 1920, clip, t, "x")!);
+  const same = (list: { x: number; y: number }[], msg: string) =>
+    list.forEach((r, k) => assert.ok(Math.abs(r.y - list[0].y) < 1e-9 && Math.abs(r.x - list[0].x) < 1e-9, `${msg} (t = ${times[k]})`));
+
+  // Commence en écran partagé, puis plein écran, carré flouté, image entière : reste sur la jonction.
+  const fromSplit = withSegments([seg(10, 15, "split"), seg(15, 20, "full"), seg(20, 25, "square", true), seg(25, 30, "fit")]);
+  const a = rects(fromSplit);
+  same(a, "commence en écran partagé");
+  assert.ok(Math.abs(a[0].y + a[0].h / 2 - 0.42 * 1920) < 1e-6, "sur la jonction webcam / écran");
+
+  // Commence en plein écran, puis écran partagé : reste en haut.
+  const fromFull = withSegments([seg(10, 15, "full"), seg(15, 22, "split"), seg(22, 30, "split", true)]);
+  const b = rects(fromFull);
+  same(b, "commence en plein écran");
+  assert.ok(Math.abs(b[0].y - 0.12 * 1920) < 1e-6, "position habituelle en haut");
+
+  // Accroche « 3 s » : même règle.
+  const short = { ...fromSplit, hook: { ...fromSplit.hook, duration: 3 } };
+  assert.equal(hookRectAt(ctx, 1080, 1920, short, 12.9, "x")!.y, a[0].y);
+
+  // Début du clip retiré (silence) : la première image montrée décide, ici déjà en plein écran.
+  const trimmed = { ...withSegments([seg(10, 10.5, "split"), seg(10.5, 30, "full")]), tighten: { enabled: true, cuts: [{ start: 10, end: 11, kind: "silence" as const }], engine: TIGHTEN_ENGINE, basis: "audio" as const } };
+  assert.equal(hookSplitLayout(trimmed), null);
+  assert.equal(hookSplitLayout({ ...trimmed, tighten: { ...trimmed.tighten, enabled: false } })?.sep, 0.42, "sans coupe : écran partagé au début");
+
+  // Sans montage : position habituelle.
+  assert.equal(hookSplitLayout({ ...fromSplit, composition: undefined }), null);
 });
 
 test("repères : centre et marges ; en écran partagé, la jonction, juste sous la webcam et sous le visage ; au-dessus des sous-titres", async () => {

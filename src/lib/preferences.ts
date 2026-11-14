@@ -5,6 +5,7 @@
  */
 import { PRODUCT } from "@/config/product";
 import { isUiLanguage, type UiLanguage } from "@/i18n";
+import type { TightenMode } from "@/lib/edit-plan";
 
 export type LanguagePreference = "auto" | UiLanguage;
 export type ThemePreference = "dark" | "light" | "system";
@@ -16,6 +17,8 @@ export interface Preferences {
   motion: MotionPreference;
   /** Nouveaux clips : silences et hésitations retirés d'emblée. */
   removeSilences: boolean;
+  /** Nouveaux clips : intensité du nettoyage (léger, équilibré, intensif). */
+  tightenMode: TightenMode;
   /** Nouveaux clips : sous-titres karaoké (offre Premium) plutôt que classiques. */
   karaoke: boolean;
   /** Notification du navigateur quand un export se termine, onglet en arrière-plan. */
@@ -27,6 +30,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   theme: "dark",
   motion: "system",
   removeSilences: true,
+  tightenMode: "balanced",
   karaoke: true,
   notifyExport: false,
 };
@@ -44,6 +48,7 @@ export function readPreferences(): Preferences {
       theme: s.theme === "dark" || s.theme === "light" || s.theme === "system" ? s.theme : DEFAULT_PREFERENCES.theme,
       motion: s.motion === "reduce" ? "reduce" : "system",
       removeSilences: typeof s.removeSilences === "boolean" ? s.removeSilences : DEFAULT_PREFERENCES.removeSilences,
+      tightenMode: s.tightenMode === "light" || s.tightenMode === "strong" || s.tightenMode === "balanced" ? s.tightenMode : DEFAULT_PREFERENCES.tightenMode,
       karaoke: typeof s.karaoke === "boolean" ? s.karaoke : DEFAULT_PREFERENCES.karaoke,
       notifyExport: typeof s.notifyExport === "boolean" ? s.notifyExport : DEFAULT_PREFERENCES.notifyExport,
     };

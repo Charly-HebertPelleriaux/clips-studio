@@ -7,7 +7,6 @@
  */
 import { pickFromDropbox } from "./dropbox";
 import { pickFromGoogleDrive } from "./google-drive";
-import { pickFromOneDrive } from "./onedrive";
 import type { CloudProviderId } from "./config";
 import type { CloudItem } from "./download";
 
@@ -17,15 +16,8 @@ export { looksLikeMegaLink, megaItemFromLink } from "./mega";
 
 /**
  * Ouvre le sélecteur d'un service ; null si l'utilisateur renonce.
- * À appeler directement dans le clic : certains services ouvrent une fenêtre tout de suite.
- * `onSignIn` : appelé quand une fenêtre de connexion vient de s'ouvrir.
+ * À appeler directement dans le clic : Google ouvre sa fenêtre de connexion tout de suite.
  */
-export function pickFromCloud(
-  id: Exclude<CloudProviderId, "mega">,
-  signal: AbortSignal,
-  onSignIn?: () => void,
-): Promise<CloudItem[] | null> {
-  if (id === "google") return pickFromGoogleDrive(signal);
-  if (id === "onedrive") return pickFromOneDrive(signal, onSignIn);
-  return pickFromDropbox(signal);
+export function pickFromCloud(id: Exclude<CloudProviderId, "mega">, signal: AbortSignal): Promise<CloudItem[] | null> {
+  return id === "google" ? pickFromGoogleDrive(signal) : pickFromDropbox(signal);
 }

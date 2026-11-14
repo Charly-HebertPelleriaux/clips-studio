@@ -11,8 +11,10 @@
  *   (compositions 9:16 : plein écran, carré ou image entière sur fond flouté, écran partagé).
  *
  * Hésitations et silences retirés (lib/tighten.ts) : les images et le son des passages retirés
- * sont écartés et tout ce qui suit est avancé d'autant ; un fondu de 8 ms adoucit chaque coupe
- * du son (pas de « clic »).
+ * sont écartés et tout ce qui suit est avancé d'autant (image et son restent synchrones : chaque
+ * image garde l'instant exact du son qui l'accompagne). Chaque raccord du son est un fondu enchaîné
+ * placé dans une pause (lib/speech/cut-stream.ts) : ni clic, ni trou dans l'ambiance. Le son
+ * gardé n'est pas retouché (ni volume, ni hauteur, ni vitesse) ; seul l'encodage final (AAC) change.
  */
 import {
   ASPECT_RATIOS,
@@ -23,12 +25,14 @@ import {
   type Resolution,
 } from "../edit-plan";
 import { createScratch, drawComposition } from "../montage/render";
+import { createCutStream } from "../speech/cut-stream";
 import { activeCuts, displayClip, removedBefore } from "../tighten";
 import { computeCrop, outputSize } from "./crop";
 import { drawOverlays, loadOverlayFont } from "./overlays";
 import { t } from "../../i18n";
+import { ExportError } from "./export-error";
 
-export class ExportError extends Error {}
+export { ExportError };
 
 export interface ExportResult {
   blob: Blob;
@@ -150,7 +154,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
       trim: { start: clip.start, end: clip.end },
       video,
       audio: cuts.length
-        ? { codec: "aac", bitrate: m.QUALITY_HIGH, forceTranscode: true, process: cutAudio(m, clip.start, cuts) }
+        ? { codec: "aac", bitrate: m.QUALITY_HIGH, forceTranscode: true, process: cutAudio(m, clip.start, clip.end, cuts) }
         : { codec: "aac", bitrate: m.QUALITY_HIGH },
     });
 
@@ -285,70 +289,36 @@ function withCuts(
   };
 }
 
-/** Fondu à chaque coupe du son, en secondes. */
-const AUDIO_FADE = 0.008;
-
 /**
- * Son : les morceaux des passages retirés sont écartés (un échantillon à cheval sur une coupe est
- * découpé), les suivants avancés d'autant ; fondu très court de part et d'autre de chaque coupe.
+ * Son : les passages retirés sont écartés et la suite avancée d'autant, avec un fondu enchaîné à
+ * chaque raccord (lib/speech/cut-stream.ts). Les morceaux loin de toute coupe passent tels quels.
  */
-function cutAudio(m: Mediabunny, clipStart: number, cuts: Cuts) {
+function cutAudio(m: Mediabunny, clipStart: number, clipEnd: number, cuts: Cuts) {
   const origin = originOf(clipStart);
-  /** Gain à l'instant `t` : 0 au bord d'une coupe, 1 à partir de AUDIO_FADE. */
-  const gainAt = (t: number) => {
-    let d = Infinity;
-    for (const c of cuts) d = Math.min(d, t <= c.start ? c.start - t : t >= c.end ? t - c.end : 0);
-    return Math.min(1, d / AUDIO_FADE);
-  };
+  let stream: ReturnType<typeof createCutStream> | null = null;
   return (sample: import("mediabunny").AudioSample) => {
     const offset = origin(sample.timestamp);
-    const t0 = sample.timestamp + offset;
-    const t1 = t0 + sample.duration;
-    // Morceaux gardés de [t0, t1].
-    const pieces: [number, number][] = [];
-    let at = t0;
-    for (const c of cuts) {
-      if (c.end <= at || c.start >= t1) continue;
-      if (c.start > at) pieces.push([at, c.start]);
-      at = Math.max(at, c.end);
-    }
-    if (at < t1) pieces.push([at, t1]);
-    if (!pieces.length) return null;
-    const near = cuts.some((c) => [c.start, c.end].some((b) => b > t0 - AUDIO_FADE && b < t1 + AUDIO_FADE));
-    if (!near) {
-      const out = sample.clone();
-      out.setTimestamp(sample.timestamp - removedBefore(cuts, t0));
-      return out;
-    }
     const rate = sample.sampleRate;
     const channels = sample.numberOfChannels;
     const frames = sample.numberOfFrames;
+    stream ??= createCutStream(cuts, clipStart, clipEnd, rate, channels);
     const planes = Array.from({ length: channels }, (_, plane) => {
       const data = new Float32Array(frames);
       sample.copyTo(data, { planeIndex: plane, format: "f32-planar" });
       return data;
     });
-    const out: import("mediabunny").AudioSample[] = [];
-    for (const [a, b] of pieces) {
-      const f0 = Math.max(0, Math.round((a - t0) * rate));
-      const f1 = Math.min(frames, Math.round((b - t0) * rate));
-      const n = f1 - f0;
-      if (n <= 0) continue;
-      const data = new Float32Array(n * channels);
-      for (let i = 0; i < n; i++) {
-        const g = gainAt(t0 + (f0 + i) / rate);
-        for (let c = 0; c < channels; c++) data[c * n + i] = planes[c][f0 + i] * g;
-      }
-      out.push(
-        new m.AudioSample({
-          data,
-          format: "f32-planar",
-          numberOfChannels: channels,
-          sampleRate: rate,
-          timestamp: a - offset - removedBefore(cuts, a),
-        }),
-      );
+    const out = stream.push(sample.timestamp + offset, planes);
+    if (!out) return null;
+    // Instants de sortie dans la même base que ceux reçus (début de l'extrait, ou de la source).
+    const timestamp = clipStart + out.time - offset;
+    if (out.untouched) {
+      const copy = sample.clone();
+      copy.setTimestamp(timestamp);
+      return copy;
     }
-    return out.length ? out : null;
+    const n = out.planes[0].length;
+    const data = new Float32Array(n * channels);
+    for (let c = 0; c < channels; c++) data.set(out.planes[c], c * n);
+    return new m.AudioSample({ data, format: "f32-planar", numberOfChannels: channels, sampleRate: rate, timestamp });
   };
 }

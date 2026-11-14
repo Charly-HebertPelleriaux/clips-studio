@@ -13,12 +13,23 @@
  *
  * Seul le texte transcrit est envoyé (jamais la vidéo ni le son).
  * La clé Gemini reste ici, dans les secrets Supabase (GEMINI_API_KEY).
- * Le modèle se change sans toucher au code avec le secret GEMINI_MODEL.
+ * Le modèle se change sans toucher au code avec le secret GEMINI_MODEL. Si ce modèle est saturé
+ * (quota atteint, surcharge, panne), un modèle de secours moins cher est essayé une fois
+ * (secret GEMINI_FALLBACK_MODEL ; « none » pour s'en passer) : les quotas gratuits de Google
+ * sont comptés modèle par modèle. Le niveau de réflexion du modèle peut être imposé avec le
+ * secret GEMINI_THINKING (minimal, low, medium, high) ; sans lui, celui du modèle s'applique
+ * (« minimal » pour Gemini 3.5 Flash-Lite : le plus rapide et le moins cher).
  */
 import { connectedUser, DAILY_ANALYSES, offerOf, planLabel, recordUsage, usedToday, type Offer } from "../_shared/account.ts";
 import { bodyTooLarge, corsHeaders, json, precheck, tooManyForUser } from "../_shared/http.ts";
 
 const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
+const FALLBACK_SETTING = Deno.env.get("GEMINI_FALLBACK_MODEL") ?? "gemini-3.1-flash-lite";
+const FALLBACK_MODEL = FALLBACK_SETTING && FALLBACK_SETTING !== "none" && FALLBACK_SETTING !== MODEL ? FALLBACK_SETTING : null;
+const THINKING_SETTING = Deno.env.get("GEMINI_THINKING") ?? "";
+const THINKING = ["minimal", "low", "medium", "high"].includes(THINKING_SETTING) ? THINKING_SETTING : null;
+/** Réponses qui justifient d'essayer le modèle de secours (quota, surcharge, panne passagère). */
+const RETRY_WITH_FALLBACK = new Set([429, 500, 502, 503, 504]);
 const MAX_LINES = 8000;
 const MAX_CHARS = 600_000;
 /** Corps JSON accepté (transcription de MAX_CHARS caractères + horodatage et candidats). */
@@ -311,26 +322,50 @@ Deno.serve(async (req) => {
         .join("\n")}\n\n`
     : "";
 
-  let res: Response;
-  try {
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: instructions(body) }] },
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: `Durée totale : ${body.duration.toFixed(1)} s.\n\n${candidatesText}Transcription :\n${transcript}` }],
-          },
-        ],
-        // Jusqu'à 10 passages détaillés : réponse longue, à ne pas tronquer (JSON illisible sinon).
-        generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, maxOutputTokens: 32768 },
-      }),
-    });
-  } catch {
-    return json({ error: "Le service d'analyse est injoignable." }, 502, headers);
+  const request = JSON.stringify({
+    systemInstruction: { parts: [{ text: instructions(body) }] },
+    contents: [
+      {
+        role: "user",
+        parts: [{ text: `Durée totale : ${body.duration.toFixed(1)} s.\n\n${candidatesText}Transcription :\n${transcript}` }],
+      },
+    ],
+    // Jusqu'à 10 passages détaillés : réponse longue, à ne pas tronquer (JSON illisible sinon).
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseSchema: SCHEMA,
+      maxOutputTokens: 32768,
+      ...(THINKING ? { thinkingConfig: { thinkingLevel: THINKING } } : {}),
+    },
+  });
+  const ask = async (model: string): Promise<Response | null> => {
+    try {
+      return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: request,
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  let model = MODEL;
+  let res = await ask(model);
+  if (FALLBACK_MODEL && (!res || RETRY_WITH_FALLBACK.has(res.status))) {
+    // Modèle principal saturé ou injoignable : un essai avec le modèle de secours. S'il échoue
+    // aussi, c'est la réponse du modèle principal qui est rapportée.
+    if (res) console.warn("Gemini", model, res.status, "→ modèle de secours", FALLBACK_MODEL);
+    const second = await ask(FALLBACK_MODEL);
+    if (second?.ok) {
+      await res?.body?.cancel();
+      res = second;
+      model = FALLBACK_MODEL;
+    } else {
+      if (second) console.error("Gemini (secours)", FALLBACK_MODEL, second.status, (await second.text()).slice(0, 300));
+    }
   }
+  if (!res) return json({ error: "Le service d'analyse est injoignable." }, 502, headers);
   if (res.status === 429) {
     return json({ error: "Quota d'analyse atteint pour le moment. Réessayez plus tard." }, 429, headers);
   }
@@ -358,7 +393,7 @@ Deno.serve(async (req) => {
         hook: typeof plan.basis === "string" ? plan.basis : "",
       };
     });
-    return json({ model: MODEL, video: parsed.video ?? null, moments }, 200, headers);
+    return json({ model, video: parsed.video ?? null, moments }, 200, headers);
   } catch {
     console.error("Réponse Gemini illisible", data.candidates?.[0]?.finishReason, text.slice(0, 300));
     return json({ error: "La réponse du service d'analyse est illisible. Réessayez." }, 502, headers);

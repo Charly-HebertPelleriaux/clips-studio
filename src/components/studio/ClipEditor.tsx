@@ -102,22 +102,15 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
                 value={hook.duration === null ? "full" : "start"}
                 onChange={(v) => setHook({ duration: v === "full" ? null : 3 })}
               />
-              <p className="text-xs leading-snug text-subtle">
-                {hook.place ? (
-                  <>
-                    {t.studio.movedByHand}{" "}
-                    <button
-                      type="button"
-                      onClick={() => setHook({ place: undefined })}
-                      className="rounded font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
-                    >
-                      {t.studio.replaceAuto}
-                    </button>
-                  </>
-                ) : (
-                  t.studio.hookAutoPlaced
-                )}
-              </p>
+              {hook.place && (
+                <button
+                  type="button"
+                  onClick={() => setHook({ place: undefined })}
+                  className="rounded text-xs font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
+                >
+                  {t.studio.replaceAuto}
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -1,6 +1,7 @@
 /**
  * Montage intelligent, ÉTAPE 2 : le cadrage de chaque scène (les scènes viennent de l'étape 1,
- * analyze.ts). Chaque scène est recalculée pour elle seule : un plan par scène, un cadrage par plan.
+ * analyze.ts). Chaque scène est recalculée pour elle seule. Depuis le moteur 15, les « scènes » du
+ * cadrage sont les PLANS du diviseur (analyze.ts, exactShots) : un cadrage optimal par plan.
  *
  * Mesures : toutes les 0,5 s, chaque composition possible reçoit des mesures OBJECTIVES (0 à 1) :
  *    - visible : part du sujet (visage(s) ou zone d'action) qui reste à l'image ;

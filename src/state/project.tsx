@@ -38,9 +38,10 @@ import type { LanguageChoice } from "@/lib/languages";
 import type { VideoInfo } from "@/lib/video/probe";
 import { perPercent } from "@/lib/async";
 import { keepScreenAwake } from "@/lib/video/capabilities";
-import { ExportError, exportClip } from "@/lib/video/export-clip";
+// Moteurs d'export et de montage : chargés au premier usage (pas au démarrage de chaque page).
+import { ExportError } from "@/lib/video/export-error";
+import { needsTightening } from "@/lib/tighten";
 import { allowedSubtitles, karaokeAllowed } from "@/lib/offer";
-import { autoMontage } from "@/lib/montage/engine";
 import { recordClipExported } from "@/lib/visit-history";
 import { useAuth } from "@/state/auth";
 import { deleteProjects, fetchProjects, saveProjects } from "@/lib/cloud-projects";
@@ -56,6 +57,9 @@ import {
 } from "@/lib/project-history";
 import { notifyExportDone } from "@/lib/notify";
 import { t } from "@/i18n";
+
+/** Délai de regroupement des enregistrements de l'historique sur le compte. */
+const CLOUD_SAVE_DELAY_MS = 1500;
 
 export interface Source {
   file: File;
@@ -125,6 +129,8 @@ type Action =
   | { type: "updateActive"; patch: Partial<Clip> }
   | { type: "addClip"; clip: Clip; select?: boolean }
   | { type: "setComposition"; id: string; composition: Clip["composition"] }
+  /** Silences et hésitations calculés d'après le son (useAutoTighten). */
+  | { type: "setTighten"; id: string; tighten: Clip["tighten"] }
   /** Offre sans karaoké : les sous-titres karaoké passent en style classique. */
   | { type: "withoutKaraoke" }
   | { type: "select"; id: string | null }
@@ -209,6 +215,16 @@ function reducer(state: ProjectState, action: Action): ProjectState {
           c.id === action.id ? { ...c, aspect: "9:16" as const, composition: action.composition } : c,
         ),
       };
+    case "setTighten": {
+      const target = state.clips.find((c) => c.id === action.id);
+      if (!target) return state;
+      return {
+        ...state,
+        clips: state.clips.map((c) => (c.id === action.id ? { ...c, tighten: action.tighten } : c)),
+        // Les coupes ont changé : l'ancien export de ce clip n'est plus valable.
+        exports: state.exports[action.id]?.status === "running" ? state.exports : withoutKey(state.exports, action.id),
+      };
+    }
     case "select":
       return { ...state, activeId: action.id };
     case "setExport":
@@ -235,6 +251,13 @@ interface ProjectContextValue {
   addClip: (clip: Clip, options?: { select?: boolean }) => void;
   /** Montage automatique d'un extrait de la liste (sans changer l'extrait sélectionné). */
   setComposition: (id: string, composition: Clip["composition"]) => void;
+  /** Silences et hésitations calculés pour un extrait de la liste. */
+  setTighten: (id: string, tighten: Clip["tighten"]) => void;
+  /**
+   * Calcul des silences et hésitations d'un clip (fourni par useAutoTighten, qui a la transcription) :
+   * l'export d'un clip pas encore prêt l'attend. Renvoie de quoi le retirer.
+   */
+  registerTightenPreparer: (prepare: TightenPreparer | null) => () => void;
   select: (id: string | null) => void;
   /** Exporte un clip ; renvoie l'état final. */
   exportOne: (id: string) => Promise<ExportState | null>;
@@ -261,6 +284,8 @@ interface ProjectContextValue {
 
 export type HistorySync = "ok" | "loading" | "error";
 
+export type TightenPreparer = (clip: Clip, signal?: AbortSignal) => Promise<Clip["tighten"] | null>;
+
 const ProjectContext = createContext<ProjectContextValue | null>(null);
 
 export function ProjectProvider({ children }: { children: ReactNode }) {
@@ -268,6 +293,13 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const stateRef = useRef(state);
   stateRef.current = state;
   const controllers = useRef(new Map<string, AbortController>());
+  const tightenPreparer = useRef<TightenPreparer | null>(null);
+  const registerTightenPreparer = useCallback((prepare: TightenPreparer | null) => {
+    tightenPreparer.current = prepare;
+    return () => {
+      if (tightenPreparer.current === prepare) tightenPreparer.current = null;
+    };
+  }, []);
 
   // ---------- Historique des projets (sur le compte ; sans compte, rien n'est gardé) ----------
   const { user, requireAccount, offer, refreshOffer } = useAuth();
@@ -328,7 +360,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     };
   }, [userId]);
 
-  // Enregistre le projet ouvert dès qu'il a au moins un extrait, puis à chaque changement.
+  // Enregistre le projet ouvert dès qu'il a au moins un extrait, puis à chaque changement, en
+  // regroupant les modifications rapprochées (frappe, déplacement à la souris) : un envoi par pause
+  // de CLOUD_SAVE_DELAY_MS, au lieu d'un envoi du projet entier toutes les 0,4 s.
   // pendingSave permet d'enregistrer tout de suite quand on change de vidéo avant la fin du délai.
   const pendingSave = useRef<(() => void) | null>(null);
   const doneCount = Object.values(state.exports).filter((e) => e.status === "done").length;
@@ -364,6 +398,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     const existing = historyRef.current.find((p) => p.id === projectId);
     if (!existing && clips.length === 0) return;
     const save = () => {
+      // Déjà parti (onglet caché, changement de vidéo) : le minuteur ne renvoie pas une seconde fois.
+      if (pendingSave.current !== save) return;
       pendingSave.current = null;
       const now = Date.now();
       const record: ProjectRecord = {
@@ -391,7 +427,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       });
     };
     pendingSave.current = save;
-    const timer = setTimeout(save, 400);
+    const timer = setTimeout(save, CLOUD_SAVE_DELAY_MS);
     return () => clearTimeout(timer);
     // On ne réagit qu'aux changements qui méritent d'être enregistrés.
   }, [
@@ -404,6 +440,20 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     userId,
     sync,
   ]);
+
+  // Onglet caché ou fermé : l'enregistrement en attente part tout de suite (rien n'est perdu
+  // malgré le délai de regroupement).
+  useEffect(() => {
+    const flush = () => {
+      if (document.visibilityState === "hidden") pendingSave.current?.();
+    };
+    document.addEventListener("visibilitychange", flush);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", flush);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, []);
 
   const deleteFromHistory = useCallback((id: string) => {
     const owner = userIdRef.current;
@@ -528,6 +578,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       // on l'attend, pour exporter le clip tel qu'il apparaît dans l'aperçu.
       if (needsAutoMontage(clip)) {
         try {
+          const { autoMontage } = await import("@/lib/montage/engine");
           const m = await autoMontage(source.file, clip.start, clip.end, { signal: controller.signal });
           const now = stateRef.current.clips.find((c) => c.id === id);
           if (now && needsAutoMontage(now)) {
@@ -540,9 +591,27 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           console.error(e);
         }
       }
+      // Silences et hésitations pas encore calculés d'après le son : on attend le calcul (moins d'une
+      // seconde), pour exporter le clip tel qu'il s'entend dans l'aperçu.
+      if (needsTightening(clip) && tightenPreparer.current) {
+        try {
+          const tighten = await tightenPreparer.current(clip, controller.signal);
+          const now = stateRef.current.clips.find((c) => c.id === id);
+          if (tighten && now && needsTightening(now)) {
+            const kept = { ...tighten, enabled: now.tighten?.enabled ?? tighten.enabled };
+            dispatch({ type: "setTighten", id, tighten: kept });
+            clip = { ...clip, tighten: kept };
+          } else if (now) clip = { ...clip, tighten: now.tighten };
+        } catch (e) {
+          if (controller.signal.aborted) throw new ExportError(t.errors.exportCancelled);
+          // Calcul impossible : export sans coupe (rien n'est retiré par erreur).
+          console.error(e);
+        }
+      }
       // Karaoké réservé à Premium : vérifié aussi à l'export (offre relue si besoin).
       const currentOffer = offerRef.current ?? (await refreshOffer());
       clip = { ...clip, subtitles: allowedSubtitles(clip.subtitles, karaokeAllowed(currentOffer)) };
+      const { exportClip } = await import("@/lib/video/export-clip");
       const r = await exportClip({
         file: source.file,
         clip,
@@ -633,6 +702,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       updateActive,
       addClip: (clip: Clip, options?: { select?: boolean }) => dispatch({ type: "addClip", clip, select: options?.select }),
       setComposition: (id, composition) => dispatch({ type: "setComposition", id, composition }),
+      setTighten: (id, tighten) => dispatch({ type: "setTighten", id, tighten }),
+      registerTightenPreparer,
       select: (id) => dispatch({ type: "select", id }),
       exportOne,
       cancelExport: (id) => controllers.current.get(id)?.abort(),
@@ -668,6 +739,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     addImports,
     removeImport,
     rename,
+    registerTightenPreparer,
   ]);
 
   return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>;

@@ -492,6 +492,14 @@ export const SCENES = {
   /** Plein écran : au moins ce temps. */
   cameraMinSeconds: 1,
   /**
+   * Plans exacts (moteur 15) : un plan est un vrai changement de plan, jugé seul. Plein écran dès
+   * que le gros visage est vu (une image lue suffit) ; écran seul s'il dure au moins tant de
+   * secondes (plus court et sans indice : la webcam du plan voisin reste montrée, car le repérage
+   * des visages rate souvent une image sur deux).
+   */
+  exactCameraMinSeconds: 0,
+  exactScreenMinSeconds: 1,
+  /**
    * Passage en plein écran sans coupure (fondu lent) : chaque image est jugée sur ± fadeWindow s ;
    * le plan est coupé en deux si chaque partie dure au moins fadeMinSeconds.
    */
@@ -532,6 +540,12 @@ export interface AnalyzeExtras {
   cuts?: FoundCut[];
   /** Luminance de chaque image : contours d'une seule scène (webcam qui change de place). */
   edgeFrames?: EdgeFrames;
+  /**
+   * Les coupures sont les PLANS exacts du diviseur de scènes (moteur 15) : chaque plan est jugé
+   * seul et garde ses bornes (aucun plan court rattaché à son voisin, aucune scène minimale), pour
+   * que chaque plan reçoive son propre cadrage.
+   */
+  exactShots?: boolean;
 }
 
 const insideRect = (f: { cx: number; cy: number }, r: Rect) => f.cx >= r.x && f.cx <= r.x + r.w && f.cy >= r.y && f.cy <= r.y + r.h;
@@ -599,7 +613,9 @@ export function analyze(
   const startOf = (s: { from: number; start: number }) => s.start;
   const endOf = (list: { start: number }[], k: number) => (k + 1 < list.length ? list[k + 1].start : clipEnd);
   // Images de transition : un plan très court rejoint le suivant (le dernier rejoint le précédent).
-  for (let k = 0; k < shots.length && shots.length > 1; ) {
+  // Plans exacts du diviseur : gardés tels quels (chacun aura son cadrage).
+  const exact = Boolean(extras.exactShots);
+  for (let k = 0; k < shots.length && shots.length > 1 && !exact; ) {
     if (endOf(shots, k) - startOf(shots[k]) >= SCENES.transitionSeconds) {
       k++;
       continue;
@@ -680,7 +696,7 @@ export function analyze(
 
   // Passage en plein écran (ou retour) par un fondu lent, sans coupure : le plan est coupé là où
   // le visage de la webcam laisse durablement la place à un gros visage.
-  if (refCam) {
+  if (refCam && !exact) {
     const split: Shot[] = [];
     for (const s of shots) {
       if (spanOf(s.from, s.to) < 2 * SCENES.fadeMinSeconds) {
@@ -769,20 +785,23 @@ export function analyze(
         k++;
         continue;
       }
+      // Plans exacts : chaque plan jugé seul (ses bornes sont de vrais changements de plan).
       let j = k;
-      while (j + 1 < shots.length && !visible[j + 1]) j++;
+      while (!exact && j + 1 < shots.length && !visible[j + 1]) j++;
       const from = shots[k].from;
       const to = shots[j].to;
       const span = spanOf(from, to);
       const big = share(from, to);
-      const sharpStart = k === 0 || shots[k].cut;
-      const sharpEnd = j === shots.length - 1 || shots[j + 1].cut;
-      const sharp = sharpStart && sharpEnd && shots.length > 1;
+      const sharpStart = k === 0 || shots[k].cut || exact;
+      const sharpEnd = j === shots.length - 1 || shots[j + 1].cut || exact;
+      const sharp = sharpStart && sharpEnd && (shots.length > 1 || exact);
+      const cameraMin = exact ? SCENES.exactCameraMinSeconds : SCENES.cameraMinSeconds;
+      const screenMin = exact ? SCENES.exactScreenMinSeconds : SCENES.screenMinSeconds;
       let verdict: LiveScene = "overlay";
-      if (big >= SCENES.cameraShare && span >= SCENES.cameraMinSeconds && (sharpStart || sharpEnd || span >= SCENES.fadeMinSeconds))
+      if (big >= SCENES.cameraShare && span >= cameraMin && (sharpStart || sharpEnd || span >= SCENES.fadeMinSeconds))
         verdict = "camera";
-      else if (big <= SCENES.screenBigShare && sharp && span >= SCENES.screenMinSeconds) verdict = "screen";
-      else if (sharp && span >= SCENES.screenMinSeconds) verdict = big >= SCENES.screenBigShare * 2 ? "camera" : "screen";
+      else if (big <= SCENES.screenBigShare && sharp && span >= screenMin) verdict = "screen";
+      else if (sharp && span >= screenMin) verdict = big >= SCENES.screenBigShare * 2 ? "camera" : "screen";
       for (let q = k; q <= j; q++) {
         kinds[q] = verdict;
         if (verdict === "overlay") continue;
@@ -790,7 +809,7 @@ export function analyze(
         const s = shots[q];
         const b = share(s.from, s.to);
         const sharpShot = (q > k || sharpStart) && (q < j || sharpEnd);
-        if (verdict === "camera" && b <= SCENES.screenBigShare && spanOf(s.from, s.to) >= SCENES.screenMinSeconds && sharpShot) kinds[q] = "screen";
+        if (verdict === "camera" && b <= SCENES.screenBigShare && spanOf(s.from, s.to) >= screenMin && sharpShot) kinds[q] = "screen";
         if (verdict === "screen" && b >= SCENES.cameraShare * 2 && spanOf(s.from, s.to) >= SCENES.minSeconds) kinds[q] = "camera";
       }
       // Rien ne change : la webcam du plan voisin reste montrée.
@@ -822,8 +841,9 @@ export function analyze(
   };
   regroup();
   // Scène trop courte : elle rejoint une voisine. Live : la plus longue (elle en prend la
-  // disposition) ; sinon : de l'autre côté de la coupure la moins nette.
-  for (;;) {
+  // disposition) ; sinon : de l'autre côté de la coupure la moins nette. Plans exacts : aucune
+  // durée minimale (chaque plan garde son cadrage, même court).
+  for (; !exact; ) {
     const k = spans.findIndex((s, i) => endOf(spans, i) - s.start < SCENES.minSeconds - 1e-6);
     if (k < 0 || spans.length < 2) break;
     const prev = spans[k - 1];
