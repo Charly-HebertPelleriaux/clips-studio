@@ -41,6 +41,13 @@ export function offerFromRow(row: Record<string, unknown>): Offer {
  */
 export const karaokeAllowed = (o: Offer | null | undefined): boolean => Boolean(o?.karaoke);
 
+/**
+ * Amélioration de la qualité par IA permise ? Offre Premium (ou compte développeur).
+ * L'amélioration rapide (netteté HD), elle, est ouverte à tous les comptes. Proposition du 15/11 :
+ * à confirmer par le porteur (un seul endroit à changer).
+ */
+export const aiEnhanceAllowed = (o: Offer | null | undefined): boolean => Boolean(o && (o.plan === "premium" || o.developer));
+
 /** Style de sous-titres réellement utilisé : le karaoké devient classique hors Premium. */
 export function allowedSubtitles<T extends { style: "classic" | "karaoke" }>(subtitles: T | undefined, karaoke: boolean): T | undefined {
   if (!subtitles || karaoke || subtitles.style !== "karaoke") return subtitles;

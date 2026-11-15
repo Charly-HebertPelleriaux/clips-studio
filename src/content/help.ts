@@ -286,6 +286,28 @@ const fr: HelpContent = {
           ],
         },
         {
+          id: "qualite",
+          title: "Améliorer la qualité de l'image",
+          blocks: [
+            {
+              p: "Une vidéo recadrée en 9:16 est presque toujours agrandie : une source 1080p l'est d'environ ×1,8, une source 720p d'environ ×2,7. Dans l'onglet **Exportation**, l'interrupteur **Améliorer la qualité** (désactivé par défaut) analyse la vidéo et choisit seul le traitement :",
+            },
+            {
+              list: [
+                "**Rien**, si la vidéo a déjà assez de pixels pour ce cadrage.",
+                "**Netteté HD** : agrandissement soigné et netteté adaptative, instantané, pour tous les comptes.",
+                "**Super-résolution IA** (Premium) : les détails sont reconstruits par une IA, puis mêlés à l'image d'origine pour rester fidèles. Le traitement prend du temps (estimé avant l'export) et se fait sur la carte graphique de votre ordinateur : la vidéo n'est envoyée nulle part.",
+              ],
+            },
+            {
+              p: "Les zones immobiles sont stabilisées d'une image à l'autre (pas de scintillement). L'accroche et les sous-titres sont dessinés après, toujours nets. **Réglages › Comparer avant / après** montre l'effet sur une image du clip, au pixel près.",
+            },
+            {
+              tip: "Si la carte graphique n'est pas disponible ou s'arrête pendant l'export, le clip est exporté normalement, sans amélioration : vous ne perdez jamais votre clip.",
+            },
+          ],
+        },
+        {
           id: "conseils",
           title: "Pour un export sans souci",
           blocks: [
@@ -636,6 +658,28 @@ const en: HelpContent = {
                 "**No watermark**, whatever your plan.",
                 "The file downloads as soon as it's ready. Changing the clip requires a new export.",
               ],
+            },
+          ],
+        },
+        {
+          id: "qualite",
+          title: "Enhancing image quality",
+          blocks: [
+            {
+              p: "A video cropped to 9:16 is almost always enlarged: about ×1.8 for a 1080p source, about ×2.7 for a 720p source. In the **Export** tab, the **Enhance quality** switch (off by default) analyses the video and picks the processing by itself:",
+            },
+            {
+              list: [
+                "**Nothing**, if the video already has enough pixels for this framing.",
+                "**HD sharpening**: careful upscaling and adaptive sharpening, instant, for every account.",
+                "**AI super-resolution** (Premium): details are rebuilt by an AI, then blended with the original image to stay faithful. It takes time (estimated before export) and runs on your computer's graphics card: the video is never uploaded.",
+              ],
+            },
+            {
+              p: "Still areas are stabilised from one frame to the next (no flicker). The hook and subtitles are drawn afterwards and stay sharp. **Settings › Compare before / after** shows the effect on one frame of the clip, pixel for pixel.",
+            },
+            {
+              tip: "If the graphics card isn't available or stops during the export, the clip is exported normally, without enhancement: you never lose your clip.",
             },
           ],
         },

@@ -1,0 +1,434 @@
+{
+ "A_480p_x4": {
+  "meta": {
+   "desc": "Source 480p (\u00d74), compression habituelle",
+   "crf": 27,
+   "bpp": 0.0491,
+   "source": "320x240",
+   "gt": [
+    960,
+    540
+   ],
+   "lr": [
+    240,
+    135
+   ],
+   "factor": 4.0
+  },
+  "m": {
+   "actuel": {
+    "psnr": 34.8483,
+    "ssim": 0.97,
+    "gmsd": 0.066,
+    "terr": 2.3462,
+    "edge": 0.6886
+   },
+   "rapide": {
+    "psnr": 34.6551,
+    "ssim": 0.9678,
+    "gmsd": 0.067,
+    "terr": 2.3704,
+    "edge": 0.7465
+   },
+   "ia_brute": {
+    "psnr": 33.1714,
+    "ssim": 0.9613,
+    "gmsd": 0.0755,
+    "terr": 2.6734,
+    "edge": 0.9364
+   },
+   "ia_clips": {
+    "psnr": 34.3569,
+    "ssim": 0.9613,
+    "gmsd": 0.0688,
+    "terr": 2.4209,
+    "edge": 0.8343
+   }
+  },
+  "sr_s_per_frame_cpu": 0.3707160751024882
+ },
+ "B_720p_x2.67": {
+  "meta": {
+   "desc": "Source 720p (\u00d72,67), compression habituelle",
+   "crf": 27,
+   "bpp": 0.0391,
+   "source": "480x360",
+   "gt": [
+    960,
+    540
+   ],
+   "lr": [
+    360,
+    202
+   ],
+   "factor": 2.6666666666666665
+  },
+  "m": {
+   "actuel": {
+    "psnr": 38.771,
+    "ssim": 0.9806,
+    "gmsd": 0.0343,
+    "terr": 1.7788,
+    "edge": 0.7959
+   },
+   "rapide": {
+    "psnr": 38.4691,
+    "ssim": 0.9782,
+    "gmsd": 0.0356,
+    "terr": 1.7888,
+    "edge": 0.8501
+   },
+   "ia_brute": {
+    "psnr": 36.9499,
+    "ssim": 0.9759,
+    "gmsd": 0.0453,
+    "terr": 2.0291,
+    "edge": 0.9597
+   },
+   "ia_clips": {
+    "psnr": 38.5249,
+    "ssim": 0.9772,
+    "gmsd": 0.0384,
+    "terr": 1.8083,
+    "edge": 0.8709
+   }
+  },
+  "sr_s_per_frame_cpu": 0.809918999671936
+ },
+ "C_1080p_x1.78": {
+  "meta": {
+   "desc": "Source 1080p (\u00d71,78), propre",
+   "crf": 20,
+   "bpp": 0.0894,
+   "source": "720x540",
+   "gt": [
+    960,
+    540
+   ],
+   "lr": [
+    540,
+    304
+   ],
+   "factor": 1.7777777777777777
+  },
+  "m": {
+   "actuel": {
+    "psnr": 42.1281,
+    "ssim": 0.9886,
+    "gmsd": 0.0126,
+    "terr": 1.2791,
+    "edge": 0.9017
+   },
+   "rapide": {
+    "psnr": 41.3708,
+    "ssim": 0.9853,
+    "gmsd": 0.0144,
+    "terr": 1.3228,
+    "edge": 0.9552
+   },
+   "ia_brute": {
+    "psnr": 40.2474,
+    "ssim": 0.9861,
+    "gmsd": 0.0281,
+    "terr": 1.4453,
+    "edge": 0.994
+   },
+   "ia_clips": {
+    "psnr": 41.9083,
+    "ssim": 0.9885,
+    "gmsd": 0.0192,
+    "terr": 1.3072,
+    "edge": 0.9308
+   }
+  },
+  "sr_s_per_frame_cpu": 2.1851691901683807
+ },
+ "D_720p_forte": {
+  "meta": {
+   "desc": "Source 720p (\u00d72,67), fortement compress\u00e9e",
+   "crf": 36,
+   "bpp": 0.0173,
+   "source": "480x360",
+   "gt": [
+    960,
+    540
+   ],
+   "lr": [
+    360,
+    202
+   ],
+   "factor": 2.6666666666666665
+  },
+  "m": {
+   "actuel": {
+    "psnr": 34.681,
+    "ssim": 0.9667,
+    "gmsd": 0.067,
+    "terr": 2.3934,
+    "edge": 0.6432
+   },
+   "rapide": {
+    "psnr": 34.1274,
+    "ssim": 0.9627,
+    "gmsd": 0.0708,
+    "terr": 2.4065,
+    "edge": 0.6768
+   },
+   "ia_brute": {
+    "psnr": 34.5888,
+    "ssim": 0.9658,
+    "gmsd": 0.0697,
+    "terr": 2.4621,
+    "edge": 0.7484
+   },
+   "ia_clips": {
+    "psnr": 34.8367,
+    "ssim": 0.9645,
+    "gmsd": 0.0682,
+    "terr": 2.359,
+    "edge": 0.6881
+   }
+  },
+  "sr_s_per_frame_cpu": 0.8302755455176035
+ },
+ "E_gros_plan": {
+  "meta": {
+   "desc": "Gros plan visage, source 720p (\u00d72,67)",
+   "crf": 27,
+   "bpp": 0.04,
+   "source": "480x360",
+   "gt": [
+    960,
+    540
+   ],
+   "lr": [
+    360,
+    202
+   ],
+   "factor": 2.6666666666666665
+  },
+  "m": {
+   "actuel": {
+    "psnr": 39.7706,
+    "ssim": 0.9868,
+    "gmsd": 0.0278,
+    "terr": 1.5732,
+    "edge": 0.834
+   },
+   "rapide": {
+    "psnr": 39.2053,
+    "ssim": 0.9851,
+    "gmsd": 0.0296,
+    "terr": 1.5798,
+    "edge": 0.8744
+   },
+   "ia_brute": {
+    "psnr": 37.9788,
+    "ssim": 0.9824,
+    "gmsd": 0.0424,
+    "terr": 1.8272,
+    "edge": 0.9504
+   },
+   "ia_clips": {
+    "psnr": 39.5434,
+    "ssim": 0.9831,
+    "gmsd": 0.0329,
+    "terr": 1.6142,
+    "edge": 0.8796
+   }
+  },
+  "sr_s_per_frame_cpu": 0.8969941933949789
+ },
+ "F_deux_personnes": {
+  "meta": {
+   "desc": "Deux personnes (montage simul\u00e9), source 720p (\u00d72,67)",
+   "crf": 27,
+   "bpp": 0.0464,
+   "source": "480x360",
+   "gt": [
+    960,
+    540
+   ],
+   "lr": [
+    360,
+    202
+   ],
+   "factor": 2.6666666666666665
+  },
+  "m": {
+   "actuel": {
+    "psnr": 36.6647,
+    "ssim": 0.9706,
+    "gmsd": 0.0434,
+    "terr": 2.2261,
+    "edge": 0.7759
+   },
+   "rapide": {
+    "psnr": 36.6386,
+    "ssim": 0.967,
+    "gmsd": 0.0456,
+    "terr": 2.2558,
+    "edge": 0.8445
+   },
+   "ia_brute": {
+    "psnr": 35.0703,
+    "ssim": 0.9675,
+    "gmsd": 0.0556,
+    "terr": 2.4247,
+    "edge": 0.9723
+   },
+   "ia_clips": {
+    "psnr": 36.7242,
+    "ssim": 0.9692,
+    "gmsd": 0.0462,
+    "terr": 2.2002,
+    "edge": 0.8823
+   }
+  },
+  "sr_s_per_frame_cpu": 1.52325905362765
+ },
+ "G_mouvement_rapide": {
+  "meta": {
+   "desc": "Panoramique rapide (simul\u00e9), source 720p (\u00d72,67)",
+   "crf": 27,
+   "bpp": 0.0475,
+   "source": "360x360",
+   "gt": [
+    960,
+    540
+   ],
+   "lr": [
+    360,
+    202
+   ],
+   "factor": 2.6666666666666665
+  },
+  "m": {
+   "actuel": {
+    "psnr": 38.4836,
+    "ssim": 0.9795,
+    "gmsd": 0.0356,
+    "terr": 2.0947,
+    "edge": 0.7995
+   },
+   "rapide": {
+    "psnr": 38.1568,
+    "ssim": 0.9769,
+    "gmsd": 0.0366,
+    "terr": 2.101,
+    "edge": 0.8572
+   },
+   "ia_brute": {
+    "psnr": 36.6078,
+    "ssim": 0.975,
+    "gmsd": 0.0458,
+    "terr": 2.3527,
+    "edge": 0.9697
+   },
+   "ia_clips": {
+    "psnr": 38.1544,
+    "ssim": 0.9764,
+    "gmsd": 0.0386,
+    "terr": 2.1103,
+    "edge": 0.8818
+   }
+  },
+  "sr_s_per_frame_cpu": 2.159527818361918
+ },
+ "H_faible_lumiere": {
+  "meta": {
+   "desc": "Faible lumi\u00e8re + bruit capteur, source 720p (\u00d72,67)",
+   "crf": 27,
+   "bpp": 0.0234,
+   "source": "480x360",
+   "gt": [
+    960,
+    540
+   ],
+   "lr": [
+    360,
+    202
+   ],
+   "factor": 2.6666666666666665
+  },
+  "m": {
+   "actuel": {
+    "psnr": 39.5336,
+    "ssim": 0.9831,
+    "gmsd": 0.0251,
+    "terr": 1.0909,
+    "edge": 0.7038
+   },
+   "rapide": {
+    "psnr": 38.6648,
+    "ssim": 0.9798,
+    "gmsd": 0.0301,
+    "terr": 1.0306,
+    "edge": 0.713
+   },
+   "ia_brute": {
+    "psnr": 40.5039,
+    "ssim": 0.9838,
+    "gmsd": 0.0273,
+    "terr": 1.0622,
+    "edge": 0.7334
+   },
+   "ia_clips": {
+    "psnr": 40.028,
+    "ssim": 0.9814,
+    "gmsd": 0.0264,
+    "terr": 0.9998,
+    "edge": 0.7056
+   }
+  },
+  "sr_s_per_frame_cpu": 0.7711971402168274
+ },
+ "I_details": {
+  "meta": {
+   "desc": "Beaucoup de d\u00e9tails (fractale + webcam), source 720p (\u00d72,67)",
+   "crf": 27,
+   "bpp": 0.0696,
+   "source": "640x360",
+   "gt": [
+    960,
+    540
+   ],
+   "lr": [
+    360,
+    202
+   ],
+   "factor": 2.6666666666666665
+  },
+  "m": {
+   "actuel": {
+    "psnr": 32.4,
+    "ssim": 0.95,
+    "gmsd": 0.0639,
+    "terr": 1.7133,
+    "edge": 0.5974
+   },
+   "rapide": {
+    "psnr": 32.8679,
+    "ssim": 0.9496,
+    "gmsd": 0.0608,
+    "terr": 1.7475,
+    "edge": 0.719
+   },
+   "ia_brute": {
+    "psnr": 31.843,
+    "ssim": 0.9496,
+    "gmsd": 0.0725,
+    "terr": 1.9393,
+    "edge": 0.8724
+   },
+   "ia_clips": {
+    "psnr": 32.8442,
+    "ssim": 0.9512,
+    "gmsd": 0.0647,
+    "terr": 1.8251,
+    "edge": 0.7879
+   }
+  },
+  "sr_s_per_frame_cpu": 0.8701984783013662
+ }
+}

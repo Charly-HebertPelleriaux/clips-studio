@@ -23,3 +23,7 @@
 # MediaPipe (environ 30 Mo) : gardé une semaine par le navigateur.
 /mediapipe/*
   Cache-Control: public, max-age=604800
+
+# Poids de l'IA d'amélioration de la qualité (4,9 Mo, lib/enhance) : gardés une semaine.
+/models/*
+  Cache-Control: public, max-age=604800

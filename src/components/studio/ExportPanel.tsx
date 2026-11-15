@@ -4,6 +4,7 @@
  * Onglet « Exportation » du studio (remplace la liste des extraits et l'ancienne page Exporter) :
  * le clip ouvert s'exporte en un clic, en MP4 1080 × 1920, et se télécharge tout seul.
  * L'export continue si l'on change de page (il vit dans l'état partagé du projet).
+ * Avant le bouton : « Améliorer la qualité » (EnhancePanel), désactivé par défaut.
  */
 import { memo, useEffect, useState } from "react";
 import { button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ import { isExportSupported } from "@/lib/video/export-clip";
 import { useProject } from "@/state/project";
 import { useIsMac, useShortcuts } from "@/state/useShortcuts";
 import { useClipExport } from "@/state/useClipExport";
+import EnhancePanel from "./EnhancePanel";
 
 function ExportPanel({ clip }: { clip: Clip }) {
   const { state, busy, cancelExport } = useProject();
@@ -88,6 +90,7 @@ function ExportPanel({ clip }: { clip: Clip }) {
         </div>
       ) : (
         <div className="mt-3">
+          <EnhancePanel clip={clip} disabled={blocked} />
           {ex?.status === "error" && (
             <p role="alert" className="mb-3 flex items-start gap-2 text-[13px] text-danger">
               <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />

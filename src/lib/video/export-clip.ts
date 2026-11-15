@@ -15,16 +15,23 @@
  * image garde l'instant exact du son qui l'accompagne). Chaque raccord du son est un fondu enchaîné
  * placé dans une pause (lib/speech/cut-stream.ts) : ni clic, ni trou dans l'ambiance. Le son
  * gardé n'est pas retouché (ni volume, ni hauteur, ni vitesse) ; seul l'encodage final (AAC) change.
+ *
+ * Amélioration de la qualité (lib/enhance, facultative) : les zones de la source agrandies par la
+ * composition passent par la carte graphique (nettoyage temporel, agrandissement Lanczos ou IA,
+ * netteté) avant l'accroche et les sous-titres, dans le même encodage (aucun ré-encodage en plus).
+ * Si la carte échoue, l'export continue sans amélioration (avertissement) : le clip reste exportable.
  */
 import {
   ASPECT_RATIOS,
-  framingAt,
   needsCompositing,
   validateClip,
   type Clip,
   type Resolution,
 } from "../edit-plan";
-import { createScratch, drawComposition } from "../montage/render";
+import { createScratch } from "../montage/render";
+import type { EnhancePlan } from "../enhance/analyze";
+import { drawEnhancedFrame } from "../enhance/frame";
+import type { Enhancer } from "../enhance/gpu";
 import { createCutStream } from "../speech/cut-stream";
 import { activeCuts, displayClip, removedBefore } from "../tighten";
 import { computeCrop, outputSize } from "./crop";
@@ -43,6 +50,8 @@ export interface ExportResult {
   warnings: string[];
   /** Chemin utilisé (utile pour les mesures). */
   mode: "fast" | "composited";
+  /** Amélioration réellement appliquée (none : désactivée, impossible ou inutile). */
+  enhanced: EnhancePlan["method"];
   /** Durée de l'export, en secondes. */
   seconds: number;
 }
@@ -56,6 +65,8 @@ export interface ExportOptions {
   signal?: AbortSignal;
   /** Forcer le rendu image par image (mesures et tests). */
   forceComposite?: boolean;
+  /** Amélioration de la qualité choisie par l'analyse (lib/enhance) ; absente : aucune. */
+  enhance?: EnhancePlan | null;
 }
 
 let aacSetup: Promise<void> | null = null;
@@ -107,7 +118,8 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
     const aspect = clip.composition?.segments.length ? "9:16" : clip.aspect;
     const crop = computeCrop(srcWidth, srcHeight, aspect, clip.framing.x, clip.framing.y);
     const size = outputSize(aspect, resolution);
-    const composite = options.forceComposite || needsCompositing(clip);
+    const wantsEnhance = Boolean(options.enhance && options.enhance.method !== "none");
+    const composite = options.forceComposite || needsCompositing(clip) || wantsEnhance;
 
     if (!(await m.canEncodeVideo("avc", { width: size.width, height: size.height }))) {
       throw new ExportError(
@@ -118,6 +130,19 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
     // Passages retirés (hésitations, silences) ; les mots retirés disparaissent aussi des sous-titres.
     const cuts = activeCuts(clip);
     const shown = displayClip(clip);
+
+    const warnings: string[] = [];
+    // Amélioration : moteur prêt avant le premier image (sinon export sans amélioration, prévenu).
+    let enhancer: Enhancer | null = null;
+    if (wantsEnhance) {
+      try {
+        const { createEnhancer } = await import("../enhance/session");
+        enhancer = await createEnhancer(options.enhance!);
+      } catch (e) {
+        console.error(e);
+      }
+      if (!enhancer) warnings.push(t.enhance.unavailable);
+    }
 
     const output = new m.Output({
       format: new m.Mp4OutputFormat(),
@@ -135,7 +160,12 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
             m,
             clip.start,
             cuts,
-            await createFrameRenderer(shown, srcWidth, srcHeight, size.width, size.height),
+            await createFrameRenderer(shown, srcWidth, srcHeight, size.width, size.height, enhancer, () => {
+              // Carte graphique en échec pendant l'export : la suite est exportée sans amélioration.
+              enhancer?.dispose();
+              enhancer = null;
+              warnings.push(t.enhance.failedMidway);
+            }),
           ),
         }
       : {
@@ -158,7 +188,6 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
         : { codec: "aac", bitrate: m.QUALITY_HIGH },
     });
 
-    const warnings: string[] = [];
     for (const discarded of conversion.discardedTracks) {
       if (discarded.track.type === "audio" && audioTrack) {
         warnings.push(t.errors.mutedClip(discarded.reason));
@@ -173,6 +202,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
     signal?.addEventListener("abort", abort, { once: true });
     conversion.onProgress = (p) => onProgress?.(p);
 
+    const enhancedWith = enhancer ? options.enhance!.method : "none";
     try {
       await conversion.execute();
     } catch (error) {
@@ -180,6 +210,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
       throw error;
     } finally {
       signal?.removeEventListener("abort", abort);
+      (enhancer as Enhancer | null)?.dispose();
     }
 
     const buffer = output.target.buffer;
@@ -194,6 +225,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
       height: size.height,
       warnings,
       mode: composite ? "composited" : "fast",
+      enhanced: warnings.includes(t.enhance.failedMidway) ? "none" : enhancedWith,
       seconds: (performance.now() - startedAt) / 1000,
     };
   } finally {
@@ -209,10 +241,18 @@ interface FrameSample {
 }
 
 /**
- * Prépare la fonction appelée pour chaque image : recadrage à la position du moment,
- * mise à la taille de sortie, puis accroche et sous-titres par-dessus.
+ * Prépare la fonction appelée pour chaque image : composition (ou recadrage) à l'instant de l'image,
+ * zones agrandies améliorées si demandé, puis accroche et sous-titres par-dessus.
  */
-async function createFrameRenderer(clip: Clip, srcWidth: number, srcHeight: number, W: number, H: number) {
+async function createFrameRenderer(
+  clip: Clip,
+  srcWidth: number,
+  srcHeight: number,
+  W: number,
+  H: number,
+  enhancer: Enhancer | null,
+  onEnhanceError: () => void,
+) {
   const family = await loadOverlayFont();
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -225,31 +265,26 @@ async function createFrameRenderer(clip: Clip, srcWidth: number, srcHeight: numb
   // on le déduit de la première image.
   const composition = clip.composition?.segments.length ? clip.composition : null;
   const scratch = composition ? createScratch(W, H) : null;
+  const zones = new Map<string, OffscreenCanvas>();
+  let active = enhancer;
 
   let offset: number | null = null;
 
-  return (sample: FrameSample) => {
+  return async (sample: FrameSample) => {
     offset ??= Math.abs(sample.timestamp - clip.start) < Math.abs(sample.timestamp) ? 0 : clip.start;
     const t = sample.timestamp + offset;
     // Les vidéos de téléphone arrivent déjà remises à l'endroit par Mediabunny
     // (vérifié avec une vidéo tournée de 90°) : on recadre directement.
-    if (composition) {
-      drawComposition(
-        ctx,
-        W,
-        H,
-        (target, sx, sy, sw, sh, dx, dy, dw, dh) =>
-          sample.draw(target as CanvasRenderingContext2D, sx, sy, sw, sh, dx, dy, dw, dh),
-        srcWidth,
-        srcHeight,
-        composition,
-        t,
-        scratch,
-      );
-    } else {
-      const pos = framingAt(clip.framing, t);
-      const c = computeCrop(srcWidth, srcHeight, clip.aspect, pos.x, pos.y);
-      sample.draw(ctx, c.left, c.top, c.width, c.height, 0, 0, W, H);
+    const draw = (target: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) =>
+      sample.draw(target as CanvasRenderingContext2D, sx, sy, sw, sh, dx, dy, dw, dh);
+    try {
+      await drawEnhancedFrame(ctx, W, H, clip, draw, srcWidth, srcHeight, t, scratch, active, zones);
+    } catch (e) {
+      if (!active) throw e;
+      console.error(e);
+      active = null;
+      onEnhanceError();
+      await drawEnhancedFrame(ctx, W, H, clip, draw, srcWidth, srcHeight, t, scratch, null, zones);
     }
     drawOverlays(ctx, W, H, clip, t, family);
     return canvas;
@@ -275,15 +310,15 @@ function withCuts(
   m: Mediabunny,
   clipStart: number,
   cuts: Cuts,
-  render: (sample: FrameSample) => HTMLCanvasElement,
-): (sample: import("mediabunny").VideoSample) => HTMLCanvasElement | import("mediabunny").VideoSample | null {
+  render: (sample: FrameSample) => Promise<HTMLCanvasElement>,
+): (sample: import("mediabunny").VideoSample) => Promise<HTMLCanvasElement | import("mediabunny").VideoSample | null> {
   if (!cuts.length) return render;
   const origin = originOf(clipStart);
-  return (sample) => {
+  return async (sample) => {
     const offset = origin(sample.timestamp);
     const mid = sample.timestamp + offset + sample.duration / 2;
     if (cuts.some((c) => mid >= c.start && mid < c.end)) return null;
-    const canvas = render(sample);
+    const canvas = await render(sample);
     const shift = removedBefore(cuts, sample.timestamp + offset);
     return new m.VideoSample(canvas, { timestamp: sample.timestamp - shift, duration: sample.duration });
   };

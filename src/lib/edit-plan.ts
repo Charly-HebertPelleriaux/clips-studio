@@ -1,3 +1,4 @@
+import type { ClipEnhance } from "./enhance/analyze";
 import { section, t } from "../i18n";
 /**
  * Le « plan de montage » : le contrat entre la décision et l'exécution.
@@ -241,6 +242,11 @@ export interface Clip {
    * (anciens clips, ou pas de transcription) ; elle peut être activée dans le studio.
    */
   tighten?: Tighten;
+  /**
+   * Amélioration de la qualité à l'export (lib/enhance). Absente : désactivée (réglage par défaut :
+   * rien de coûteux n'est lancé sans que l'utilisateur l'ait demandé).
+   */
+  enhance?: ClipEnhance;
 }
 
 /** Passage retiré du clip, en secondes de la vidéo source. */

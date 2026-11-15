@@ -41,7 +41,7 @@ import { keepScreenAwake } from "@/lib/video/capabilities";
 // Moteurs d'export et de montage : chargés au premier usage (pas au démarrage de chaque page).
 import { ExportError } from "@/lib/video/export-error";
 import { needsTightening } from "@/lib/tighten";
-import { allowedSubtitles, karaokeAllowed } from "@/lib/offer";
+import { aiEnhanceAllowed, allowedSubtitles, karaokeAllowed } from "@/lib/offer";
 import { recordClipExported } from "@/lib/visit-history";
 import { useAuth } from "@/state/auth";
 import { deleteProjects, fetchProjects, saveProjects } from "@/lib/cloud-projects";
@@ -85,6 +85,30 @@ export type ExportState =
       warnings: string[];
     }
   | { status: "error"; message: string };
+
+interface CachedExport {
+  blob: Blob;
+  fileName: string;
+  width: number;
+  height: number;
+  warnings: string[];
+}
+
+/** Exports gardés en mémoire pendant la visite (les plus récents ; un fichier ≈ 10 à 30 Mo). */
+const EXPORT_CACHE_SIZE = 3;
+
+/** Clé d'un export : fichier source, clip (sans son identifiant) et droits qui changent le rendu. */
+function exportSignature(file: File, clip: Clip, aiAllowed: boolean): string {
+  const { id: _id, ...rest } = clip;
+  void _id;
+  return JSON.stringify([file.name, file.size, file.lastModified, rest, rest.enhance?.enabled ? aiAllowed : null]);
+}
+
+function rememberExport(cache: Map<string, CachedExport>, key: string, value: CachedExport) {
+  cache.delete(key);
+  cache.set(key, value);
+  while (cache.size > EXPORT_CACHE_SIZE) cache.delete(cache.keys().next().value!);
+}
 
 export interface ProjectState {
   source: Source | null;
@@ -305,6 +329,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const { user, requireAccount, offer, refreshOffer } = useAuth();
   const offerRef = useRef(offer);
   offerRef.current = offer;
+  /** Derniers exports de la visite (fichiers en mémoire) : un clip inchangé n'est jamais recalculé. */
+  const exportCache = useRef(new Map<string, CachedExport>());
   const userId = user?.id ?? null;
   const userIdRef = useRef(userId);
   userIdRef.current = userId;
@@ -611,8 +637,34 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       // Karaoké réservé à Premium : vérifié aussi à l'export (offre relue si besoin).
       const currentOffer = offerRef.current ?? (await refreshOffer());
       clip = { ...clip, subtitles: allowedSubtitles(clip.subtitles, karaokeAllowed(currentOffer)) };
+      // Même clip, mêmes réglages, déjà exporté pendant la visite : on réutilise le fichier.
+      const signature = exportSignature(source.file, clip, aiEnhanceAllowed(currentOffer));
+      const cached = exportCache.current.get(signature);
+      if (cached) {
+        result = { status: "done", url: URL.createObjectURL(cached.blob), fileName: cached.fileName, bytes: cached.blob.size, width: cached.width, height: cached.height, warnings: cached.warnings };
+        dispatch({ type: "setExport", id, state: result });
+        return result;
+      }
+      // Amélioration de la qualité demandée : analyse de la source (quelques images), puis choix du
+      // traitement. Analyse impossible : export normal, prévenu (le clip reste exportable).
+      let enhance: import("@/lib/enhance/analyze").EnhancePlan | null = null;
+      const enhanceWarnings: string[] = [];
+      if (clip.enhance?.enabled) {
+        try {
+          const { diagnose } = await import("@/lib/enhance/session");
+          const d = await diagnose(source.file, clip, { choice: clip.enhance.choice, aiAllowed: aiEnhanceAllowed(currentOffer) }, false);
+          // (en automatique, l'IA trop longue sur cet appareil est déjà remplacée par la netteté HD)
+          enhance = d.plan;
+          if (d.plan.method === "none" && d.plan.reasons.includes("no-gpu")) enhanceWarnings.push(t.enhance.unavailable);
+        } catch (e) {
+          if (controller.signal.aborted) throw new ExportError(t.errors.exportCancelled);
+          console.error(e);
+          enhanceWarnings.push(t.enhance.unavailable);
+        }
+      }
       const { exportClip } = await import("@/lib/video/export-clip");
       const r = await exportClip({
+        enhance,
         file: source.file,
         clip,
         clipNumber: index + 1,
@@ -625,6 +677,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       });
       recordClipExported();
       notifyExportDone(r.fileName);
+      const warnings = [...enhanceWarnings, ...r.warnings.filter((w) => !enhanceWarnings.includes(w))];
+      if (r.enhanced !== "none") warnings.unshift(r.enhanced === "ai" ? t.enhance.doneAi : t.enhance.doneClassic);
       result = {
         status: "done",
         url: URL.createObjectURL(r.blob),
@@ -632,8 +686,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         bytes: r.blob.size,
         width: r.width,
         height: r.height,
-        warnings: r.warnings,
+        warnings,
       };
+      rememberExport(exportCache.current, signature, { blob: r.blob, fileName: r.fileName, width: r.width, height: r.height, warnings });
     } catch (error) {
       console.error(error);
       result = {

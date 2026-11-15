@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { button } from "@/components/ui/button";
+import EnhanceLab from "./EnhanceLab";
 import MontageLab from "./MontageLab";
 
 /**
@@ -136,6 +137,7 @@ export default function Diagnostic() {
       </table>
       <textarea readOnly value={report} rows={6} aria-label="Rapport" className="mt-6 w-full rounded-xl border border-line bg-raised/60 p-3 text-xs text-muted" />
       <MontageLab />
+      <EnhanceLab />
     </main>
   );
 }
