@@ -4,7 +4,7 @@ import Link from "next/link";
 import { t } from "@/i18n";
 
 /**
- * Lien discret « Voir les offres », placé à côté d'une mention d'offre (Premium, crédits, limite).
+ * Lien discret « Voir les offres », placé à côté d'une mention d'offre (minutes d'IA, vidéos du mois, limite).
  * Un seul style partout : texte souligné finement, qui se renforce au survol.
  */
 export default function OffersLink({ className = "" }: { className?: string }) {

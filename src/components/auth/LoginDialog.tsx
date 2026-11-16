@@ -5,10 +5,17 @@ import { button, iconButton } from "@/components/ui/button";
 import { IconAlert, IconCheck, IconClose, IconSpinner } from "@/components/ui/icons";
 import { t } from "@/i18n";
 import { usePreferences } from "@/state/preferences";
+import { useDismiss } from "@/state/useShortcuts";
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * Fenêtre de connexion : l'utilisateur donne son adresse e-mail et reçoit un lien.
  * Pas de mot de passe ; le même lien sert à créer le compte la première fois.
+ *
+ * Clavier (audit du 15 novembre 2026) : Échap ferme la fenêtre, et seulement elle (pas le menu
+ * ouvert derrière) ; Tab reste dans la fenêtre ; à la fermeture, le focus revient là où il était
+ * (le bouton qui l'a ouverte). Les raccourcis de la page sont suspendus tant qu'elle est ouverte.
  */
 export default function LoginDialog({
   reason,
@@ -27,14 +34,47 @@ export default function LoginDialog({
     kind: "idle",
   });
   const input = useRef<HTMLInputElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const { theme } = usePreferences();
 
+  // Échap : ferme cette fenêtre (couche du dessus) ; fenêtre modale : rien d'autre au clavier.
+  useDismiss(!leaving, onClose, { modal: true });
+
+  // Ouverture : focus dans le champ. Fermeture : retour à l'élément qui avait le focus avant.
   useEffect(() => {
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     input.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    return () => {
+      if (before?.isConnected) before.focus({ preventScroll: true });
+    };
+  }, []);
+
+  // Lien envoyé : le champ disparaît, le focus reste dans la fenêtre (pas sur la page derrière).
+  useEffect(() => {
+    if (state.kind === "sent") dialog.current?.focus({ preventScroll: true });
+  }, [state.kind]);
+
+  // Tab et Maj+Tab tournent dans la fenêtre.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const box = dialog.current;
+      if (e.key !== "Tab" || !box) return;
+      const items = Array.from(box.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null);
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const inside = box.contains(document.activeElement);
+      if (e.shiftKey && (document.activeElement === first || !inside)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -46,17 +86,21 @@ export default function LoginDialog({
 
   return (
     <div data-theme={theme} className={`fixed inset-0 z-50 grid place-items-center p-4 ${leaving ? "pointer-events-none" : ""}`}>
+      {/* Fond : un clic ferme la fenêtre (hors du parcours au clavier : Échap fait la même chose). */}
       <button
         type="button"
         aria-label={t.common.close}
+        tabIndex={-1}
         onClick={onClose}
         className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${leaving ? "animate-fade-out" : "animate-fade-in"}`}
       />
       <div
+        ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="login-title"
-        className={`relative w-full max-w-sm rounded-2xl border border-line bg-surface p-5 text-fg shadow-[var(--shadow-pop)] ${leaving ? "animate-pop-out" : "animate-pop-in"}`}
+        tabIndex={-1}
+        className={`relative outline-none w-full max-w-sm rounded-2xl border border-line bg-surface p-5 text-fg shadow-[var(--shadow-pop)] ${leaving ? "animate-pop-out" : "animate-pop-in"}`}
       >
         <button type="button" aria-label={t.common.close} onClick={onClose} className={iconButton("sm", "absolute right-3 top-3")}>
           <IconClose className="h-3.5 w-3.5" />

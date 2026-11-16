@@ -47,6 +47,7 @@ import { useProject } from "@/state/project";
 import { useTranscript } from "@/state/transcript";
 import { t } from "@/i18n";
 import VerticalFrame, { FramingIcon } from "./VerticalFrame";
+import { onRadioGroupKeyDown, radioTabIndex } from "@/components/ui/radio-group";
 
 type Status = { kind: "idle" } | { kind: "running"; progress: number } | { kind: "error"; message: string };
 /** Action en attente de confirmation (elle remplacerait des corrections). */
@@ -294,8 +295,8 @@ export default function MontagePanel({
           </p>
         </div>
 
-        <div role="radiogroup" aria-label={t.splitter.shotFraming(k + 1)} className="mt-1.5 grid grid-cols-4 gap-1">
-          {options.map(({ mode, segment }) => {
+        <div role="radiogroup" aria-label={t.splitter.shotFraming(k + 1)} onKeyDown={onRadioGroupKeyDown} className="mt-1.5 grid grid-cols-4 gap-1">
+          {options.map(({ mode, segment }, i) => {
             const on = value === mode;
             const off = mode === "split" && !cam;
             const label = MODE_LABELS[mode].label;
@@ -305,6 +306,7 @@ export default function MontagePanel({
                 type="button"
                 role="radio"
                 aria-checked={on}
+                tabIndex={radioTabIndex(on, i, options.some((o) => o.mode === value))}
                 disabled={off || running}
                 aria-label={`${label}${off ? t.studio.noWebcam : ""}`}
                 title={`${label} — ${MODE_LABELS[mode].hint}${off ? t.studio.noWebcam : ""}`}
@@ -458,13 +460,23 @@ export default function MontagePanel({
       )}
 
       {pending && (
-        <div role="alertdialog" aria-label={t.splitter.confirmText} className="mt-2 rounded-xl border border-warning/50 bg-warning/[0.07] p-2.5">
+        <div
+          role="alertdialog"
+          aria-label={t.splitter.confirmText}
+          // Échap : « Non » (les corrections du découpage sont gardées).
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            setPending(null);
+          }}
+          className="mt-2 rounded-xl border border-warning/50 bg-warning/[0.07] p-2.5"
+        >
           <p className="text-[12px] leading-snug text-fg">{t.splitter.confirmText}</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <button type="button" className={button("primary", "sm")} onClick={() => void run(pending.sensitivity)}>
               {t.splitter.confirmYes}
             </button>
-            <button type="button" className={button("secondary", "sm")} onClick={() => setPending(null)}>
+            <button type="button" autoFocus className={button("secondary", "sm")} onClick={() => setPending(null)}>
               {t.splitter.confirmNo}
             </button>
           </div>

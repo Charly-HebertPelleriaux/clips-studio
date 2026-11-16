@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/icons";
 import { t, UI_LANGUAGES, type UiLanguage } from "@/i18n";
 import { useAuth } from "@/state/auth";
+import { isTopPlan } from "@/lib/offer";
 import { usePreferences } from "@/state/preferences";
 import { useProject } from "@/state/project";
 import { usePresence } from "@/state/usePresence";
@@ -74,7 +75,8 @@ export default function AccountMenu({
 
   const signedIn = status === "signed-in" && user !== null;
   const planName = offer ? t.offers.planName(offer.plan, offer.planName) : null;
-  const premium = offer?.plan === "premium";
+  /** Offre la plus complète : rien à proposer au-dessus. */
+  const topPlan = isTopPlan(offer);
 
   const place = useCallback(() => {
     const el = trigger.current;
@@ -357,7 +359,7 @@ export default function AccountMenu({
 
             {signedIn ? (
               <>
-                {!premium && (
+                {!topPlan && (
                   <MenuItem icon={<IconUpgrade />} onSelect={() => go("/offres")} onHover={() => setLanguagesOpen(false)}>
                     {t.menu.upgrade}
                   </MenuItem>

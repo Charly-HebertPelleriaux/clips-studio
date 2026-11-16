@@ -159,17 +159,20 @@ export default function Studio() {
     const { start, end } = bounds.current;
     // Au début : un silence retiré en tête de clip est sauté tout de suite.
     if (v.currentTime < start || v.currentTime >= end - 0.05) v.currentTime = clipRef.current ? outputToSource(clipRef.current, 0) : start;
-    v.play().catch(console.error);
+    // Pause demandée avant le début effectif de la lecture : pas une erreur.
+    v.play().catch((e: unknown) => {
+      if ((e as { name?: string } | null)?.name !== "AbortError") console.error(e);
+    });
   }, []);
 
-  // Raccourcis (voir lib/shortcuts.ts) : mêmes fonctions que les boutons de l'écran.
+  // Raccourcis (voir lib/shortcuts.ts) : mêmes fonctions que les boutons de l'écran. Échap dans
+  // un champ (accroche, sous-titres) en fait sortir : règle commune à toutes les pages
+  // (GlobalInteractions).
   useShortcuts(
     {
       playPause: () => togglePlay(),
       seekBack: (e) => seekBy(e.shiftKey ? -5 : -1),
       seekForward: (e) => seekBy(e.shiftKey ? 5 : 1),
-      // Échap dans un champ (accroche) : on en sort, les raccourcis reviennent.
-      leaveField: (e) => (e.target as HTMLElement).blur(),
     },
     Boolean(source),
   );
@@ -222,7 +225,17 @@ export default function Studio() {
     if (target === "hook" && clip.hook) updateActive({ hook: { ...clip.hook, place: at } });
     if (target === "subtitles" && clip.subtitles) updateActive({ subtitles: { ...clip.subtitles, place: at } });
   };
-  const stageProps = { url: source.url, info: source.info, clip: shownClip ?? displayClip(clip), time, videoRef, onPlayingChange: setPlaying, onPlace: place };
+  // Clic sur l'aperçu : lecture / pause, comme sur les cartes des Résultats.
+  const stageProps = {
+    url: source.url,
+    info: source.info,
+    clip: shownClip ?? displayClip(clip),
+    time,
+    videoRef,
+    onPlayingChange: setPlaying,
+    onPlace: place,
+    onTogglePlay: togglePlay,
+  };
 
   return (
     <main className="grid flex-1 content-start gap-3 p-3 sm:gap-4 sm:p-4 xl:grid-cols-[minmax(0,1fr)_360px]">

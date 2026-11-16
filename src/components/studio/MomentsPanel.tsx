@@ -68,7 +68,7 @@ function MomentsPanel({
           {t.moments.find}
         </button>
       </div>
-      {offer && offer.plan !== "premium" && (
+      {offer && offer.momentsPerAnalysis < 10 && (
         <p className="mt-2 text-xs text-subtle">
           {t.moments.planLimit(offer.momentsPerAnalysis)} <OffersLink />
         </p>

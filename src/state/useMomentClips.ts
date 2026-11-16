@@ -20,8 +20,13 @@ export function useMomentClips() {
   const { state: transcript } = useTranscript();
   const { offer } = useAuth();
   const { preferences } = usePreferences();
-  /** Karaoké : offre Premium seulement (sinon sous-titres classiques), et s'il n'est pas désactivé dans les Paramètres. */
-  const karaoke = karaokeAllowed(offer) && preferences.karaoke;
+  /**
+   * Sous-titres des nouveaux clips : style choisi dans les Paramètres ; karaoké et viral pour
+   * toutes les offres, avec un compte (sinon classiques). Couleur du karaoké : la dernière choisie.
+   */
+  const animated = karaokeAllowed(offer);
+  const style = animated ? preferences.subtitleStyle : "classic";
+  const subtitleLook = useMemo(() => ({ style, highlight: preferences.karaokeColor }), [style, preferences.karaokeColor]);
   const removeSilences = preferences.removeSilences;
   /** Réglages de départ des silences et hésitations (Paramètres › Montage : intensité). */
   const tightenSettings = useMemo(() => ({ mode: preferences.tightenMode }), [preferences.tightenMode]);
@@ -39,15 +44,15 @@ export function useMomentClips() {
   /**
    * Extrait correspondant au moment, tel qu'il sera exporté : l'extrait existant (avec les
    * réglages faits dans le montage), sinon l'extrait prérempli qui serait créé (accroche,
-   * sous-titres karaoké, format 9:16 par défaut).
+   * sous-titres du style choisi, format 9:16 par défaut).
    */
   const clipFor = useCallback(
     (m: Moment): Clip => {
       const action = momentAction(m, state.clips);
       if (action.kind !== "create") return state.clips.find((c) => c.id === action.clipId)!;
-      return clipFromMoment(m, aspect, cues, karaoke, speech, removeSilences, tightenSettings);
+      return clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings);
     },
-    [state.clips, aspect, cues, karaoke, speech, removeSilences, tightenSettings],
+    [state.clips, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings],
   );
 
   /**
@@ -61,7 +66,7 @@ export function useMomentClips() {
         if (options.select) select(action.clipId);
         return action.clipId;
       }
-      const clip = clipFromMoment(m, aspect, cues, karaoke, speech, removeSilences, tightenSettings);
+      const clip = clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings);
       if (options.composition) clip.composition = options.composition;
       // Silences et hésitations déjà calculés (page Résultats) : repris tels quels.
       if (options.tighten && clip.tighten) clip.tighten = { ...options.tighten, enabled: clip.tighten.enabled };
@@ -70,7 +75,7 @@ export function useMomentClips() {
       addClip(clip, { select: options.select });
       return clip.id;
     },
-    [state.clips, state.source, aspect, cues, karaoke, speech, removeSilences, tightenSettings, addClip, select],
+    [state.clips, state.source, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, addClip, select],
   );
 
   /**

@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usedMinutes } from "@/lib/offer";
+import { formatMinutes, usedMinutes } from "@/lib/offer";
 import { useAuth } from "@/state/auth";
 import { t, uiLocale } from "@/i18n";
 
-/** Crédits d'IA du mois : « 12 / 60 min », avec une jauge (le nom de l'offre est sous le profil). Rien sans compte. */
+/** Minutes d'IA du mois (« 12 min / 3 h 30 », avec une jauge) et vidéos analysées. Rien sans compte. */
 export default function CreditMeter({ onNavigate }: { onNavigate?: () => void }) {
   const { offer } = useAuth();
   if (!offer) return null;
@@ -23,12 +23,17 @@ export default function CreditMeter({ onNavigate }: { onNavigate?: () => void })
       <span className="flex items-baseline justify-between gap-2 text-[12px]">
         <span className="font-semibold text-fg">{t.credits.label}</span>
         <span className="tabular-nums text-muted">
-          {t.credits.usage(used, offer.monthlyMinutes)}
+          {t.credits.usage(formatMinutes(used), formatMinutes(offer.monthlyMinutes))}
         </span>
       </span>
       <span className="mt-2 block h-1 overflow-hidden rounded-full bg-raised">
         <span className={`block h-full rounded-full ${tone}`} style={{ width: `${Math.max(2, ratio * 100)}%` }} />
       </span>
+      {offer.analysesPerMonth > 0 && (
+        <span className="mt-1.5 block text-right text-[11px] tabular-nums text-subtle">
+          {t.credits.videos(Math.min(offer.analysesUsed, offer.analysesPerMonth), offer.analysesPerMonth)}
+        </span>
+      )}
     </Link>
   );
 }

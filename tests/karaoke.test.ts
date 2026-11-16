@@ -6,20 +6,18 @@ import { allowedSubtitles, karaokeAllowed, offerFromRow } from "../src/lib/offer
 const row = (plan: string, extra: Record<string, unknown> = {}) =>
   offerFromRow({ plan, plan_name: plan, monthly_minutes: 60, used_seconds: 0, max_video_minutes: 30, moments_per_analysis: 3, auto_framing: false, resets_at: "2026-12-01T00:00:00Z", ...extra });
 
-test("karaoké : Premium et développeur oui ; Gratuit, sans compte ou offre inconnue non", () => {
-  assert.equal(karaokeAllowed(row("free", { karaoke: false })), false, "Gratuit");
-  assert.equal(karaokeAllowed(row("premium", { karaoke: true })), true, "Premium");
-  // Compte développeur : la base renvoie les droits Premium (plan premium, karaoke vrai).
-  const dev = row("premium", { plan_name: "Premium (développeur)", karaoke: true, developer: true });
+test("karaoké : toutes les offres avec un compte ; sans compte ou offre inconnue non", () => {
+  for (const plan of ["free", "pro", "ultra"]) assert.equal(karaokeAllowed(row(plan, { karaoke: true })), true, plan);
+  // Base pas encore migrée (colonne absente) : valeur de l'offre connue (ouvert à tous).
+  assert.equal(karaokeAllowed(row("free")), true);
+  // Compte développeur : la base renvoie les droits Ultra.
+  const dev = row("ultra", { plan_name: "Ultra (développeur)", karaoke: true, developer: true });
   assert.equal(karaokeAllowed(dev), true, "développeur");
   assert.equal(dev.developer, true);
   assert.equal(karaokeAllowed(null), false, "sans compte");
   assert.equal(karaokeAllowed(undefined), false, "offre pas encore connue");
-  // Base pas encore migrée (colonne absente) : le karaoké suit l'offre Premium.
-  assert.equal(karaokeAllowed(row("premium")), true);
-  assert.equal(karaokeAllowed(row("free")), false);
-  // Toute offre autre que Premium (ex. une future offre « pro » sans karaoké).
-  assert.equal(karaokeAllowed(row("pro", { karaoke: false })), false);
+  // Une offre peut toujours le retirer depuis la base (colonne karaoke).
+  assert.equal(karaokeAllowed(row("free", { karaoke: false })), false);
 });
 
 test("karaoké verrouillé : devient classique (aperçu et export), le classique reste intact", () => {

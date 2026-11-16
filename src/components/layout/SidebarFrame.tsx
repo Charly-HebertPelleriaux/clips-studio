@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { iconButton } from "@/components/ui/button";
 import { IconMenu } from "@/components/ui/icons";
 import { PRODUCT } from "@/config/product";
@@ -9,6 +9,7 @@ import { usePresence } from "@/state/usePresence";
 import Sidebar from "./Sidebar";
 import { t } from "@/i18n";
 import { usePreferences } from "@/state/preferences";
+import { useDismiss } from "@/state/useShortcuts";
 
 const SIDEBAR_KEY = `${PRODUCT.fileSlug}:sidebar`;
 
@@ -21,7 +22,9 @@ const MenuContext = createContext<() => void>(() => {});
  * Cadre commun à toutes les pages qui ont la barre latérale (accueil et pages de travail) :
  * - ordinateur : barre à gauche, réductible, choix mémorisé dans le navigateur ;
  * - téléphone et tablette : tiroir ouvert par <MenuButton />, fermé par Échap,
- *   un toucher à côté ou un changement de page.
+ *   un toucher à côté ou un changement de page. Ouvert, il a la main sur le clavier : le focus
+ *   y entre, Échap ne ferme que lui (pas la fenêtre ouverte par-dessus), les raccourcis de la page
+ *   (Espace…) sont suspendus, et le focus revient sur le bouton menu à la fermeture.
  */
 export default function SidebarFrame({
   tone,
@@ -64,11 +67,20 @@ export default function SidebarFrame({
   };
 
   useEffect(() => setMobileOpen(false), [pathname]);
+  useDismiss(mobileOpen, () => setMobileOpen(false), { modal: true });
+
+  // Ouverture : le focus entre dans le tiroir. Fermeture : il revient là où il était (bouton menu).
+  const drawerRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!mobileOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMobileOpen(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    drawerRef.current?.querySelector<HTMLElement>("button:not([disabled]), a[href]")?.focus({ preventScroll: true });
+    return () => {
+      // Seulement si le focus est resté dans le tiroir (pas après un changement de page).
+      const active = document.activeElement;
+      const lost = !active || active === document.body || Boolean(drawerRef.current?.contains(active));
+      if (lost && before?.isConnected) before.focus({ preventScroll: true });
+    };
   }, [mobileOpen]);
 
   return (
@@ -95,6 +107,7 @@ export default function SidebarFrame({
               className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${drawer.leaving ? "animate-fade-out" : "animate-fade-in"}`}
             />
             <aside
+              ref={drawerRef}
               className={`absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r border-line bg-surface shadow-[var(--shadow-pop)] ${
                 drawer.leaving ? "animate-slide-out" : "animate-slide-in"
               }`}

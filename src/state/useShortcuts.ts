@@ -6,54 +6,41 @@
  *   useShortcuts({ playPause: togglePlay, exportClip: exportActive });
  *
  * Une action qui renvoie `false` n'a rien fait (ex. bouton désactivé) : la touche garde alors
- * son effet normal dans le navigateur.
+ * son effet normal dans le navigateur. L'arbitrage entre écrans, menus et fenêtres est fait par
+ * un seul écouteur (state/keyboard.ts).
+ *
+ *   useDismiss(open, close, { modal: true });
+ *
+ * Échap ferme la couche ouverte la plus récente, une seule à la fois (fenêtre, tiroir, panneau).
  */
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { allowedHere, detectMac, SHORTCUTS, type FocusKind, type ShortcutId } from "@/lib/shortcuts";
+import { detectMac } from "@/lib/shortcuts";
+import { addDismissLayer, addShortcuts, type ShortcutHandlers } from "./keyboard";
 
-type Handler = (e: KeyboardEvent) => void | boolean;
-export type ShortcutHandlers = Partial<Record<ShortcutId, Handler>>;
+export type { ShortcutHandlers } from "./keyboard";
 
-const CONTROL_ROLES = ["button", "radio", "slider", "tab", "menuitem", "option", "checkbox", "switch", "link"];
-
-function focusKind(target: EventTarget | null): FocusKind {
-  const el = target as HTMLElement | null;
-  if (!el || !el.tagName) return "page";
-  const tag = el.tagName;
-  if (el.isContentEditable || tag === "TEXTAREA" || tag === "SELECT") return "editable";
-  if (tag === "INPUT") {
-    const type = (el as HTMLInputElement).type;
-    // Cases à cocher, curseurs, boutons : des commandes, pas des champs de saisie.
-    return ["range", "checkbox", "radio", "button", "submit", "reset", "file", "color"].includes(type)
-      ? "control"
-      : "editable";
-  }
-  if (tag === "BUTTON" || tag === "A" || tag === "SUMMARY") return "control";
-  if (CONTROL_ROLES.includes(el.getAttribute("role") ?? "")) return "control";
-  return "page";
-}
-
-export function useShortcuts(handlers: ShortcutHandlers, enabled = true) {
+export function useShortcuts(handlers: ShortcutHandlers, enabled = true, priority = 0) {
   const ref = useRef(handlers);
   ref.current = handlers;
 
   useEffect(() => {
     if (!enabled) return;
-    const mac = detectMac();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing) return;
-      // Une fenêtre est ouverte (connexion) : elle a la main sur le clavier.
-      if (document.querySelector('[aria-modal="true"]')) return;
-      const focus = focusKind(e.target);
-      for (const [id, handler] of Object.entries(ref.current) as [ShortcutId, Handler | undefined][]) {
-        if (!handler || !SHORTCUTS[id].match(e, mac) || !allowedHere(id, focus, e)) continue;
-        if (handler(e) !== false) e.preventDefault();
-        return;
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [enabled]);
+    return addShortcuts(() => ref.current, priority);
+  }, [enabled, priority]);
+}
+
+/**
+ * Tant que `open` est vrai, Échap appelle `onDismiss` (si aucune couche plus récente n'est
+ * ouverte). `modal` : les raccourcis des écrans sont suspendus pendant ce temps.
+ */
+export function useDismiss(open: boolean, onDismiss: () => void, { modal = false }: { modal?: boolean } = {}) {
+  const ref = useRef(onDismiss);
+  ref.current = onDismiss;
+
+  useEffect(() => {
+    if (!open) return;
+    return addDismissLayer(() => ref.current(), modal);
+  }, [open, modal]);
 }
 
 const noSubscribe = () => () => {};

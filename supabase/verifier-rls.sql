@@ -57,11 +57,11 @@ begin
   insert into resultat values (6, 'Projets visibles par leur propriétaire', 'plus de 0', n::text);
   -- « refusé » : erreur de droits, ou aucune ligne modifiée (règle RLS).
   begin
-    update public.profiles set plan = 'premium' where id = proprietaire;
+    update public.profiles set plan = 'ultra' where id = proprietaire;
     get diagnostics n = row_count;
     raise exception 'annuler:%', n;
   exception when others then
-    insert into resultat values (7, 'Se passer soi-même en Premium', 'refusé',
+    insert into resultat values (7, 'Se passer soi-même en Ultra', 'refusé',
       case when sqlerrm like 'annuler:%' and sqlerrm <> 'annuler:0' then 'ACCEPTÉ' else 'refusé' end);
   end;
   begin
@@ -86,6 +86,28 @@ begin
   exception when others then
     insert into resultat values (11, 'Modifier les offres depuis le site', 'refusé',
       case when sqlerrm like 'annuler:%' and sqlerrm <> 'annuler:0' then 'ACCEPTÉ' else 'refusé' end);
+  end;
+  -- Offres Gratuit / Pro / Ultra (15 nov.) : réserver ou effacer sa consommation depuis le site.
+  begin
+    perform public.regler_consommation(0, proprietaire, null);
+    raise exception 'annuler:1';
+  exception when others then
+    insert into resultat values (12, 'Effacer sa consommation d''IA depuis le site', 'refusé',
+      case when sqlerrm = 'annuler:1' then 'ACCEPTÉ' else 'refusé' end);
+  end;
+  begin
+    perform public.reserver_transcription(proprietaire, 1);
+    raise exception 'annuler:1';
+  exception when others then
+    insert into resultat values (13, 'Appeler soi-même la réservation de minutes', 'refusé',
+      case when sqlerrm = 'annuler:1' then 'ACCEPTÉ' else 'refusé' end);
+  end;
+  begin
+    perform public.offre_de(inconnu);
+    raise exception 'annuler:1';
+  exception when others then
+    insert into resultat values (14, 'Lire l''offre d''un autre compte', 'refusé',
+      case when sqlerrm = 'annuler:1' then 'ACCEPTÉ' else 'refusé' end);
   end;
   execute 'reset role';
 

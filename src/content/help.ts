@@ -249,7 +249,7 @@ const fr: HelpContent = {
           blocks: [
             {
               list: [
-                "Style **Classique**, **Karaoké** (le mot prononcé s'allume, offre Premium) ou **Aucun**.",
+                "Style **Classique**, **Karaoké** (le mot prononcé s'allume, dans la couleur de votre choix : **Couleur du mot prononcé**), **Viral** (les mots apparaissent un à un, en couleur selon leur sens — rouge pour le négatif, vert pour le positif, jaune pour les chiffres et les mots forts — avec un émoji au-dessus des mots importants) ou **Aucun**. Karaoké et Viral : toutes les offres.",
                 "**Modifier le texte** déroule la liste des sous-titres du clip : corrigez un mot, l'aperçu suit. Un sous-titre vide est masqué. **Rétablir l'original** reprend la transcription.",
                 "Pour les déplacer, mettez la lecture en pause pendant qu'un sous-titre est affiché, puis glissez-le.",
               ],
@@ -296,7 +296,7 @@ const fr: HelpContent = {
               list: [
                 "**Rien**, si la vidéo a déjà assez de pixels pour ce cadrage.",
                 "**Netteté HD** : agrandissement soigné et netteté adaptative, instantané, pour tous les comptes.",
-                "**Super-résolution IA** (Premium) : les détails sont reconstruits par une IA, puis mêlés à l'image d'origine pour rester fidèles. Le traitement prend du temps (estimé avant l'export) et se fait sur la carte graphique de votre ordinateur : la vidéo n'est envoyée nulle part.",
+                "**Super-résolution IA** (offres Pro et Ultra) : les détails sont reconstruits par une IA, puis mêlés à l'image d'origine pour rester fidèles. Le traitement prend du temps (estimé avant l'export) et se fait sur la carte graphique de votre ordinateur : la vidéo n'est envoyée nulle part.",
               ],
             },
             {
@@ -325,27 +325,34 @@ const fr: HelpContent = {
     },
     {
       id: "offres",
-      title: "Compte, offres et crédits",
-      intro: "L'offre Gratuite donne accès à tout l'essentiel ; Premium arrivera bientôt.",
+      title: "Compte, offres et minutes d'IA",
+      intro: "Trois offres : Gratuit, Pro et Ultra. Toutes exportent en 1080p, sans filigrane.",
       articles: [
         {
           id: "credits",
           title: "Les minutes d'IA",
           blocks: [
             {
-              p: "Chaque minute de son transcrite par l'IA consomme une minute de crédit. Les crédits reviennent le 1er de chaque mois. Votre consommation est affichée en bas de la barre latérale et dans **Paramètres › Compte**.",
+              p: "Chaque minute de vidéo transcrite par l'IA consomme une minute d'IA, et chaque vidéo analysée compte dans les vidéos du mois. Les deux compteurs reviennent à zéro le 1er de chaque mois. Votre consommation est affichée en bas de la barre latérale et dans **Paramètres › Compte**.",
             },
             {
-              p: "Le nombre de minutes, la durée maximale d'une vidéo et le nombre de moments proposés dépendent de l'offre : voir la page **Offres**.",
+              p: "Rouvrir une vidéo déjà analysée ne coûte rien : la transcription et les moments forts sont gardés dans ce navigateur. Le montage et l'export se font sur votre ordinateur et ne consomment rien.",
             },
           ],
         },
         {
           id: "premium",
-          title: "Premium",
+          title: "Gratuit, Pro et Ultra",
           blocks: [
             {
-              p: "Premium ajoutera le cadrage automatique sur les visages, les sous-titres karaoké, plus de moments par analyse et plus de minutes d'IA. Il n'est pas encore en vente : **Mettre à niveau le forfait**, dans le menu du profil, mène à la page des offres.",
+              list: [
+                "**Gratuit** : 3 h 30 d'IA et 15 vidéos par mois, vidéos jusqu'à 20 min, jusqu'à 3 clips par vidéo, sous-titres animés, montage intelligent, netteté HD.",
+                "**Pro** (12 €/mois) : 10 h d'IA et 60 vidéos par mois, vidéos jusqu'à 3 h, jusqu'à 10 clips par vidéo, amélioration de la qualité par IA.",
+                "**Ultra** (29 €/mois) : 40 h d'IA et 120 vidéos par mois, vidéos jusqu'à 3 h 30, transcription haute précision et analyse approfondie des moments forts (modèles d'IA plus puissants).",
+              ],
+            },
+            {
+              p: "Pro et Ultra ne sont pas encore en vente : **Mettre à niveau le forfait**, dans le menu du profil, mène à la page des offres.",
             },
           ],
         },
@@ -374,7 +381,7 @@ const fr: HelpContent = {
                 "**Langue** de l'interface : automatique (celle du navigateur), français ou anglais. Aussi accessible directement depuis le menu du profil.",
                 "**Apparence** : sombre, claire ou celle du système.",
                 "**Réduire les animations**.",
-                "**Montage** : retirer d'emblée les silences et hésitations (et avec quelle intensité), sous-titres karaoké par défaut (Premium), notification de fin d'export.",
+                "**Montage** : retirer d'emblée les silences et hésitations (et avec quelle intensité), style des sous-titres par défaut (Classique, Karaoké ou Viral), notification de fin d'export.",
                 "**Données de ce navigateur** : effacer les transcriptions et analyses gardées ici.",
               ],
             },
@@ -398,8 +405,8 @@ const fr: HelpContent = {
       a: "Le navigateur n'a plus accès au fichier (déplacé, renommé, ou autorisation retirée). Sélectionnez le même fichier : le montage est retrouvé tel quel.",
     },
     {
-      q: "Mes crédits d'IA sont épuisés",
-      a: "Ils reviennent le 1er du mois. En attendant, les vidéos déjà analysées restent disponibles, et vous pouvez toujours monter et exporter leurs clips.",
+      q: "Mes minutes d'IA (ou mes vidéos du mois) sont épuisées",
+      a: "Elles reviennent le 1er du mois. En attendant, les vidéos déjà analysées restent disponibles, et vous pouvez toujours monter et exporter leurs clips.",
     },
     {
       q: "Aucun clip n'est proposé",
@@ -625,7 +632,7 @@ const en: HelpContent = {
           blocks: [
             {
               list: [
-                "Style: **Classic**, **Karaoke** (the spoken word lights up, Premium plan) or **None**.",
+                "Style: **Classic**, **Karaoke** (the spoken word lights up, in the color of your choice: **Spoken word color**), **Viral** (words pop in one by one, colored by meaning — red for negative, green for positive, yellow for numbers and strong words — with an emoji above key words) or **None**. Karaoke and Viral: every plan.",
                 "**Edit text** opens the list of the clip's captions: fix a word and the preview follows. An empty caption is hidden. **Restore original** brings back the transcript.",
                 "To move them, pause while a caption is showing, then drag it.",
               ],
@@ -672,7 +679,7 @@ const en: HelpContent = {
               list: [
                 "**Nothing**, if the video already has enough pixels for this framing.",
                 "**HD sharpening**: careful upscaling and adaptive sharpening, instant, for every account.",
-                "**AI super-resolution** (Premium): details are rebuilt by an AI, then blended with the original image to stay faithful. It takes time (estimated before export) and runs on your computer's graphics card: the video is never uploaded.",
+                "**AI super-resolution** (Pro and Ultra plans): details are rebuilt by an AI, then blended with the original image to stay faithful. It takes time (estimated before export) and runs on your computer's graphics card: the video is never uploaded.",
               ],
             },
             {
@@ -701,27 +708,34 @@ const en: HelpContent = {
     },
     {
       id: "offres",
-      title: "Account, plans and credits",
-      intro: "The Free plan covers all the essentials; Premium is coming soon.",
+      title: "Account, plans and AI minutes",
+      intro: "Three plans: Free, Pro and Ultra. All export in 1080p, watermark-free.",
       articles: [
         {
           id: "credits",
           title: "AI minutes",
           blocks: [
             {
-              p: "Each minute of sound transcribed by the AI uses one minute of credit. Credits come back on the 1st of every month. Your usage is shown at the bottom of the sidebar and in **Settings › Account**.",
+              p: "Each minute of video transcribed by the AI uses one AI minute, and each analysed video counts towards the month's videos. Both counters reset on the 1st of every month. Your usage is shown at the bottom of the sidebar and in **Settings › Account**.",
             },
             {
-              p: "The number of minutes, the maximum video length and the number of suggested moments depend on your plan: see the **Plans** page.",
+              p: "Reopening a video that was already analysed is free: the transcript and highlights are kept in this browser. Editing and export run on your computer and use nothing.",
             },
           ],
         },
         {
           id: "premium",
-          title: "Premium",
+          title: "Free, Pro and Ultra",
           blocks: [
             {
-              p: "Premium will add automatic face framing, karaoke captions, more moments per analysis and more AI minutes. It isn't on sale yet: **Upgrade plan**, in the profile menu, leads to the plans page.",
+              list: [
+                "**Free**: 3 h 30 of AI and 15 videos per month, videos up to 20 min, up to 3 clips per video, animated captions, smart editing, HD sharpening.",
+                "**Pro** (€12/month): 10 h of AI and 60 videos per month, videos up to 3 h, up to 10 clips per video, AI quality enhancement.",
+                "**Ultra** (€29/month): 40 h of AI and 120 videos per month, videos up to 3 h 30, high-accuracy transcription and in-depth highlight analysis (more powerful AI models).",
+              ],
+            },
+            {
+              p: "Pro and Ultra aren't on sale yet: **Upgrade plan**, in the profile menu, leads to the plans page.",
             },
           ],
         },
@@ -750,7 +764,7 @@ const en: HelpContent = {
                 "Interface **language**: automatic (your browser's), French or English. Also available straight from the profile menu.",
                 "**Appearance**: dark, light or your system's.",
                 "**Reduce motion**.",
-                "**Editing**: remove silences and filler words right away (and how strongly), karaoke captions by default (Premium), export notification.",
+                "**Editing**: remove silences and filler words right away (and how strongly), default caption style (Classic, Karaoke or Viral), export notification.",
                 "**Data in this browser**: clear the transcripts and analyses kept here.",
               ],
             },
@@ -774,7 +788,7 @@ const en: HelpContent = {
       a: "The browser no longer has access to the file (moved, renamed, or permission removed). Select the same file: your edit comes back exactly as it was.",
     },
     {
-      q: "My AI credits are used up",
+      q: "My AI minutes (or this month's videos) are used up",
       a: "They come back on the 1st of the month. Meanwhile, videos already analyzed stay available, and you can still edit and export their clips.",
     },
     {

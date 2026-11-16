@@ -26,6 +26,8 @@ interface Props {
   onPlayingChange: (playing: boolean) => void;
   /** Accroche ou sous-titres déplacés à la souris (centre du bloc, fractions de l'image exportée). */
   onPlace: (target: OverlayTarget, place: Place) => void;
+  /** Clic sur l'image (hors accroche et sous-titres) : lecture / pause. */
+  onTogglePlay?: () => void;
 }
 
 /**
@@ -43,11 +45,14 @@ export default function PreviewStage({
   videoRef,
   onPlayingChange,
   onPlace,
+  onTogglePlay,
 }: Props) {
   const aspect = clip.aspect;
   const [preview, setPreview] = useState<PlacePreview | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number; start: Position } | null>(null);
+  const drag = useRef<{ x: number; y: number; start: Position; moved: boolean } | null>(null);
+  /** Le dernier geste a déplacé le cadre : son clic ne lance pas la lecture. */
+  const dragged = useRef(false);
 
   const crop = cropFractions(
     info.width,
@@ -65,6 +70,13 @@ export default function PreviewStage({
       style={{
         aspectRatio: `${info.width} / ${info.height}`,
         width: `min(100%, calc(62vh * ${info.width / info.height}))`,
+      }}
+      onClick={() => {
+        if (dragged.current) {
+          dragged.current = false;
+          return;
+        }
+        onTogglePlay?.();
       }}
     >
       <video
@@ -92,7 +104,8 @@ export default function PreviewStage({
         onPointerDown={(e) => {
           if (!movable) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = { x: e.clientX, y: e.clientY, start: position };
+          drag.current = { x: e.clientX, y: e.clientY, start: position, moved: false };
+          dragged.current = false;
         }}
         onPointerMove={(e) => {
           const d = drag.current;
@@ -101,6 +114,10 @@ export default function PreviewStage({
           const rect = stage.getBoundingClientRect();
           const dx = (e.clientX - d.x) / rect.width;
           const dy = (e.clientY - d.y) / rect.height;
+          if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) {
+            d.moved = true;
+            dragged.current = true;
+          }
           onPositionChange({
             x: freeX > 0.001 ? clamp(d.start.x + dx / freeX, 0, 1) : d.start.x,
             y: freeY > 0.001 ? clamp(d.start.y + dy / freeY, 0, 1) : d.start.y,

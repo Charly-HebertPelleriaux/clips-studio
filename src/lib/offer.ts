@@ -1,74 +1,179 @@
 import { t } from "../i18n";
 /**
- * Offre du compte (Gratuit ou Premium) et crédits d'IA du mois.
- * 1 crédit = 1 minute de son transcrite ; remis à zéro le 1er du mois.
- * Les chiffres viennent de la table « plans » de Supabase (fonction mon_offre).
+ * Offres (Gratuit, Pro, Ultra) et consommation du mois.
+ * 1 minute d'IA = 1 minute de vidéo transcrite ; minutes et vidéos analysées remises à zéro le 1er.
+ *
+ * Les chiffres viennent de la table « plans » de Supabase (fonction mon_offre). Le SERVEUR les
+ * applique (réservation des minutes et des analyses, choix des modèles, modèle d'amélioration IA
+ * servi selon l'offre) : ici, on ne fait qu'afficher et éviter de lancer une demande vouée au refus.
  */
+
+export type PlanId = "free" | "pro" | "ultra";
+export const PLAN_ORDER: readonly PlanId[] = ["free", "pro", "ultra"];
+
+/** Une offre telle que la page Offres la présente (table « plans »). */
+export interface PlanInfo {
+  id: string;
+  name: string;
+  priceMonthCents: number;
+  priceYearCents: number;
+  monthlyMinutes: number;
+  maxVideoMinutes: number;
+  /** Plafond de clips proposés pour une vidéo. */
+  momentsPerAnalysis: number;
+  /** Vidéos analysées par mois. */
+  analysesPerMonth: number;
+  /** Sous-titres animés (karaoké, viral). */
+  karaoke: boolean;
+  /** Amélioration de la qualité par IA (super-résolution). */
+  aiEnhance: boolean;
+  /** Transcription haute précision (Whisper Large v3). */
+  hqTranscription: boolean;
+  /** Analyse approfondie (modèle Gemini plus puissant, avec réflexion). */
+  deepAnalysis: boolean;
+}
+
+/**
+ * Offres connues à la mise en ligne (migration 20261115120000) : la page Offres s'affiche tout de
+ * suite, puis les chiffres de la base les remplacent (identiques en temps normal).
+ */
+export const KNOWN_PLANS: readonly PlanInfo[] = [
+  {
+    id: "free", name: "Gratuit", priceMonthCents: 0, priceYearCents: 0, monthlyMinutes: 210, maxVideoMinutes: 20,
+    momentsPerAnalysis: 3, analysesPerMonth: 15, karaoke: true, aiEnhance: false, hqTranscription: false, deepAnalysis: false,
+  },
+  {
+    id: "pro", name: "Pro", priceMonthCents: 1200, priceYearCents: 12000, monthlyMinutes: 600, maxVideoMinutes: 180,
+    momentsPerAnalysis: 10, analysesPerMonth: 60, karaoke: true, aiEnhance: true, hqTranscription: false, deepAnalysis: false,
+  },
+  {
+    id: "ultra", name: "Ultra", priceMonthCents: 2900, priceYearCents: 29000, monthlyMinutes: 2400, maxVideoMinutes: 210,
+    momentsPerAnalysis: 10, analysesPerMonth: 120, karaoke: true, aiEnhance: true, hqTranscription: true, deepAnalysis: true,
+  },
+];
+
+const known = (id: string) => KNOWN_PLANS.find((p) => p.id === id);
+const num = (v: unknown, fallback: number) => (v === undefined || v === null || !Number.isFinite(Number(v)) ? fallback : Number(v));
+const bool = (v: unknown, fallback: boolean) => (v === undefined || v === null ? fallback : Boolean(v));
+
+/** Ligne de la table « plans » → offre affichée (colonnes absentes : valeurs connues). */
+export function planFromRow(row: Record<string, unknown>): PlanInfo {
+  const id = String(row.id);
+  const k = known(id);
+  return {
+    id,
+    name: String(row.name ?? k?.name ?? id),
+    priceMonthCents: num(row.price_month_cents, k?.priceMonthCents ?? 0),
+    priceYearCents: num(row.price_year_cents, k?.priceYearCents ?? 0),
+    monthlyMinutes: num(row.monthly_minutes, k?.monthlyMinutes ?? 0),
+    maxVideoMinutes: num(row.max_video_minutes, k?.maxVideoMinutes ?? 0),
+    momentsPerAnalysis: num(row.moments_per_analysis, k?.momentsPerAnalysis ?? 1),
+    analysesPerMonth: num(row.analyses_per_month, k?.analysesPerMonth ?? 0),
+    karaoke: bool(row.karaoke, k?.karaoke ?? true),
+    aiEnhance: bool(row.ai_enhance, k?.aiEnhance ?? false),
+    hqTranscription: bool(row.hq_transcription, k?.hqTranscription ?? false),
+    deepAnalysis: bool(row.deep_analysis, k?.deepAnalysis ?? false),
+  };
+}
+
+/** Offre effective du compte connecté et consommation du mois. */
 export interface Offer {
-  plan: "free" | "premium" | string;
+  plan: PlanId | string;
   planName: string;
   monthlyMinutes: number;
   usedSeconds: number;
   maxVideoMinutes: number;
   momentsPerAnalysis: number;
+  analysesPerMonth: number;
+  analysesUsed: number;
+  /** Ancienne fonction (cadrage automatique), remplacée par le montage intelligent : plus proposée. */
   autoFraming: boolean;
   resetsAt: number;
-  /** Sous-titres karaoké inclus (offre Premium). */
+  /** Sous-titres animés : karaoké et viraux (toutes les offres). */
   karaoke: boolean;
-  /** Compte développeur : droits Premium pour les tests, posés dans Supabase (voir supabase/acces-developpeur.sql). */
+  aiEnhance: boolean;
+  hqTranscription: boolean;
+  deepAnalysis: boolean;
+  /** Compte développeur : droits de l'offre Ultra pour les tests (voir supabase/acces-developpeur.sql). */
   developer: boolean;
 }
 
 export function offerFromRow(row: Record<string, unknown>): Offer {
+  const plan = String(row.plan);
+  const k = known(plan);
   return {
-    plan: String(row.plan),
-    planName: String(row.plan_name ?? row.plan),
-    monthlyMinutes: Number(row.monthly_minutes),
-    usedSeconds: Number(row.used_seconds),
-    maxVideoMinutes: Number(row.max_video_minutes),
-    momentsPerAnalysis: Number(row.moments_per_analysis),
+    plan,
+    planName: String(row.plan_name ?? plan),
+    monthlyMinutes: num(row.monthly_minutes, k?.monthlyMinutes ?? 0),
+    usedSeconds: num(row.used_seconds, 0),
+    maxVideoMinutes: num(row.max_video_minutes, k?.maxVideoMinutes ?? 0),
+    momentsPerAnalysis: num(row.moments_per_analysis, k?.momentsPerAnalysis ?? 1),
+    analysesPerMonth: num(row.analyses_per_month, k?.analysesPerMonth ?? 0),
+    analysesUsed: num(row.analyses_used, 0),
     autoFraming: Boolean(row.auto_framing),
     resetsAt: Date.parse(String(row.resets_at)),
-    // Base pas encore mise à jour (colonne absente) : le karaoké suit l'offre Premium.
-    karaoke: row.karaoke === undefined || row.karaoke === null ? String(row.plan) === "premium" : Boolean(row.karaoke),
+    // Base pas encore migrée (colonne absente) : valeurs de l'offre connue.
+    karaoke: bool(row.karaoke, k?.karaoke ?? true),
+    aiEnhance: bool(row.ai_enhance, k?.aiEnhance ?? false),
+    hqTranscription: bool(row.hq_transcription, k?.hqTranscription ?? false),
+    deepAnalysis: bool(row.deep_analysis, k?.deepAnalysis ?? false),
     developer: Boolean(row.developer),
   };
 }
 
+/** Rang de l'offre (Gratuit 0, Pro 1, Ultra 2 ; inconnue : 0). */
+export const planRank = (plan: string | undefined) => Math.max(0, PLAN_ORDER.indexOf(plan as PlanId));
+/** Offre la plus complète : plus rien à proposer au-dessus. */
+export const isTopPlan = (o: Offer | null | undefined) => Boolean(o && planRank(o.plan) >= PLAN_ORDER.length - 1);
+
 /**
- * Sous-titres karaoké permis ? Offre Premium (ou compte développeur) uniquement.
- * Sans compte ou offre pas encore connue : non (affichage et export en style classique).
+ * Sous-titres animés (karaoké et viraux) permis ? Toutes les offres (calculés sur l'ordinateur,
+ * sans coût serveur). Sans compte ou offre pas encore connue : non (style classique).
  */
 export const karaokeAllowed = (o: Offer | null | undefined): boolean => Boolean(o?.karaoke);
 
 /**
- * Amélioration de la qualité par IA permise ? Offre Premium (ou compte développeur).
- * L'amélioration rapide (netteté HD), elle, est ouverte à tous les comptes. Proposition du 15/11 :
- * à confirmer par le porteur (un seul endroit à changer).
+ * Amélioration de la qualité par IA permise ? Offres Pro et Ultra (ou compte développeur).
+ * La netteté HD, elle, est ouverte à tous les comptes. Le serveur ne fournit le modèle IA qu'à ces
+ * offres (dossier « modeles » de Supabase Storage) : ce test sert à l'affichage.
  */
-export const aiEnhanceAllowed = (o: Offer | null | undefined): boolean => Boolean(o && (o.plan === "premium" || o.developer));
+export const aiEnhanceAllowed = (o: Offer | null | undefined): boolean => Boolean(o?.aiEnhance);
 
-/** Style de sous-titres réellement utilisé : le karaoké devient classique hors Premium. */
-export function allowedSubtitles<T extends { style: "classic" | "karaoke" }>(subtitles: T | undefined, karaoke: boolean): T | undefined {
-  if (!subtitles || karaoke || subtitles.style !== "karaoke") return subtitles;
+/** Style de sous-titres réellement utilisé : karaoké et viral deviennent classiques sans droit. */
+export function allowedSubtitles<T extends { style: "classic" | "karaoke" | "viral" }>(subtitles: T | undefined, animated: boolean): T | undefined {
+  if (!subtitles || animated || subtitles.style === "classic") return subtitles;
   return { ...subtitles, style: "classic" };
 }
 
-/** Message affiché quand le karaoké est verrouillé. */
+/** Message affiché quand le karaoké est verrouillé (sans compte). */
 export const karaokeLockedMessage = () => t.limits.karaokeLocked;
 
 /**
- * Refus lié à l'offre (crédits du mois épuisés, vidéo trop longue pour l'offre) :
+ * Refus lié à l'offre (minutes du mois épuisées, vidéos du mois analysées, vidéo trop longue) :
  * l'écran affiche alors le message avec un lien vers la page des offres.
  */
 export class OfferLimitError extends Error {}
 
 /** Codes renvoyés par les fonctions serveur quand l'offre bloque la demande. */
-export const OFFER_LIMIT_CODES = new Set(["credits", "video-too-long"]);
+export const OFFER_LIMIT_CODES = new Set(["credits", "video-too-long", "analyses"]);
+
+/** Tolérance du serveur sur les minutes (chevauchement de 2 s entre tranches de son, arrondis). */
+export const CREDIT_TOLERANCE_SECONDS = 60;
 
 /** Minutes d'IA consommées ce mois-ci, arrondies à la minute supérieure. */
 export const usedMinutes = (o: Offer) => Math.ceil(o.usedSeconds / 60);
 export const remainingSeconds = (o: Offer) => Math.max(0, o.monthlyMinutes * 60 - o.usedSeconds);
+export const remainingAnalyses = (o: Offer) => Math.max(0, o.analysesPerMonth - o.analysesUsed);
+
+/** « 3 h 30 », « 10 h », « 45 min ». */
+export function formatMinutes(minutes: number): string {
+  if (minutes < 60) return t.offers.minutes(minutes);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? t.offers.hoursMinutes(h, m) : t.offers.hours(h);
+}
+
+const planLabel = (o: Offer) => t.offers.planName(o.plan, o.planName);
 
 /**
  * Peut-on transcrire cette vidéo ? Renvoie null si oui, sinon le message à afficher.
@@ -76,15 +181,23 @@ export const remainingSeconds = (o: Offer) => Math.max(0, o.monthlyMinutes * 60 
  */
 export function transcriptionBlocker(o: Offer, videoSeconds: number): string | null {
   if (videoSeconds > o.maxVideoMinutes * 60 + 1) {
-    return t.limits.tooLong(t.offers.planName(o.plan, o.planName), o.maxVideoMinutes);
+    return t.limits.tooLong(formatMinutes(o.maxVideoMinutes), planLabel(o));
   }
   const left = remainingSeconds(o);
-  if (videoSeconds > left + 30) {
+  // Comme le serveur (reserver_transcription) : rien sans minutes restantes, puis 60 s de tolérance.
+  if (left <= 0 || videoSeconds > left + CREDIT_TOLERANCE_SECONDS) {
     const need = Math.ceil(videoSeconds / 60);
     const have = Math.floor(left / 60);
-    return have <= 0
-      ? t.limits.noCredits(o.monthlyMinutes, t.offers.planName(o.plan, o.planName))
-      : t.limits.notEnough(have, need);
+    return have <= 0 ? t.limits.noCredits(formatMinutes(o.monthlyMinutes), planLabel(o)) : t.limits.notEnough(have, need);
   }
+  return null;
+}
+
+/**
+ * Peut-on lancer une analyse (détection des moments forts) ? Vérifié AVANT la transcription :
+ * sinon des minutes d'IA seraient dépensées pour une analyse refusée ensuite.
+ */
+export function analysisBlocker(o: Offer): string | null {
+  if (o.analysesPerMonth > 0 && remainingAnalyses(o) <= 0) return t.limits.noAnalyses(o.analysesPerMonth, planLabel(o));
   return null;
 }

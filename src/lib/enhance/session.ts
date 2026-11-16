@@ -27,11 +27,23 @@ export async function hasGpu(): Promise<boolean> {
   return Boolean(await gpuDevice());
 }
 
-/** Moteur pour un plan ; l'IA charge ses poids (4,9 Mo, une fois). null : pas de carte graphique. */
+/**
+ * Moteur pour un plan ; l'IA charge ses poids (4,9 Mo, une fois, servis seulement aux offres Pro
+ * et Ultra). Modèle indisponible : netteté HD à la place (le moteur renvoyé dit ce qu'il fait).
+ * null : pas de carte graphique.
+ */
 export async function createEnhancer(plan: EnhancePlan): Promise<Enhancer | null> {
   const d = await gpuDevice();
   if (!d || plan.method === "none") return null;
-  const weights = plan.method === "ai" ? await loadWeights(plan.denoise) : null;
+  let weights = null;
+  if (plan.method === "ai") {
+    try {
+      weights = await loadWeights(plan.denoise);
+    } catch (e) {
+      console.warn("Amélioration IA indisponible : netteté HD.", e);
+      plan = { ...plan, method: "classic" };
+    }
+  }
   const e = new Enhancer(d.device, plan, weights, { half: d.half });
   await e.checkOutput();
   return e;

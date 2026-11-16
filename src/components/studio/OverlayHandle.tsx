@@ -142,19 +142,6 @@ export default function OverlayHandle({
     onPreview(null);
   };
 
-  // Échap annule le déplacement en cours.
-  useEffect(() => {
-    if (!live) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && drag.current) {
-        e.preventDefault();
-        end(false);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
-
   const css = (b: Box) => ({ left: b.x * scale, top: b.y * scale, width: b.w * scale, height: b.h * scale });
   const pct = (v: number) => `${(v * 100).toFixed(1).replace(".", ",")} %`;
 
@@ -195,7 +182,15 @@ export default function OverlayHandle({
             if (drag.current?.id === e.pointerId) end(true);
           }}
           onPointerCancel={() => end(false)}
+          // Un clic (ou la fin d'un déplacement) sur l'accroche ne lance pas la lecture de l'aperçu.
+          onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
+            // Échap pendant un déplacement : il est annulé (le bloc a le focus depuis le clic).
+            if (e.key === "Escape" && drag.current) {
+              e.preventDefault();
+              end(false);
+              return;
+            }
             const step = e.shiftKey ? 10 : 1;
             const delta = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
             if (!delta || !box) return;

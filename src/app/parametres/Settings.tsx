@@ -17,9 +17,10 @@ import { button } from "@/components/ui/button";
 import { IconCheck, IconMonitor, IconMoon, IconSun } from "@/components/ui/icons";
 import Segmented from "@/components/ui/Segmented";
 import Switch from "@/components/ui/Switch";
+import { onRadioGroupKeyDown, radioTabIndex } from "@/components/ui/radio-group";
 import { browserLanguage, t, UI_LANGUAGES, uiLocale } from "@/i18n";
 import { notificationsSupported } from "@/lib/notify";
-import { karaokeAllowed, usedMinutes } from "@/lib/offer";
+import { formatMinutes, isTopPlan, karaokeAllowed, PLAN_ORDER, planRank, usedMinutes } from "@/lib/offer";
 import type { LanguagePreference, ThemePreference } from "@/lib/preferences";
 import { clearValues } from "@/lib/storage/transcripts";
 import { useAuth } from "@/state/auth";
@@ -134,6 +135,9 @@ export default function Settings() {
 }
 
 /** Une ligne de réglage : nom et explication à gauche, commande à droite (dessous sur téléphone). */
+/** Délai avant qu'un bouton de confirmation réponde (évite la confirmation par un double clic). */
+const CONFIRM_ARM_MS = 400;
+
 function Row({
   label,
   hint,
@@ -204,8 +208,8 @@ function GeneralPanel() {
       </Row>
 
       <Row label={t.settings.general.appearance} id="appearance-title" stack>
-        <div role="radiogroup" aria-labelledby="appearance-title" className="grid max-w-md grid-cols-3 gap-3">
-          {themes.map((o) => {
+        <div role="radiogroup" aria-labelledby="appearance-title" onKeyDown={onRadioGroupKeyDown} className="grid max-w-md grid-cols-3 gap-3">
+          {themes.map((o, i) => {
             const selected = preferences.theme === o.value;
             return (
               <button
@@ -213,6 +217,7 @@ function GeneralPanel() {
                 type="button"
                 role="radio"
                 aria-checked={selected}
+                tabIndex={radioTabIndex(selected, i, themes.some((x) => x.value === preferences.theme))}
                 onClick={() => setPreference("theme", o.value)}
                 className={`group rounded-xl border p-1.5 text-left transition-colors ${
                   selected ? "border-accent" : "border-line hover:border-line-strong"
@@ -315,30 +320,25 @@ function EditingPanel() {
         </Row>
       )}
       <Row
-        label={t.settings.editing.karaoke}
+        label={t.settings.editing.subtitles}
         hint={
           <>
-            {t.settings.editing.karaokeHint}
+            {t.settings.editing.subtitlesHint}
             {!karaokeOk && (
-              <span className="mt-1 flex flex-wrap items-center gap-x-2 text-subtle">
-                <span className="rounded-full border border-accent/40 px-1.5 py-px text-[10.5px] font-semibold uppercase tracking-wide text-accent">
-                  Premium
-                </span>
-                {t.settings.editing.karaokeLocked}
-                <Link href="/offres" className="font-medium text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
-                  {t.common.seeOffers}
-                </Link>
-              </span>
+              <span className="mt-1 block text-subtle">{t.settings.editing.karaokeLocked}</span>
             )}
           </>
         }
       >
-        <Switch
-          label={t.settings.editing.karaoke}
-          checked={karaokeOk && preferences.karaoke}
-          disabled={!karaokeOk}
-          onChange={(on) => setPreference("karaoke", on)}
-        />
+        <div className="w-full sm:w-72">
+          <Segmented
+            label={t.settings.editing.subtitles}
+            options={(["classic", "karaoke", "viral"] as const).map((v) => ({ value: v, label: t.subtitles[v] }))}
+            value={karaokeOk ? preferences.subtitleStyle : "classic"}
+            disabled={!karaokeOk}
+            onChange={(v) => setPreference("subtitleStyle", v)}
+          />
+        </div>
       </Row>
       <Row
         label={t.settings.editing.notify}
@@ -365,8 +365,18 @@ function AccountPanel() {
   const { status, user, offer, available, requireAccount, signOut } = useAuth();
   const { busy } = useProject();
   const [clearing, setClearing] = useState<"idle" | "confirm" | "done" | "failed">("idle");
+  /**
+   * « Confirmer » apparaît à la place exacte d'« Effacer » : un double clic effaçait sans
+   * confirmation. Il ne répond qu'après un court instant (audit du 15/11/2026).
+   */
+  const confirmShownAt = useRef(0);
+  const askClear = () => {
+    confirmShownAt.current = performance.now();
+    setClearing("confirm");
+  };
 
   const clear = async () => {
+    if (performance.now() - confirmShownAt.current < CONFIRM_ARM_MS) return;
     setClearing((await clearValues()) ? "done" : "failed");
   };
 
@@ -387,8 +397,16 @@ function AccountPanel() {
       }
     >
       {clearing === "confirm" ? (
-        <div className="flex gap-2">
-          <button type="button" onClick={() => setClearing("idle")} className={button("ghost", "sm")}>
+        // Focus sur « Annuler » (Entrée n'efface pas par mégarde) ; Échap annule.
+        <div
+          className="flex gap-2"
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            setClearing("idle");
+          }}
+        >
+          <button type="button" autoFocus onClick={() => setClearing("idle")} className={button("ghost", "sm")}>
             {t.common.cancel}
           </button>
           <button type="button" onClick={() => void clear()} className={button("secondary", "sm", "text-danger")}>
@@ -396,7 +414,7 @@ function AccountPanel() {
           </button>
         </div>
       ) : (
-        <button type="button" onClick={() => setClearing("confirm")} className={button("secondary", "sm")}>
+        <button type="button" onClick={askClear} className={button("secondary", "sm")}>
           {t.settings.account.clear}
         </button>
       )}
@@ -428,6 +446,8 @@ function AccountPanel() {
   }
 
   const used = offer ? Math.min(usedMinutes(offer), offer.monthlyMinutes) : 0;
+  /** Offre suivante, proposée par le bouton de mise à niveau. */
+  const nextPlan = PLAN_ORDER[Math.min(PLAN_ORDER.length - 1, planRank(offer?.plan) + 1)];
   const ratio = offer && offer.monthlyMinutes > 0 ? used / offer.monthlyMinutes : 0;
   const tone = ratio >= 1 ? "bg-danger" : ratio >= 0.8 ? "bg-warning" : "bg-accent";
   const reset = offer ? new Date(offer.resetsAt).toLocaleDateString(uiLocale(), { day: "numeric", month: "long" }) : "";
@@ -449,21 +469,24 @@ function AccountPanel() {
           <div className="rounded-xl border border-line p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="font-display text-lg font-bold tracking-tight">{t.offers.planName(offer.plan, offer.planName)}</span>
-              {offer.plan === "premium" ? (
-                <span className="text-[13px] text-muted">{t.offers.alreadyPremium}</span>
+              {isTopPlan(offer) ? (
+                <span className="text-[13px] text-muted">{t.offers.topPlan}</span>
               ) : (
                 <Link href="/offres" className={button("primary", "sm")}>
-                  {t.settings.account.upgrade}
+                  {t.offers.upgradeTo(t.offers.planName(nextPlan, nextPlan))}
                 </Link>
               )}
             </div>
             <p className="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-1 text-[13px]">
-              <span className="text-fg">{t.settings.account.usage(used, offer.monthlyMinutes)}</span>
+              <span className="text-fg">{t.settings.account.usage(formatMinutes(used), formatMinutes(offer.monthlyMinutes))}</span>
               <span className="text-subtle">{t.settings.account.resets(reset)}</span>
             </p>
             <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-raised">
               <span className={`block h-full rounded-full ${tone}`} style={{ width: `${Math.max(2, ratio * 100)}%` }} />
             </span>
+            <p className="mt-2 text-[13px] text-muted">
+              {t.settings.account.videos(Math.min(offer.analysesUsed, offer.analysesPerMonth), offer.analysesPerMonth)}
+            </p>
           </div>
         ) : (
           <span className="block h-[104px] rounded-xl border border-line" aria-hidden="true" />

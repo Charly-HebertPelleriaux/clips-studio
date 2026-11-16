@@ -59,6 +59,17 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
   );
   const { status: account, available: accountsAvailable, requireAccount } = useAuth();
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  /** Annule la suppression d'un projet ; au clavier, le focus revient sur sa ligne. */
+  const cancelRemove = (id: string, byKeyboard: boolean) => {
+    setConfirmId(null);
+    if (!byKeyboard) return;
+    // (la barre existe en double : ordinateur et tiroir du téléphone ; on prend celle qui est visible)
+    requestAnimationFrame(() =>
+      Array.from(document.querySelectorAll<HTMLElement>(`[data-project="${CSS.escape(id)}"]`))
+        .find((el) => el.offsetParent !== null)
+        ?.focus({ preventScroll: true }),
+    );
+  };
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => setNow(new Date()), [history]);
   const groups = useMemo(() => (now ? groupByRecency(history, now) : []), [history, now]);
@@ -260,6 +271,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                     <li key={p.id} className="group relative">
                       <button
                         type="button"
+                        data-project={p.id}
                         onClick={() => openProject(p)}
                         onKeyDown={onItemKey("project", p.id)}
                         title={name !== p.name ? t.sidebar.fileTitle(p.name) : undefined}
@@ -296,7 +308,16 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                         </button>
                       )}
                       {asking && (
-                        <div className="absolute inset-y-0 right-0 flex items-center gap-1 rounded-lg bg-surface pl-2 pr-1 animate-fade-in">
+                        // Confirmation : le focus va sur « Annuler » (Entrée ne supprime pas par
+                        // mégarde) ; Échap annule et rend le focus au projet.
+                        <div
+                          className="absolute inset-y-0 right-0 flex items-center gap-1 rounded-lg bg-surface pl-2 pr-1 animate-fade-in"
+                          onKeyDown={(e) => {
+                            if (e.key !== "Escape") return;
+                            e.preventDefault();
+                            cancelRemove(p.id, true);
+                          }}
+                        >
                           <button
                             type="button"
                             onClick={() => {
@@ -309,7 +330,8 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                           </button>
                           <button
                             type="button"
-                            onClick={() => setConfirmId(null)}
+                            autoFocus
+                            onClick={(e) => cancelRemove(p.id, e.detail === 0)}
                             className="h-7 rounded-md px-2 text-xs text-muted hover:text-fg"
                           >
                             {t.common.cancel}

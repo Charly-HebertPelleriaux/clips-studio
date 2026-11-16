@@ -227,8 +227,9 @@ function reducer(state: ProjectState, action: Action): ProjectState {
       };
     }
     case "withoutKaraoke": {
-      const fix = (c: Clip): Clip => (c.subtitles?.style === "karaoke" ? { ...c, subtitles: allowedSubtitles(c.subtitles, false) } : c);
-      if (!state.clips.some((c) => c.subtitles?.style === "karaoke")) return state;
+      const animated = (c: Clip) => Boolean(c.subtitles && c.subtitles.style !== "classic");
+      const fix = (c: Clip): Clip => (animated(c) ? { ...c, subtitles: allowedSubtitles(c.subtitles, false) } : c);
+      if (!state.clips.some(animated)) return state;
       return { ...state, clips: state.clips.map(fix) };
     }
     case "setComposition":
@@ -593,6 +594,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       requireAccount(t.journey.signInToExport);
       return null;
     }
+    // Un seul export à la fois (audit du 15/11/2026) : un double clic, ou Ctrl+Entrée juste après
+    // un clic, arrivaient avant que les boutons ne se désactivent et lançaient deux exports du
+    // même clip (le second ne pouvait plus être annulé).
+    if (controllers.current.has(id)) return stateRef.current.exports[id] ?? null;
+    if (controllers.current.size > 0) return null;
 
     const controller = new AbortController();
     controllers.current.set(id, controller);
@@ -634,7 +640,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           console.error(e);
         }
       }
-      // Karaoké réservé à Premium : vérifié aussi à l'export (offre relue si besoin).
+      // Karaoké et viral : avec un compte ; vérifié aussi à l'export (offre relue si besoin).
       const currentOffer = offerRef.current ?? (await refreshOffer());
       clip = { ...clip, subtitles: allowedSubtitles(clip.subtitles, karaokeAllowed(currentOffer)) };
       // Même clip, mêmes réglages, déjà exporté pendant la visite : on réutilise le fichier.
@@ -710,7 +716,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     return result;
   }, [requireAccount, refreshOffer]);
 
-  // Offre connue et sans karaoké : les sous-titres karaoké passent en classique (aperçu = export).
+  // Offre connue et sans sous-titres animés : karaoké et viral passent en classique (aperçu = export).
   const karaokeOk = karaokeAllowed(offer);
   useEffect(() => {
     if (user && offer && !karaokeOk) dispatch({ type: "withoutKaraoke" });

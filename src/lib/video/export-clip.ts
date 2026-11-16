@@ -202,7 +202,8 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
     signal?.addEventListener("abort", abort, { once: true });
     conversion.onProgress = (p) => onProgress?.(p);
 
-    const enhancedWith = enhancer ? options.enhance!.method : "none";
+    // Ce que le moteur a réellement fait (netteté HD si le modèle d'IA n'a pas pu être chargé).
+    const enhancedWith = enhancer ? enhancer.plan.method : "none";
     try {
       await conversion.execute();
     } catch (error) {

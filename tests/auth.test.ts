@@ -33,5 +33,6 @@ test("offre : crédits et durée maximale vérifiés avant de lancer la transcri
   assert.match(transcriptionBlocker(free, 31 * 60) ?? "", /trop longue.*30 min/);
   assert.equal(transcriptionBlocker(free, 29 * 60), null); // 35 min restantes
   assert.match(transcriptionBlocker({ ...free, usedSeconds: 3000 }, 20 * 60) ?? "", /reste 10 min.*demande 20/);
-  assert.match(transcriptionBlocker({ ...free, usedSeconds: 3600 }, 60) ?? "", /épuisés/);
+  assert.match(transcriptionBlocker({ ...free, usedSeconds: 3600 }, 60) ?? "", /épuisées/);
+  assert.match(transcriptionBlocker({ ...free, usedSeconds: 3600 }, 10) ?? "", /épuisées/, "plus rien : refusé même pour 10 s");
 });

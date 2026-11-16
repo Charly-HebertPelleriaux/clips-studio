@@ -5,7 +5,7 @@
  */
 import { PRODUCT } from "@/config/product";
 import { isUiLanguage, type UiLanguage } from "@/i18n";
-import type { TightenMode } from "@/lib/edit-plan";
+import { KARAOKE_DEFAULT_COLOR, validHexColor, type SubtitleStyle, type TightenMode } from "@/lib/edit-plan";
 
 export type LanguagePreference = "auto" | UiLanguage;
 export type ThemePreference = "dark" | "light" | "system";
@@ -19,8 +19,13 @@ export interface Preferences {
   removeSilences: boolean;
   /** Nouveaux clips : intensité du nettoyage (léger, équilibré, intensif). */
   tightenMode: TightenMode;
-  /** Nouveaux clips : sous-titres karaoké (offre Premium) plutôt que classiques. */
-  karaoke: boolean;
+  /**
+   * Nouveaux clips : style des sous-titres. Karaoké et viral : avec un compte (sinon classiques).
+   * (Remplace l'ancien réglage « karaoke » oui/non, relu une fois.)
+   */
+  subtitleStyle: SubtitleStyle;
+  /** Nouveaux clips : couleur du mot prononcé en karaoké (dernière couleur choisie dans le studio). */
+  karaokeColor: string;
   /** Notification du navigateur quand un export se termine, onglet en arrière-plan. */
   notifyExport: boolean;
 }
@@ -31,7 +36,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   motion: "system",
   removeSilences: true,
   tightenMode: "balanced",
-  karaoke: true,
+  subtitleStyle: "karaoke",
+  karaokeColor: KARAOKE_DEFAULT_COLOR,
   notifyExport: false,
 };
 
@@ -42,14 +48,20 @@ export function readPreferences(): Preferences {
   try {
     const raw = localStorage.getItem(PREFERENCES_KEY);
     if (!raw) return { ...DEFAULT_PREFERENCES };
-    const s = JSON.parse(raw) as Partial<Preferences>;
+    const s = JSON.parse(raw) as Partial<Preferences> & { karaoke?: unknown };
     return {
       language: s.language === "auto" || isUiLanguage(s.language) ? s.language : DEFAULT_PREFERENCES.language,
       theme: s.theme === "dark" || s.theme === "light" || s.theme === "system" ? s.theme : DEFAULT_PREFERENCES.theme,
       motion: s.motion === "reduce" ? "reduce" : "system",
       removeSilences: typeof s.removeSilences === "boolean" ? s.removeSilences : DEFAULT_PREFERENCES.removeSilences,
       tightenMode: s.tightenMode === "light" || s.tightenMode === "strong" || s.tightenMode === "balanced" ? s.tightenMode : DEFAULT_PREFERENCES.tightenMode,
-      karaoke: typeof s.karaoke === "boolean" ? s.karaoke : DEFAULT_PREFERENCES.karaoke,
+      subtitleStyle:
+        s.subtitleStyle === "classic" || s.subtitleStyle === "karaoke" || s.subtitleStyle === "viral"
+          ? s.subtitleStyle
+          : s.karaoke === false
+            ? "classic"
+            : DEFAULT_PREFERENCES.subtitleStyle,
+      karaokeColor: validHexColor(s.karaokeColor) ?? DEFAULT_PREFERENCES.karaokeColor,
       notifyExport: typeof s.notifyExport === "boolean" ? s.notifyExport : DEFAULT_PREFERENCES.notifyExport,
     };
   } catch {

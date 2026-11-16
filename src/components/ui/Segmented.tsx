@@ -1,8 +1,11 @@
 "use client";
 
+import { onRadioGroupKeyDown, radioTabIndex } from "./radio-group";
+
 /**
  * Choix entre quelques options côte à côte (format, qualité…).
- * Accessible au clavier et aux lecteurs d'écran (groupe de boutons radio).
+ * Accessible au clavier et aux lecteurs d'écran (groupe de boutons radio : flèches pour changer
+ * d'option, un seul arrêt de Tab).
  */
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -27,14 +30,16 @@ export default function Segmented<T extends string>({
   columns?: number;
 }) {
   const compact = options.every((o) => !o.hint);
+  const anySelected = options.some((o) => o.value === value);
   return (
     <div
       role="radiogroup"
       aria-label={label}
+      onKeyDown={onRadioGroupKeyDown}
       className={`grid ${compact ? "gap-1 rounded-full border border-line bg-raised/50 p-1" : "gap-2"}`}
       style={{ gridTemplateColumns: `repeat(${columns ?? options.length}, minmax(0, 1fr))` }}
     >
-      {options.map((o) => {
+      {options.map((o, i) => {
         const selected = o.value === value;
         const shape = compact
           ? `h-7 rounded-full text-[13px] font-semibold ${
@@ -51,6 +56,7 @@ export default function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={selected}
+            tabIndex={radioTabIndex(selected, i, anySelected)}
             disabled={disabled}
             onClick={() => onChange(o.value)}
             className={`text-center transition-colors disabled:opacity-50 ${shape}`}

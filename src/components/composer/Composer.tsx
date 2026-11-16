@@ -159,10 +159,15 @@ export default function Composer() {
       if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
     };
     const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.key === "Escape") {
+        // Géré ici : Échap ne ferme que ce menu (pas le tiroir ni une autre couche).
+        e.preventDefault();
         setMenuOpen(false);
         plusButton.current?.focus();
       }
+      // Tab sort du menu : il se ferme (comme le menu du profil), au lieu de rester ouvert derrière.
+      if (e.key === "Tab") setMenuOpen(false);
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         const list = items(document.activeElement);
@@ -207,11 +212,22 @@ export default function Composer() {
     }
   };
 
-  const removeFile = (file: File) => {
+  const fileList = useRef<HTMLUListElement>(null);
+  const removeFile = (file: File, byKeyboard = false) => {
+    const index = filesRef.current.indexOf(file);
     const next = filesRef.current.filter((f) => f !== file);
     filesRef.current = next;
     setFiles(next);
     if (next.length === 0) setNotice(null);
+    // Au clavier, le bouton activé disparaît : le focus passe au « × » suivant (ou au précédent),
+    // sinon au bouton principal, au lieu de retomber sur la page. (À la souris, on ne déplace
+    // rien : Espace ou Entrée ne doivent pas lancer une action que l'on n'a pas visée.)
+    if (!byKeyboard) return;
+    requestAnimationFrame(() => {
+      const buttons = fileList.current?.querySelectorAll<HTMLButtonElement>("button[data-remove]") ?? [];
+      const target = buttons[Math.min(index, buttons.length - 1)] ?? mainButton.current;
+      target?.focus({ preventScroll: true });
+    });
   };
 
   // ---------- Drives (Google Drive, Dropbox, MEGA) ----------
@@ -687,7 +703,12 @@ export default function Composer() {
             spellCheck={false}
             value={link}
             onChange={(e) => setLink(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && closeLink()}
+            onKeyDown={(e) => {
+              // Échap ferme le champ du lien (et seulement lui).
+              if (e.key !== "Escape") return;
+              e.preventDefault();
+              closeLink();
+            }}
             disabled={cloud !== null}
             aria-label={tx.megaLabel}
             placeholder={tx.megaPlaceholder}
@@ -709,7 +730,7 @@ export default function Composer() {
       )}
 
       {hasFiles && (
-        <ul aria-label={tx.added} className="mt-3 flex max-h-48 w-full flex-wrap justify-center gap-2 overflow-y-auto">
+        <ul ref={fileList} aria-label={tx.added} className="mt-3 flex max-h-48 w-full flex-wrap justify-center gap-2 overflow-y-auto">
           {files.map((f) => (
             <li
               key={`${f.name}|${f.size}|${f.lastModified}`}
@@ -728,7 +749,9 @@ export default function Composer() {
                 type="button"
                 aria-label={tx.remove(f.name)}
                 title={tx.remove(f.name)}
-                onClick={() => removeFile(f)}
+                data-remove=""
+                // detail = 0 : clic produit par le clavier (Entrée ou Espace).
+                onClick={(e) => removeFile(f, e.detail === 0)}
                 disabled={running}
                 className={iconButton("sm", "rounded-full")}
               >

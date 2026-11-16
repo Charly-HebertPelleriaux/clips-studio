@@ -49,6 +49,8 @@ import { useMomentClips } from "@/state/useMomentClips";
 import { useProject, type ExportState } from "@/state/project";
 import { useTranscript } from "@/state/transcript";
 import { usePresence } from "@/state/usePresence";
+import { useDismiss, useShortcuts } from "@/state/useShortcuts";
+import { claimPlayback, currentPreview, registerPreview } from "@/lib/playback";
 
 /** Montage automatique d'un clip détecté. */
 type MontageState = { status: "running" } | { status: "done"; composition: Composition; plans: number } | { status: "error" };
@@ -196,6 +198,11 @@ export default function ResultsBoard() {
     if (exporting.current || queue.length === 0) return;
     const id = queue[0];
     if (!state.clips.some((c) => c.id === id)) return; // extrait tout juste créé : au prochain rendu
+    // Déjà exporté entre-temps (double demande) : pas de second téléchargement.
+    if (state.exports[id]?.status === "done") {
+      setQueue((q) => q.slice(1));
+      return;
+    }
     exporting.current = true;
     void exportOne(id)
       .then((r) => {
@@ -206,7 +213,7 @@ export default function ResultsBoard() {
       .finally(() => {
         exporting.current = false;
       });
-  }, [queue, state.clips, exportOne]);
+  }, [queue, state.clips, state.exports, exportOne]);
 
   /**
    * Prépare l'extrait du moment (avec son montage automatique) et le met dans la file ;
@@ -225,19 +232,28 @@ export default function ResultsBoard() {
     if (!id) return;
     const ex = state.exports[id];
     if (ex?.status === "done") return download(ex.url, ex.fileName);
-    if (ex?.status === "running" || queue.includes(id)) return;
-    setQueue((q) => [...q, id]);
+    if (ex?.status === "running") return;
+    // File lue à jour (un double clic arrivait avec une file périmée : clip exporté deux fois).
+    setQueue((q) => (q.includes(id) ? q : [...q, id]));
   };
 
+  /** « Tout exporter » en cours de préparation : un second clic est ignoré. */
+  const preparingAll = useRef(false);
   const exportAll = async () => {
-    const ids: string[] = [];
-    for (const m of moments) {
-      const id = await prepare(m);
-      if (!id || ids.includes(id)) continue;
-      ids.push(id);
+    if (preparingAll.current) return;
+    preparingAll.current = true;
+    try {
+      const ids: string[] = [];
+      for (const m of moments) {
+        const id = await prepare(m);
+        if (!id || ids.includes(id)) continue;
+        ids.push(id);
+      }
+      const todo = ids.filter((id) => state.exports[id]?.status !== "done");
+      if (todo.length) setQueue((q) => [...q, ...todo.filter((id) => !q.includes(id))]);
+    } finally {
+      preparingAll.current = false;
     }
-    const todo = ids.filter((id) => state.exports[id]?.status !== "done" && !queue.includes(id));
-    if (todo.length) setQueue((q) => [...q, ...todo]);
   };
 
   // ---------- Actions (sans compte : connexion d'abord, puis l'action continue) ----------
@@ -268,6 +284,18 @@ export default function ResultsBoard() {
     // run lit l'état courant ; on ne relance qu'à la connexion.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, account]);
+
+  // Espace : lecture / pause de l'aperçu courant (celui qui joue, le dernier lancé, sinon le premier).
+  useShortcuts(
+    {
+      playPause: () => {
+        const p = currentPreview();
+        if (!p) return false;
+        p.toggle();
+      },
+    },
+    moments.length > 0,
+  );
 
   if (!source) {
     return (
@@ -520,6 +548,19 @@ function ClipCard({
   /** « Pourquoi cette note ? » ouvert par-dessus l'aperçu (la page reste sans défilement). */
   const [why, setWhy] = useState(false);
   const whyPanel = usePresence(why);
+  const whyButton = useRef<HTMLButtonElement>(null);
+  const whyClose = useRef<HTMLButtonElement>(null);
+  /** Ferme « Pourquoi cette note ? » ; le focus revient sur le lien qui l'a ouvert. */
+  const closeWhy = useCallback(() => {
+    setWhy(false);
+    whyButton.current?.focus({ preventScroll: true });
+  }, []);
+  // Échap ferme le panneau (le plus récent d'abord, s'il y en a plusieurs).
+  useDismiss(why, closeWhy);
+  // Ouverture : le focus va sur « Fermer » (le panneau recouvre l'aperçu).
+  useEffect(() => {
+    if (why) whyClose.current?.focus({ preventScroll: true });
+  }, [why]);
   const { state: transcriptState } = useTranscript();
   const transcript = transcriptState.status === "done" ? transcriptState.transcript : null;
   const [family, setFamily] = useState<string | null>(null);
@@ -616,13 +657,25 @@ function ClipCard({
   const toggle = () => {
     const v = videoRef.current;
     if (!v) return;
+    const c = clipRef.current;
     if (v.paused) {
-      if (v.currentTime < clip.start || v.currentTime >= clip.end - 0.1) v.currentTime = outputToSource(clip, 0);
-      v.play().catch(console.error);
+      if (v.currentTime < c.start || v.currentTime >= c.end - 0.1) v.currentTime = outputToSource(c, 0);
+      // Pause demandée avant le début effectif de la lecture : pas une erreur.
+      v.play().catch((e: unknown) => {
+        if ((e as { name?: string } | null)?.name !== "AbortError") console.error(e);
+      });
     } else {
       v.pause();
     }
   };
+  const toggleRef = useRef(toggle);
+  toggleRef.current = toggle;
+  // Inscrit l'aperçu : un seul joue à la fois, et Espace le commande (page Résultats).
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    return registerPreview({ media: v, toggle: () => toggleRef.current() });
+  }, []);
 
   const running = ex?.status === "running";
 
@@ -640,7 +693,10 @@ function ClipCard({
             src={url}
             preload="auto"
             playsInline
-            onPlay={() => setPlaying(true)}
+            onPlay={(e) => {
+              claimPlayback(e.currentTarget);
+              setPlaying(true);
+            }}
             onPause={() => setPlaying(false)}
             className="absolute inset-0 h-full w-full object-cover opacity-0"
             aria-hidden="true"
@@ -692,7 +748,7 @@ function ClipCard({
               <p className="font-display text-sm font-bold text-fg">
                 {t.results.whyTitle(m.score)}
               </p>
-              <button type="button" onClick={() => setWhy(false)} className={button("ghost", "sm")}>
+              <button ref={whyClose} type="button" onClick={closeWhy} className={button("ghost", "sm")}>
                 {t.common.close}
               </button>
             </div>
@@ -717,8 +773,9 @@ function ClipCard({
           {clip.composition && t.results.autoShots(clip.composition.segments.length)}
           {" · "}
           <button
+            ref={whyButton}
             type="button"
-            onClick={() => setWhy((w) => !w)}
+            onClick={() => (why ? closeWhy() : setWhy(true))}
             aria-expanded={why}
             className="font-semibold text-fg underline-offset-4 hover:underline"
           >

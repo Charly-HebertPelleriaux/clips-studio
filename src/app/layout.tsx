@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, TikTok_Sans } from "next/font/google";
 import { PRODUCT } from "@/config/product";
+import GlobalInteractions from "@/components/layout/GlobalInteractions";
 import LanguageBoundary from "@/components/layout/LanguageBoundary";
 import { AuthProvider } from "@/state/auth";
 import { PREFERENCES_BOOT_SCRIPT } from "@/lib/preferences";
@@ -50,6 +51,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: PREFERENCES_BOOT_SCRIPT }} />
       </head>
       <body className="font-sans">
+        {/* Clavier et glisser-déposer : règles communes à toutes les pages. */}
+        <GlobalInteractions />
         {/* Préférences (langue, thème), compte, puis projet en cours : ils restent en mémoire quand
             on change de page ou de langue. */}
         <PreferencesProvider>

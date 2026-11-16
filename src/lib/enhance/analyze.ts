@@ -202,7 +202,7 @@ export function combineFrames(frames: { noise: number; blockiness: number; blur:
 
 export interface DecideOptions {
   choice: EnhanceChoice;
-  /** Offre : IA permise (Premium ou développeur). */
+  /** Offre : IA permise (Pro, Ultra ou développeur). */
   aiAllowed: boolean;
   /** Carte graphique utilisable (WebGPU). */
   gpu: boolean;

@@ -30,6 +30,7 @@ export default function CompositionStage({
   videoRef,
   onPlayingChange,
   onPlace,
+  onTogglePlay,
 }: {
   url: string;
   info: VideoInfo;
@@ -39,6 +40,8 @@ export default function CompositionStage({
   onPlayingChange: (playing: boolean) => void;
   /** Accroche ou sous-titres déplacés à la souris (centre du bloc, fractions de l'image). */
   onPlace: (target: OverlayTarget, place: Place) => void;
+  /** Clic sur l'image (hors accroche et sous-titres) : lecture / pause. */
+  onTogglePlay?: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [preview, setPreview] = useState<PlacePreview | null>(null);
@@ -81,6 +84,7 @@ export default function CompositionStage({
     <div
       className="relative mx-auto overflow-hidden rounded-2xl bg-black ring-1 ring-line"
       style={{ aspectRatio: "9 / 16", width: "min(100%, calc(62vh * 9 / 16))" }}
+      onClick={() => onTogglePlay?.()}
     >
       <video
         ref={videoRef}

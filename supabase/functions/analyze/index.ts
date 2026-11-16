@@ -13,6 +13,14 @@
  *
  * Seul le texte transcrit est envoyé (jamais la vidéo ni le son).
  * La clé Gemini reste ici, dans les secrets Supabase (GEMINI_API_KEY).
+ *
+ * Offres (décidé ici, jamais par l'application) :
+ *   - Gratuit et Pro : analyse standard (GEMINI_MODEL, Gemini 3.5 Flash-Lite par défaut) ;
+ *   - Ultra : analyse approfondie (GEMINI_DEEP_MODEL, Gemini 3.5 Flash par défaut, avec un niveau
+ *     de réflexion GEMINI_DEEP_THINKING, « low » par défaut). Si ce modèle est saturé, l'analyse
+ *     standard prend le relais (la réponse l'indique : champ mode).
+ * Chaque analyse est RÉSERVÉE avant l'appel (plafond de vidéos du mois et garde-fou sur 24 h,
+ * sous verrou dans la base), puis rendue si Gemini échoue.
  * Le modèle se change sans toucher au code avec le secret GEMINI_MODEL. Si ce modèle est saturé
  * (quota atteint, surcharge, panne), un modèle de secours moins cher est essayé une fois
  * (secret GEMINI_FALLBACK_MODEL ; « none » pour s'en passer) : les quotas gratuits de Google
@@ -20,18 +28,28 @@
  * secret GEMINI_THINKING (minimal, low, medium, high) ; sans lui, celui du modèle s'applique
  * (« minimal » pour Gemini 3.5 Flash-Lite : le plus rapide et le moins cher).
  */
-import { connectedUser, DAILY_ANALYSES, offerOf, planLabel, recordUsage, usedToday, type Offer } from "../_shared/account.ts";
+import { connectedUser, DAILY_ANALYSES, LimitReached, offerOf, planLabel, reserveAnalysis, settleUsage, type Offer } from "../_shared/account.ts";
 import { bodyTooLarge, corsHeaders, json, precheck, tooManyForUser } from "../_shared/http.ts";
 
 const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
 const FALLBACK_SETTING = Deno.env.get("GEMINI_FALLBACK_MODEL") ?? "gemini-3.1-flash-lite";
 const FALLBACK_MODEL = FALLBACK_SETTING && FALLBACK_SETTING !== "none" && FALLBACK_SETTING !== MODEL ? FALLBACK_SETTING : null;
 const THINKING_SETTING = Deno.env.get("GEMINI_THINKING") ?? "";
-const THINKING = ["minimal", "low", "medium", "high"].includes(THINKING_SETTING) ? THINKING_SETTING : null;
+const THINKING_LEVELS = ["minimal", "low", "medium", "high"];
+const THINKING = THINKING_LEVELS.includes(THINKING_SETTING) ? THINKING_SETTING : null;
+/** Analyse approfondie (offre Ultra) : modèle plus puissant, avec un peu de réflexion. */
+const DEEP_MODEL = Deno.env.get("GEMINI_DEEP_MODEL") ?? "gemini-3.5-flash";
+const DEEP_THINKING_SETTING = Deno.env.get("GEMINI_DEEP_THINKING") ?? "low";
+const DEEP_THINKING = THINKING_LEVELS.includes(DEEP_THINKING_SETTING) ? DEEP_THINKING_SETTING : null;
 /** Réponses qui justifient d'essayer le modèle de secours (quota, surcharge, panne passagère). */
 const RETRY_WITH_FALLBACK = new Set([429, 500, 502, 503, 504]);
 const MAX_LINES = 8000;
 const MAX_CHARS = 600_000;
+/**
+ * Texte transcrit accepté par minute de vidéo (débit de parole très rapide : ≈ 250 mots/min) :
+ * une transcription sans rapport avec la durée annoncée est refusée (coût de l'IA borné).
+ */
+const CHARS_PER_MINUTE = 2_500;
 /** Corps JSON accepté (transcription de MAX_CHARS caractères + horodatage et candidats). */
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 /** Durée d'un passage demandé : bornée (elle est recopiée dans les consignes envoyées à l'IA). */
@@ -275,20 +293,12 @@ Deno.serve(async (req) => {
   const userId = await connectedUser(req);
   if (!userId) return json({ error: "Connectez-vous pour utiliser l'analyse.", code: "auth" }, 401, headers);
   if (tooManyForUser(userId, PER_MINUTE)) return json({ error: tooMany }, 429, headers);
-  let used: number;
   let offer: Offer;
   try {
-    [used, offer] = await Promise.all([usedToday(userId, "analyze"), offerOf(userId)]);
+    offer = await offerOf(userId);
   } catch (e) {
     console.error(e);
     return json({ error: "Le service de comptes ne répond pas. Réessayez dans un instant." }, 503, headers);
-  }
-  if (used >= DAILY_ANALYSES) {
-    return json(
-      { error: `Limite atteinte : ${DAILY_ANALYSES} analyses sur les dernières 24 h. Réessayez plus tard.`, code: "daily-limit" },
-      429,
-      headers,
-    );
   }
 
   const key = Deno.env.get("GEMINI_API_KEY");
@@ -304,7 +314,7 @@ Deno.serve(async (req) => {
   if (body.duration > offer.maxVideoMinutes * 60 + 1) {
     return json(
       {
-        error: `Vidéo trop longue pour l'offre ${planLabel(offer.plan)} : ${offer.maxVideoMinutes} min au maximum pour l'IA.`,
+        error: `Vidéo trop longue pour l'offre ${planLabel(offer.plan)} : ${formatMinutes(offer.maxVideoMinutes)} au maximum pour l'IA.`,
         code: "video-too-long",
       },
       403,
@@ -315,72 +325,112 @@ Deno.serve(async (req) => {
   // par l'offre. L'IA en propose moins s'il n'y a pas assez de bons passages.
   body.count = Math.max(1, Math.min(body.count, offer.momentsPerAnalysis));
   const transcript = body.lines.map((l) => `[${l.t.toFixed(1)}] ${l.text}`).join("\n");
-  if (transcript.length > MAX_CHARS) return json({ error: "Transcription trop longue." }, 413, headers);
+  if (transcript.length > Math.min(MAX_CHARS, 5_000 + (body.duration / 60) * CHARS_PER_MINUTE)) {
+    return json({ error: "Transcription trop longue pour la durée de la vidéo." }, 413, headers);
+  }
   const candidatesText = body.candidates?.length
     ? `Passages présélectionnés par mesure (indices) :\n${body.candidates
         .map((c) => `[${c.id}] ${c.start.toFixed(1)}–${c.end.toFixed(1)} s · ${c.signals}`)
         .join("\n")}\n\n`
     : "";
 
-  const request = JSON.stringify({
-    systemInstruction: { parts: [{ text: instructions(body) }] },
-    contents: [
-      {
-        role: "user",
-        parts: [{ text: `Durée totale : ${body.duration.toFixed(1)} s.\n\n${candidatesText}Transcription :\n${transcript}` }],
-      },
-    ],
-    // Jusqu'à 10 passages détaillés : réponse longue, à ne pas tronquer (JSON illisible sinon).
-    generationConfig: {
-      responseMimeType: "application/json",
-      responseSchema: SCHEMA,
-      maxOutputTokens: 32768,
-      ...(THINKING ? { thinkingConfig: { thinkingLevel: THINKING } } : {}),
+  // Analyse réservée maintenant (plafond du mois et garde-fou sur 24 h), rendue si Gemini échoue.
+  let reservation: number;
+  try {
+    reservation = await reserveAnalysis(userId);
+  } catch (e) {
+    if (e instanceof LimitReached && e.code === "analyses") {
+      return json(
+        {
+          error: `Vous avez analysé ${offer.analysesPerMonth} vidéos ce mois-ci, le maximum de l'offre ${planLabel(offer.plan)}. Le compteur revient à zéro le 1er du mois.`,
+          code: "analyses",
+        },
+        402,
+        headers,
+      );
+    }
+    if (e instanceof LimitReached) {
+      return json(
+        { error: `Limite atteinte : ${DAILY_ANALYSES} analyses sur les dernières 24 h. Réessayez plus tard.`, code: "daily-limit" },
+        429,
+        headers,
+      );
+    }
+    console.error(e);
+    return json({ error: "Le service de comptes ne répond pas. Réessayez dans un instant." }, 503, headers);
+  }
+  const refund = async (response: Response) => {
+    await settleUsage(reservation, userId, null);
+    return response;
+  };
+
+  const contents = [
+    {
+      role: "user",
+      parts: [{ text: `Durée totale : ${body.duration.toFixed(1)} s.\n\n${candidatesText}Transcription :\n${transcript}` }],
     },
-  });
-  const ask = async (model: string): Promise<Response | null> => {
+  ];
+  const request = (thinking: string | null) =>
+    JSON.stringify({
+      systemInstruction: { parts: [{ text: instructions(body) }] },
+      contents,
+      // Jusqu'à 10 passages détaillés : réponse longue, à ne pas tronquer (JSON illisible sinon).
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: SCHEMA,
+        maxOutputTokens: 32768,
+        ...(thinking ? { thinkingConfig: { thinkingLevel: thinking } } : {}),
+      },
+    });
+  const ask = async (model: string, thinking: string | null): Promise<Response | null> => {
     try {
       return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: request,
+        body: request(thinking),
       });
     } catch {
       return null;
     }
   };
 
-  let model = MODEL;
-  let res = await ask(model);
-  if (FALLBACK_MODEL && (!res || RETRY_WITH_FALLBACK.has(res.status))) {
-    // Modèle principal saturé ou injoignable : un essai avec le modèle de secours. S'il échoue
-    // aussi, c'est la réponse du modèle principal qui est rapportée.
-    if (res) console.warn("Gemini", model, res.status, "→ modèle de secours", FALLBACK_MODEL);
-    const second = await ask(FALLBACK_MODEL);
+  // Analyse approfondie (Ultra) : modèle puissant, puis l'analyse standard en secours.
+  // Analyse standard : modèle standard, puis le modèle de secours.
+  const deep = offer.deepAnalysis && DEEP_MODEL !== MODEL;
+  const chain: { model: string; thinking: string | null }[] = deep
+    ? [{ model: DEEP_MODEL, thinking: DEEP_THINKING }, { model: MODEL, thinking: THINKING }]
+    : [{ model: MODEL, thinking: THINKING }, ...(FALLBACK_MODEL ? [{ model: FALLBACK_MODEL, thinking: THINKING }] : [])];
+
+  let model = chain[0].model;
+  let res = await ask(model, chain[0].thinking);
+  if (chain[1] && (!res || RETRY_WITH_FALLBACK.has(res.status))) {
+    // Modèle principal saturé ou injoignable : un essai avec le suivant. S'il échoue aussi,
+    // c'est la réponse du modèle principal qui est rapportée.
+    if (res) console.warn("Gemini", model, res.status, "→", chain[1].model);
+    const second = await ask(chain[1].model, chain[1].thinking);
     if (second?.ok) {
       await res?.body?.cancel();
       res = second;
-      model = FALLBACK_MODEL;
+      model = chain[1].model;
     } else {
-      if (second) console.error("Gemini (secours)", FALLBACK_MODEL, second.status, (await second.text()).slice(0, 300));
+      if (second) console.error("Gemini (secours)", chain[1].model, second.status, (await second.text()).slice(0, 300));
     }
   }
-  if (!res) return json({ error: "Le service d'analyse est injoignable." }, 502, headers);
+  if (!res) return refund(json({ error: "Le service d'analyse est injoignable." }, 502, headers));
   if (res.status === 429) {
-    return json({ error: "Quota d'analyse atteint pour le moment. Réessayez plus tard." }, 429, headers);
+    return refund(json({ error: "Quota d'analyse atteint pour le moment. Réessayez plus tard." }, 429, headers));
   }
   if (!res.ok) {
-    console.error("Gemini", res.status, (await res.text()).slice(0, 500));
-    return json({ error: `Le service d'analyse a refusé la demande (${res.status}).` }, 502, headers);
+    console.error("Gemini", model, res.status, (await res.text()).slice(0, 500));
+    return refund(json({ error: `Le service d'analyse a refusé la demande (${res.status}).` }, 502, headers));
   }
 
-  const data = (await res.json()) as {
+  const data = (await res.json().catch(() => ({}))) as {
     candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
   };
   const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
   try {
     const parsed = JSON.parse(text) as { moments?: unknown[]; video?: unknown };
-    await recordUsage(userId, "analyze", 1);
     const moments = (Array.isArray(parsed.moments) ? parsed.moments : []).map((raw) => {
       const m = (raw ?? {}) as Record<string, unknown>;
       // Champs des anciennes versions de l'application : note indicative, raison et accroche
@@ -393,9 +443,18 @@ Deno.serve(async (req) => {
         hook: typeof plan.basis === "string" ? plan.basis : "",
       };
     });
-    return json({ model, video: parsed.video ?? null, moments }, 200, headers);
+    const mode = deep && model === DEEP_MODEL ? "deep" : "standard";
+    return json({ model, mode, video: parsed.video ?? null, moments }, 200, headers);
   } catch {
-    console.error("Réponse Gemini illisible", data.candidates?.[0]?.finishReason, text.slice(0, 300));
-    return json({ error: "La réponse du service d'analyse est illisible. Réessayez." }, 502, headers);
+    console.error("Réponse Gemini illisible", model, data.candidates?.[0]?.finishReason, text.slice(0, 300));
+    return refund(json({ error: "La réponse du service d'analyse est illisible. Réessayez." }, 502, headers));
   }
 });
+
+/** « 3 h 30 », « 10 h » ou « 45 min ». */
+function formatMinutes(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h} h ${String(m).padStart(2, "0")}` : `${h} h`;
+}

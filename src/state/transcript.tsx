@@ -14,7 +14,7 @@ import { buildCues, dropHallucinatedWords, hasSpeech, type Transcript } from "@/
 import { CLIP_SECONDS, type SubtitleCue } from "@/lib/edit-plan";
 import { loadTranscript, loadValue, pruneCache, saveTranscript, saveValue, transcriptKey } from "@/lib/storage/transcripts";
 import { fitMoments } from "@/lib/journey";
-import { OfferLimitError, transcriptionBlocker } from "@/lib/offer";
+import { analysisBlocker, OfferLimitError, transcriptionBlocker } from "@/lib/offer";
 import { useAuth } from "./auth";
 import { useProject } from "./project";
 import { t } from "@/i18n";
@@ -223,6 +223,15 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
       analysisController.current = ctrl;
       (async () => {
         setAnalysis({ status: "running", step: "transcription" });
+        // Vidéos analysées ce mois-ci : vérifié AVANT la transcription (sinon des minutes d'IA
+        // seraient dépensées pour une analyse que le serveur refuserait ensuite).
+        const offer = await refreshOffer();
+        if (ctrl.signal.aborted) return;
+        const blocked = offer ? analysisBlocker(offer) : null;
+        if (blocked) {
+          setAnalysis({ status: "error", message: blocked, offer: true });
+          return;
+        }
         const transcript = await transcribe();
         if (ctrl.signal.aborted) return;
         if (!transcript) {
@@ -270,6 +279,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         const saved: SavedMoments = { moments, createdAt: Date.now(), video, basis };
         await saveValue(`${key}|moments`, saved);
         setAnalysis({ status: "done", ...saved });
+        if (basis === "speech") void refreshOffer(); // compteur de vidéos analysées à jour
       })()
         .catch((e) => {
           if (ctrl.signal.aborted) return;
@@ -280,7 +290,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
           if (analysisController.current === ctrl) analysisController.current = null;
         });
     },
-    [source, key, transcribe],
+    [source, key, transcribe, refreshOffer],
   );
 
   const cancelAnalysis = useCallback(() => {

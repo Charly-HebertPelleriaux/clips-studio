@@ -18,7 +18,19 @@ import { pickHook } from "./ai/hooks";
 import type { TranscriptWord } from "./ai/transcript";
 import { pendingTighten } from "./tighten";
 import type { Loudness } from "./video/loudness";
-import { CLIP_SECONDS, createClip, HOOK_MAX_LENGTH, overlappingClip, type AspectRatio, type Clip, type SubtitleCue, type TightenSettings } from "./edit-plan";
+import {
+  CLIP_SECONDS,
+  createClip,
+  HOOK_MAX_LENGTH,
+  KARAOKE_DEFAULT_COLOR,
+  overlappingClip,
+  validHexColor,
+  type AspectRatio,
+  type Clip,
+  type SubtitleCue,
+  type SubtitleStyle,
+  type TightenSettings,
+} from "./edit-plan";
 import { t } from "../i18n";
 
 export type AccountStatus = "loading" | "signed-out" | "signed-in";
@@ -112,7 +124,7 @@ export function momentAction(
 
 /**
  * Extrait prérempli à partir d'un moment : bornes, accroche (en haut, tout le clip) et, si la
- * transcription est là, sous-titres karaoké du passage et suppression des hésitations et des
+ * transcription est là, sous-titres du passage (style choisi dans les Paramètres) et suppression des hésitations et des
  * silences (activée par défaut, `speech` : mots et volume de la vidéo). Les coupes elles-mêmes sont
  * calculées ensuite d'après le son du clip (state/useAutoTighten.ts) ; en attendant, rien n'est retiré.
  */
@@ -120,7 +132,11 @@ export function clipFromMoment(
   m: MomentLike,
   aspect: AspectRatio,
   cues: SubtitleCue[] | null,
-  karaoke = false,
+  /**
+   * Sous-titres : style voulu (Paramètres › Montage, déjà limité à l'offre) et couleur du karaoké.
+   * `true` / `false` : karaoké ou classique (ancienne forme).
+   */
+  subtitleLook: boolean | SubtitleStyle | { style: SubtitleStyle; highlight?: string } = false,
   speech?: { words: readonly TranscriptWord[]; loudness?: Loudness } | null,
   /** Silences et hésitations retirés d'emblée (Paramètres › Montage) ; les coupes sont calculées dans tous les cas. */
   removeSilences = true,
@@ -132,8 +148,14 @@ export function clipFromMoment(
   // proposées dans l'éditeur.
   const ideas = [...new Set((m.hooks?.length ? m.hooks : [m.hook]).map((h) => h.trim().slice(0, HOOK_MAX_LENGTH)).filter(Boolean))];
   if (ideas.length) clip.hook = { text: pickHook(ideas, aspect), duration: null, ...(ideas.length > 1 ? { ideas } : {}) };
-  // Karaoké : offre Premium seulement ; sinon sous-titres classiques.
-  if (cues) clip.subtitles = { style: karaoke ? "karaoke" : "classic", cues: cues.filter((c) => c.end > m.start && c.start < m.end) };
+  // Karaoké et viral : avec un compte (vérifié par l'appelant) ; sinon sous-titres classiques.
+  if (cues) {
+    const look = typeof subtitleLook === "object" ? subtitleLook : { style: subtitleLook === true ? "karaoke" : subtitleLook === false ? "classic" : subtitleLook };
+    clip.subtitles = { style: look.style, cues: cues.filter((c) => c.end > m.start && c.start < m.end) };
+    const highlight = validHexColor(look.highlight);
+    // Couleur du karaoké : gardée même en classique (elle resservira si l'on passe au karaoké).
+    if (highlight && highlight !== KARAOKE_DEFAULT_COLOR) clip.subtitles.highlight = highlight;
+  }
   if (speech?.words.length) clip.tighten = pendingTighten(removeSilences, tightenSettings);
   return clip;
 }

@@ -11,7 +11,7 @@
  * La recherche ne garde que les articles et les questions qui contiennent tous les mots tapés
  * (sans tenir compte des accents ni des majuscules). Chaque partie a son ancre : /aide#export.
  */
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Logo from "@/components/Logo";
 import SidebarFrame, { MenuButton } from "@/components/layout/SidebarFrame";
 import { iconButton } from "@/components/ui/button";
@@ -55,6 +55,7 @@ export default function Help() {
   const content = HELP[getUiLanguage()];
   const mac = useIsMac();
   const [query, setQuery] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
   const [active, setActive] = useState<string>(content.sections[0]?.id ?? "");
 
   const words = fold(query).split(/\s+/).filter(Boolean);
@@ -150,11 +151,18 @@ export default function Help() {
             </label>
             <IconSearch className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
             <input
+              ref={searchInput}
               id="help-search"
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+              onKeyDown={(e) => {
+                // Échap : vide la recherche ; une seconde fois (champ vide) : sort du champ.
+                if (e.key === "Escape" && query) {
+                  e.preventDefault();
+                  setQuery("");
+                }
+              }}
               placeholder={t.help.searchPlaceholder}
               autoComplete="off"
               className="h-12 w-full rounded-2xl border border-line-strong bg-surface pl-11 pr-12 text-[15px] text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent [&::-webkit-search-cancel-button]:hidden"
@@ -162,7 +170,11 @@ export default function Help() {
             {query && (
               <button
                 type="button"
-                onClick={() => setQuery("")}
+                onClick={() => {
+                  setQuery("");
+                  // Le bouton disparaît : le focus revient dans le champ (on peut retaper aussitôt).
+                  searchInput.current?.focus();
+                }}
                 aria-label={t.help.clearSearch}
                 className={iconButton("sm", "absolute right-2.5 top-1/2 -translate-y-1/2")}
               >

@@ -7,18 +7,22 @@
  *
  * Style inspiré des codes actuels de TikTok :
  * - sous-titres en TikTok Sans très gras, blanc cerné de noir avec une ombre douce ;
- *   en karaoké, le mot prononcé dans une pastille orange
+ *   en karaoké, le mot prononcé dans une pastille de couleur (orange par défaut, au choix)
  *   et des sous-titres courts (3 mots au plus) qui défilent au rythme de la voix ;
+ * - en viral, les mots apparaissent un à un au rythme de la voix (rebond), flottent légèrement,
+ *   brillent un peu, prennent une couleur selon leur sens et un émoji au-dessus des mots forts
+ *   (choix des mots : lib/video/viral.ts) ;
  * - apparition « pop » (léger rebond) et disparition en fondu ;
  * - accroche façon texte TikTok : bandeau blanc arrondi, texte noir.
  * Les mots mal découpés par la transcription (« l' homme », « peut -être », ponctuation isolée…)
  * sont recollés à l'affichage, sans modifier la transcription enregistrée.
  */
-import type { Clip, Hook, SubtitleCue, Subtitles } from "../edit-plan";
+import { validHexColor, type Clip, type Hook, type SubtitleCue, type Subtitles, type SubtitleStyle } from "../edit-plan";
 import { emojiOnly } from "../emoji";
 import { CAM_FACE_BOTTOM_DEFAULT, fadesIn, GLIDING, SPLIT_SHARE, segmentIndexAt, TRANSITION_SECONDS } from "../montage/geometry";
 import { skipTarget } from "../tighten";
 import { t as ui } from "../../i18n";
+import { TONE_COLORS, viralPageMarks } from "./viral";
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -40,6 +44,27 @@ const FADE_OUT = 0.22;
 const WORD_POP = 0.12;
 /** Durée du fondu de disparition de l'accroche, en secondes. */
 const HOOK_FADE = 0.25;
+
+// Sous-titres viraux.
+/** Apparition d'un mot (rebond), en secondes. */
+const VIRAL_WORD_IN = 0.2;
+/** Le mot apparaît un peu avant d'être prononcé : la transcription date souvent les mots en retard. */
+const VIRAL_LEAD = 0.05;
+/** Retour à la taille normale d'un mot une fois le suivant prononcé. */
+const VIRAL_SETTLE = 0.18;
+/** Disparition d'une page avant la suivante (mot par mot, dans la même phrase). */
+const PAGE_EXIT = 0.1;
+/** Apparition de l'émoji. */
+const EMOJI_IN = 0.32;
+/** Flottement : vitesse (radians par seconde) et amplitude (part de la taille du texte). */
+const FLOAT_SPEED = (2 * Math.PI) / 2.6;
+const FLOAT_AMPLITUDE = 0.028;
+
+/** Polices d'émojis en couleur (macOS, Windows, Android / Linux). */
+const EMOJI_FONTS = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"';
+
+/** Taille du texte des sous-titres (part du petit côté de l'image), selon le style. */
+const CAPTION_SIZE: Record<SubtitleStyle, number> = { classic: 0.068, karaoke: 0.084, viral: 0.088 };
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const easeOutCubic = (p: number) => 1 - (1 - p) ** 3;
@@ -269,9 +294,13 @@ export interface CaptionPage {
   end: number;
 }
 
-/** Karaoké : 3 mots au plus, qui défilent au rythme de la voix ; classique : la phrase entière. */
-export const PAGE_LIMITS: Record<Subtitles["style"], { words: number; chars: number }> = {
+/**
+ * Karaoké : 3 mots au plus, qui défilent au rythme de la voix ; viral : 3 mots courts, en grand,
+ * sur une ligne le plus souvent ; classique : la phrase entière.
+ */
+export const PAGE_LIMITS: Record<SubtitleStyle, { words: number; chars: number }> = {
   karaoke: { words: 3, chars: 18 },
+  viral: { words: 3, chars: 14 },
   classic: { words: 8, chars: 40 },
 };
 
@@ -288,10 +317,10 @@ function spreadText(cue: SubtitleCue) {
   });
 }
 
-const pagesCache = new WeakMap<SubtitleCue, Partial<Record<Subtitles["style"], CaptionPage[]>>>();
+const pagesCache = new WeakMap<SubtitleCue, Partial<Record<SubtitleStyle, CaptionPage[]>>>();
 
 /** Pages successives d'un sous-titre (mots nettoyés, minutage). */
-export function captionPages(cue: SubtitleCue, style: Subtitles["style"]): CaptionPage[] {
+export function captionPages(cue: SubtitleCue, style: SubtitleStyle): CaptionPage[] {
   const cached = pagesCache.get(cue)?.[style];
   if (cached) return cached;
 
@@ -306,8 +335,8 @@ export function captionPages(cue: SubtitleCue, style: Subtitles["style"]): Capti
       current = [];
     }
     current.push(word);
-    // Karaoké : on change de page après une virgule, un point, un « ? » ou un « ! ».
-    if (style === "karaoke" && (word.pause || /[?!]$/.test(word.text))) {
+    // Karaoké et viral : on change de page après une virgule, un point, un « ? » ou un « ! ».
+    if (style !== "classic" && (word.pause || /[?!]$/.test(word.text))) {
       groups.push(current);
       current = [];
     }
@@ -337,6 +366,11 @@ export interface CaptionFrame {
   appear: number;
   /** Opacité (fondu de disparition). */
   alpha: number;
+  /**
+   * Sortie de la page avant la suivante, dans la même phrase (1 = affichée, 0 = partie).
+   * Utilisée par le style viral ; la dernière page d'une phrase disparaît avec `alpha`.
+   */
+  exit: number;
 }
 
 /**
@@ -359,7 +393,9 @@ export function captionFrame(subtitles: Subtitles | undefined, t: number): Capti
   const pages = captionPages(cue, subtitles.style);
   if (!pages.length) return null;
   const page = pages.find((p) => t >= p.start && t < p.end) ?? (t < pages[0].start ? pages[0] : pages[pages.length - 1]);
-  return { page, appear: clamp01((t - page.start) / POP_IN), alpha: clamp01(alpha) };
+  const last = page === pages[pages.length - 1];
+  const exit = last ? 1 : clamp01((page.end - t) / PAGE_EXIT);
+  return { page, appear: clamp01((t - page.start) / POP_IN), alpha: clamp01(alpha), exit };
 }
 
 export type WordState = "plain" | "past" | "active" | "future";
@@ -559,7 +595,7 @@ export function hookGuides(clip: Clip, t: number, W: number, H: number): { x: Ho
   if (clip.subtitles?.cues.length) {
     // Sous-titres : centrés sur leur position (habituelle ou choisie), deux lignes au plus.
     const unit = Math.min(W, H);
-    const lineH = unit * (clip.subtitles.style === "karaoke" ? 0.084 : 0.068) * 1.22;
+    const lineH = unit * CAPTION_SIZE[clip.subtitles.style] * 1.22;
     y.push({ at: captionCenterY(clip.subtitles, W, H) - lineH - unit * 0.02, anchor: "end", label: ui.guides.aboveCaptions });
   }
   return { x, y };
@@ -643,10 +679,14 @@ interface CaptionLayout {
   rect: { x: number; y: number; w: number; h: number };
 }
 
+/** Place réservée au-dessus du texte pour un émoji (style viral), en part de la taille du texte. */
+const EMOJI_ROOM = 1.4;
+
 /**
  * Mise en page d'une page de sous-titres : même calcul pour le dessin (aperçu, export) et pour le
  * déplacement à la souris. Deux lignes au plus ; centrée sur la position choisie (`place`) ou
- * habituelle ; le bloc reste toujours entièrement dans l'image.
+ * habituelle ; le bloc reste toujours entièrement dans l'image, émoji compris (`emoji` : la page
+ * en porte un, au-dessus du texte ; le texte, lui, ne bouge pas).
  */
 function layoutCaption(
   ctx: Ctx,
@@ -655,13 +695,14 @@ function layoutCaption(
   texts: string[],
   subtitles: Subtitles,
   family: string,
+  emoji = false,
 ): CaptionLayout {
   const { style } = subtitles;
   const unit = Math.min(W, H);
   const maxW = W * (W < H ? 0.8 : 0.7);
 
   // Taille réduite si besoin : 2 lignes au plus, aucun mot plus large que la zone.
-  let size = unit * (style === "karaoke" ? 0.084 : 0.068);
+  let size = unit * CAPTION_SIZE[style];
   let lines: number[][] = [];
   for (let attempt = 0; attempt < 6; attempt++) {
     ctx.font = `800 ${size}px ${family}`;
@@ -674,7 +715,7 @@ function layoutCaption(
   }
   ctx.font = `800 ${size}px ${family}`;
 
-  const space = ctx.measureText(" ").width * (style === "karaoke" ? 1.2 : 1);
+  const space = ctx.measureText(" ").width * (style === "karaoke" ? 1.2 : style === "viral" ? 1.15 : 1);
   const lineH = size * 1.22;
   const widest = Math.max(
     ...lines.map((line) => line.reduce((s, k) => s + ctx.measureText(texts[k]).width, 0) + space * (line.length - 1)),
@@ -682,24 +723,45 @@ function layoutCaption(
   // Contour noir et pastille du karaoké débordent un peu du texte.
   const w = widest + size * 0.4;
   const h = lines.length * lineH;
+  const room = emoji ? size * EMOJI_ROOM : 0;
   const m = unit * 0.02;
   const fit = (v: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
   const cx = fit((subtitles.place?.x ?? 0.5) * W, w / 2 + m, W - w / 2 - m);
-  const cy = fit(captionCenterY(subtitles, W, H), h / 2 + m, H - h / 2 - m);
-  return { size, lines, lineH, space, cx, cy, rect: { x: cx - w / 2, y: cy - h / 2, w, h } };
+  const cy = fit(captionCenterY(subtitles, W, H), h / 2 + m + room, H - h / 2 - m);
+  return { size, lines, lineH, space, cx, cy, rect: { x: cx - w / 2, y: cy - h / 2 - room, w, h: h + room } };
 }
+
+/** La page porte-t-elle un émoji (style viral) ? */
+const pageHasEmoji = (subtitles: Subtitles, page: CaptionPage) =>
+  subtitles.style === "viral" && viralPageMarks(subtitles, page).some((m) => m.emoji);
 
 /** Bloc des sous-titres affichés à l'instant `t` (pixels d'une image W × H), ou null s'il n'y en a pas. */
 export function captionRectAt(ctx: Ctx, W: number, H: number, clip: Clip, t: number, family: string) {
   const frame = clip.subtitles ? captionFrame(clip.subtitles, t) : null;
   if (!frame || frame.alpha <= 0 || !clip.subtitles) return null;
-  return layoutCaption(ctx, W, H, frame.page.words.map((w) => w.text), clip.subtitles, family).rect;
+  const emoji = pageHasEmoji(clip.subtitles, frame.page);
+  return layoutCaption(ctx, W, H, frame.page.words.map((w) => w.text), clip.subtitles, family, emoji).rect;
 }
+
+/** Couleur du texte posé sur une pastille : noir sur une couleur claire, blanc sinon. */
+export function textOn(hex: string): string {
+  const lin = (i: number) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * lin(1) + 0.7152 * lin(3) + 0.0722 * lin(5);
+  return luminance > 0.5 ? STYLE.hookText : STYLE.text;
+}
+
+/** Karaoké : couleur de la pastille du mot prononcé (choisie, sinon l'orange de la marque). */
+export const highlightColor = (subtitles: Pick<Subtitles, "highlight">) => validHexColor(subtitles.highlight) ?? STYLE.accent;
 
 /** Sous-titres : texte blanc très gras cerné de noir, mot prononcé en pastille (karaoké). */
 function drawCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, subtitles: Subtitles, t: number, family: string) {
+  if (subtitles.style === "viral") return drawViralCaption(ctx, W, H, frame, subtitles, t, family);
   const { page } = frame;
   const { style } = subtitles;
+  const accent = highlightColor(subtitles);
   const texts = page.words.map((w) => w.text);
   const { size, lines, lineH, space, cx, cy: centerY } = layoutCaption(ctx, W, H, texts, subtitles, family);
   const top = centerY - ((lines.length - 1) * lineH) / 2;
@@ -747,7 +809,7 @@ function drawCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, subtit
     ctx.shadowOffsetY = size * 0.06;
     ctx.beginPath();
     roundRectPath(ctx, boxed.x + boxed.w / 2 - bw / 2, boxed.y - size * 0.03 - bh / 2, bw, bh, size * 0.24);
-    ctx.fillStyle = STYLE.accent;
+    ctx.fillStyle = accent;
     ctx.fill();
     ctx.restore();
   }
@@ -760,8 +822,133 @@ function drawCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, subtit
   ctx.shadowOffsetY = size * 0.07;
   for (const p of placed) if (p.k !== active) ctx.strokeText(texts[p.k], p.x, p.y);
   ctx.shadowColor = "transparent";
-  ctx.fillStyle = STYLE.text;
-  for (const p of placed) ctx.fillText(texts[p.k], p.x, p.y);
+  const onAccent = textOn(accent);
+  for (const p of placed) {
+    ctx.fillStyle = p.k === active ? onAccent : STYLE.text;
+    ctx.fillText(texts[p.k], p.x, p.y);
+  }
+  ctx.restore();
+}
+
+/** « #rrggbb » → « rgba(r, g, b, a) ». */
+function rgba(hex: string, a: number) {
+  const n = (i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return `rgba(${n(1)}, ${n(3)}, ${n(5)}, ${a})`;
+}
+
+/**
+ * Sous-titres viraux, mot par mot :
+ * - chaque mot apparaît quand il est prononcé (rebond et petite montée), puis reste jusqu'à la
+ *   page suivante ; le mot en cours est un peu plus grand ;
+ * - léger flottement (chaque mot à son rythme), luminosité discrète (halo de la couleur du mot)
+ *   et ombre douce pour le relief ;
+ * - couleur selon le sens et émoji au-dessus d'un mot fort, une fois par page au plus (viral.ts) ;
+ * - la page s'efface (rétrécit, fondu) juste avant la suivante.
+ * Les mots ont leur place définitive dès le début de la page : rien ne bouge quand un mot arrive.
+ */
+function drawViralCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, subtitles: Subtitles, t: number, family: string) {
+  const { page } = frame;
+  const alpha = frame.alpha * frame.exit;
+  if (alpha <= 0) return;
+  const texts = page.words.map((w) => w.text);
+  const marks = viralPageMarks(subtitles, page);
+  const hasEmoji = marks.some((m) => m.emoji);
+  const { size, lines, lineH, space, cx, cy } = layoutCaption(ctx, W, H, texts, subtitles, family, hasEmoji);
+  const top = cy - ((lines.length - 1) * lineH) / 2;
+  const unit = Math.min(W, H);
+
+  ctx.save();
+  // Sortie de page : léger rétrécissement vers le haut.
+  const exitScale = 0.9 + 0.1 * easeOutCubic(frame.exit);
+  ctx.translate(cx, cy - (1 - frame.exit) * size * 0.12);
+  ctx.scale(exitScale, exitScale);
+  ctx.translate(-cx, -cy);
+  ctx.font = `800 ${size}px ${family}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.miterLimit = 2;
+
+  const placed = lines.flatMap((line, i) => {
+    const widths = line.map((k) => ctx.measureText(texts[k]).width);
+    const lineWidth = widths.reduce((s, w) => s + w, 0) + space * (line.length - 1);
+    let x = cx - lineWidth / 2;
+    const y = top + i * lineH + size * 0.03;
+    return line.map((k, j) => {
+      const p = { k, x, y, w: widths[j] };
+      x += widths[j] + space;
+      return p;
+    });
+  });
+
+  for (const p of placed) {
+    const word = page.words[p.k];
+    const since = t - (word.start - VIRAL_LEAD);
+    if (since < 0) continue;
+    const pop = clamp01(since / VIRAL_WORD_IN);
+    const next = page.words[p.k + 1];
+    // Mot en cours : un peu plus grand, jusqu'au mot suivant (puis retour en douceur).
+    const current = !next || t < next.start - VIRAL_LEAD ? 1 : clamp01(1 - (t - (next.start - VIRAL_LEAD)) / VIRAL_SETTLE);
+    const scale = (0.55 + 0.45 * easeOutBack(pop)) * (1 + 0.07 * current * pop);
+    const float = Math.sin(t * FLOAT_SPEED + p.k * 1.3) * size * FLOAT_AMPLITUDE;
+    const rise = (1 - easeOutCubic(pop)) * size * 0.28;
+    const tone = marks[p.k]?.tone;
+    const color = tone ? TONE_COLORS[tone] : STYLE.text;
+    const y = p.y + float + rise;
+    const ox = p.x + p.w / 2;
+
+    ctx.save();
+    ctx.globalAlpha = alpha * clamp01(pop * 2.5);
+    ctx.translate(ox, y);
+    ctx.scale(scale, scale);
+    ctx.translate(-ox, -y);
+    // 1. Contour noir et ombre portée douce (relief).
+    ctx.lineWidth = size * 0.17;
+    ctx.strokeStyle = STYLE.outline;
+    ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+    ctx.shadowBlur = size * 0.26;
+    ctx.shadowOffsetY = size * 0.08;
+    ctx.strokeText(texts[p.k], p.x, y);
+    // 2. Halo discret de la couleur du mot (plus présent sur le mot en cours), 3. texte net.
+    ctx.shadowOffsetY = 0;
+    ctx.shadowColor = rgba(tone ? color : "#ffffff", tone ? 0.55 : 0.28 + 0.12 * current);
+    ctx.shadowBlur = size * (0.3 + 0.2 * current);
+    ctx.fillStyle = color;
+    ctx.fillText(texts[p.k], p.x, y);
+    ctx.shadowColor = "transparent";
+    ctx.fillText(texts[p.k], p.x, y);
+    ctx.restore();
+  }
+
+  // Émoji au-dessus du mot fort : arrive avec le mot (rebond et petite rotation), puis flotte.
+  for (const p of placed) {
+    const emoji = marks[p.k]?.emoji;
+    if (!emoji) continue;
+    const since = t - (page.words[p.k].start - VIRAL_LEAD);
+    if (since < 0) continue;
+    const pop = clamp01(since / EMOJI_IN);
+    const esize = size * 1.25;
+    const m = unit * 0.02;
+    const ex = Math.min(W - esize / 2 - m, Math.max(esize / 2 + m, p.x + p.w / 2));
+    const ey = top - size * 0.5 - esize * 0.55 + Math.sin(t * FLOAT_SPEED + p.k * 1.3 + 0.9) * size * 0.04;
+    const rot = (1 - easeOutCubic(pop)) * -0.35 + Math.sin(t * 1.7 + p.k) * 0.04;
+    ctx.save();
+    ctx.globalAlpha = alpha * clamp01(pop * 3);
+    ctx.translate(ex, ey);
+    ctx.rotate(rot);
+    ctx.scale(easeOutBack(pop), easeOutBack(pop));
+    // Polices d'émojis en premier : sinon une police de texte peut dessiner l'émoji en gris.
+    ctx.font = `${esize}px ${EMOJI_FONTS}, ${family}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    // Couleur pleine : Chrome applique la transparence de la couleur de remplissage aux émojis.
+    ctx.fillStyle = "#000000";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.35)";
+    ctx.shadowBlur = esize * 0.25;
+    ctx.shadowOffsetY = esize * 0.06;
+    ctx.fillText(emoji, 0, 0);
+    ctx.restore();
+  }
   ctx.restore();
 }
 

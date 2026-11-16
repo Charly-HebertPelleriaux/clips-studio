@@ -1,4 +1,4 @@
--- Accès développeur Premium : à coller dans Supabase > SQL Editor, APRÈS la migration
+-- Accès développeur (droits de l'offre Ultra pour les tests) : à coller dans Supabase > SQL Editor, APRÈS la migration
 -- 20261110070000_clips_karaoke_developpeur.sql. Remplacez l'adresse ci-dessous par celle de
 -- VOTRE compte (celle qui reçoit le lien de connexion), uniquement dans l'éditeur :
 -- ne l'enregistrez pas dans ce fichier (il part sur GitHub).

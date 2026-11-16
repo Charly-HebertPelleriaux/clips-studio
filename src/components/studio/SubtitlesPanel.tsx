@@ -6,20 +6,34 @@ import ProgressBar from "@/components/ui/ProgressBar";
 import { IconAlert } from "@/components/ui/icons";
 import Segmented from "@/components/ui/Segmented";
 import { cuesInRange } from "@/lib/ai/transcript";
-import type { Clip, Subtitles } from "@/lib/edit-plan";
+import { KARAOKE_DEFAULT_COLOR, validHexColor, type Clip, type Subtitles } from "@/lib/edit-plan";
 import SignInPrompt from "@/components/auth/SignInPrompt";
 import OffersLink from "@/components/ui/OffersLink";
 import { karaokeAllowed, karaokeLockedMessage } from "@/lib/offer";
 import { useAuth } from "@/state/auth";
+import { usePreferences } from "@/state/preferences";
 import { useTranscript } from "@/state/transcript";
 import SubtitleTextEditor from "./SubtitleTextEditor";
+import { onRadioGroupKeyDown, radioTabIndex } from "@/components/ui/radio-group";
 import { t } from "@/i18n";
 
 type Choice = "none" | Subtitles["style"];
 
+/** Couleurs proposées pour le mot prononcé (karaoké) ; « Autre couleur » ouvre le sélecteur. */
+const KARAOKE_COLORS = [
+  { value: KARAOKE_DEFAULT_COLOR, name: "orange" },
+  { value: "#ffd43b", name: "yellow" },
+  { value: "#3ee07f", name: "green" },
+  { value: "#22d3ee", name: "cyan" },
+  { value: "#3b82f6", name: "blue" },
+  { value: "#a855f7", name: "violet" },
+  { value: "#ff4fa3", name: "pink" },
+  { value: "#ffffff", name: "white" },
+] as const;
+
 /**
- * Sous-titres du clip : transcription de la vidéo (une seule fois par vidéo), choix du style,
- * position (glissée dans l'aperçu, comme l'accroche). Seul le son est envoyé au service de
+ * Sous-titres du clip : transcription de la vidéo (une seule fois par vidéo), choix du style
+ * (aucun, classique, karaoké avec sa couleur, viral), position (glissée dans l'aperçu, comme l'accroche). Seul le son est envoyé au service de
  * transcription.
  */
 export default function SubtitlesPanel({
@@ -35,9 +49,10 @@ export default function SubtitlesPanel({
 }) {
   const { state, available, hasAudio, start, cancel } = useTranscript();
   const { status: account, offer } = useAuth();
+  const { preferences, setPreference } = usePreferences();
   const [requested, setRequested] = useState(false);
-  /** Karaoké : offre Premium (ou compte développeur) uniquement. */
-  const karaoke = karaokeAllowed(offer);
+  /** Karaoké et viral : toutes les offres (il faut un compte). */
+  const animated = karaokeAllowed(offer);
   const [lockedHint, setLockedHint] = useState(false);
 
   // Transcription demandée depuis cet extrait : on y active les sous-titres dès qu'elle est prête.
@@ -52,22 +67,38 @@ export default function SubtitlesPanel({
 
   const choose = (choice: Choice) => {
     if (state.status !== "done") return;
-    if (choice === "karaoke" && !karaoke) {
+    if ((choice === "karaoke" || choice === "viral") && !animated) {
       setLockedHint(true);
       return;
     }
     setLockedHint(false);
-    // Changer de style garde la position choisie à la souris et le texte corrigé à la main.
+    // Changer de style garde la position choisie à la souris, le texte corrigé à la main et la
+    // couleur du karaoké.
     const current = clip.subtitles;
+    const highlight = validHexColor(preferences.karaokeColor);
     onChange({
       subtitles:
         choice === "none"
           ? undefined
           : current
             ? { ...current, style: choice }
-            : { style: choice, cues: cuesInRange(state.cues, clip.start, clip.end) },
+            : {
+                style: choice,
+                cues: cuesInRange(state.cues, clip.start, clip.end),
+                ...(highlight && highlight !== KARAOKE_DEFAULT_COLOR ? { highlight } : {}),
+              },
     });
   };
+
+  /** Couleur du mot prononcé : pour ce clip, et retenue pour les prochains. */
+  const chooseColor = (value: string) => {
+    const color = validHexColor(value);
+    if (!color || !clip.subtitles) return;
+    onChange({ subtitles: { ...clip.subtitles, highlight: color } });
+    setPreference("karaokeColor", color);
+  };
+  const highlight = validHexColor(clip.subtitles?.highlight) ?? KARAOKE_DEFAULT_COLOR;
+  const customColor = !KARAOKE_COLORS.some((c) => c.value === highlight);
 
   let body;
   if (!available) {
@@ -109,18 +140,66 @@ export default function SubtitlesPanel({
       <>
         <Segmented<Choice>
           label={t.subtitles.style}
-          options={[
-            { value: "none", label: t.subtitles.none },
-            { value: "classic", label: t.subtitles.classic },
-            { value: "karaoke", label: karaoke ? t.subtitles.karaoke : t.subtitles.karaokePremium },
-          ]}
+          columns={2}
+          options={(["none", "classic", "karaoke", "viral"] as const).map((value) => ({
+            value,
+            label: t.subtitles[value],
+            hint: (value === "karaoke" || value === "viral") && !animated ? t.subtitles.premium : t.subtitles.hints[value],
+          }))}
           value={clip.subtitles?.style ?? "none"}
           onChange={choose}
         />
-        {!karaoke && lockedHint && (
+        {!animated && lockedHint && (
           <p role="status" className="mt-2 text-xs text-muted">
             {karaokeLockedMessage()} <OffersLink />
           </p>
+        )}
+        {clip.subtitles?.style === "karaoke" && (
+          <div className="mt-3">
+            <p id="karaoke-color" className="mb-1.5 text-xs font-medium text-muted">
+              {t.subtitles.highlight}
+            </p>
+            <div role="radiogroup" aria-labelledby="karaoke-color" onKeyDown={onRadioGroupKeyDown} className="flex flex-wrap items-center gap-1.5">
+              {KARAOKE_COLORS.map((c, i) => {
+                const selected = c.value === highlight;
+                return (
+                  <button
+                    key={c.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    tabIndex={radioTabIndex(selected, i, KARAOKE_COLORS.some((k) => k.value === highlight))}
+                    aria-label={t.subtitles.colors[c.name]}
+                    title={t.subtitles.colors[c.name]}
+                    onClick={() => chooseColor(c.value)}
+                    className={`h-6 w-6 rounded-full border border-black/20 transition-transform hover:scale-110 ${
+                      selected ? "ring-2 ring-fg ring-offset-2 ring-offset-surface" : ""
+                    }`}
+                    style={{ backgroundColor: c.value }}
+                  />
+                );
+              })}
+              <label
+                title={t.subtitles.customColor}
+                className={`relative h-6 w-6 cursor-pointer overflow-hidden rounded-full border border-black/20 transition-transform focus-within:ring-2 focus-within:ring-fg hover:scale-110 ${
+                  customColor ? "ring-2 ring-fg ring-offset-2 ring-offset-surface" : ""
+                }`}
+                style={{
+                  background: customColor
+                    ? highlight
+                    : "conic-gradient(#ff4d4f, #ffd43b, #3ee07f, #22d3ee, #3b82f6, #a855f7, #ff4fa3, #ff4d4f)",
+                }}
+              >
+                <input
+                  type="color"
+                  aria-label={t.subtitles.customColor}
+                  value={highlight}
+                  onChange={(e) => chooseColor(e.target.value)}
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                />
+              </label>
+            </div>
+          </div>
         )}
         {clip.subtitles && (
           <SubtitleTextEditor
@@ -135,7 +214,12 @@ export default function SubtitlesPanel({
         {clip.subtitles?.place && (
           <button
             type="button"
-            onClick={() => clip.subtitles && onChange({ subtitles: { style: clip.subtitles.style, cues: clip.subtitles.cues } })}
+            onClick={() => {
+              if (!clip.subtitles) return;
+              const { place: _place, ...rest } = clip.subtitles;
+              void _place;
+              onChange({ subtitles: rest });
+            }}
             className="mt-2 rounded text-xs font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
           >
             {t.studio.replaceAuto}

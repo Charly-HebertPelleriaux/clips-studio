@@ -80,13 +80,35 @@ export interface SubtitleCue {
   start: number;
   end: number;
   text: string;
-  /** Minutage mot à mot (style karaoké) ; facultatif. */
+  /** Minutage mot à mot (styles karaoké et viral) ; facultatif. */
   words?: SubtitleWord[];
 }
 
+/**
+ * Style des sous-titres :
+ * - classic : la phrase, sobre ;
+ * - karaoke : 3 mots au plus, le mot prononcé dans une pastille de couleur (avec un compte) ;
+ * - viral : mot par mot, animé, mots colorés selon leur sens et émojis au-dessus des mots forts
+ *   (avec un compte, lib/video/viral.ts).
+ */
+export type SubtitleStyle = "classic" | "karaoke" | "viral";
+
+/** Couleur par défaut du mot prononcé en karaoké : l'orange de la marque. */
+export const KARAOKE_DEFAULT_COLOR = "#ff5a36";
+
+/** Couleur choisie lisible (« #rrggbb ») ; sinon null. */
+export function validHexColor(value: unknown): string | null {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : null;
+}
+
 export interface Subtitles {
-  style: "classic" | "karaoke";
+  style: SubtitleStyle;
   cues: SubtitleCue[];
+  /**
+   * Karaoké : couleur de la pastille du mot prononcé (« #rrggbb »), choisie par l'utilisateur.
+   * Absente = orange de la marque (`KARAOKE_DEFAULT_COLOR`). Gardée si l'on change de style.
+   */
+  highlight?: string;
   /**
    * Position choisie à la souris dans l'aperçu : centre du bloc, en fractions de la largeur et
    * de la hauteur de l'image exportée. Absente = position habituelle (centrés, aux 7/10 de la
