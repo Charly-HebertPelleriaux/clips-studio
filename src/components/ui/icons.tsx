@@ -166,6 +166,15 @@ export function IconDownload({ className = "h-4 w-4" }: IconProps) {
   );
 }
 
+/** Partager : flèche qui sort d'une boîte (le menu de partage du téléphone). */
+export function IconShare({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M12 15V4M8 7.5l4-4 4 4M8.5 10.5H7a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5.5a2 2 0 0 0-2-2h-1.5" />
+    </svg>
+  );
+}
+
 export function IconScissors({ className = "h-5 w-5" }: IconProps) {
   return (
     <svg {...base} className={className}>

@@ -5,6 +5,8 @@
  * le clip ouvert s'exporte en un clic, en MP4 1080 × 1920, et se télécharge tout seul.
  * L'export continue si l'on change de page (il vit dans l'état partagé du projet).
  * Avant le bouton : « Améliorer la qualité » (EnhancePanel), désactivé par défaut.
+ * Une fois exporté, sur un appareil qui sait partager des vidéos (téléphone surtout) : « Partager
+ * la vidéo » ouvre le menu de partage (TikTok, Instagram, YouTube, messageries ; lib/share.ts).
  * En bas, discret : « Sous-titres (.srt) », les sous-titres seuls, minutés comme la vidéo montée
  * (lib/srt.ts) ; absent si le clip n'a pas de sous-titres.
  */
@@ -22,6 +24,7 @@ import { checkCapabilities, type Capabilities } from "@/lib/video/capabilities";
 import { isExportSupported } from "@/lib/video/export-clip";
 import { useProject } from "@/state/project";
 import { useIsMac, useShortcuts } from "@/state/useShortcuts";
+import { ShareVideoButton } from "@/components/results/SharePanel";
 import { downloadSubtitles, useClipExport } from "@/state/useClipExport";
 import EnhancePanel from "./EnhancePanel";
 
@@ -84,6 +87,7 @@ function ExportPanel({ clip }: { clip: Clip }) {
               {w}
             </p>
           ))}
+          <ShareVideoButton ex={ex} className="mt-3" />
           <a
             href={ex.url}
             download={ex.fileName}

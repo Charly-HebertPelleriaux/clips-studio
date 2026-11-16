@@ -79,6 +79,11 @@ export type ExportState =
   | {
       status: "done";
       url: string;
+      /**
+       * Le fichier lui-même (le même que celui de `url`, rien de plus en mémoire) : le partage
+       * (lib/share.ts) doit l'avoir sous la main au moment du toucher, sans le relire.
+       */
+      blob: Blob;
       fileName: string;
       bytes: number;
       width: number;
@@ -678,7 +683,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       const signature = exportSignature(source.file, clip, aiEnhanceAllowed(currentOffer));
       const cached = exportCache.current.get(signature);
       if (cached) {
-        result = { status: "done", url: URL.createObjectURL(cached.blob), fileName: cached.fileName, bytes: cached.blob.size, width: cached.width, height: cached.height, warnings: cached.warnings };
+        result = { status: "done", url: URL.createObjectURL(cached.blob), blob: cached.blob, fileName: cached.fileName, bytes: cached.blob.size, width: cached.width, height: cached.height, warnings: cached.warnings };
         dispatch({ type: "setExport", id, state: result });
         return result;
       }
@@ -719,6 +724,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       result = {
         status: "done",
         url: URL.createObjectURL(r.blob),
+        blob: r.blob,
         fileName: r.fileName,
         bytes: r.blob.size,
         width: r.width,

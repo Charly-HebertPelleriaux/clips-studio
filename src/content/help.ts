@@ -166,12 +166,13 @@ const fr: HelpContent = {
         },
         {
           id: "actions",
-          title: "Exporter ou modifier",
+          title: "Exporter, partager ou modifier",
           blocks: [
             {
               list: [
                 "Cliquez sur l'aperçu pour le lire : il montre le clip tel qu'il sera exporté (montage, accroche, sous-titres, silences retirés).",
                 "**Exporter** : le clip est créé puis téléchargé. **Tout exporter** les enchaîne un par un.",
+                "**Partager** : copiez le texte de publication, puis envoyez la vidéo à TikTok, Instagram, YouTube ou une messagerie depuis votre téléphone (voir **Exporter › Partager depuis un téléphone**).",
                 "**Modifier** : le clip s'ouvre seul dans le studio.",
               ],
             },
@@ -343,6 +344,28 @@ const fr: HelpContent = {
             },
             {
               tip: "Si la carte graphique n'est pas disponible ou s'arrête pendant l'export, le clip est exporté normalement, sans amélioration : vous ne perdez jamais votre clip.",
+            },
+          ],
+        },
+        {
+          id: "partager",
+          title: "Partager depuis un téléphone",
+          blocks: [
+            {
+              p: "Sur la carte d'un clip, **Partager** évite de télécharger le fichier puis de le chercher dans une autre application :",
+            },
+            {
+              steps: [
+                "**Copier le texte de publication** (choisissez TikTok, Reels ou Shorts) : vous le collerez dans l'application au moment de publier.",
+                "**Préparer la vidéo** : elle est fabriquée sur votre téléphone, sans être téléchargée.",
+                "**Partager la vidéo** : le menu de partage du téléphone s'ouvre ; choisissez TikTok, Instagram, YouTube, une messagerie… Sur iPhone, **Enregistrer la vidéo** la range dans Photos.",
+              ],
+            },
+            {
+              p: "La publication se termine toujours dans l'application choisie : Clips Studio ne publie rien et ne se connecte à aucun de vos comptes. La vidéo va directement du navigateur à l'application, sans passer par nos serveurs.",
+            },
+            {
+              tip: "Le partage d'une vidéo demande un navigateur récent (Safari sur iPhone, Chrome ou Samsung Internet sur Android) et une adresse en https. Ailleurs (Firefox sur ordinateur, page ouverte depuis Instagram ou TikTok…), **Télécharger la vidéo** prend le relais, avec l'endroit où trouver le fichier.",
             },
           ],
         },
@@ -588,12 +611,13 @@ const en: HelpContent = {
         },
         {
           id: "actions",
-          title: "Export or edit",
+          title: "Export, share or edit",
           blocks: [
             {
               list: [
                 "Click the preview to play it: it shows the clip exactly as it will be exported (edit, hook, captions, silences removed).",
                 "**Export**: the clip is rendered, then downloaded. **Export all** exports them one after another.",
+                "**Share**: copy the post text, then send the video to TikTok, Instagram, YouTube or a messaging app from your phone (see **Exporting › Sharing from a phone**).",
                 "**Edit**: the clip opens on its own in the editor.",
               ],
             },
@@ -765,6 +789,28 @@ const en: HelpContent = {
             },
             {
               tip: "If the graphics card isn't available or stops during the export, the clip is exported normally, without enhancement: you never lose your clip.",
+            },
+          ],
+        },
+        {
+          id: "partager",
+          title: "Sharing from a phone",
+          blocks: [
+            {
+              p: "On a clip's card, **Share** saves you downloading the file and then hunting for it in another app:",
+            },
+            {
+              steps: [
+                "**Copy the post text** (pick TikTok, Reels or Shorts): you'll paste it into the app when you post.",
+                "**Prepare the video**: it's made on your phone, without being downloaded.",
+                "**Share video**: your phone's share menu opens; pick TikTok, Instagram, YouTube, a messaging app… On iPhone, **Save Video** puts it in Photos.",
+              ],
+            },
+            {
+              p: "Posting is always finished in the app you pick: Clips Studio posts nothing and never signs in to your accounts. The video goes straight from the browser to the app, without going through our servers.",
+            },
+            {
+              tip: "Sharing a video needs a recent browser (Safari on iPhone, Chrome or Samsung Internet on Android) and an https address. Elsewhere (Firefox on a computer, a page opened from Instagram or TikTok…), **Download video** takes over, and tells you where to find the file.",
             },
           ],
         },
