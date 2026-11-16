@@ -9,6 +9,8 @@ import type { LanguageCode } from "../languages";
 import { OFFER_LIMIT_CODES, OfferLimitError } from "../offer";
 import { separateMoments } from "../journey";
 import type { Loudness } from "../video/loudness";
+import type { SoundFamily, SoundTrack } from "../audio/sound-events";
+import { planReactionSamples, type ReactionPlan, type ReactionTrack } from "./reactions";
 import { aiConfigured, functionHeaders, functionUrl, sessionExpiredMessage } from "./config";
 import {
   adjustConfidence,
@@ -21,7 +23,9 @@ import {
   measure,
   measuredPenalties,
   preselect,
+  reactionBonus,
   sentenceEnds,
+  soundBonus,
   tidyBounds,
   verifyQuote,
   type AiPenaltyId,
@@ -64,6 +68,8 @@ export interface Moment {
   editorial?: Editorial;
   /** « sound » : passage choisi d'après l'intensité du son (vidéo sans parole exploitable). */
   origin?: "sound";
+  /** Passage choisi au son : son reconnu le plus marquant (acclamations, rires…), s'il y en a un. */
+  soundEvent?: SoundFamily;
   /**
    * Analyse faite avec une consigne (« Que souhaitez-vous retrouver ? ») : le passage y
    * correspond-il réellement ? Absent sans consigne.
@@ -92,6 +98,10 @@ export interface Editorial {
   hookIssues?: string[];
   /** Le passage provient des candidats mesurés (préclassement). */
   preselected: boolean;
+  /** Points ajoutés pour les sons reconnus (rires, applaudissements…), 6 au plus ; absent : aucun. */
+  soundBonus?: number;
+  /** Points ajoutés pour les réactions visibles (sourire, surprise…), 4 au plus ; absent : aucun. */
+  reactionBonus?: number;
 }
 
 /** Ce que l'IA a compris de la vidéo entière. */
@@ -200,6 +210,10 @@ export interface EditorialContext {
   length: MomentLength;
   count: number;
   loudness?: Loudness;
+  /** Sons reconnus (absent : reconnaissance indisponible, rien ne change). */
+  sounds?: SoundTrack;
+  /** Réactions visibles sur les passages candidats (absent : rien ne change). */
+  reactions?: ReactionTrack;
   /** Candidats envoyés à l'IA (pour savoir si un passage en provient). */
   candidates?: { id: string; start: number; end: number }[];
   /** Noms et références relevés dans la vidéo (une accroche peut les citer). */
@@ -215,7 +229,7 @@ export interface EditorialContext {
  * Une réponse de l'ancienne fonction (sans sous-notes) reste acceptée, sans analyse éditoriale.
  */
 export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Moment[] {
-  const { words, duration, length, loudness } = ctx;
+  const { words, duration, length, loudness, sounds, reactions } = ctx;
   const ends = sentenceEnds(words);
   const out: Moment[] = [];
   for (const r of raw) {
@@ -234,8 +248,10 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
     const len = end - start;
     if (len < length.min * 0.6 || len > length.max * 1.5) continue;
 
-    const measures = measure(words, ends, start, end, loudness);
+    const measures = measure(words, ends, start, end, loudness, sounds, reactions);
     if (!measures) continue;
+    // Sons reconnus dans le passage (rire suivi d'une réaction, acclamations…) : quelques points en plus.
+    const bonus = soundBonus(measures);
     // Accroche : rédigée par l'IA et contrôlée (hookPlan) ; sinon citation exacte (ancienne
     // fonction serveur, ou repli sur la phrase d'appui quand aucune formulation n'est retenue).
     const plan = parseHookPlan(m.hookPlan, { words, start, end, known: ctx.known });
@@ -271,9 +287,10 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
     if (!scores || typeof scores !== "object") {
       // Ancienne réponse : note de l'IA, moins les défauts mesurés.
       const penalties = measuredPenalties(measures).reduce((n, p) => n + p.points, 0);
+      const before = Math.max(0, Math.round(Math.min(100, Math.max(0, Number(m.score) || 0)) - penalties)) + bonus;
       out.push({
         ...base,
-        score: Math.max(0, Math.round(Math.min(100, Math.max(0, Number(m.score) || 0)) - penalties)),
+        score: Math.min(100, before + reactionBonus(measures, before)),
         reason: clean(m.reason, 240),
       });
       continue;
@@ -305,9 +322,12 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
       .filter((c) => Number.isFinite(c.start) && Number.isFinite(c.end) && c.start >= start && c.end <= end && c.end - c.start >= 0.5)
       .slice(0, 3);
 
+    const before = finalScore(sub, penalties) + bonus;
+    // Réactions visibles (sourire, surprise…) : quelques points, seulement pour un passage déjà bon.
+    const seen = reactionBonus(measures, before);
     out.push({
       ...base,
-      score: finalScore(sub, penalties),
+      score: Math.min(100, before + seen),
       reason: clean(m.justification ?? m.reason, 300),
       editorial: {
         formats,
@@ -327,6 +347,8 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
         hookRejected,
         ...(hookIssues.length ? { hookIssues } : {}),
         preselected: Boolean(ctx.candidates?.some((c) => Math.abs(c.start - start) < 2 && Math.abs(c.end - end) < 3)),
+        ...(bonus ? { soundBonus: bonus } : {}),
+        ...(seen ? { reactionBonus: seen } : {}),
       },
     });
   }
@@ -336,14 +358,58 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
   return separateMoments(out, length.min * 0.6, ctx.count, focusPriority);
 }
 
-/** Candidats envoyés à l'IA : instants et mesures lisibles. */
-export function candidatePayload(words: TranscriptWord[], length: MomentLength, count: number, loudness?: Loudness) {
-  return preselect(words, length, Math.min(24, Math.max(8, count * 4)), loudness).map((c) => ({
+/** Longueur maximale des indices d'un candidat acceptée par le serveur (au-delà : demande refusée). */
+const MAX_SIGNALS = 300;
+
+/** Indices joints, sans dépasser `max` caractères (les derniers sont retirés en entier si besoin). */
+export function joinSignals(parts: string[], max = MAX_SIGNALS): string {
+  const kept: string[] = [];
+  let length = 0;
+  for (const p of parts) {
+    const add = (kept.length ? 3 : 0) + p.length;
+    if (length + add > max) continue;
+    kept.push(p);
+    length += add;
+  }
+  return kept.join(" · ");
+}
+
+/** Nombre de candidats envoyés à l'IA pour `count` moments demandés. */
+export function candidateLimit(count: number): number {
+  return Math.min(24, Math.max(8, count * 4));
+}
+
+/** Candidats envoyés à l'IA : instants et mesures lisibles (sons reconnus et réactions visibles compris). */
+export function candidatePayload(
+  words: TranscriptWord[],
+  length: MomentLength,
+  count: number,
+  loudness?: Loudness,
+  sounds?: SoundTrack,
+  reactions?: ReactionTrack,
+) {
+  return preselect(words, length, candidateLimit(count), loudness, sounds, reactions).map((c) => ({
     id: c.id,
     start: Math.round(c.start * 10) / 10,
     end: Math.round(c.end * 10) / 10,
-    signals: describeMeasures(c.measures).join(" · "),
+    signals: joinSignals(describeMeasures(c.measures)),
   }));
+}
+
+/**
+ * Images à examiner pour les réactions visibles : dans les passages candidats du préclassement
+ * (ceux envoyés à l'IA, plus quelques suivants qu'une réaction pourrait faire remonter), les plus
+ * intéressants d'abord. Les réactions ne créent jamais de candidat : elles en renforcent.
+ */
+export function reactionPlan(
+  words: TranscriptWord[],
+  length: MomentLength,
+  duration: number,
+  loudness?: Loudness,
+  sounds?: SoundTrack,
+): ReactionPlan {
+  const limit = Math.min(32, candidateLimit(momentCount(duration, length)) + 8);
+  return planReactionSamples(preselect(words, length, limit, loudness, sounds), words, sounds);
 }
 
 export class MomentsError extends Error {}
@@ -359,6 +425,10 @@ export async function findMoments(
     language: LanguageCode | null;
     length: MomentLength;
     loudness?: Loudness;
+    /** Sons reconnus (rires, applaudissements…) ; absent : analyse comme avant. */
+    sounds?: SoundTrack;
+    /** Réactions visibles (sourire, surprise…) ; absentes : analyse comme avant. */
+    reactions?: ReactionTrack;
     signal?: AbortSignal;
     /** Consigne facultative (« Que souhaitez-vous retrouver ? ») ; vide : analyse habituelle. */
     focus?: string;
@@ -374,7 +444,7 @@ export async function findMoments(
   if (lines.length === 0) throw new MomentsError(t.errors.emptyTranscript);
   const count = momentCount(options.duration, options.length);
   // Préclassement mesurable (gratuit, dans le navigateur) : guide l'IA, qui reste libre d'en sortir.
-  const candidates = candidatePayload(words, options.length, count, options.loudness);
+  const candidates = candidatePayload(words, options.length, count, options.loudness, options.sounds, options.reactions);
   // Consigne : envoyée seulement si elle n'est pas vide (sinon la demande est exactement la même qu'avant).
   const focus = normalizeFocus(options.focus);
 
@@ -437,6 +507,8 @@ export async function findMoments(
     length: options.length,
     count,
     loudness: options.loudness,
+    ...(options.sounds ? { sounds: options.sounds } : {}),
+    ...(options.reactions ? { reactions: options.reactions } : {}),
     candidates,
     known: video ? [video.topic, ...video.references] : [],
     ...(applied ? { focus: applied } : {}),

@@ -523,6 +523,7 @@ export const en: UiTexts = {
     extractBrowser: (reasons: string) => `Couldn't extract the sound with this browser (${reasons}).`,
     extractEmpty: "Sound extraction produced nothing.",
     faceTool: "Couldn't load the face detection tool. Reload the page; if it keeps happening, run scripts/installer-mediapipe.sh again.",
+    reactionTool: "Couldn't load the facial expression tool. Reload the page; if it keeps happening, run scripts/installer-reactions.sh again.",
     notVideo: "This file isn't a readable video. Recommended formats: MP4, MOV or WebM.",
     noTrack: "This file has no video track.",
     noDuration: "Couldn't read this video's duration.",
@@ -647,7 +648,20 @@ export const en: UiTexts = {
     wholeReason: "Short video with no usable speech: it makes a clip on its own.",
     liveliest: (time: string) => `Liveliest section around ${time}`,
     livelyReason: "No usable speech: section chosen for its sound intensity (action, reactions, music).",
+    eventTitle: (name: string, time: string) => `${name} around ${time}`,
+    eventReason: (name: string) => `No usable speech: section chosen by sound, around a recognized highlight (${name}).`,
   },
+  soundFamilies: {
+    laughter: "Laughter",
+    applause: "Applause",
+    cheering: "Cheering",
+    scream: "Screams",
+    surprise: "Sound surprise",
+    game: "Game action",
+    music: "Music",
+    crowd: "Crowd",
+    unusual: "Unusual sound",
+  } as Record<string, string>,
   keys: {
     enter: "Enter",
     space: "Space",
@@ -720,8 +734,11 @@ export const en: UiTexts = {
     preselected: "Also spotted by the automatic measurements before the AI",
     penalty: (label: string, points: number, tag: string) => `${label} (−${points}, ${tag})`,
     lowConfidence: "Low confidence: ambiguous transcript or unclear context",
-    summary: (total: number, penalty: number, score: number) =>
-      `Score out of 100: ${total} points${penalty ? `, minus ${penalty} in penalties` : ""} = ${score}.`,
+    summary: (total: number, penalty: number, score: number, sounds = 0, reactions = 0) =>
+      `Score out of 100: ${total} points${penalty ? `, minus ${penalty} in penalties` : ""}${sounds ? `, plus ${sounds} for recognized sounds` : ""}${reactions ? `, plus ${reactions} for visible reactions` : ""} = ${score}.`,
+    soundsHeard: (list: string) => `Recognized sounds: ${list}`,
+    reactionsSeen: (list: string) => `Visible reactions (cues seen on screen, not certain emotions): ${list}`,
+    soundEvent: (name: string) => `Highlight recognized by sound: ${name.toLowerCase()}`,
     bestFormat: (fit: number) => ` Best-suited format: ${fit}/10 fit.`,
     soundPeak: (db: number) => `peak at +${db} dB above the video's usual level`,
     soundAt: (s: string) => `highlight ${s} s after the clip starts`,
@@ -772,7 +789,7 @@ export const en: UiTexts = {
     noneSound: "No speech and no section that stands out by sound: no clip to suggest for this video.",
     none: "No strong enough section found in this video: try another video.",
     soundBasis:
-      "No speech detected: sections picked by sound intensity (action, reactions). No hook or automatic captions.",
+      "No speech detected: sections picked by sound (intensity and, when possible, recognized reactions: cheering, laughter, applause). No hook or automatic captions.",
     focus: (text: string) => `Your request: “${text}”`,
     focusNoMatch: "No section really matches your request: here are the best moments of the video.",
     focusPartial: (n: number, total: number) =>

@@ -144,11 +144,13 @@ const fr: HelpContent = {
               steps: [
                 "Le son de la vidéo est extrait dans votre navigateur, puis transcrit par l'IA.",
                 "Les passages qui commencent et finissent sur des phrases entières sont mesurés (débit, silences, hésitations, questions, chiffres, intensité de la voix).",
+                "Les sons sont reconnus dans votre navigateur (rires, applaudissements, acclamations, cris, musique, bruits de jeu…) : un rire suivi d'une réaction ou des acclamations renforcent un passage ; un bruit de jeu isolé, non. Le son n'est pas envoyé pour cela.",
+                "Sur les passages retenus, quelques images sont regardées dans votre navigateur : un sourire, un rire, une expression de surprise ou un mouvement soudain renforcent un passage déjà intéressant, mais ne suffisent jamais à en faire un clip. Ce sont des indices visibles, pas des émotions certaines ; personne n'est identifié et aucune image n'est envoyée ni gardée.",
                 "L'IA lit toute la transcription, choisit les meilleurs passages et rédige une accroche fidèle à ce qui est dit.",
               ],
             },
             {
-              p: "Chaque clip dure entre **15 et 45 secondes**. Une vidéo sans parole reste possible : les passages sont alors choisis d'après l'intensité du son, sans accroche ni sous-titres.",
+              p: "Chaque clip dure entre **15 et 45 secondes**. Une vidéo sans parole reste possible : les passages sont alors choisis d'après le son (intensité et réactions reconnues), sans accroche ni sous-titres.",
             },
             {
               tip: "Les résultats sont gardés dans ce navigateur : rouvrir la même vidéo plus tard ne consomme pas de nouvelles minutes d'IA.",
@@ -589,11 +591,13 @@ const en: HelpContent = {
               steps: [
                 "The video's sound is extracted in your browser, then transcribed by the AI.",
                 "Sections that start and end on full sentences are measured (pace, silences, filler words, questions, figures, voice intensity).",
+                "Sounds are recognized in your browser (laughter, applause, cheering, screams, music, game sounds…): laughter followed by a reaction or cheering strengthens a section; an isolated game sound doesn't. The sound isn't uploaded for this.",
+                "On the shortlisted sections, a few frames are looked at in your browser: a smile, a laugh, a surprised expression or a sudden movement strengthens a section that's already interesting, but never makes a clip on its own. These are visible cues, not certain emotions; nobody is identified and no image is uploaded or kept.",
                 "The AI reads the whole transcript, picks the best sections and writes a hook that stays true to what is said.",
               ],
             },
             {
-              p: "Each clip lasts **15 to 45 seconds**. Videos without speech work too: sections are then picked by sound intensity, without a hook or captions.",
+              p: "Each clip lasts **15 to 45 seconds**. Videos without speech work too: sections are then picked by sound (intensity and recognized reactions), without a hook or captions.",
             },
             {
               tip: "Results are kept in this browser: reopening the same video later doesn't use AI minutes again.",

@@ -528,6 +528,7 @@ export const fr = {
     extractBrowser: (reasons: string) => `Impossible d'extraire le son avec ce navigateur (${reasons}).`,
     extractEmpty: "L'extraction du son n'a rien produit.",
     faceTool: "Impossible de charger l'outil de repérage des visages. Rechargez la page ; si le problème continue, relancez scripts/installer-mediapipe.sh.",
+    reactionTool: "Impossible de charger l'outil de repérage des expressions. Rechargez la page ; si le problème continue, relancez scripts/installer-reactions.sh.",
     notVideo: "Ce fichier n'est pas une vidéo lisible. Formats conseillés : MP4, MOV ou WebM.",
     noTrack: "Ce fichier ne contient pas de piste vidéo.",
     noDuration: "Impossible de lire la durée de cette vidéo.",
@@ -652,7 +653,22 @@ export const fr = {
     wholeReason: "Vidéo courte sans parole exploitable : elle forme un clip à elle seule.",
     liveliest: (time: string) => `Passage le plus animé vers ${time}`,
     livelyReason: "Aucune parole exploitable : passage choisi pour l'intensité du son (action, réactions, musique).",
+    eventTitle: (name: string, time: string) => `${name} vers ${time}`,
+    eventReason: (name: string) =>
+      `Aucune parole exploitable : passage choisi au son, autour d'un moment fort reconnu (${name}).`,
   },
+  /** Familles de sons reconnues (lib/audio/sound-events.ts). */
+  soundFamilies: {
+    laughter: "Rires",
+    applause: "Applaudissements",
+    cheering: "Acclamations",
+    scream: "Cris",
+    surprise: "Surprise sonore",
+    game: "Action de jeu",
+    music: "Musique",
+    crowd: "Foule",
+    unusual: "Son inhabituel",
+  } as Record<string, string>,
   keys: {
     enter: "Entrée",
     space: "Espace",
@@ -725,8 +741,11 @@ export const fr = {
     preselected: "Repéré aussi par les mesures automatiques avant l'IA",
     penalty: (label: string, points: number, tag: string) => `${label} (−${points}, ${tag})`,
     lowConfidence: "Confiance faible : transcription ambiguë ou contexte incertain",
-    summary: (total: number, penalty: number, score: number) =>
-      `Grille sur 100 : ${total} points${penalty ? `, moins ${penalty} de pénalités` : ""} = ${score}.`,
+    summary: (total: number, penalty: number, score: number, sounds = 0, reactions = 0) =>
+      `Grille sur 100 : ${total} points${penalty ? `, moins ${penalty} de pénalités` : ""}${sounds ? `, plus ${sounds} pour les sons reconnus` : ""}${reactions ? `, plus ${reactions} pour les réactions visibles` : ""} = ${score}.`,
+    soundsHeard: (list: string) => `Sons reconnus : ${list}`,
+    reactionsSeen: (list: string) => `Réactions visibles (indices observés à l'image, pas des émotions certaines) : ${list}`,
+    soundEvent: (name: string) => `Moment fort reconnu au son : ${name.toLowerCase()}`,
     bestFormat: (fit: number) => ` Format le plus adapté : adéquation ${fit}/10.`,
     soundPeak: (db: number) => `pic à +${db} dB au-dessus du niveau habituel de la vidéo`,
     soundAt: (s: string) => `moment fort à ${s} s du début du clip`,
@@ -768,7 +787,7 @@ export const fr = {
     noneSound: "Aucune parole et aucun passage qui se détache au son : pas de clip à proposer pour cette vidéo.",
     none: "Aucun passage assez fort trouvé dans cette vidéo : essayez avec une autre vidéo.",
     soundBasis:
-      "Aucune parole détectée : passages choisis d'après l'intensité du son (action, réactions). Pas d'accroche ni de sous-titres automatiques.",
+      "Aucune parole détectée : passages choisis d'après le son (intensité et, si possible, réactions reconnues : acclamations, rires, applaudissements). Pas d'accroche ni de sous-titres automatiques.",
     focus: (text: string) => `Votre demande : « ${text} »`,
     focusNoMatch: "Aucun passage ne correspond vraiment à votre demande : voici les meilleurs moments de la vidéo.",
     focusPartial: (n: number, total: number) =>

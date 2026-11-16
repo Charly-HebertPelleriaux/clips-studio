@@ -6,7 +6,9 @@
 import { abortableSleep } from "../async";
 import { OFFER_LIMIT_CODES, OfferLimitError } from "../offer";
 import { extractAudioChunks, type AudioChunk } from "../video/extract-audio";
-import { LoudnessMeter, type Loudness } from "../video/loudness";
+import { LoudnessMeter, teeSinks, type Loudness } from "../video/loudness";
+import { createSoundCollector } from "../audio/sound-classifier";
+import type { SoundTrack } from "../audio/sound-events";
 import { aiConfigured, functionHeaders, functionUrl, sessionExpiredMessage } from "./config";
 import { detectLanguage, mergeChunks, type ChunkResult, type Transcript } from "./transcript";
 import { t } from "../../i18n";
@@ -100,17 +102,31 @@ async function sendChunk(
 }
 
 /**
- * Mesure seulement le volume sonore (sans rien envoyer, sans crédit) : pour les transcriptions
- * enregistrées avant la mesure du volume, quand la vidéo n'a pas de parole et que les moments
- * forts doivent être choisis au son.
+ * Mesure seulement le volume sonore et, si possible, reconnaît les sons (sans rien envoyer, sans
+ * crédit) : pour les transcriptions enregistrées avant ces mesures. `sounds: false` : volume seul.
  */
+export async function measureAudio(
+  file: File,
+  options: { onProgress?: (p: number) => void; signal?: AbortSignal; sounds?: boolean } = {},
+): Promise<{ loudness: Loudness; sounds: SoundTrack | null }> {
+  const meter = new LoudnessMeter();
+  const collector = options.sounds === false ? null : createSoundCollector();
+  try {
+    await extractAudioChunks(file, { signal: options.signal, meter: teeSinks(meter, collector), onProgress: options.onProgress });
+  } catch (error) {
+    collector?.cancel();
+    throw error;
+  }
+  const sounds = collector ? await collector.finish() : null;
+  return { loudness: meter.envelope(), sounds };
+}
+
+/** Volume sonore seul (voir measureAudio). */
 export async function measureLoudness(
   file: File,
   options: { onProgress?: (p: number) => void; signal?: AbortSignal } = {},
 ): Promise<Loudness> {
-  const meter = new LoudnessMeter();
-  await extractAudioChunks(file, { signal: options.signal, meter, onProgress: options.onProgress });
-  return meter.envelope();
+  return (await measureAudio(file, { ...options, sounds: false })).loudness;
 }
 
 export async function transcribeFile(
@@ -128,6 +144,9 @@ export async function transcribeFile(
 
   onProgress?.({ step: "audio", progress: 0 });
   const meter = new LoudnessMeter();
+  // Reconnaissance des sons pendant la même extraction (dans le navigateur, à côté de la page) ;
+  // indisponible : la transcription continue exactement comme avant.
+  const collector = createSoundCollector();
   const idOf = (c: AudioChunk) => `${file.name}|${file.size}|${file.lastModified}|${c.start}|${c.end}`;
 
   // Envoi à la file : chaque tranche part dès qu'elle est extraite, pendant que la suivante
@@ -173,13 +192,14 @@ export async function transcribeFile(
   try {
     chunks = await extract(file, {
       signal: stopExtraction.signal,
-      meter,
+      meter: teeSinks(meter, collector),
       onProgress: (progress) => onProgress?.({ step: "audio", progress }),
       onChunk: enqueue,
     });
   } catch (error) {
     // Extraction arrêtée par un envoi en échec : c'est l'erreur de l'envoi qui compte.
     failure ??= { error };
+    collector?.cancel();
     await queue;
     throw failure.error;
   } finally {
@@ -188,8 +208,14 @@ export async function transcribeFile(
   extracted = true;
   count = chunks.length;
   report();
+  // Le classement des sons se termine pendant les derniers envois (il ne les retarde pas).
+  const soundsDone = collector ? collector.finish().catch(() => null) : Promise.resolve(null);
   await queue;
-  if (failure) throw (failure as { error: unknown }).error;
+  if (failure) {
+    collector?.cancel();
+    throw (failure as { error: unknown }).error;
+  }
+  const sounds = await soundsDone;
   for (const chunk of chunks) doneChunks.delete(idOf(chunk));
   onProgress?.({ step: "transcription", progress: 1, chunk: chunks.length, chunks: chunks.length });
 
@@ -198,6 +224,7 @@ export async function transcribeFile(
     language: detectLanguage(results),
     words: mergeChunks(results),
     loudness: meter.envelope(),
+    ...(sounds ? { sounds } : {}),
     model: "whisper-large-v3-turbo",
     createdAt: Date.now(),
   };

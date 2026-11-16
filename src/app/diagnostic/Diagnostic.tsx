@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { button } from "@/components/ui/button";
 import EnhanceLab from "./EnhanceLab";
 import MontageLab from "./MontageLab";
+import ReactionLab from "./ReactionLab";
+import SoundLab from "./SoundLab";
 
 /**
  * Diagnostic : teste directement les encodeurs du navigateur (WebCodecs).
@@ -138,6 +140,8 @@ export default function Diagnostic() {
       <textarea readOnly value={report} rows={6} aria-label="Rapport" className="mt-6 w-full rounded-xl border border-line bg-raised/60 p-3 text-xs text-muted" />
       <MontageLab />
       <EnhanceLab />
+      <SoundLab />
+      <ReactionLab />
     </main>
   );
 }

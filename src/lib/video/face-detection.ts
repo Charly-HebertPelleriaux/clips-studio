@@ -11,8 +11,8 @@ import { yieldToMain } from "../async";
 
 /** Modèle « longue portée » : repère aussi les visages éloignés (plans larges). */
 export const FACE_MODEL = "blaze_face_full_range";
-const WASM_PATH = "/mediapipe/wasm";
-const MODEL_PATH = `/mediapipe/models/${FACE_MODEL}.tflite`;
+export const WASM_PATH = "/mediapipe/wasm";
+export const MODEL_PATH = `/mediapipe/models/${FACE_MODEL}.tflite`;
 /** Images analysées par seconde de vidéo. */
 export const FACE_SAMPLES_PER_SECOND = 2;
 /** Taille des images analysées (le modèle travaille de toute façon en petit). */
@@ -51,7 +51,7 @@ export function facesIn(detector: Detector, canvas: { width: number; height: num
  * en développement. MediaPipe garde la fonction console.error qu'il trouve en se chargeant :
  * on lui confie, pendant le chargement, une version qui écarte ces seuls messages « INFO: ».
  */
-function quietInfo<T>(load: () => Promise<T>): Promise<T> {
+export function quietInfo<T>(load: () => Promise<T>): Promise<T> {
   const original = console.error;
   console.error = (...args: unknown[]) => {
     if (typeof args[0] === "string" && args[0].startsWith("INFO:")) return;

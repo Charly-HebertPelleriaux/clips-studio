@@ -8,9 +8,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { aiConfigured } from "@/lib/ai/config";
 import { analysisFocus, focusPriority } from "@/lib/ai/focus";
-import { findMoments, momentCount, type Moment, type VideoInsight } from "@/lib/ai/moments";
+import { findMoments, momentCount, reactionPlan, type Moment, type VideoInsight } from "@/lib/ai/moments";
+import { validReactions } from "@/lib/ai/reactions";
 import { fitLength, soundMoments } from "@/lib/ai/sound-moments";
-import { measureLoudness, transcribeFile, type TranscriptionProgress } from "@/lib/ai/transcribe";
+import { measureAudio, measureLoudness, transcribeFile, type TranscriptionProgress } from "@/lib/ai/transcribe";
+import { soundFilesPresent } from "@/lib/audio/sound-classifier";
+import { detectReactions, reactionFilesPresent } from "@/lib/video/reaction-detection";
 import { buildCues, dropHallucinatedWords, hasSpeech, type Transcript } from "@/lib/ai/transcript";
 import { CLIP_SECONDS, type SubtitleCue } from "@/lib/edit-plan";
 import { loadTranscript, loadValue, pruneCache, saveTranscript, saveValue, transcriptKey } from "@/lib/storage/transcripts";
@@ -62,11 +65,11 @@ interface SavedMoments {
 }
 
 /**
- * Moments sans l'IA du texte : d'après l'intensité du son (vidéo sans parole, ou aucun passage
- * retenu dans le texte). Gratuit et local.
+ * Moments sans l'IA du texte : d'après l'intensité du son et les sons reconnus (vidéo sans parole,
+ * ou aucun passage retenu dans le texte). Gratuit et local.
  */
 function localMoments(transcript: Transcript, duration: number): Moment[] {
-  return soundMoments(transcript.loudness, duration, fitLength(CLIP_SECONDS, duration), momentCount(duration));
+  return soundMoments(transcript.loudness, duration, fitLength(CLIP_SECONDS, duration), momentCount(duration), transcript.sounds);
 }
 
 interface TranscriptContextValue {
@@ -247,7 +250,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
           setAnalysis({ status: "error", message: blocked, offer: true });
           return;
         }
-        const transcript = await transcribe();
+        let transcript = await transcribe();
         if (ctrl.signal.aborted) return;
         if (!transcript) {
           setAnalysis({
@@ -258,9 +261,51 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
           return;
         }
         setAnalysis({ status: "running", step: "analysis" });
+        // Transcription enregistrée avant la reconnaissance des sons (rires, applaudissements…) :
+        // sons reconnus maintenant, une seule fois (dans le navigateur, gratuit), si c'est possible ici.
+        // En cas d'échec, l'analyse continue comme avant.
+        if (!transcript.sounds && (await soundFilesPresent())) {
+          if (ctrl.signal.aborted) return;
+          try {
+            const measured = await measureAudio(source.file, { signal: ctrl.signal });
+            if (ctrl.signal.aborted) return;
+            if (measured.sounds || !transcript.loudness) {
+              transcript = {
+                ...transcript,
+                loudness: transcript.loudness ?? measured.loudness,
+                ...(measured.sounds ? { sounds: measured.sounds } : {}),
+              };
+              await saveTranscript(key, transcript);
+              setState(done(transcript));
+            }
+          } catch (e) {
+            if (ctrl.signal.aborted) return;
+            console.warn("Reconnaissance des sons impossible pour cette vidéo :", e);
+          }
+        }
         const duration = source.info.duration;
         // Vidéo plus courte que la durée demandée : clips aussi longs que la vidéo le permet.
         const fitted = fitLength(CLIP_SECONDS, duration);
+        // Réactions visibles (sourire, rire, surprise…) sur les passages candidats seulement :
+        // une seule fois par vidéo (gardées avec la transcription), dans le navigateur, gratuit.
+        // Une piste abîmée est refaite ; en cas d'échec ou sans les fichiers, l'analyse continue comme avant.
+        if (transcript.reactions && !validReactions(transcript.reactions)) transcript = { ...transcript, reactions: undefined };
+        if (!transcript.reactions && hasSpeech(transcript.words) && (await reactionFilesPresent())) {
+          if (ctrl.signal.aborted) return;
+          try {
+            const plan = reactionPlan(transcript.words, fitted, duration, transcript.loudness, transcript.sounds);
+            if (plan.total > 0) {
+              const reactions = await detectReactions(source.file, plan, { signal: ctrl.signal });
+              if (ctrl.signal.aborted) return;
+              transcript = { ...transcript, reactions };
+              await saveTranscript(key, transcript);
+              setState(done(transcript));
+            }
+          } catch (e) {
+            if (ctrl.signal.aborted) return;
+            console.warn("Repérage des réactions visibles impossible pour cette vidéo :", e);
+          }
+        }
         let moments: Moment[] = [];
         let video: VideoInsight | null = null;
         let basis: MomentBasis = "speech";
@@ -275,6 +320,8 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
             language: transcript.language,
             length: fitted,
             loudness: transcript.loudness,
+            sounds: transcript.sounds,
+            reactions: transcript.reactions,
             signal: ctrl.signal,
             focus,
           }));

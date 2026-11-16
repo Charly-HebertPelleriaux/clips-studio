@@ -14,13 +14,25 @@ export interface Loudness {
   db: number[];
 }
 
+/** Ce qui reçoit les échantillons pendant l'extraction (mesure du volume, reconnaissance des sons). */
+export interface SampleSink {
+  /** `samples` : un canal, valeurs entre -1 et 1 ; `time` : instant du premier échantillon. */
+  add(time: number, samples: Float32Array, sampleRate: number): void;
+}
+
+/** Plusieurs destinataires pour les mêmes échantillons (lus, jamais modifiés). */
+export function teeSinks(...sinks: (SampleSink | null | undefined)[]): SampleSink {
+  const list = sinks.filter((s): s is SampleSink => Boolean(s));
+  return { add: (time, samples, rate) => list.forEach((s) => s.add(time, samples, rate)) };
+}
+
 export const LOUDNESS_STEP = 0.5;
 const FLOOR_DB = -100;
 /** En dessous : silence ou bruit de fond (pas de voix). */
 const VOICE_DB = -55;
 
 /** Accumule l'énergie des échantillons par tranches de 0,5 s (instants de la vidéo source). */
-export class LoudnessMeter {
+export class LoudnessMeter implements SampleSink {
   private sum: number[] = [];
   private count: number[] = [];
 

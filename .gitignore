@@ -17,6 +17,8 @@ supabase/.temp/
 
 # Fichiers de MediaPipe copiés depuis node_modules (scripts/copier-mediapipe.mjs)
 public/mediapipe/wasm/
+public/mediapipe/wasm-audio/
+public/mediapipe/audio/
 
 # Banc d'essai du diviseur de scènes : vidéos fabriquées ou extraites, images décodées, résultats
 bench/videos/

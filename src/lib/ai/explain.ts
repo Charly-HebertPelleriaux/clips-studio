@@ -11,7 +11,7 @@
  * enregistrés avec l'analyse (pénalités, mesures) sont traduits à l'affichage (display.ts).
  */
 import { t } from "../../i18n";
-import { storedHookIssue, storedMeasure, storedPenalty } from "./display";
+import { isReactionMeasure, isSoundMeasure, storedHookIssue, storedMeasure, storedPenalty } from "./display";
 import { HOOK_ANGLES } from "./hooks";
 import type { TranscriptWord } from "./transcript";
 import { CRITERIA, describeMeasures, measure, measuredPenalties, sentenceEnds, type Measures, type Penalty } from "./editorial";
@@ -86,6 +86,12 @@ export function explainMoment(moment: Moment, ctx: { words?: TranscriptWord[]; l
     else if (e.hookRejected) weaknesses.push(t.score.rejectedHook(storedHookIssue(e.hookIssues?.[0])));
     else weaknesses.push(t.score.noHook);
     if (e.preselected) strengths.push(t.score.preselected);
+    // Sons reconnus (rires suivis d'une réaction, acclamations…) qui ont rapporté des points.
+    const sounds = e.measured.filter((m) => isSoundMeasure(m) && !m.startsWith("musique"));
+    if (e.soundBonus && sounds.length) strengths.push(t.score.soundsHeard(sounds.map(storedMeasure).join(", ")));
+    // Réactions visibles (sourire, surprise…) qui ont rapporté des points : indices, pas certitudes.
+    const reactions = e.measured.filter(isReactionMeasure);
+    if (e.reactionBonus && reactions.length) strengths.push(t.score.reactionsSeen(reactions.map(storedMeasure).join(", ")));
     for (const p of e.penalties) weaknesses.push(t.score.penalty(storedPenalty(p.label), p.points, tagOf(p.source)));
     if (e.confidence === "faible") weaknesses.push(t.score.lowConfidence);
     const best = e.formats[0];
@@ -94,7 +100,9 @@ export function explainMoment(moment: Moment, ctx: { words?: TranscriptWord[]; l
     const penalty = e.penalties.reduce((s, p) => s + p.points, 0);
     return {
       basis: "editorial",
-      summary: t.score.summary(total, penalty ? Math.min(40, penalty) : 0, moment.score) + (best ? t.score.bestFormat(best.fit) : ""),
+      summary:
+        t.score.summary(total, penalty ? Math.min(40, penalty) : 0, moment.score, e.soundBonus ?? 0, e.reactionBonus ?? 0) +
+        (best ? t.score.bestFormat(best.fit) : ""),
       strengths,
       weaknesses,
       rows,
@@ -130,6 +138,7 @@ export function explainMoment(moment: Moment, ctx: { words?: TranscriptWord[]; l
         if (loud >= 0.3) strengths.push(t.score.soundSustained(pct(loud)));
       }
     }
+    if (moment.soundEvent) strengths.unshift(t.score.soundEvent(t.soundFamilies[moment.soundEvent] ?? moment.soundEvent));
     weaknesses.push(t.score.noSpeech);
     return {
       basis: "sound",

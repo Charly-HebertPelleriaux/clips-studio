@@ -2,13 +2,17 @@
  * Moments forts quand la sélection par le texte est impossible : vidéo sans parole (jeu sans
  * commentaire, musique, ambiance) ou aucun passage retenu par l'IA. Les passages sont choisis
  * d'après l'intensité du son (action, réactions, musique qui monte), mesurée pendant
- * l'extraction du son : gratuit, dans le navigateur, sans appel à l'IA.
+ * l'extraction du son : gratuit, dans le navigateur, sans appel à l'IA. Quand les sons ont été
+ * reconnus (lib/audio/sound-events.ts), acclamations, applaudissements, rires, cris et surprises
+ * comptent en plus du volume ; un bruit de jeu ne compte que s'il fait réagir. Sans
+ * reconnaissance des sons, le résultat est exactement celui d'avant.
  *
  * Et : longueur des clips adaptée aux vidéos plus courtes que la durée demandée.
  * Calcul pur (tests/sound-moments.test.ts).
  */
 import { formatTime } from "../time";
 import type { Loudness } from "../video/loudness";
+import { soundBoost, type SoundEvent, type SoundTrack } from "../audio/sound-events";
 import type { Moment, MomentLength } from "./moments";
 import { t } from "../../i18n";
 
@@ -39,7 +43,13 @@ const median = (values: number[]) => {
  * Passages les plus intenses (son au-dessus du niveau habituel de la vidéo), sans chevauchement,
  * du plus fort au moins fort. Vide si la vidéo est silencieuse ou si le volume n'a pas été mesuré.
  */
-export function soundMoments(loudness: Loudness | undefined, duration: number, length: MomentLength, count: number): Moment[] {
+export function soundMoments(
+  loudness: Loudness | undefined,
+  duration: number,
+  length: MomentLength,
+  count: number,
+  sounds?: SoundTrack,
+): Moment[] {
   if (duration <= 0 || count <= 0) return [];
   // Vidéo pas plus longue qu'un clip : la vidéo entière est le clip, quel que soit le son.
   if (duration <= length.max) {
@@ -63,20 +73,40 @@ export function soundMoments(loudness: Loudness | undefined, duration: number, l
   if (audible.length < Math.max(4, n * 0.05)) return [];
   const base = median(audible);
   const excess = db.map((v) => (v > SILENCE_DB ? Math.max(0, v - base) : 0));
+  // Sons reconnus : intensité ajoutée là où le public réagit (acclamations, rires…) ; un bruit de
+  // jeu sans réaction compte pour moitié (pas un moment fort à lui seul).
+  const boost = soundBoost(sounds, loudness, n, step);
+  if (boost) for (let k = 0; k < n; k++) excess[k] = excess[k] * boost.damp[k] + boost.boost[k];
 
   const target = Math.min(duration, (length.min + length.max) / 2);
   const w = Math.max(1, Math.round(target / step));
+  /** Son reconnu le plus marquant du passage (null : aucun, ou reconnaissance indisponible). */
+  const strongest = (from: number, to: number): SoundEvent | null => {
+    if (!boost) return null;
+    let best: SoundEvent | null = null;
+    let weight = 0;
+    for (let k = Math.max(0, from); k < Math.min(n, to); k++) {
+      if (boost.top[k] && boost.boost[k] > weight) {
+        weight = boost.boost[k];
+        best = boost.top[k];
+      }
+    }
+    return best;
+  };
   const make = (start: number, score: number, best: number): Moment => {
     const s = Math.max(0, Math.min(start, duration - target));
     const e = Math.min(duration, s + target);
+    const event = strongest(Math.floor(s / step), Math.ceil(e / step));
+    const name = event ? (t.soundFamilies[event.family] ?? event.family) : "";
     return {
       start: Math.round(s * 10) / 10,
       end: Math.round(e * 10) / 10,
       score: best > 0 ? Math.round(45 + 40 * (score / best)) : 45,
-      title: t.soundMoments.liveliest(formatTime(s, false)),
-      reason: t.soundMoments.livelyReason,
+      title: event ? t.soundMoments.eventTitle(name, formatTime(event.peak, false)) : t.soundMoments.liveliest(formatTime(s, false)),
+      reason: event ? t.soundMoments.eventReason(name.toLowerCase()) : t.soundMoments.livelyReason,
       hook: "",
       origin: "sound",
+      ...(event ? { soundEvent: event.family } : {}),
     };
   };
   if (w >= n) return [make(0, 1, 1)];

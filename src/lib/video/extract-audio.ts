@@ -8,9 +8,10 @@
  * par le service de transcription. Deux secondes se chevauchent entre tranches pour ne
  * pas couper un mot ; la transcription retirera le doublon.
  *
- * Au passage, le volume sonore peut être mesuré (option `meter`) pour le moteur éditorial.
+ * Au passage, le volume sonore peut être mesuré et les sons reconnus (option `meter`) pour le
+ * moteur éditorial.
  */
-import type { LoudnessMeter } from "./loudness";
+import type { SampleSink } from "./loudness";
 import { t } from "../../i18n";
 
 export class AudioExtractError extends Error {}
@@ -57,8 +58,11 @@ export interface ExtractAudioOptions {
   overlapSeconds?: number;
   onProgress?: (progress: number) => void;
   signal?: AbortSignal;
-  /** Mesure du volume sonore pendant l'extraction (voir lib/video/loudness.ts). */
-  meter?: LoudnessMeter;
+  /**
+   * Reçoit les échantillons pendant l'extraction : mesure du volume (lib/video/loudness.ts) et,
+   * si disponible, reconnaissance des sons (lib/audio/sound-classifier.ts).
+   */
+  meter?: SampleSink;
   /** Appelé dès qu'une tranche est prête (avec la durée de la vidéo et le nombre de tranches). */
   onChunk?: (chunk: AudioChunk, info: { duration: number; count: number }) => void;
 }

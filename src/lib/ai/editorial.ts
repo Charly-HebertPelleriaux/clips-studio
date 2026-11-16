@@ -3,7 +3,9 @@
  *
  * 1. Préclassement mesurable : la transcription est découpée en phrases, puis en passages
  *    candidats qui commencent et finissent sur une phrase entière. Chaque passage est mesuré
- *    (débit, silences, hésitations, répétitions, questions, chiffres, volume de la voix).
+ *    (débit, silences, hésitations, répétitions, questions, chiffres, volume de la voix, sons
+ *    reconnus : rires, applaudissements… lus avec la transcription, voir lib/audio/sound-events.ts ;
+ *    réactions visibles : sourire, surprise… qui renforcent un passage déjà intéressant, voir reactions.ts).
  * 2. L'IA (fonction serveur « analyze ») lit toute la transcription et ces candidats, choisit les
  *    passages, compare les formats éditoriaux, décrit le public visé et note chaque critère.
  * 3. Ici, on contrôle et on calcule : bornes recalées sur des phrases entières, accroche
@@ -15,7 +17,9 @@
  */
 import { cleanWords } from "../video/overlays";
 import { loudnessStats, type Loudness, type LoudnessStats } from "../video/loudness";
+import { describeSounds, soundSignal, type SoundSignal, type SoundTrack } from "../audio/sound-events";
 import type { TranscriptWord } from "./transcript";
+import { describeReactions, reactionSignal, reinforce, type ReactionSignal, type ReactionTrack } from "./reactions";
 import { section, t } from "../../i18n";
 
 // ---------- Bibliothèque de formats ----------
@@ -146,6 +150,10 @@ export interface Measures {
   contextOpener: boolean;
   /** Volume de la voix (null si non mesuré). */
   loudness: LoudnessStats | null;
+  /** Sons reconnus dans le passage (null : reconnaissance des sons indisponible pour cette vidéo). */
+  sounds?: SoundSignal | null;
+  /** Réactions visibles dans le passage (null : passage non examiné, ou repérage indisponible). */
+  reactions?: ReactionSignal | null;
 }
 
 /** Mesure un passage de la transcription. */
@@ -155,6 +163,8 @@ export function measure(
   start: number,
   end: number,
   loudness?: Loudness,
+  sounds?: SoundTrack,
+  reactions?: ReactionTrack,
 ): Measures | null {
   const range = wordRange(words, start, end);
   if (!range) return null;
@@ -198,6 +208,8 @@ export function measure(
     cleanEnd: ends[i1],
     contextOpener: CONNECTIVES.has(first),
     loudness: loudnessStats(loudness, start, end),
+    ...(sounds ? { sounds: soundSignal(sounds, words, start, end, loudness) } : {}),
+    ...(reactions ? { reactions: reactionSignal(reactions, words, start, end, sounds, loudness) } : {}),
   };
 }
 
@@ -237,6 +249,8 @@ export function describeMeasures(m: Measures): string[] {
     parts.push(`${m.loudness.peaks} pic${m.loudness.peaks > 1 ? "s" : ""} d'intensité de la voix`);
     if (m.loudness.meanDb < -38) parts.push("voix faible");
   }
+  parts.push(...describeSounds(m.sounds ?? null));
+  parts.push(...describeReactions(m.reactions ?? null));
   parts.push(m.cleanStart ? "début net" : "début coupé");
   parts.push(m.cleanEnd ? "fin nette" : "fin coupée");
   return parts;
@@ -260,8 +274,13 @@ export function interestScore(m: Measures): number {
   s += Math.min(m.numbers, 3) * 4;
   if (m.loudness) s += Math.min(m.loudness.peaks, 4) * 3 + (m.loudness.rangeDb >= 12 ? 4 : 0);
   if (m.wordsPerSecond >= 2 && m.wordsPerSecond <= 3.8) s += 6;
+  // Sons reconnus (rire suivi d'une réaction, applaudissements…) : 20 points au plus.
+  s += m.sounds?.interest ?? 0;
   s -= Math.round(m.fillerRatio * 50);
   s -= measuredPenalties(m).reduce((n, p) => n + p.points, 0);
+  // Réactions visibles (surprise après un son marquant, sourire avec des rires…) : 12 points au
+  // plus, réduits si le passage est faible par ailleurs (elles renforcent, elles ne font pas le clip).
+  if (m.reactions?.interest) s += reinforce(m.reactions.interest, s);
   return Math.max(0, Math.min(100, s));
 }
 
@@ -280,6 +299,8 @@ export function preselect(
   length: { min: number; max: number },
   limit: number,
   loudness?: Loudness,
+  sounds?: SoundTrack,
+  reactions?: ReactionTrack,
 ): Candidate[] {
   if (!words.length) return [];
   const ends = sentenceEnds(words);
@@ -298,7 +319,7 @@ export function preselect(
     if (best === null) continue;
     const start = Math.max(0, words[s].start - 0.15);
     const end = words[best].end + 0.25;
-    const m = measure(words, ends, start, end, loudness);
+    const m = measure(words, ends, start, end, loudness, sounds, reactions);
     if (m) pool.push({ id: "", start, end, interest: interestScore(m), measures: m });
   }
   pool.sort((a, b) => b.interest - a.interest || a.start - b.start);
@@ -393,6 +414,22 @@ export function verifyQuote(quote: string, words: TranscriptWord[], start: numbe
 // ---------- Note finale ----------
 
 export type Confidence = "faible" | "moyenne" | "élevée";
+
+/**
+ * Points ajoutés à la note pour les sons reconnus (rires suivis d'une réaction, acclamations…) :
+ * 6 au plus, en plus de la grille, qui reste inchangée. 0 sans reconnaissance des sons.
+ */
+export function soundBonus(m: Measures): number {
+  return m.sounds?.bonus ?? 0;
+}
+
+/**
+ * Points ajoutés à la note pour les réactions visibles : 4 au plus, et seulement si le passage a
+ * déjà au moins 50 points (une réaction renforce un bon passage, elle ne sauve pas un passage faible).
+ */
+export function reactionBonus(m: Measures, scoreBefore: number): number {
+  return scoreBefore >= 50 ? (m.reactions?.bonus ?? 0) : 0;
+}
 
 /** Sous-notes sur 10 → note sur 100 selon la grille, moins les pénalités (plafonnées). */
 export function finalScore(sub: Record<CriterionId, number>, penalties: Penalty[]): number {

@@ -6,6 +6,8 @@
 import type { SubtitleCue } from "../edit-plan";
 import type { LanguageCode } from "../languages";
 import type { Loudness } from "../video/loudness";
+import type { SoundTrack } from "../audio/sound-events";
+import type { ReactionTrack } from "./reactions";
 
 export interface TranscriptWord {
   text: string;
@@ -20,6 +22,16 @@ export interface Transcript {
   words: TranscriptWord[];
   /** Volume sonore mesuré pendant l'extraction (absent des transcriptions plus anciennes). */
   loudness?: Loudness;
+  /**
+   * Sons reconnus pendant l'extraction (rires, applaudissements…) : absents des transcriptions plus
+   * anciennes, ou si la reconnaissance des sons n'était pas disponible.
+   */
+  sounds?: SoundTrack;
+  /**
+   * Réactions visibles (sourire, surprise…) repérées sur les passages candidats, avant l'analyse :
+   * absentes des transcriptions plus anciennes, ou si le repérage n'était pas disponible.
+   */
+  reactions?: ReactionTrack;
   model: string;
   createdAt: number;
 }

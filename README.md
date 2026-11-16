@@ -18,6 +18,24 @@ les fonctions serveur Supabase.
 3. **Studio** (`/studio`) : un clip à la fois — montage intelligent (scènes, plans, cadrage),
    silences et hésitations, volume harmonisé, accroche, sous-titres, export.
 
+**Sons reconnus** (16 novembre 2026) : pendant l'extraction du son, un modèle YAMNet (MediaPipe,
+dans le navigateur, à côté de la page) reconnaît rires, applaudissements, acclamations, cris,
+surprises, musique, bruits de jeu, foule et sons inhabituels. Ces événements s'ajoutent aux critères
+existants (quelques points au plus) : voir `src/lib/audio/sound-events.ts`. Installation unique :
+`bash scripts/installer-sons.sh`. Sans ces fichiers, tout fonctionne comme avant (parole et volume).
+Banc de mesure : page `/diagnostic`, section « Reconnaissance des sons ».
+
+**Réactions visibles** (16 novembre 2026) : avant l'analyse par l'IA, sur les passages candidats
+seulement (360 images au plus, 30 s au plus), le repérage des visages existant (BlazeFace) puis
+MediaPipe Face Landmarker relèvent des indices d'expression : sourire, rire, surprise, bouche ouverte
+sans paroles, expression de choc, réaction émotionnelle, mouvement soudain. Lus avec la transcription
+et les sons, ils renforcent un passage déjà intéressant (12 points d'intérêt et 4 points de note au
+plus) ; une réaction isolée ne crée jamais de clip. Indices visuels seulement : aucune émotion
+affirmée, personne n'est identifié, ni image ni repère du visage gardés. Calculés une fois par
+vidéo et gardés avec la transcription : voir `src/lib/ai/reactions.ts`. Installation unique :
+`bash scripts/installer-reactions.sh`. Sans ce fichier, tout fonctionne comme avant.
+Banc de mesure : page `/diagnostic`, section « Réactions visibles ».
+
 Sans compte : import et consultation des résultats déjà gardés dans ce navigateur seulement.
 Offres Gratuit / Premium : table `plans` de Supabase (aucun paiement).
 
@@ -109,11 +127,15 @@ src/
   state/               état partagé : projet, transcription, compte, préférences, montage auto
   lib/
     edit-plan.ts       contrat central : clips, bornes, accroche, sous-titres, composition
-    ai/                transcription, moments forts (préclassement mesuré + contrôle des réponses)
+    ai/                transcription, moments forts (préclassement mesuré + contrôle des réponses),
+                       réactions visibles : reactions.ts (images à lire, indices, signaux)
     montage/           montage intelligent : plans, scènes, cadrage, rendu
     speech/            silences et hésitations (d'après le son et le texte)
-    audio/             volume harmonisé : mesure BS.1770, gain, limiteur, aperçu (Web Audio)
-    video/             lecture, extraction du son, export (Mediabunny / WebCodecs), dessins
+    audio/             volume harmonisé : mesure BS.1770, gain, limiteur, aperçu (Web Audio) ;
+                       sons reconnus : sound-events.ts (familles, événements, signaux),
+                       sound-classifier.ts (collecte à 16 kHz, classeur public/mediapipe/sound-worker.js)
+    video/             lecture, extraction du son, export (Mediabunny / WebCodecs), dessins,
+                       repérage des visages et des expressions (face-detection.ts, reaction-detection.ts)
     storage/           cache du navigateur (IndexedDB) et accès aux fichiers
     cloud/             import depuis Google Drive, Dropbox et MEGA
   i18n/                textes français et anglais
