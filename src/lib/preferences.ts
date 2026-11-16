@@ -5,6 +5,7 @@
  */
 import { PRODUCT } from "@/config/product";
 import { isUiLanguage, type UiLanguage } from "@/i18n";
+import { NORMALIZE_DEFAULT } from "@/lib/audio/level";
 import { KARAOKE_DEFAULT_COLOR, validHexColor, type SubtitleStyle, type TightenMode } from "@/lib/edit-plan";
 
 export type LanguagePreference = "auto" | UiLanguage;
@@ -19,6 +20,8 @@ export interface Preferences {
   removeSilences: boolean;
   /** Nouveaux clips : intensité du nettoyage (léger, équilibré, intensif). */
   tightenMode: TightenMode;
+  /** Nouveaux clips : volume harmonisé (lib/audio/level.ts). */
+  normalizeAudio: boolean;
   /**
    * Nouveaux clips : style des sous-titres. Karaoké et viral : avec un compte (sinon classiques).
    * (Remplace l'ancien réglage « karaoke » oui/non, relu une fois.)
@@ -36,6 +39,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   motion: "system",
   removeSilences: true,
   tightenMode: "balanced",
+  normalizeAudio: NORMALIZE_DEFAULT,
   subtitleStyle: "karaoke",
   karaokeColor: KARAOKE_DEFAULT_COLOR,
   notifyExport: false,
@@ -55,6 +59,7 @@ export function readPreferences(): Preferences {
       motion: s.motion === "reduce" ? "reduce" : "system",
       removeSilences: typeof s.removeSilences === "boolean" ? s.removeSilences : DEFAULT_PREFERENCES.removeSilences,
       tightenMode: s.tightenMode === "light" || s.tightenMode === "strong" || s.tightenMode === "balanced" ? s.tightenMode : DEFAULT_PREFERENCES.tightenMode,
+      normalizeAudio: typeof s.normalizeAudio === "boolean" ? s.normalizeAudio : DEFAULT_PREFERENCES.normalizeAudio,
       subtitleStyle:
         s.subtitleStyle === "classic" || s.subtitleStyle === "karaoke" || s.subtitleStyle === "viral"
           ? s.subtitleStyle

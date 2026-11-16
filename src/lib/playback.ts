@@ -37,3 +37,24 @@ export function claimPlayback(media: HTMLMediaElement): void {
 export function currentPreview(): Preview | null {
   return previews.find((p) => !p.media.paused) ?? (current && previews.includes(current) ? current : previews[0] ?? null);
 }
+
+// ---------- Position demandée au studio (recherche dans la transcription) ----------
+
+let pendingSeek: { clipId: string; at: number } | null = null;
+
+/**
+ * Le prochain affichage de ce clip dans le studio doit se placer à `at` (secondes de la vidéo
+ * source) au lieu de son début : passage retrouvé par la recherche, dans un autre clip ou dans
+ * un clip tout juste créé (y compris en venant de la page Résultats).
+ */
+export function requestSeek(clipId: string, at: number): void {
+  pendingSeek = { clipId, at };
+}
+
+/** Position demandée pour ce clip (une seule fois), sinon null. */
+export function takeSeek(clipId: string): number | null {
+  if (pendingSeek?.clipId !== clipId) return null;
+  const { at } = pendingSeek;
+  pendingSeek = null;
+  return at;
+}

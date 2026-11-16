@@ -41,6 +41,7 @@ import { keepScreenAwake } from "@/lib/video/capabilities";
 // Moteurs d'export et de montage : chargés au premier usage (pas au démarrage de chaque page).
 import { ExportError } from "@/lib/video/export-error";
 import { needsTightening } from "@/lib/tighten";
+import { levelEnabled, needsLevel, type LevelMeasure } from "@/lib/audio/level";
 import { aiEnhanceAllowed, allowedSubtitles, karaokeAllowed } from "@/lib/offer";
 import { recordClipExported } from "@/lib/visit-history";
 import { useAuth } from "@/state/auth";
@@ -155,6 +156,8 @@ type Action =
   | { type: "setComposition"; id: string; composition: Clip["composition"] }
   /** Silences et hésitations calculés d'après le son (useAutoTighten). */
   | { type: "setTighten"; id: string; tighten: Clip["tighten"] }
+  /** Volume du clip mesuré (useAutoTighten, export) : le réglage du clip est gardé. */
+  | { type: "setLevelMeasure"; id: string; measure: LevelMeasure }
   /** Offre sans karaoké : les sous-titres karaoké passent en style classique. */
   | { type: "withoutKaraoke" }
   | { type: "select"; id: string | null }
@@ -250,6 +253,17 @@ function reducer(state: ProjectState, action: Action): ProjectState {
         exports: state.exports[action.id]?.status === "running" ? state.exports : withoutKey(state.exports, action.id),
       };
     }
+    case "setLevelMeasure": {
+      const target = state.clips.find((c) => c.id === action.id);
+      if (!target) return state;
+      const level = { enabled: levelEnabled(target), measure: action.measure };
+      return {
+        ...state,
+        clips: state.clips.map((c) => (c.id === action.id ? { ...c, level } : c)),
+        // Le son exporté change : l'ancien export de ce clip n'est plus valable.
+        exports: state.exports[action.id]?.status === "running" ? state.exports : withoutKey(state.exports, action.id),
+      };
+    }
     case "select":
       return { ...state, activeId: action.id };
     case "setExport":
@@ -278,6 +292,8 @@ interface ProjectContextValue {
   setComposition: (id: string, composition: Clip["composition"]) => void;
   /** Silences et hésitations calculés pour un extrait de la liste. */
   setTighten: (id: string, tighten: Clip["tighten"]) => void;
+  /** Volume du clip mesuré (lib/audio/level.ts). */
+  setLevelMeasure: (id: string, measure: LevelMeasure) => void;
   /**
    * Calcul des silences et hésitations d'un clip (fourni par useAutoTighten, qui a la transcription) :
    * l'export d'un clip pas encore prêt l'attend. Renvoie de quoi le retirer.
@@ -640,6 +656,21 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           console.error(e);
         }
       }
+      // Volume harmonisé pas encore mesuré : mesure faite pendant le calcul des silences (aussitôt
+      // disponible), sinon lecture du son du clip (moins d'une seconde). Impossible : son d'origine.
+      if (needsLevel(clip)) {
+        try {
+          const { clipLevel } = await import("@/lib/speech/engine");
+          const measure = await clipLevel(source.file, clip.start, clip.end, controller.signal);
+          if (measure) {
+            dispatch({ type: "setLevelMeasure", id, measure });
+            clip = { ...clip, level: { enabled: levelEnabled(clip), measure } };
+          }
+        } catch (e) {
+          if (controller.signal.aborted) throw new ExportError(t.errors.exportCancelled);
+          console.error(e);
+        }
+      }
       // Karaoké et viral : avec un compte ; vérifié aussi à l'export (offre relue si besoin).
       const currentOffer = offerRef.current ?? (await refreshOffer());
       clip = { ...clip, subtitles: allowedSubtitles(clip.subtitles, karaokeAllowed(currentOffer)) };
@@ -764,6 +795,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       addClip: (clip: Clip, options?: { select?: boolean }) => dispatch({ type: "addClip", clip, select: options?.select }),
       setComposition: (id, composition) => dispatch({ type: "setComposition", id, composition }),
       setTighten: (id, tighten) => dispatch({ type: "setTighten", id, tighten }),
+      setLevelMeasure: (id, measure) => dispatch({ type: "setLevelMeasure", id, measure }),
       registerTightenPreparer,
       select: (id) => dispatch({ type: "select", id }),
       exportOne,

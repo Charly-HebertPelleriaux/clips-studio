@@ -7,6 +7,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { aiConfigured } from "@/lib/ai/config";
+import { analysisFocus, focusPriority } from "@/lib/ai/focus";
 import { findMoments, momentCount, type Moment, type VideoInsight } from "@/lib/ai/moments";
 import { fitLength, soundMoments } from "@/lib/ai/sound-moments";
 import { measureLoudness, transcribeFile, type TranscriptionProgress } from "@/lib/ai/transcribe";
@@ -37,6 +38,10 @@ export type AnalysisState =
       video?: VideoInsight | null;
       /** Sur quoi reposent les moments : la parole (IA) ou, sans parole exploitable, le son. */
       basis?: MomentBasis;
+      /** Consigne demandée avant l'analyse (absente : aucune). */
+      focus?: string;
+      /** Consigne réellement prise en compte par l'IA (null : pas utilisée). */
+      focusApplied?: string | null;
     }
   | { status: "error"; message: string; offer: boolean };
 
@@ -50,6 +55,10 @@ interface SavedMoments {
   /** Ce que l'IA a compris de la vidéo (absent des analyses plus anciennes). */
   video?: VideoInsight | null;
   basis?: MomentBasis;
+  /** Consigne demandée (nettoyée) : une autre consigne demande une nouvelle analyse. */
+  focus?: string;
+  /** Consigne réellement prise en compte par l'IA. */
+  focusApplied?: string | null;
 }
 
 /**
@@ -105,6 +114,8 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
   /** Raison du dernier échec de transcription, reprise par l'analyse des moments forts. */
   const lastError = useRef<{ message: string; offer: boolean } | null>(null);
   const key = source ? transcriptKey(source.file, source.info.duration) : null;
+  /** Consigne donnée à l'import de cette vidéo (vide : aucune). */
+  const focus = analysisFocus(source?.file);
   /** Vidéo dont les résultats enregistrés ont été cherchés. */
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const hasAudio = Boolean(source?.info.hasAudio);
@@ -125,15 +136,18 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     setState({ status: "loading" });
     const duration = source?.info.duration ?? 0;
-    Promise.all([loadTranscript(key), loadValue<SavedMoments>(`${key}|moments`)]).then(([raw, saved]) => {
+    Promise.all([loadTranscript(key), loadValue<SavedMoments>(`${key}|moments`)]).then(([raw, stored]) => {
       if (cancelled) return;
+      // Résultats déjà enregistrés : réutilisés sans consigne (comme avant) ou avec la même consigne.
+      // Une nouvelle consigne demande une nouvelle analyse (la transcription, elle, est réutilisée).
+      const saved = stored && (!focus || stored.focus === focus) ? stored : null;
       const t = raw ? cleaned(raw) : null;
       if (t && raw && t !== raw) void saveTranscript(key, t);
       setState(t ? done(t) : { status: "idle" });
       if (saved?.moments.length) {
         // Analyses enregistrées (y compris avec une autre durée de clip) : passages ramenés à
         // 15–45 s et séparés, sans nouvel appel à l'IA.
-        setAnalysis({ status: "done", ...saved, moments: fitMoments(saved.moments, duration, t?.words) });
+        setAnalysis({ status: "done", ...saved, moments: fitMoments(saved.moments, duration, t?.words, CLIP_SECONDS, focusPriority) });
       } else if (saved && t) {
         // Ancienne analyse sans aucun passage (vidéo sans parole, ou trop courte) : passages
         // choisis au son, sans nouvel appel à l'IA ; sinon l'analyse pourra être relancée.
@@ -149,9 +163,10 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-    // La durée fait partie de la clé : on ne relit qu'au changement de vidéo.
+    // La durée fait partie de la clé : on ne relit qu'au changement de vidéo (ou de consigne,
+    // quand la même vidéo est réimportée avec une autre demande).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, focus]);
 
   /** Lance la transcription (ou rejoint celle en cours) ; renvoie null si annulée ou en échec. */
   const transcribe = useCallback((): Promise<Transcript | null> => {
@@ -249,15 +264,19 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         let moments: Moment[] = [];
         let video: VideoInsight | null = null;
         let basis: MomentBasis = "speech";
+        let focusApplied: string | null = null;
+        // Consigne lue au moment de l'analyse (elle accompagne le fichier importé).
+        const focus = analysisFocus(source.file);
         // Sans parole exploitable (jeu sans commentaire, musique…), l'IA du texte n'a rien à lire :
         // pas d'appel (ni de crédit consommé), on passe directement à la sélection au son.
         if (hasSpeech(transcript.words)) {
-          ({ moments, video } = await findMoments(transcript.words, {
+          ({ moments, video, focus: focusApplied } = await findMoments(transcript.words, {
             duration,
             language: transcript.language,
             length: fitted,
             loudness: transcript.loudness,
             signal: ctrl.signal,
+            focus,
           }));
           if (ctrl.signal.aborted) return;
         }
@@ -275,8 +294,15 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
           basis = "sound";
         }
         // Durée imposée : chaque passage est ramené entre 15 et 45 s (fin de phrase si possible).
-        moments = fitMoments(moments, duration, transcript.words);
-        const saved: SavedMoments = { moments, createdAt: Date.now(), video, basis };
+        moments = fitMoments(moments, duration, transcript.words, CLIP_SECONDS, focusPriority);
+        const saved: SavedMoments = {
+          moments,
+          createdAt: Date.now(),
+          video,
+          basis,
+          // Sans consigne, rien de plus n'est enregistré (comme avant).
+          ...(focus ? { focus, focusApplied } : {}),
+        };
         await saveValue(`${key}|moments`, saved);
         setAnalysis({ status: "done", ...saved });
         if (basis === "speech") void refreshOffer(); // compteur de vidéos analysées à jour

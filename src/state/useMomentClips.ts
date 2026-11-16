@@ -28,6 +28,7 @@ export function useMomentClips() {
   const style = animated ? preferences.subtitleStyle : "classic";
   const subtitleLook = useMemo(() => ({ style, highlight: preferences.karaokeColor }), [style, preferences.karaokeColor]);
   const removeSilences = preferences.removeSilences;
+  const normalizeAudio = preferences.normalizeAudio;
   /** Réglages de départ des silences et hésitations (Paramètres › Montage : intensité). */
   const tightenSettings = useMemo(() => ({ mode: preferences.tightenMode }), [preferences.tightenMode]);
   const aspect = state.defaultAspect;
@@ -50,9 +51,9 @@ export function useMomentClips() {
     (m: Moment): Clip => {
       const action = momentAction(m, state.clips);
       if (action.kind !== "create") return state.clips.find((c) => c.id === action.clipId)!;
-      return clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings);
+      return clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio);
     },
-    [state.clips, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings],
+    [state.clips, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio],
   );
 
   /**
@@ -66,7 +67,7 @@ export function useMomentClips() {
         if (options.select) select(action.clipId);
         return action.clipId;
       }
-      const clip = clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings);
+      const clip = clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio);
       if (options.composition) clip.composition = options.composition;
       // Silences et hésitations déjà calculés (page Résultats) : repris tels quels.
       if (options.tighten && clip.tighten) clip.tighten = { ...options.tighten, enabled: clip.tighten.enabled };
@@ -75,7 +76,7 @@ export function useMomentClips() {
       addClip(clip, { select: options.select });
       return clip.id;
     },
-    [state.clips, state.source, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, addClip, select],
+    [state.clips, state.source, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, addClip, select],
   );
 
   /**

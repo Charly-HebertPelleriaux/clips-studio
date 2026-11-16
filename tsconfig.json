@@ -38,6 +38,6 @@
   "exclude": [
     "node_modules",
     "supabase",
-    "_avant-audit-*"
+    "_avant-*"
   ]
 }

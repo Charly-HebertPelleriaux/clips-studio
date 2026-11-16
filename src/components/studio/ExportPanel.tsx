@@ -5,21 +5,24 @@
  * le clip ouvert s'exporte en un clic, en MP4 1080 × 1920, et se télécharge tout seul.
  * L'export continue si l'on change de page (il vit dans l'état partagé du projet).
  * Avant le bouton : « Améliorer la qualité » (EnhancePanel), désactivé par défaut.
+ * En bas, discret : « Sous-titres (.srt) », les sous-titres seuls, minutés comme la vidéo montée
+ * (lib/srt.ts) ; absent si le clip n'a pas de sous-titres.
  */
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { button } from "@/components/ui/button";
 import { IconAlert, IconCheck, IconDownload } from "@/components/ui/icons";
 import ProgressBar from "@/components/ui/ProgressBar";
 import { t } from "@/i18n";
 import type { Clip } from "@/lib/edit-plan";
 import { SHORTCUTS, withShortcut } from "@/lib/shortcuts";
+import { srtStatus } from "@/lib/srt";
 import { formatTime } from "@/lib/time";
 import { outputDuration } from "@/lib/tighten";
 import { checkCapabilities, type Capabilities } from "@/lib/video/capabilities";
 import { isExportSupported } from "@/lib/video/export-clip";
 import { useProject } from "@/state/project";
 import { useIsMac, useShortcuts } from "@/state/useShortcuts";
-import { useClipExport } from "@/state/useClipExport";
+import { downloadSubtitles, useClipExport } from "@/state/useClipExport";
 import EnhancePanel from "./EnhancePanel";
 
 function ExportPanel({ clip }: { clip: Clip }) {
@@ -39,6 +42,11 @@ function ExportPanel({ clip }: { clip: Clip }) {
   // Un seul export à la fois : un autre clip en cours bloque le bouton.
   const canExport = !blocked && !busy && ex?.status !== "done";
   const run = () => void exportAndDownload(clip.id);
+
+  // Sous-titres seuls (.srt) : même nom que la vidéo, numéro du clip dans le projet.
+  const srt = useMemo(() => srtStatus(clip), [clip]);
+  const sourceName = state.source?.file.name ?? "video";
+  const clipNumber = Math.max(1, state.clips.findIndex((c) => c.id === clip.id) + 1);
 
   // Ctrl/⌘ + Entrée : même fonction que le bouton, seulement quand il est actif.
   useShortcuts({ exportClip: () => (canExport ? run() : false) });
@@ -116,6 +124,20 @@ function ExportPanel({ clip }: { clip: Clip }) {
           </button>
           {busy && <p className="mt-2 text-xs text-muted">{t.studio.otherExporting}</p>}
         </div>
+      )}
+
+      {srt !== "none" && (
+        <button
+          type="button"
+          onClick={() => downloadSubtitles(clip, sourceName, clipNumber)}
+          disabled={srt === "pending"}
+          title={srt === "pending" ? t.studio.srtPending : t.studio.srtTitle}
+          data-testid="srt-download"
+          className={button("ghost", "sm", "mt-2 w-full")}
+        >
+          <IconDownload className="h-4 w-4" />
+          {t.studio.srtDownload}
+        </button>
       )}
     </section>
   );

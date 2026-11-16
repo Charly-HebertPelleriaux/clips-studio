@@ -14,7 +14,13 @@
  * sont écartés et tout ce qui suit est avancé d'autant (image et son restent synchrones : chaque
  * image garde l'instant exact du son qui l'accompagne). Chaque raccord du son est un fondu enchaîné
  * placé dans une pause (lib/speech/cut-stream.ts) : ni clic, ni trou dans l'ambiance. Le son
- * gardé n'est pas retouché (ni volume, ni hauteur, ni vitesse) ; seul l'encodage final (AAC) change.
+ * gardé n'est retouché ni en hauteur ni en vitesse.
+ *
+ * Volume harmonisé (lib/audio/level.ts, activé par défaut) : le gain du clip (gain fixe + correction
+ * lente) est appliqué avant les coupes, puis un limiteur à anticipation (lib/audio/limiter.ts)
+ * retient les crêtes sous -1,5 dBFS. Le son sort 5 ms plus tard du limiteur mais chaque morceau
+ * garde l'instant exact de son premier échantillon : image et son restent synchrones. Désactivé :
+ * le son passe exactement comme avant.
  *
  * Amélioration de la qualité (lib/enhance, facultative) : les zones de la source agrandies par la
  * composition passent par la carte graphique (nettoyage temporel, agrandissement Lanczos ou IA,
@@ -22,7 +28,7 @@
  * Si la carte échoue, l'export continue sans amélioration (avertissement) : le clip reste exportable.
  */
 import {
-  ASPECT_RATIOS,
+  clipFileStem,
   needsCompositing,
   validateClip,
   type Clip,
@@ -32,6 +38,8 @@ import { createScratch } from "../montage/render";
 import type { EnhancePlan } from "../enhance/analyze";
 import { drawEnhancedFrame } from "../enhance/frame";
 import type { Enhancer } from "../enhance/gpu";
+import { activeLevel, levelGainAt, type GainPlan, type LevelMeasure } from "../audio/level";
+import { applyGain, createTimedLimiter } from "../audio/limiter";
 import { createCutStream } from "../speech/cut-stream";
 import { activeCuts, displayClip, removedBefore } from "../tighten";
 import { computeCrop, outputSize } from "./crop";
@@ -178,14 +186,17 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
           forceTranscode: true,
         };
 
+    // Volume harmonisé : mesure à jour et activée (sinon le son passe tel quel).
+    const level = activeLevel(clip);
     const conversion = await m.Conversion.init({
       input,
       output,
       trim: { start: clip.start, end: clip.end },
       video,
-      audio: cuts.length
-        ? { codec: "aac", bitrate: m.QUALITY_HIGH, forceTranscode: true, process: cutAudio(m, clip.start, clip.end, cuts) }
-        : { codec: "aac", bitrate: m.QUALITY_HIGH },
+      audio:
+        cuts.length || level
+          ? { codec: "aac", bitrate: m.QUALITY_HIGH, forceTranscode: true, process: cutAudio(m, clip.start, clip.end, cuts, level) }
+          : { codec: "aac", bitrate: m.QUALITY_HIGH },
     });
 
     for (const discarded of conversion.discardedTracks) {
@@ -217,11 +228,9 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
     const buffer = output.target.buffer;
     if (!buffer) throw new ExportError(t.errors.exportEmpty);
 
-    const base = file.name.replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "_").slice(0, 40) || "video";
-    const ratio = ASPECT_RATIOS[aspect].label.replace(":", "x");
     return {
       blob: new Blob([buffer], { type: "video/mp4" }),
-      fileName: `${base}_clip${clipNumber}_${ratio}_${resolution}.mp4`,
+      fileName: `${clipFileStem(file.name, clipNumber, aspect, resolution)}.mp4`,
       width: size.width,
       height: size.height,
       warnings,
@@ -328,10 +337,14 @@ function withCuts(
 /**
  * Son : les passages retirés sont écartés et la suite avancée d'autant, avec un fondu enchaîné à
  * chaque raccord (lib/speech/cut-stream.ts). Les morceaux loin de toute coupe passent tels quels.
+ * Volume harmonisé (`level`) : gain avant les coupes (instants de la source), limiteur après (le
+ * son monté) ; les derniers échantillons retenus par le limiteur sont rendus avec le dernier morceau.
  */
-function cutAudio(m: Mediabunny, clipStart: number, clipEnd: number, cuts: Cuts) {
+function cutAudio(m: Mediabunny, clipStart: number, clipEnd: number, cuts: Cuts, level: { measure: LevelMeasure; plan: GainPlan } | null) {
   const origin = originOf(clipStart);
   let stream: ReturnType<typeof createCutStream> | null = null;
+  let limiter: ReturnType<typeof createTimedLimiter> | null = null;
+  let finished = false;
   return (sample: import("mediabunny").AudioSample) => {
     const offset = origin(sample.timestamp);
     const rate = sample.sampleRate;
@@ -343,18 +356,37 @@ function cutAudio(m: Mediabunny, clipStart: number, clipEnd: number, cuts: Cuts)
       sample.copyTo(data, { planeIndex: plane, format: "f32-planar" });
       return data;
     });
-    const out = stream.push(sample.timestamp + offset, planes);
-    if (!out) return null;
-    // Instants de sortie dans la même base que ceux reçus (début de l'extrait, ou de la source).
-    const timestamp = clipStart + out.time - offset;
-    if (out.untouched) {
-      const copy = sample.clone();
-      copy.setTimestamp(timestamp);
-      return copy;
+    const at = sample.timestamp + offset;
+    if (level) {
+      const db = (t: number) => 10 ** (levelGainAt(level.measure, level.plan, t) / 20);
+      applyGain(planes, db(at), db(at + frames / rate));
     }
-    const n = out.planes[0].length;
-    const data = new Float32Array(n * channels);
-    for (let c = 0; c < channels; c++) data.set(out.planes[c], c * n);
-    return new m.AudioSample({ data, format: "f32-planar", numberOfChannels: channels, sampleRate: rate, timestamp });
+    const out = stream.push(at, planes);
+    // Instants de sortie dans la même base que ceux reçus (début de l'extrait, ou de la source).
+    const toSample = (time: number, data: Float32Array[]) => {
+      const n = data[0].length;
+      const flat = new Float32Array(n * channels);
+      for (let c = 0; c < channels; c++) flat.set(data[c], c * n);
+      return new m.AudioSample({ data: flat, format: "f32-planar", numberOfChannels: channels, sampleRate: rate, timestamp: clipStart + time - offset });
+    };
+    if (!level) {
+      if (!out) return null;
+      if (out.untouched) {
+        const copy = sample.clone();
+        copy.setTimestamp(clipStart + out.time - offset);
+        return copy;
+      }
+      return toSample(out.time, out.planes);
+    }
+    if (finished) return null;
+    limiter ??= createTimedLimiter(rate, channels);
+    const chunks = out ? limiter.push(out.time, out.planes) : [];
+    // Fin du clip atteinte : le limiteur rend ce qu'il retenait encore (5 ms).
+    if (at + frames / rate >= clipEnd - 2 / rate) {
+      finished = true;
+      chunks.push(...limiter.flush());
+    }
+    const samples = chunks.filter((c) => c.planes[0].length > 0).map((c) => toSample(c.time, c.planes));
+    return samples.length ? samples : null;
   };
 }

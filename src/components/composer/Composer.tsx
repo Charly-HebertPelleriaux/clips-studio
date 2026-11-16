@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { button, iconButton } from "@/components/ui/button";
 import {
   IconChevronRight,
@@ -11,9 +11,11 @@ import {
   IconFolder,
   IconLink,
   IconPlus,
+  IconSparkle,
   IconSpinner,
 } from "@/components/ui/icons";
 import { section, t } from "@/i18n";
+import { FOCUS_MAX_LENGTH, setAnalysisFocus } from "@/lib/ai/focus";
 import {
   CLOUD_PROVIDERS,
   CloudError,
@@ -87,6 +89,8 @@ const DRIVE_CLOSE_MS = 220;
  * ouvre un sous-menu au survol (ou au clic, au doigt, avec Entrée ou →). Sans vidéo, le bouton ouvre le sélecteur de
  * fichiers ; dès qu'une vidéo est ajoutée, il devient « Analyser ». Glisser-déposer sur toute la
  * zone, et coller un fichier ou un lien MEGA (Ctrl+V), restent possibles (sans phrase d'aide).
+ * Une fois une vidéo ajoutée, un champ facultatif apparaît sous le bouton : « Que souhaitez-vous
+ * retrouver dans cette vidéo ? » (consigne pour l'IA, voir lib/ai/focus.ts). Entrée y lance l'analyse.
  */
 export default function Composer() {
   const router = useRouter();
@@ -108,6 +112,10 @@ export default function Composer() {
   const driveMenu = useRef<HTMLDivElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [link, setLink] = useState("");
+  /** Consigne facultative pour l'IA (« Que souhaitez-vous retrouver ? »). */
+  const [focus, setFocus] = useState("");
+  const focusInputId = useId();
+  const focusHintId = useId();
   /** Import depuis un drive en cours (pour l'annuler). */
   const cloudAbort = useRef<AbortController | null>(null);
   const linkInput = useRef<HTMLInputElement>(null);
@@ -218,7 +226,10 @@ export default function Composer() {
     const next = filesRef.current.filter((f) => f !== file);
     filesRef.current = next;
     setFiles(next);
-    if (next.length === 0) setNotice(null);
+    if (next.length === 0) {
+      setNotice(null);
+      setFocus("");
+    }
     // Au clavier, le bouton activé disparaît : le focus passe au « × » suivant (ou au précédent),
     // sinon au bouton principal, au lieu de retomber sur la page. (À la souris, on ne déplace
     // rien : Espace ou Entrée ne doivent pas lancer une action que l'on n'a pas visée.)
@@ -417,6 +428,8 @@ export default function Composer() {
     if (!canSubmit || submitting.current) return;
     submitting.current = true;
     setNotice(null);
+    // Consigne retenue pour chaque vidéo de cet envoi (vide : analyse habituelle).
+    for (const f of files) setAnalysisFocus(f, focus);
     let result: Awaited<ReturnType<typeof analyze>>;
     try {
       result = await analyze(files);
@@ -429,6 +442,7 @@ export default function Composer() {
       return;
     }
     setFiles([]);
+    setFocus("");
     if (result.destination !== pathname) router.push(result.destination);
   };
 
@@ -669,6 +683,58 @@ export default function Composer() {
           )}
         </button>
       </div>
+
+      {hasFiles && !cloud && (
+        // Consigne facultative : n'apparaît qu'une fois une vidéo ajoutée (accueil inchangé sinon).
+        // Entrée lance l'analyse, comme le bouton.
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+          className="group mt-3 w-full max-w-md animate-pop-in"
+        >
+          <label htmlFor={focusInputId} className="sr-only">
+            {tx.focusLabel(files.length)}
+          </label>
+          <div
+            className={`flex items-center gap-2 rounded-full border py-1 pl-3.5 pr-1 transition-colors focus-within:border-fg/30 ${c.capsule}`}
+          >
+            <IconSparkle className="h-4 w-4 shrink-0 text-muted" />
+            <input
+              id={focusInputId}
+              type="text"
+              autoComplete="off"
+              enterKeyHint="go"
+              maxLength={FOCUS_MAX_LENGTH}
+              value={focus}
+              onChange={(e) => setFocus(e.target.value)}
+              disabled={running}
+              aria-describedby={focusHintId}
+              placeholder={tx.focusLabel(files.length)}
+              className="h-9 min-w-0 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-subtle disabled:opacity-60"
+            />
+            {focus && !running && (
+              <button
+                type="button"
+                aria-label={tx.focusClear}
+                title={tx.focusClear}
+                onClick={() => setFocus("")}
+                className={iconButton("sm", "rounded-full")}
+              >
+                <IconClose className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          {/* Exemples visibles seulement pendant la saisie (lus par les lecteurs d'écran dans tous les cas). */}
+          <p
+            id={focusHintId}
+            className={`mt-1.5 px-3 text-center text-[12px] leading-snug ${c.dim} sr-only group-focus-within:not-sr-only`}
+          >
+            {tx.focusHint}
+          </p>
+        </form>
+      )}
 
       {cloud ? (
         <p role="status" className={`mt-3 flex max-w-md items-center justify-center gap-2 text-center text-[12.5px] ${c.dim}`}>

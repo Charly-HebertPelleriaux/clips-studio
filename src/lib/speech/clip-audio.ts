@@ -4,7 +4,11 @@
  * l'analyse. Rien n'est envoyé nulle part ; le fichier n'est jamais modifié.
  *
  * Même décodeur que l'export : les échantillons analysés sont ceux qui seront coupés.
+ *
+ * Au passage, chaque canal peut être mesuré pour le volume harmonisé (`meter`,
+ * lib/audio/level.ts) : même lecture, aucun décodage en plus.
  */
+import type { LevelMeter } from "../audio/level";
 import type { Pcm } from "./quality";
 
 const aborted = () => new DOMException("Analyse annulée", "AbortError");
@@ -13,7 +17,7 @@ const aborted = () => new DOMException("Analyse annulée", "AbortError");
  * Son mono de [start, end] (secondes de la vidéo source) ; null si la vidéo n'a pas de son ou si
  * le navigateur ne sait pas le décoder.
  */
-export async function readClipAudio(file: Blob, start: number, end: number, signal?: AbortSignal): Promise<Pcm | null> {
+export async function readClipAudio(file: Blob, start: number, end: number, signal?: AbortSignal, meter?: LevelMeter): Promise<Pcm | null> {
   const m = await import("mediabunny");
   const input = new m.Input({ formats: m.ALL_FORMATS, source: new m.BlobSource(file) });
   try {
@@ -38,6 +42,7 @@ export async function readClipAudio(file: Blob, start: number, end: number, sign
         const offset = Math.round((sample.timestamp - from) * rate);
         for (let c = 0; c < channels; c++) {
           sample.copyTo(tmp, { planeIndex: c, format: "f32-planar", frameCount: n });
+          meter?.add(c, sample.timestamp, tmp, n, rate);
           for (let i = 0; i < n; i++) {
             const at = offset + i;
             if (at >= 0 && at < data.length) data[at] += tmp[i] / channels;

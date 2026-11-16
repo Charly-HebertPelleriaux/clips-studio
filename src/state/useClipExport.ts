@@ -8,6 +8,8 @@
  * que le clip est dans le projet (au rendu suivant).
  */
 import { useCallback, useEffect, useState } from "react";
+import { clipFileStem, outputAspect, type Clip } from "@/lib/edit-plan";
+import { buildSrt, clipSrtCues, srtBlob } from "@/lib/srt";
 import { useProject, type ExportState } from "./project";
 
 export function download(url: string, fileName: string) {
@@ -15,6 +17,19 @@ export function download(url: string, fileName: string) {
   a.href = url;
   a.download = fileName;
   a.click();
+}
+
+/**
+ * Sous-titres du clip en .srt, téléchargés tout de suite (rien n'est envoyé ni recalculé).
+ * Même nom que la vidéo exportée : les lecteurs les chargent seuls. Renvoie false s'il n'y a rien.
+ */
+export function downloadSubtitles(clip: Clip, sourceName: string, clipNumber: number): boolean {
+  const cues = clipSrtCues(clip);
+  if (!cues.length) return false;
+  const url = URL.createObjectURL(srtBlob(buildSrt(cues)));
+  download(url, `${clipFileStem(sourceName, clipNumber, outputAspect(clip))}.srt`);
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return true;
 }
 
 export function useClipExport() {

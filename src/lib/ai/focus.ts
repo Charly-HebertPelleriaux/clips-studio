@@ -1,0 +1,58 @@
+/**
+ * Consigne facultative donnée avant l'analyse : « Que souhaitez-vous retrouver dans cette vidéo ? »
+ * (ex. « les moments les plus drôles », « les passages où je parle de prix »).
+ *
+ * - Elle est envoyée avec la transcription, dans le MÊME appel à Gemini (aucun appel en plus).
+ * - Elle oriente la sélection et le classement des passages, sans remplacer les critères de
+ *   qualité d'un clip (consignes de la fonction serveur « analyze »).
+ * - Vide : rien n'est envoyé, l'analyse se fait exactement comme avant.
+ * - Côté serveur, elle est nettoyée de la même façon et traitée comme une simple donnée : elle ne
+ *   peut changer ni le format de la réponse, ni le nombre ou la durée des passages, ni les règles.
+ *
+ * La consigne est retenue pour chaque fichier importé pendant la visite (sans rien enregistrer) ;
+ * celle qui a servi est gardée avec les résultats de l'analyse.
+ * Fonctions « pures » testées dans tests/focus.test.ts.
+ */
+
+/** Longueur maximale (caractères) : une phrase ou deux suffisent. */
+export const FOCUS_MAX_LENGTH = 200;
+
+/**
+ * Consigne nettoyée : caractères invisibles et de contrôle retirés, chevrons retirés (la consigne
+ * est encadrée par des balises dans la demande envoyée à l'IA), espaces regroupés, longueur bornée.
+ * Chaîne vide si rien d'utile.
+ * Même règle que `cleanFocus` dans supabase/functions/analyze/index.ts (à garder identiques).
+ */
+export function normalizeFocus(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw
+    .normalize("NFKC")
+    .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/g, " ")
+    .replace(/[<>]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, FOCUS_MAX_LENGTH)
+    .trim();
+}
+
+/** Consigne de chaque fichier importé pendant cette visite (oubliée avec le fichier). */
+const byFile = new WeakMap<File, string>();
+
+/** Retient la consigne d'un fichier importé (vide : on l'oublie). */
+export function setAnalysisFocus(file: File, focus: string): void {
+  const clean = normalizeFocus(focus);
+  if (clean) byFile.set(file, clean);
+  else byFile.delete(file);
+}
+
+/** Consigne du fichier, ou chaîne vide. */
+export function analysisFocus(file: File | null | undefined): string {
+  return file ? (byFile.get(file) ?? "") : "";
+}
+
+/**
+ * Ordre des passages : ceux qui correspondent à la consigne d'abord, puis la note.
+ * Sans consigne (`focusMatch` absent), tous ont la même priorité : seul l'ordre des notes compte,
+ * comme avant.
+ */
+export const focusPriority = (m: { focusMatch?: boolean }): number => (m.focusMatch === false ? 0 : 1);

@@ -30,7 +30,10 @@ import {
   type FormatId,
   type Penalty,
 } from "./editorial";
+import { focusPriority, normalizeFocus } from "./focus";
 import { parseHookPlan, pickHook, type HookAngle } from "./hooks";
+import { parsePublish, type PublishTexts } from "./publish";
+import { stripEmojis } from "../emoji";
 import { buildCues, type TranscriptWord } from "./transcript";
 import { t } from "../../i18n";
 
@@ -52,10 +55,20 @@ export interface Moment {
   hookAngle?: HookAngle;
   /** Phrase du passage sur laquelle repose l'accroche. */
   hookBasis?: string;
+  /**
+   * Textes prêts à publier (titre, description, hashtags) pour TikTok, Reels et Shorts, rédigés
+   * dans le même appel que l'analyse et contrôlés (`publish.ts`). Absents des analyses plus anciennes.
+   */
+  publish?: PublishTexts;
   /** Analyse éditoriale (absente des analyses faites avant le moteur éditorial). */
   editorial?: Editorial;
   /** « sound » : passage choisi d'après l'intensité du son (vidéo sans parole exploitable). */
   origin?: "sound";
+  /**
+   * Analyse faite avec une consigne (« Que souhaitez-vous retrouver ? ») : le passage y
+   * correspond-il réellement ? Absent sans consigne.
+   */
+  focusMatch?: boolean;
 }
 
 export interface Editorial {
@@ -191,6 +204,8 @@ export interface EditorialContext {
   candidates?: { id: string; start: number; end: number }[];
   /** Noms et références relevés dans la vidéo (une accroche peut les citer). */
   known?: string[];
+  /** Consigne réellement prise en compte par le serveur (vide ou absente : aucune). */
+  focus?: string;
 }
 
 /**
@@ -228,11 +243,23 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
     const verified = quote ? verifyQuote(quote, words, start, end) : null;
     const fallback = plan ? (plan.exact && plan.basis.split(" ").length <= 14 ? plan.basis : "") : (verified ?? "");
     const hooks = plan?.hooks ?? [];
+    const hook = (hooks.length ? pickHook(hooks, "9:16") : fallback).slice(0, 120);
+    // Textes de publication rédigés dans le même appel : contrôlés comme les accroches.
+    const publish = parsePublish(m.publish, {
+      words,
+      start,
+      end,
+      known: ctx.known,
+      fallbackTitle: hooks.length ? stripEmojis(hook).trim() : "",
+    });
     const base = {
       start,
       end,
       title: clean(m.title, 80),
-      hook: (hooks.length ? pickHook(hooks, "9:16") : fallback).slice(0, 120),
+      hook,
+      // Avec une consigne : correspond-il ? Seul un « true » explicite compte (jamais supposé).
+      ...(ctx.focus ? { focusMatch: m.focusMatch === true } : {}),
+      ...(publish ? { publish: publish.texts } : {}),
       ...(hooks.length ? { hooks } : {}),
       ...(hooks.length && plan?.angle ? { hookAngle: plan.angle } : {}),
       ...(hooks.length && plan?.basis ? { hookBasis: plan.basis } : {}),
@@ -304,8 +331,9 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
     });
   }
   // Aucun chevauchement (le recalage sur des phrases entières peut en créer) : sinon le second
-  // extrait ne pourrait être ni créé ni exporté.
-  return separateMoments(out, length.min * 0.6, ctx.count);
+  // extrait ne pourrait être ni créé ni exporté. Avec une consigne, les passages qui y
+  // correspondent passent d'abord ; sans consigne, seul l'ordre des notes compte.
+  return separateMoments(out, length.min * 0.6, ctx.count, focusPriority);
 }
 
 /** Candidats envoyés à l'IA : instants et mesures lisibles. */
@@ -332,14 +360,23 @@ export async function findMoments(
     length: MomentLength;
     loudness?: Loudness;
     signal?: AbortSignal;
+    /** Consigne facultative (« Que souhaitez-vous retrouver ? ») ; vide : analyse habituelle. */
+    focus?: string;
   },
-): Promise<{ moments: Moment[]; video: VideoInsight | null }> {
+): Promise<{
+  moments: Moment[];
+  video: VideoInsight | null;
+  /** Consigne réellement prise en compte par le serveur, ou null (aucune, ou serveur plus ancien). */
+  focus: string | null;
+}> {
   if (!aiConfigured) throw new MomentsError(t.errors.analysisNotConfigured);
   const lines = transcriptLines(words);
   if (lines.length === 0) throw new MomentsError(t.errors.emptyTranscript);
   const count = momentCount(options.duration, options.length);
   // Préclassement mesurable (gratuit, dans le navigateur) : guide l'IA, qui reste libre d'en sortir.
   const candidates = candidatePayload(words, options.length, count, options.loudness);
+  // Consigne : envoyée seulement si elle n'est pas vide (sinon la demande est exactement la même qu'avant).
+  const focus = normalizeFocus(options.focus);
 
   const headers = { ...(await functionHeaders()), "Content-Type": "application/json" };
   const send = () =>
@@ -354,6 +391,7 @@ export async function findMoments(
         maxSeconds: options.length.max,
         count,
         candidates,
+        ...(focus ? { focus } : {}),
       }),
       signal: options.signal,
     });
@@ -377,6 +415,8 @@ export async function findMoments(
     code?: string;
     moments?: unknown[];
     video?: unknown;
+    /** Consigne prise en compte, renvoyée par le serveur (absente des versions plus anciennes). */
+    focus?: unknown;
   };
   if (res.status === 401) throw new MomentsError(sessionExpiredMessage());
   // Offre : vidéo trop longue (403) ou crédits épuisés (402) : message du serveur, avec lien vers les offres.
@@ -388,6 +428,9 @@ export async function findMoments(
   }
   if (!res.ok) throw new MomentsError(data.error ?? t.errors.analysisFailed(res.status));
   const video = parseInsight(data.video);
+  // Consigne confirmée par le serveur : sinon (fonction pas encore mise à jour), aucun passage
+  // n'est marqué « hors consigne » à tort.
+  const applied = focus && typeof data.focus === "string" ? normalizeFocus(data.focus) || null : null;
   const moments = buildEditorialMoments(data.moments ?? [], {
     words,
     duration: options.duration,
@@ -396,6 +439,7 @@ export async function findMoments(
     loudness: options.loudness,
     candidates,
     known: video ? [video.topic, ...video.references] : [],
+    ...(applied ? { focus: applied } : {}),
   });
-  return { moments, video };
+  return { moments, video, focus: applied };
 }

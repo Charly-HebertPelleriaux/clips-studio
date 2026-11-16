@@ -17,6 +17,7 @@
 import { pickHook } from "./ai/hooks";
 import type { TranscriptWord } from "./ai/transcript";
 import { pendingTighten } from "./tighten";
+import { NORMALIZE_DEFAULT } from "./audio/level";
 import type { Loudness } from "./video/loudness";
 import {
   CLIP_SECONDS,
@@ -142,6 +143,8 @@ export function clipFromMoment(
   removeSilences = true,
   /** Réglages par défaut (Paramètres › Montage : intensité). */
   tightenSettings?: Partial<TightenSettings> | null,
+  /** Volume harmonisé (Paramètres › Montage) ; mesuré ensuite d'après le son du clip. */
+  normalizeAudio = NORMALIZE_DEFAULT,
 ): Clip {
   const clip = createClip(m.start, m.end, aspect);
   // Accroche : celle de l'IA qui tient le mieux à l'écran dans ce format ; les autres restent
@@ -157,6 +160,7 @@ export function clipFromMoment(
     if (highlight && highlight !== KARAOKE_DEFAULT_COLOR) clip.subtitles.highlight = highlight;
   }
   if (speech?.words.length) clip.tighten = pendingTighten(removeSilences, tightenSettings);
+  clip.level = { enabled: normalizeAudio };
   return clip;
 }
 
@@ -165,14 +169,18 @@ export function clipFromMoment(
  * sinon le second ne peut être ni créé ni exporté). Du mieux noté au moins bien noté : un passage
  * qui empiète sur un passage déjà gardé est raccourci à la frontière s'il reste assez long
  * (`minLength` secondes), sinon il est écarté. Au plus `max` passages.
+ * `priority` (facultatif) passe avant la note : avec une consigne, les passages qui y
+ * correspondent d'abord. Sans `priority`, seul l'ordre des notes compte.
  */
 export function separateMoments<T extends { start: number; end: number; score: number }>(
   list: T[],
   minLength: number,
   max = Infinity,
+  priority?: (m: T) => number,
 ): T[] {
   const kept: T[] = [];
-  for (const m of [...list].sort((a, b) => b.score - a.score)) {
+  const order = (a: T, b: T) => (priority ? priority(b) - priority(a) : 0) || b.score - a.score;
+  for (const m of [...list].sort(order)) {
     let start = m.start;
     let end = m.end;
     for (let pass = 0; pass < kept.length + 1; pass++) {
@@ -240,11 +248,13 @@ export function fitMoments<T extends { start: number; end: number; score: number
   duration: number,
   words: readonly TranscriptWord[] = [],
   length: { min: number; max: number } = CLIP_SECONDS,
+  /** Passe avant la note (voir `separateMoments`). */
+  priority?: (m: T) => number,
 ): T[] {
   const fitted = list.map((m) => {
     const b = fitClipBounds(m, duration, words, length);
     return b.start === m.start && b.end === m.end ? m : { ...m, ...b };
   });
   // Une seconde de tolérance : un passage raccourci à la frontière d'un autre reste valable.
-  return separateMoments(fitted, Math.max(1, Math.min(length.min, duration) - 1));
+  return separateMoments(fitted, Math.max(1, Math.min(length.min, duration) - 1), Infinity, priority);
 }

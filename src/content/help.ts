@@ -229,6 +229,24 @@ const fr: HelpContent = {
           ],
         },
         {
+          id: "volume",
+          title: "Volume harmonisé",
+          blocks: [
+            {
+              p: "Chaque clip est amené au même volume, environ -14 LUFS (le niveau de TikTok, Reels et Shorts) : plus de clip trop faible, plus de passage qui fait sursauter. Le calcul se fait dans votre navigateur, pendant l'écoute des silences : rien n'est envoyé. Le gain appliqué s'affiche à côté du titre (par exemple « +4,1 dB ») ; l'aperçu du studio le fait entendre, et l'interrupteur permet de comparer avec le son d'origine.",
+            },
+            {
+              list: [
+                "Seule la **voix** est mesurée : les pauses, respirations et bruits ne faussent pas le calcul.",
+                "Un **même gain** pour tout le clip : les nuances (chuchotement, rire, emphase, respirations) gardent leur place. Seul un passage nettement plus fort ou plus faible que le reste est un peu rapproché, en douceur.",
+                "Les **crêtes** sont retenues juste sous le maximum (-1 dBTP) par un limiteur qui anticipe : ni saturation, ni distorsion.",
+                "**Bruit de fond** : le gain est réduit s'il le rendrait gênant. Un clip **presque muet** est laissé tel quel.",
+                "Activé par défaut ; à couper dans **Paramètres › Montage** pour les nouveaux clips, ou clip par clip dans le studio.",
+              ],
+            },
+          ],
+        },
+        {
           id: "accroche",
           title: "L'accroche",
           blocks: [
@@ -265,6 +283,26 @@ const fr: HelpContent = {
             },
           ],
         },
+        {
+          id: "recherche",
+          title: "Rechercher dans la vidéo",
+          blocks: [
+            {
+              p: "Retrouvez n'importe quel passage d'une vidéo déjà analysée en tapant un mot, une expression ou une phrase prononcés. La recherche se trouve sous la timeline du studio, et derrière le bouton **Rechercher** de la page Clips détectés.",
+            },
+            {
+              list: [
+                "Les accents, les majuscules et la ponctuation sont ignorés : « deja » trouve « déjà ».",
+                "Chaque passage trouvé affiche son extrait, son heure de début et, si elle est connue, sa fin (heures de la vidéo d'origine). S'il fait partie d'un clip, sa position dans le clip monté est indiquée, ou la mention « retiré au montage » s'il tombe dans un silence ou une hésitation retirés.",
+                "**Retrouver** lit le clip ouvert à partir de ce passage, ou ouvre un petit aperçu s'il est ailleurs dans la vidéo. Les flèches [[↑]] [[↓]] et [[Entrée]] marchent depuis le champ de recherche.",
+                "**Ouvrir le clip** ouvre le clip qui contient le passage, placé dessus. **Créer un clip** en crée un nouveau (15 à 45 s, à partir du début de la phrase) sans chevaucher les autres.",
+              ],
+            },
+            {
+              tip: "La recherche utilise la transcription déjà gardée dans ce navigateur : aucune minute d'IA consommée, et elle marche même hors ligne.",
+            },
+          ],
+        },
       ],
     },
     {
@@ -281,6 +319,7 @@ const fr: HelpContent = {
                 "Vidéo **MP4** verticale en **1080 × 1920**, prête pour TikTok, Instagram Reels et YouTube Shorts.",
                 "**Aucun filigrane**, quelle que soit l'offre.",
                 "Le fichier est téléchargé dès qu'il est prêt. Une modification du clip demande un nouvel export.",
+                "**Sous-titres (.srt)** (onglet **Exportation**, ou lien sur la carte du clip dans les Résultats) : les sous-titres seuls, tels qu'affichés dans le clip (texte corrigé, silences retirés), minutés comme la vidéo montée. Le fichier porte le même nom que la vidéo : la plupart des lecteurs le chargent seuls, et il s'importe dans les logiciels de montage.",
               ],
             },
           ],
@@ -381,7 +420,7 @@ const fr: HelpContent = {
                 "**Langue** de l'interface : automatique (celle du navigateur), français ou anglais. Aussi accessible directement depuis le menu du profil.",
                 "**Apparence** : sombre, claire ou celle du système.",
                 "**Réduire les animations**.",
-                "**Montage** : retirer d'emblée les silences et hésitations (et avec quelle intensité), style des sous-titres par défaut (Classique, Karaoké ou Viral), notification de fin d'export.",
+                "**Montage** : retirer d'emblée les silences et hésitations (et avec quelle intensité), volume harmonisé, style des sous-titres par défaut (Classique, Karaoké ou Viral), notification de fin d'export.",
                 "**Données de ce navigateur** : effacer les transcriptions et analyses gardées ici.",
               ],
             },
@@ -612,6 +651,24 @@ const en: HelpContent = {
           ],
         },
         {
+          id: "volume",
+          title: "Even volume",
+          blocks: [
+            {
+              p: "Every clip is brought to the same volume, about -14 LUFS (the level of TikTok, Reels and Shorts): no more clips that are too quiet, no more passages that make you jump. It's computed in your browser while the silences are analysed: nothing is uploaded. The applied gain is shown next to the title (for example “+4.1 dB”); the editor preview lets you hear it, and the switch lets you compare with the original sound.",
+            },
+            {
+              list: [
+                "Only the **voice** is measured: pauses, breaths and noises don't skew the result.",
+                "**One gain** for the whole clip: nuances (whispers, laughs, emphasis, breaths) keep their place. Only a passage that is clearly louder or quieter than the rest is gently brought closer.",
+                "**Peaks** are held just below the maximum (-1 dBTP) by a look-ahead limiter: no clipping, no distortion.",
+                "**Background noise**: the gain is reduced if it would make the noise bothersome. An **almost silent** clip is left as is.",
+                "On by default; turn it off in **Settings › Editing** for new clips, or clip by clip in the editor.",
+              ],
+            },
+          ],
+        },
+        {
           id: "accroche",
           title: "The hook",
           blocks: [
@@ -648,6 +705,26 @@ const en: HelpContent = {
             },
           ],
         },
+        {
+          id: "recherche",
+          title: "Searching the video",
+          blocks: [
+            {
+              p: "Find any passage of an analysed video by typing a word, phrase or sentence that is spoken in it. Search sits below the editor's timeline, and behind the **Search** button on the Detected clips page.",
+            },
+            {
+              list: [
+                "Accents, capitals and punctuation are ignored: “deja” finds “déjà”.",
+                "Each passage found shows its excerpt, its start time and, when known, its end time (times of the original video). If it belongs to a clip, its position in the edited clip is shown, or “removed in the edit” when it falls in a removed silence or hesitation.",
+                "**Go to passage** plays the open clip from that point, or opens a small preview when it is elsewhere in the video. [[↑]] [[↓]] and [[Enter]] work from the search field.",
+                "**Open clip** opens the clip containing the passage, positioned on it. **Create a clip** makes a new one (15 to 45 s, from the start of the sentence) without overlapping the others.",
+              ],
+            },
+            {
+              tip: "Search uses the transcript already kept in this browser: no AI minutes are used, and it works even offline.",
+            },
+          ],
+        },
       ],
     },
     {
@@ -664,6 +741,7 @@ const en: HelpContent = {
                 "A vertical **MP4** video at **1080 × 1920**, ready for TikTok, Instagram Reels and YouTube Shorts.",
                 "**No watermark**, whatever your plan.",
                 "The file downloads as soon as it's ready. Changing the clip requires a new export.",
+                "**Captions (.srt)** (**Export** tab, or the link on the clip's card in Results): the captions alone, as shown in the clip (edited text, silences removed), timed to the edited video. The file has the same name as the video, so most players load it automatically, and it imports into editing software.",
               ],
             },
           ],
@@ -764,7 +842,7 @@ const en: HelpContent = {
                 "Interface **language**: automatic (your browser's), French or English. Also available straight from the profile menu.",
                 "**Appearance**: dark, light or your system's.",
                 "**Reduce motion**.",
-                "**Editing**: remove silences and filler words right away (and how strongly), default caption style (Classic, Karaoke or Viral), export notification.",
+                "**Editing**: remove silences and filler words right away (and how strongly), even volume, default caption style (Classic, Karaoke or Viral), export notification.",
                 "**Data in this browser**: clear the transcripts and analyses kept here.",
               ],
             },

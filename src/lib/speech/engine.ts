@@ -7,7 +7,10 @@
  * - Un calcul à la fois ; un même clip (mêmes bornes, mêmes réglages) n'est calculé qu'une fois
  *   pendant la visite, même s'il est demandé par plusieurs écrans (Résultats, studio, export).
  * - Son illisible (vidéo sans son, format inconnu) : repli prudent d'après la transcription.
+ * - Volume harmonisé (lib/audio/level.ts) : mesuré pendant la même lecture du son, avec l'analyse
+ *   déjà faite (parole, bruit de fond) ; gardé pour le clip (`clipLevel`, sans relire le son).
  */
+import { LevelMeter, summarizeLevel, type LevelMeasure } from "../audio/level";
 import type { Tighten, TightenSettings } from "../edit-plan";
 import { TIGHTEN_ENGINE } from "../tighten";
 import type { Loudness } from "../video/loudness";
@@ -37,6 +40,8 @@ export interface TightenResult {
   tighten: Tighten;
   report: PlanReport;
   seconds: number;
+  /** Mesure du volume du clip (même lecture du son) ; null si le son n'a pas pu être lu. */
+  level: LevelMeasure | null;
 }
 
 const aborted = () => new DOMException("Analyse annulée", "AbortError");
@@ -45,9 +50,19 @@ let queue: Promise<unknown> = Promise.resolve();
 const fileIds = new WeakMap<object, number>();
 let nextFileId = 1;
 
+function fileId(file: object): number {
+  let id = fileIds.get(file);
+  if (!id) fileIds.set(file, (id = nextFileId++));
+  return id;
+}
+
+/** Mesures du volume faites pendant la visite (par fichier et bornes), et mesures demandées seules. */
+const measured = new Map<string, LevelMeasure | null>();
+const levels = new Map<string, Promise<LevelMeasure | null>>();
+const levelKey = (file: object, start: number, end: number) => `${fileId(file)}|${start.toFixed(3)}|${end.toFixed(3)}`;
+
 function keyOf(r: TightenRequest, settings: TightenSettings): string {
-  let id = fileIds.get(r.file);
-  if (!id) fileIds.set(r.file, (id = nextFileId++));
+  const id = fileId(r.file);
   const inside = r.words.filter((w) => w.end > r.start - 3 && w.start < r.end + 3);
   const sig = `${inside.length}|${inside[0]?.start ?? 0}|${inside[inside.length - 1]?.end ?? 0}`;
   return `v${TIGHTEN_ENGINE}|${id}|${r.start.toFixed(3)}|${r.end.toFixed(3)}|${JSON.stringify(settings)}|${sig}`;
@@ -56,20 +71,29 @@ function keyOf(r: TightenRequest, settings: TightenSettings): string {
 /** Laisse respirer l'interface entre deux étapes du calcul (sans minuteur : pas bridé en arrière-plan). */
 const breathe = yieldToMain;
 
-async function compute(r: TightenRequest, settings: TightenSettings): Promise<TightenResult> {
-  const startedAt = performance.now();
+/** Lecture et analyse du son du clip (avec ses marges) ; mesure du volume au passage. */
+async function listen(file: Blob, start: number, end: number, signal?: AbortSignal) {
+  const meter = new LevelMeter(start, end);
   let pcm = null;
   try {
-    pcm = await readClipAudio(r.file, r.start - MARGIN, r.end + MARGIN, r.signal);
+    pcm = await readClipAudio(file, start - MARGIN, end + MARGIN, signal, meter);
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") throw e;
-    console.warn("Son du clip illisible : coupes d'après la transcription seule.", e);
+    console.warn("Son du clip illisible : coupes d'après la transcription seule, volume non mesuré.", e);
   }
-  if (r.signal?.aborted) throw aborted();
+  if (signal?.aborted) throw aborted();
   await breathe();
   const audio = pcm ? analyzeFrames(measureFrames(pcm.data, pcm.sampleRate, pcm.start)) : null;
+  const level = pcm ? summarizeLevel(meter.result(), audio, [start, end]) : null;
+  measured.set(levelKey(file, start, end), level);
   await breathe();
-  if (r.signal?.aborted) throw aborted();
+  if (signal?.aborted) throw aborted();
+  return { pcm, audio, level };
+}
+
+async function compute(r: TightenRequest, settings: TightenSettings): Promise<TightenResult> {
+  const startedAt = performance.now();
+  const { pcm, audio, level } = await listen(r.file, r.start, r.end, r.signal);
   const plan = planCuts({ words: r.words, start: r.start, end: r.end, settings, audio, pcm, loudness: r.loudness });
   return {
     tighten: {
@@ -82,6 +106,7 @@ async function compute(r: TightenRequest, settings: TightenSettings): Promise<Ti
     },
     report: plan.report,
     seconds: (performance.now() - startedAt) / 1000,
+    level,
   };
 }
 
@@ -115,3 +140,39 @@ export function autoTighten(r: TightenRequest): Promise<TightenResult> {
     );
   });
 }
+
+/**
+ * Volume du clip [start, end] : mesure déjà faite pendant le calcul des silences (aucune nouvelle
+ * lecture), sinon lecture et analyse du son (clip sans transcription), dans la même file d'attente.
+ * null : le son n'a pas pu être lu (le clip est exporté sans normalisation).
+ */
+export function clipLevel(file: Blob, start: number, end: number, signal?: AbortSignal): Promise<LevelMeasure | null> {
+  const key = levelKey(file, start, end);
+  if (measured.has(key)) return Promise.resolve(measured.get(key) ?? null);
+  let job = levels.get(key);
+  if (!job) {
+    // Le calcul des silences du même passage, s'il passe avant, fournit la mesure : pas de relecture.
+    const run = queue.then(() => (measured.has(key) ? (measured.get(key) ?? null) : listen(file, start, end).then((r) => r.level)));
+    queue = run.catch(() => undefined);
+    job = run;
+    levels.set(key, job);
+    job.catch(() => levels.delete(key));
+  }
+  const shared = job;
+  return new Promise<LevelMeasure | null>((resolve, reject) => {
+    const onAbort = () => reject(aborted());
+    if (signal?.aborted) return onAbort();
+    signal?.addEventListener("abort", onAbort, { once: true });
+    shared.then(
+      (res) => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve(res);
+      },
+      (e) => {
+        signal?.removeEventListener("abort", onAbort);
+        reject(e);
+      },
+    );
+  });
+}
+

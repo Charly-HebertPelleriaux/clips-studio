@@ -154,9 +154,22 @@ export function vetHook(text: string, passage: string, known: string): HookVerdi
   if (letters.length >= 8 && letters === letters.toUpperCase() && letters !== letters.toLowerCase()) {
     return { ok: false, reason: "écrite tout en majuscules" };
   }
-  const plain = bare(text);
-  if (CLICHES.some((re) => re.test(plain))) return { ok: false, reason: `formule passe-partout (« ${text} »)` };
+  if (isCliche(text)) return { ok: false, reason: `formule passe-partout (« ${text} »)` };
+  return factCheck(text, passage, known);
+}
 
+/** Formule passe-partout ou trompeuse (« Vous n'allez pas y croire », « Attendez la fin »…) ? */
+export function isCliche(text: string): boolean {
+  const plain = bare(text);
+  return CLICHES.some((re) => re.test(plain));
+}
+
+/**
+ * Aucun fait inventé : tout chiffre doit être dit dans le passage, tout nom propre dans la vidéo
+ * (`known` : ce qui est dit dans la vidéo et les références relevées par l'IA).
+ * Sert aux accroches et aux textes de publication (`publish.ts`).
+ */
+export function factCheck(text: string, passage: string, known: string): HookVerdict {
   const said = new Set([...numbersIn(passage), ...spokenNumbers(passage)]);
   const invented = numberMentions(text).find((n) => !said.has(n.value));
   if (invented) return { ok: false, reason: `chiffre absent du passage (« ${invented.text} »)` };

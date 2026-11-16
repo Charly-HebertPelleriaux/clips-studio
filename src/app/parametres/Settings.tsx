@@ -319,6 +319,13 @@ function EditingPanel() {
           </div>
         </Row>
       )}
+      <Row label={t.settings.editing.level} hint={t.settings.editing.levelHint}>
+        <Switch
+          label={t.settings.editing.level}
+          checked={preferences.normalizeAudio}
+          onChange={(on) => setPreference("normalizeAudio", on)}
+        />
+      </Row>
       <Row
         label={t.settings.editing.subtitles}
         hint={

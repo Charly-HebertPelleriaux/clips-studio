@@ -1,4 +1,5 @@
 import type { ClipEnhance } from "./enhance/analyze";
+import type { ClipLevel } from "./audio/level";
 import { section, t } from "../i18n";
 /**
  * Le « plan de montage » : le contrat entre la décision et l'exécution.
@@ -16,6 +17,20 @@ export const ASPECT_RATIOS: Record<AspectRatio, { w: number; h: number; label: s
 
 /** Résolution de tous les exports : 1080p (Full HD), sans choix dans l'interface. */
 export const EXPORT_RESOLUTION: Resolution = "1080p";
+
+/**
+ * Nom des fichiers exportés d'un clip, sans extension : « video_clip2_9x16_1080p ».
+ * La vidéo (.mp4) et ses sous-titres (.srt) portent le même nom : les lecteurs (VLC…) chargent
+ * alors les sous-titres tout seuls.
+ */
+export function clipFileStem(sourceName: string, clipNumber: number, aspect: AspectRatio, resolution: Resolution = EXPORT_RESOLUTION): string {
+  const base = sourceName.replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "_").slice(0, 40) || "video";
+  const ratio = ASPECT_RATIOS[aspect].label.replace(":", "x");
+  return `${base}_clip${clipNumber}_${ratio}_${resolution}`;
+}
+
+/** Format de sortie réel d'un clip : 9:16 dès qu'il a un montage automatique. */
+export const outputAspect = (clip: Pick<Clip, "aspect" | "composition">): AspectRatio => (clip.composition?.segments.length ? "9:16" : clip.aspect);
 
 /** Durée minimale d'un extrait, en secondes. */
 export const MIN_CLIP_SECONDS = 1;
@@ -269,6 +284,11 @@ export interface Clip {
    * rien de coûteux n'est lancé sans que l'utilisateur l'ait demandé).
    */
   enhance?: ClipEnhance;
+  /**
+   * Volume harmonisé (lib/audio/level.ts) : réglage et mesure du son du clip. Absent (anciens
+   * clips) : réglage par défaut (NORMALIZE_DEFAULT), mesure faite automatiquement.
+   */
+  level?: ClipLevel;
 }
 
 /** Passage retiré du clip, en secondes de la vidéo source. */

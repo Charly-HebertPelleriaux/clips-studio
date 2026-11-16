@@ -16,7 +16,7 @@ les fonctions serveur Supabase.
 2. **Résultats** (`/resultats`) : avec un compte, transcription puis détection des moments forts
    (note /100, accroche, sous-titres, montage automatique, silences retirés). Export d'un clip ou de tous.
 3. **Studio** (`/studio`) : un clip à la fois — montage intelligent (scènes, plans, cadrage),
-   silences et hésitations, accroche, sous-titres, export.
+   silences et hésitations, volume harmonisé, accroche, sous-titres, export.
 
 Sans compte : import et consultation des résultats déjà gardés dans ce navigateur seulement.
 Offres Gratuit / Premium : table `plans` de Supabase (aucun paiement).
@@ -112,6 +112,7 @@ src/
     ai/                transcription, moments forts (préclassement mesuré + contrôle des réponses)
     montage/           montage intelligent : plans, scènes, cadrage, rendu
     speech/            silences et hésitations (d'après le son et le texte)
+    audio/             volume harmonisé : mesure BS.1770, gain, limiteur, aperçu (Web Audio)
     video/             lecture, extraction du son, export (Mediabunny / WebCodecs), dessins
     storage/           cache du navigateur (IndexedDB) et accès aux fichiers
     cloud/             import depuis Google Drive, Dropbox et MEGA
@@ -120,7 +121,7 @@ supabase/
   functions/           transcribe (Groq), analyze (Gemini), _shared (comptes, CORS, limites)
   migrations/          tables, règles RLS, offres (à coller dans l'éditeur SQL de Supabase)
 tests/                 tests unitaires (node:test, lancés par tsx)
-bench/                 banc d'essai du découpage en scènes (hors site, ffmpeg)
+bench/                 bancs d'essai hors site (ffmpeg) : découpage en scènes, volume harmonisé (audio-level)
 public/samples/demo.mp4  vidéo de test, gardée pour rouvrir les anciens projets qui l'utilisaient
 ```
 

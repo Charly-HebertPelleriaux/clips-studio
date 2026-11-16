@@ -1,0 +1,980 @@
+{
+  "date": "2026-11-16T12:11:47.975Z",
+  "summary": {
+    "clips": 18,
+    "before": {
+      "min": -24.1,
+      "max": -14.8,
+      "sd": 2.48,
+      "offTarget": 5.15
+    },
+    "after": {
+      "min": -18,
+      "max": -14.1,
+      "sd": 1.3,
+      "offTarget": 1.32
+    }
+  },
+  "rows": [
+    {
+      "clip": "test-live.mp4@100",
+      "channels": 2,
+      "rate": 44100,
+      "ours": {
+        "lufs": -15.5,
+        "basis": "speech",
+        "noise": -42.3,
+        "peak95": -0.6,
+        "peakMax": -0.2,
+        "lra": 11.6,
+        "ridePoints": 9
+      },
+      "plan": {
+        "gain": 1.5,
+        "limitedBy": null,
+        "result": -14
+      },
+      "before": {
+        "I": -15.6,
+        "LRA": 11.8,
+        "TP": -0.2
+      },
+      "after": {
+        "I": -15.2,
+        "LRA": 10.6,
+        "TP": -1.4
+      },
+      "afterAac": {
+        "I": -15.2,
+        "LRA": 10.6,
+        "TP": -1.4
+      },
+      "noiseAfter": -40.8,
+      "limitedPct": 13.78,
+      "heavyPct": 0.66,
+      "maxReduction": 2.5,
+      "ms": {
+        "measure": 39,
+        "chain": 144,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1764000,
+        "out": 1764000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "test-live.mp4@300",
+      "channels": 2,
+      "rate": 44100,
+      "ours": {
+        "lufs": -18.1,
+        "basis": "speech",
+        "noise": -45.2,
+        "peak95": -3.9,
+        "peakMax": 0,
+        "lra": 5.4,
+        "ridePoints": 3
+      },
+      "plan": {
+        "gain": 4.1,
+        "limitedBy": null,
+        "result": -14
+      },
+      "before": {
+        "I": -18.1,
+        "LRA": 5.4,
+        "TP": 0
+      },
+      "after": {
+        "I": -14.7,
+        "LRA": 4.4,
+        "TP": -1.4
+      },
+      "afterAac": {
+        "I": -14.7,
+        "LRA": 4.4,
+        "TP": -1.4
+      },
+      "noiseAfter": -41.1,
+      "limitedPct": 19.99,
+      "heavyPct": 3.79,
+      "maxReduction": 5.1,
+      "ms": {
+        "measure": 34,
+        "chain": 161,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1764000,
+        "out": 1764000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "test-live.mp4@500",
+      "channels": 2,
+      "rate": 44100,
+      "ours": {
+        "lufs": -18.1,
+        "basis": "speech",
+        "noise": -43.7,
+        "peak95": -3.6,
+        "peakMax": -0.5,
+        "lra": 9.2,
+        "ridePoints": 7
+      },
+      "plan": {
+        "gain": 4.1,
+        "limitedBy": null,
+        "result": -14
+      },
+      "before": {
+        "I": -18.1,
+        "LRA": 9.4,
+        "TP": -0.5
+      },
+      "after": {
+        "I": -14.9,
+        "LRA": 8.1,
+        "TP": -1.4
+      },
+      "afterAac": {
+        "I": -14.9,
+        "LRA": 8.1,
+        "TP": -1.4
+      },
+      "noiseAfter": -39.6,
+      "limitedPct": 24.61,
+      "heavyPct": 4.31,
+      "maxReduction": 5.1,
+      "ms": {
+        "measure": 32,
+        "chain": 143,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1764000,
+        "out": 1764000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "test-live.mp4@700",
+      "channels": 2,
+      "rate": 44100,
+      "ours": {
+        "lufs": -19.6,
+        "basis": "speech",
+        "noise": -46.7,
+        "peak95": -6.6,
+        "peakMax": -2.9,
+        "lra": 5.4,
+        "ridePoints": 0
+      },
+      "plan": {
+        "gain": 5.6,
+        "limitedBy": null,
+        "result": -14
+      },
+      "before": {
+        "I": -19.6,
+        "LRA": 5.4,
+        "TP": -2.9
+      },
+      "after": {
+        "I": -14.3,
+        "LRA": 4.7,
+        "TP": -1.5
+      },
+      "afterAac": {
+        "I": -14.3,
+        "LRA": 4.7,
+        "TP": -1.4
+      },
+      "noiseAfter": -41.1,
+      "limitedPct": 15.23,
+      "heavyPct": 1.63,
+      "maxReduction": 4.2,
+      "ms": {
+        "measure": 33,
+        "chain": 159,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1764000,
+        "out": 1764000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "test-live.mp4@900",
+      "channels": 2,
+      "rate": 44100,
+      "ours": {
+        "lufs": -18.6,
+        "basis": "speech",
+        "noise": -45.2,
+        "peak95": -3.7,
+        "peakMax": -1.2,
+        "lra": 7.9,
+        "ridePoints": 10
+      },
+      "plan": {
+        "gain": 4.6,
+        "limitedBy": null,
+        "result": -14
+      },
+      "before": {
+        "I": -18.6,
+        "LRA": 7.9,
+        "TP": -1.2
+      },
+      "after": {
+        "I": -14.7,
+        "LRA": 6.5,
+        "TP": -1.3
+      },
+      "afterAac": {
+        "I": -14.7,
+        "LRA": 6.5,
+        "TP": -1.4
+      },
+      "noiseAfter": -40.6,
+      "limitedPct": 22.48,
+      "heavyPct": 3.73,
+      "maxReduction": 4.9,
+      "ms": {
+        "measure": 32,
+        "chain": 160,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1764000,
+        "out": 1764000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "test-live.mp4@1100",
+      "channels": 2,
+      "rate": 44100,
+      "ours": {
+        "lufs": -16.2,
+        "basis": "speech",
+        "noise": -53.4,
+        "peak95": -2.4,
+        "peakMax": 0,
+        "lra": 10.7,
+        "ridePoints": 7
+      },
+      "plan": {
+        "gain": 2.2,
+        "limitedBy": null,
+        "result": -14
+      },
+      "before": {
+        "I": -16.3,
+        "LRA": 10.8,
+        "TP": 0
+      },
+      "after": {
+        "I": -14.8,
+        "LRA": 9.4,
+        "TP": -1.4
+      },
+      "afterAac": {
+        "I": -14.8,
+        "LRA": 9.4,
+        "TP": -1.5
+      },
+      "noiseAfter": -51.2,
+      "limitedPct": 21.3,
+      "heavyPct": 2.17,
+      "maxReduction": 3.3,
+      "ms": {
+        "measure": 46,
+        "chain": 162,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1764000,
+        "out": 1764000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "test-live.mp4@1300",
+      "channels": 2,
+      "rate": 44100,
+      "ours": {
+        "lufs": -18.8,
+        "basis": "speech",
+        "noise": -56.6,
+        "peak95": -4.7,
+        "peakMax": -2.2,
+        "lra": 5.9,
+        "ridePoints": 0
+      },
+      "plan": {
+        "gain": 4.8,
+        "limitedBy": null,
+        "result": -14
+      },
+      "before": {
+        "I": -18.8,
+        "LRA": 5.9,
+        "TP": -2.2
+      },
+      "after": {
+        "I": -14.5,
+        "LRA": 5.4,
+        "TP": -1.4
+      },
+      "afterAac": {
+        "I": -14.5,
+        "LRA": 5.4,
+        "TP": -1.4
+      },
+      "noiseAfter": -51.8,
+      "limitedPct": 24.59,
+      "heavyPct": 2.85,
+      "maxReduction": 4.1,
+      "ms": {
+        "measure": 30,
+        "chain": 149,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1764000,
+        "out": 1764000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "test-live.mp4@1500",
+      "channels": 2,
+      "rate": 44100,
+      "ours": {
+        "lufs": -20.1,
+        "basis": "speech",
+        "noise": -60.1,
+        "peak95": -6.2,
+        "peakMax": -2.7,
+        "lra": 7.6,
+        "ridePoints": 7
+      },
+      "plan": {
+        "gain": 6.1,
+        "limitedBy": null,
+        "result": -14
+      },
+      "before": {
+        "I": -20.2,
+        "LRA": 7.6,
+        "TP": -2.6
+      },
+      "after": {
+        "I": -14.5,
+        "LRA": 7.1,
+        "TP": -1.5
+      },
+      "afterAac": {
+        "I": -14.5,
+        "LRA": 7.1,
+        "TP": -1.4
+      },
+      "noiseAfter": -54,
+      "limitedPct": 24.33,
+      "heavyPct": 2.39,
+      "maxReduction": 4.9,
+      "ms": {
+        "measure": 28,
+        "chain": 148,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1764000,
+        "out": 1764000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "test-parole.mp4.mp4@20",
+      "channels": 2,
+      "rate": 44100,
+      "ours": {
+        "lufs": -14.8,
+        "basis": "speech",
+        "noise": -45.9,
+        "peak95": -0.8,
+        "peakMax": 0.2,
+        "lra": 4,
+        "ridePoints": 0
+      },
+      "plan": {
+        "gain": 0.8,
+        "limitedBy": null,
+        "result": -14
+      },
+      "before": {
+        "I": -14.8,
+        "LRA": 4,
+        "TP": 0.2
+      },
+      "after": {
+        "I": -14.4,
+        "LRA": 3.5,
+        "TP": -1.4
+      },
+      "afterAac": {
+        "I": -14.4,
+        "LRA": 3.5,
+        "TP": -1.3
+      },
+      "noiseAfter": -45.1,
+      "limitedPct": 34.68,
+      "heavyPct": 2.99,
+      "maxReduction": 2.5,
+      "ms": {
+        "measure": 29,
+        "chain": 146,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1764000,
+        "out": 1764000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "test-parole.mp4.mp4@80",
+      "channels": 2,
+      "rate": 44100,
+      "ours": {
+        "lufs": -16.8,
+        "basis": "speech",
+        "noise": -45.6,
+        "peak95": -2.2,
+        "peakMax": 0,
+        "lra": 3.9,
+        "ridePoints": 0
+      },
+      "plan": {
+        "gain": 2.8,
+        "limitedBy": null,
+        "result": -14
+      },
+      "before": {
+        "I": -16.8,
+        "LRA": 3.9,
+        "TP": 0
+      },
+      "after": {
+        "I": -14.5,
+        "LRA": 2.7,
+        "TP": -1.4
+      },
+      "afterAac": {
+        "I": -14.5,
+        "LRA": 2.7,
+        "TP": -1.4
+      },
+      "noiseAfter": -42.8,
+      "limitedPct": 30.48,
+      "heavyPct": 4.02,
+      "maxReduction": 4.3,
+      "ms": {
+        "measure": 29,
+        "chain": 151,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1764000,
+        "out": 1764000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "test-parole.mp4.mp4@140",
+      "channels": 2,
+      "rate": 44100,
+      "ours": {
+        "lufs": -17.4,
+        "basis": "speech",
+        "noise": -45.8,
+        "peak95": -2.9,
+        "peakMax": 0,
+        "lra": 3.8,
+        "ridePoints": 0
+      },
+      "plan": {
+        "gain": 3.4,
+        "limitedBy": null,
+        "result": -14
+      },
+      "before": {
+        "I": -17.5,
+        "LRA": 3.9,
+        "TP": 0
+      },
+      "after": {
+        "I": -14.5,
+        "LRA": 3.4,
+        "TP": -1.4
+      },
+      "afterAac": {
+        "I": -14.6,
+        "LRA": 3.4,
+        "TP": -1.2
+      },
+      "noiseAfter": -42.4,
+      "limitedPct": 31.98,
+      "heavyPct": 3.96,
+      "maxReduction": 4.9,
+      "ms": {
+        "measure": 30,
+        "chain": 161,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1764000,
+        "out": 1764000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "ecoute-hesitant.m4a@10",
+      "channels": 1,
+      "rate": 48000,
+      "ours": {
+        "lufs": -20.3,
+        "basis": "speech",
+        "noise": -52.4,
+        "peak95": -2.7,
+        "peakMax": -0.5,
+        "lra": 4.8,
+        "ridePoints": 0
+      },
+      "plan": {
+        "gain": 4.2,
+        "limitedBy": "peaks",
+        "result": -16.1
+      },
+      "before": {
+        "I": -20.4,
+        "LRA": 4.8,
+        "TP": -0.5
+      },
+      "after": {
+        "I": -16.8,
+        "LRA": 4,
+        "TP": -1.5
+      },
+      "afterAac": {
+        "I": -16.8,
+        "LRA": 4,
+        "TP": -1.5
+      },
+      "noiseAfter": -48.2,
+      "limitedPct": 27.38,
+      "heavyPct": 4.15,
+      "maxReduction": 5.2,
+      "ms": {
+        "measure": 38,
+        "chain": 133,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1920000,
+        "out": 1920000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "ecoute-plusieurs.m4a@10",
+      "channels": 1,
+      "rate": 48000,
+      "ours": {
+        "lufs": -19.6,
+        "basis": "speech",
+        "noise": -50.9,
+        "peak95": -2.5,
+        "peakMax": -0.4,
+        "lra": 5.9,
+        "ridePoints": 5
+      },
+      "plan": {
+        "gain": 4,
+        "limitedBy": "peaks",
+        "result": -15.6
+      },
+      "before": {
+        "I": -19.7,
+        "LRA": 5.9,
+        "TP": -0.4
+      },
+      "after": {
+        "I": -16.7,
+        "LRA": 4.9,
+        "TP": -1.4
+      },
+      "afterAac": {
+        "I": -16.7,
+        "LRA": 4.9,
+        "TP": -1.4
+      },
+      "noiseAfter": -46.9,
+      "limitedPct": 37.83,
+      "heavyPct": 5.75,
+      "maxReduction": 4.9,
+      "ms": {
+        "measure": 31,
+        "chain": 135,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1920000,
+        "out": 1920000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "ecoute-respirations.m4a@10",
+      "channels": 1,
+      "rate": 48000,
+      "ours": {
+        "lufs": -19.7,
+        "basis": "speech",
+        "noise": -51.2,
+        "peak95": -2.2,
+        "peakMax": -0.4,
+        "lra": 7.7,
+        "ridePoints": 5
+      },
+      "plan": {
+        "gain": 3.7,
+        "limitedBy": "peaks",
+        "result": -16
+      },
+      "before": {
+        "I": -19.8,
+        "LRA": 7.8,
+        "TP": -0.4
+      },
+      "after": {
+        "I": -17.1,
+        "LRA": 6.5,
+        "TP": -1.4
+      },
+      "afterAac": {
+        "I": -17.1,
+        "LRA": 6.5,
+        "TP": -1.4
+      },
+      "noiseAfter": -47.5,
+      "limitedPct": 29.44,
+      "heavyPct": 4.94,
+      "maxReduction": 4.8,
+      "ms": {
+        "measure": 25,
+        "chain": 148,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1920000,
+        "out": 1920000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "test-telephone.mp4@0",
+      "channels": 1,
+      "rate": 48000,
+      "ours": {
+        "lufs": -21.6,
+        "basis": "program",
+        "noise": -21.8,
+        "peak95": -17.8,
+        "peakMax": -12.7,
+        "lra": 0,
+        "ridePoints": 0
+      },
+      "plan": {
+        "gain": 3.6,
+        "limitedBy": "noise",
+        "result": -18
+      },
+      "before": {
+        "I": -21.6,
+        "LRA": 0,
+        "TP": -12.7
+      },
+      "after": {
+        "I": -18,
+        "LRA": 0,
+        "TP": -9.1
+      },
+      "afterAac": {
+        "I": -18,
+        "LRA": 0,
+        "TP": -9.2
+      },
+      "noiseAfter": -18.2,
+      "limitedPct": 0,
+      "heavyPct": 0,
+      "maxReduction": 0,
+      "ms": {
+        "measure": 11,
+        "chain": 53,
+        "seconds": 20
+      },
+      "samples": {
+        "in": 960000,
+        "out": 960000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "demo.mp4@0",
+      "channels": 2,
+      "rate": 48000,
+      "ours": {
+        "lufs": -20.7,
+        "basis": "program",
+        "noise": -20.9,
+        "peak95": -11.2,
+        "peakMax": -8.8,
+        "lra": 0,
+        "ridePoints": 0
+      },
+      "plan": {
+        "gain": 2.7,
+        "limitedBy": "noise",
+        "result": -18
+      },
+      "before": {
+        "I": -20.7,
+        "LRA": 0,
+        "TP": -8.8
+      },
+      "after": {
+        "I": -18,
+        "LRA": 0,
+        "TP": -6.1
+      },
+      "afterAac": {
+        "I": -18,
+        "LRA": 0,
+        "TP": -6.1
+      },
+      "noiseAfter": -18.2,
+      "limitedPct": 0,
+      "heavyPct": 0,
+      "maxReduction": 0,
+      "ms": {
+        "measure": 29,
+        "chain": 144,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1920000,
+        "out": 1920000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "test-sans-parole.mp4@30",
+      "channels": 1,
+      "rate": 48000,
+      "ours": {
+        "lufs": -24,
+        "basis": "speech",
+        "noise": -48.8,
+        "peak95": -18.4,
+        "peakMax": -18.3,
+        "lra": 21.1,
+        "ridePoints": 0
+      },
+      "plan": {
+        "gain": 10,
+        "limitedBy": null,
+        "result": -14
+      },
+      "before": {
+        "I": -24.1,
+        "LRA": 21.1,
+        "TP": -18.2
+      },
+      "after": {
+        "I": -14.1,
+        "LRA": 21.1,
+        "TP": -8.2
+      },
+      "afterAac": {
+        "I": -14.1,
+        "LRA": 21.2,
+        "TP": -8.2
+      },
+      "noiseAfter": -38.8,
+      "limitedPct": 0,
+      "heavyPct": 0,
+      "maxReduction": 0,
+      "ms": {
+        "measure": 18,
+        "chain": 107,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1920000,
+        "out": 1920000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "test-sans-parole.mp4@100",
+      "channels": 1,
+      "rate": 48000,
+      "ours": {
+        "lufs": -23.9,
+        "basis": "speech",
+        "noise": -48.8,
+        "peak95": -18.5,
+        "peakMax": -18.3,
+        "lra": 21.2,
+        "ridePoints": 0
+      },
+      "plan": {
+        "gain": 9.9,
+        "limitedBy": null,
+        "result": -14
+      },
+      "before": {
+        "I": -24,
+        "LRA": 21.2,
+        "TP": -18.2
+      },
+      "after": {
+        "I": -14.1,
+        "LRA": 21.2,
+        "TP": -8.3
+      },
+      "afterAac": {
+        "I": -14.1,
+        "LRA": 21.2,
+        "TP": -8.4
+      },
+      "noiseAfter": -38.9,
+      "limitedPct": 0,
+      "heavyPct": 0,
+      "maxReduction": 0,
+      "ms": {
+        "measure": 21,
+        "chain": 121,
+        "seconds": 40
+      },
+      "samples": {
+        "in": 1920000,
+        "out": 1920000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "test_visage.MOV@0",
+      "channels": 1,
+      "rate": 44100,
+      "ours": {
+        "lufs": -62.6,
+        "basis": "speech",
+        "noise": -75.2,
+        "peak95": -42.3,
+        "peakMax": -38,
+        "lra": 8,
+        "ridePoints": 0
+      },
+      "plan": {
+        "gain": 0,
+        "limitedBy": "quiet",
+        "result": -62.6
+      },
+      "before": {
+        "I": -62.7,
+        "LRA": 8,
+        "TP": -37.9
+      },
+      "after": {
+        "I": -62.7,
+        "LRA": 8,
+        "TP": -37.9
+      },
+      "afterAac": {
+        "I": -62.7,
+        "LRA": 7.7,
+        "TP": -37.9
+      },
+      "noiseAfter": -75.2,
+      "limitedPct": 0,
+      "heavyPct": 0,
+      "maxReduction": 0,
+      "ms": {
+        "measure": 11,
+        "chain": 79,
+        "seconds": 30
+      },
+      "samples": {
+        "in": 1323000,
+        "out": 1323000,
+        "over": 0
+      }
+    },
+    {
+      "clip": "test-live-webcam.mp4@0",
+      "channels": 1,
+      "rate": 44100,
+      "ours": {
+        "lufs": -61.5,
+        "basis": "speech",
+        "noise": -74.7,
+        "peak95": -41,
+        "peakMax": -37.9,
+        "lra": 7.8,
+        "ridePoints": 0
+      },
+      "plan": {
+        "gain": 0,
+        "limitedBy": "quiet",
+        "result": -61.5
+      },
+      "before": {
+        "I": -61.6,
+        "LRA": 7.9,
+        "TP": -37.9
+      },
+      "after": {
+        "I": -61.6,
+        "LRA": 7.9,
+        "TP": -37.9
+      },
+      "afterAac": {
+        "I": -61.6,
+        "LRA": 7.9,
+        "TP": -38
+      },
+      "noiseAfter": -74.7,
+      "limitedPct": 0,
+      "heavyPct": 0,
+      "maxReduction": 0,
+      "ms": {
+        "measure": 6,
+        "chain": 40,
+        "seconds": 16
+      },
+      "samples": {
+        "in": 705600,
+        "out": 705600,
+        "over": 0
+      }
+    }
+  ]
+}

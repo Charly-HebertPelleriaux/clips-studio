@@ -8,6 +8,14 @@
  *
  * L'aperçu de chaque carte est dessiné par les mêmes fonctions que l'export (recadrage,
  * accroche, sous-titres) : ce que l'on voit est ce que l'on télécharge.
+ * Analyse faite avec une consigne (« Que souhaitez-vous retrouver ? ») : elle est rappelée sous le
+ * titre, les clips qui y correspondent viennent d'abord, les autres portent « Hors de votre
+ * demande », et un bandeau prévient honnêtement quand peu ou aucun passage n'y correspond.
+ * En haut, « Rechercher » ouvre un tiroir de recherche dans la transcription (sans IA, hors ligne) :
+ * retrouver un passage, l'écouter, l'ouvrir dans son clip ou en faire un nouveau clip.
+ * Sous chaque carte, deux liens discrets ouvrent un panneau par-dessus l'aperçu :
+ * « Pourquoi cette note ? » et « Textes de publication » (titre, description et hashtags pour
+ * TikTok, Reels et Shorts, rédigés pendant l'analyse : aucun appel à l'IA en plus).
  *
  * - Avec un compte : la détection par l'IA démarre toute seule, une seule fois par vidéo ; les
  *   résultats sont gardés (changement de page, retour plus tard) et jamais recalculés sans demande.
@@ -17,47 +25,61 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import SignInPrompt from "@/components/auth/SignInPrompt";
+import PublishPanel from "@/components/results/PublishPanel";
 import ScoreExplanation from "@/components/studio/ScoreExplanation";
-import { button } from "@/components/ui/button";
+import TranscriptSearch from "@/components/studio/TranscriptSearch";
+import { button, iconButton } from "@/components/ui/button";
 import ProgressBar from "@/components/ui/ProgressBar";
 import EmptyState from "@/components/ui/EmptyState";
 import {
   IconAlert,
+  IconClose,
   IconDownload,
   IconFilm,
   IconPauseFill,
   IconPencil,
   IconPlayFill,
+  IconSearch,
+  IconSparkle,
   IconSpinner,
 } from "@/components/ui/icons";
 import OffersLink from "@/components/ui/OffersLink";
 import { t } from "@/i18n";
 import { FORMATS } from "@/lib/ai/editorial";
 import type { Moment } from "@/lib/ai/moments";
+import { isPublishTexts } from "@/lib/ai/publish";
 import { framingAt, type Clip, type Composition, type Tighten } from "@/lib/edit-plan";
 import { autoMontage } from "@/lib/montage/engine";
 import { autoTighten } from "@/lib/speech/engine";
 import { createScratch, drawComposition, videoDraw, type Scratch } from "@/lib/montage/render";
 import { shouldAutoDetect } from "@/lib/journey";
+import { srtStatus } from "@/lib/srt";
 import { formatTime } from "@/lib/time";
 import { displayClip, needsTightening, outputDuration, outputToSource, skipTarget, sourceToOutput } from "@/lib/tighten";
 import { computeCrop } from "@/lib/video/crop";
 import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
 import type { VideoInfo } from "@/lib/video/probe";
 import { useAuth } from "@/state/auth";
+import { downloadSubtitles } from "@/state/useClipExport";
 import { useMomentClips } from "@/state/useMomentClips";
 import { useProject, type ExportState } from "@/state/project";
 import { useTranscript } from "@/state/transcript";
 import { usePresence } from "@/state/usePresence";
 import { useDismiss, useShortcuts } from "@/state/useShortcuts";
-import { claimPlayback, currentPreview, registerPreview } from "@/lib/playback";
+import { claimPlayback, currentPreview, registerPreview, requestSeek } from "@/lib/playback";
 
 /** Montage automatique d'un clip détecté. */
 type MontageState = { status: "running" } | { status: "done"; composition: Composition; plans: number } | { status: "error" };
 const momentKey = (m: { start: number; end: number }) => `${m.start.toFixed(2)}-${m.end.toFixed(2)}`;
 
 /** Action demandée sans compte, poursuivie dès la connexion. */
-type Pending = { kind: "export"; moment: Moment } | { kind: "edit"; moment: Moment } | { kind: "export-all" };
+type Pending =
+  | { kind: "export"; moment: Moment }
+  | { kind: "edit"; moment: Moment }
+  | { kind: "export-all" }
+  /** Recherche dans la transcription : ouvrir un clip sur un passage, ou en créer un autour. */
+  | { kind: "open-at"; clipId: string; at: number }
+  | { kind: "create-at"; range: { start: number; end: number }; at: number };
 
 function scoreTone(score: number): string {
   if (score >= 80) return "bg-success text-canvas";
@@ -74,7 +96,7 @@ function download(url: string, fileName: string) {
 
 export default function ResultsBoard() {
   const router = useRouter();
-  const { state, currentTitle, exportOne, cancelExport, busy, setComposition } = useProject();
+  const { state, exportOne, cancelExport, busy, setComposition, select } = useProject();
   const { status: account, requireAccount } = useAuth();
   const transcript = useTranscript();
   const { analysis, ready, hasAudio, available, findBestMoments, cancelAnalysis } = transcript;
@@ -267,9 +289,25 @@ export default function ResultsBoard() {
     const id = ensureClip(m, { select: true, composition: mont?.status === "done" ? mont.composition : null, tighten: tightens[momentKey(m)] ?? null });
     if (id) router.push("/studio");
   };
+  /** Recherche : le studio s'ouvre sur le clip, placé sur le passage retrouvé. */
+  const openAt = (clipId: string, at: number) => {
+    if (!state.clips.some((c) => c.id === clipId)) return;
+    requestSeek(clipId, at);
+    select(clipId);
+    router.push("/studio");
+  };
+  /** Recherche : nouveau clip (15 à 45 s, sans accroche) autour du passage, ouvert dans le studio. */
+  const createAt = (range: { start: number; end: number }, at: number) => {
+    const id = ensureClip({ ...range, score: 0, title: "", reason: "", hook: "" }, { select: true });
+    if (!id) return;
+    requestSeek(id, at);
+    router.push("/studio");
+  };
   const run = (action: Pending) => {
     if (action.kind === "export") void queueExport(action.moment);
     else if (action.kind === "edit") edit(action.moment);
+    else if (action.kind === "open-at") openAt(action.clipId, action.at);
+    else if (action.kind === "create-at") createAt(action.range, action.at);
     else void exportAll();
   };
   const ask = (action: Pending, reason: string) => {
@@ -284,6 +322,19 @@ export default function ResultsBoard() {
     // run lit l'état courant ; on ne relance qu'à la connexion.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, account]);
+
+  // ---------- Recherche dans la transcription (tiroir) ----------
+  const [searchOpen, setSearchOpen] = useState(false);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
+  useDismiss(searchOpen, closeSearch, { modal: true });
+  // Autre vidéo : le tiroir se ferme.
+  useEffect(() => setSearchOpen(false), [source]);
+  const searchable = Boolean(source && hasAudio && transcript.state.status === "done");
+  /** Un passage écouté dans la recherche : l'aperçu des cartes qui jouait s'arrête. */
+  const pauseCards = useCallback(() => {
+    const p = currentPreview();
+    if (p && !p.media.paused) p.media.pause();
+  }, []);
 
   // Espace : lecture / pause de l'aperçu courant (celui qui joue, le dernier lancé, sinon le premier).
   useShortcuts(
@@ -378,9 +429,20 @@ export default function ResultsBoard() {
     status = (
       <StatusLine
         icon={<IconAlert className="h-4 w-4 text-muted" />}
-        text={t.results.soundBasis}
+        text={analysis.focus ? `${t.results.soundBasis} ${t.results.focusUnused}` : t.results.soundBasis}
       />
     );
+  } else if (analysis.status === "done" && analysis.focus) {
+    // Consigne : on dit franchement si peu ou aucun passage n'y correspond (jamais de faux positif).
+    const matching = moments.filter((m) => m.focusMatch === true).length;
+    const text = !analysis.focusApplied
+      ? t.results.focusUnused
+      : matching === 0
+        ? t.results.focusNoMatch
+        : matching < moments.length
+          ? t.results.focusPartial(matching, moments.length)
+          : null;
+    if (text) status = <StatusLine icon={<IconSparkle className="h-4 w-4 text-muted" />} text={text} />;
   }
 
   const queued = new Set(queue);
@@ -408,13 +470,31 @@ export default function ResultsBoard() {
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="font-display text-xl font-bold tracking-tight sm:text-2xl">{t.results.title}</h1>
-          <p className="truncate text-[13px] text-muted" title={video?.topic ?? source.file.name}>
-            {currentTitle ?? source.file.name}
-            <span className="tabular-nums text-subtle"> · {formatTime(source.info.duration, false)}</span>
-            {video && <span className="text-subtle"> · {video.topic}</span>}
-          </p>
+          {video && (
+            <p className="truncate text-[13px] text-subtle" title={video.topic}>
+              {video.topic}
+            </p>
+          )}
+          {analysis.status === "done" && analysis.focusApplied && analysis.basis !== "sound" && (
+            <p className="truncate text-[13px] text-muted" title={analysis.focusApplied}>
+              {t.results.focus(analysis.focusApplied)}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {searchable && (
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              title={t.search.openTitle}
+              aria-haspopup="dialog"
+              aria-expanded={searchOpen}
+              className={button("secondary", "sm")}
+            >
+              <IconSearch />
+              {t.search.open}
+            </button>
+          )}
           {showCards && (
             <button
               type="button"
@@ -462,11 +542,15 @@ export default function ResultsBoard() {
             const action = actionFor(m);
             const clipId = action.kind === "create" ? null : action.clipId;
             const ex = clipId ? state.exports[clipId] : undefined;
+            const shown = previewClip(m);
+            // Numéro du clip dans le projet (celui de la vidéo exportée) ; pas encore créé : le suivant.
+            const index = clipId ? state.clips.findIndex((c) => c.id === clipId) : -1;
+            const clipNumber = index >= 0 ? index + 1 : state.clips.length + 1;
             return (
               <ClipCard
                 key={`${m.start}-${m.end}`}
                 moment={m}
-                clip={previewClip(m)}
+                clip={shown}
                 montage={montages[momentKey(m)]?.status ?? "idle"}
                 rank={i + 1}
                 url={source.url}
@@ -478,6 +562,7 @@ export default function ResultsBoard() {
                 exportDisabled={busy && ex?.status !== "running"}
                 onExport={() => ask({ kind: "export", moment: m }, t.results.signInExportOne)}
                 onEdit={() => ask({ kind: "edit", moment: m }, t.results.signInEditOne)}
+                onSubtitles={() => downloadSubtitles(shown, source.file.name, clipNumber)}
                 onCancel={() => {
                   if (clipId) cancelExport(clipId);
                 }}
@@ -485,6 +570,42 @@ export default function ResultsBoard() {
             );
           })}
         </ol>
+      )}
+
+      {searchOpen && searchable && (
+        <div className="fixed inset-0 z-40 flex justify-end">
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={closeSearch}
+            className="absolute inset-0 cursor-default bg-canvas/60 backdrop-blur-[2px] animate-fade-in"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="results-search-title"
+            className="relative flex h-full w-full max-w-md flex-col border-l border-line bg-surface shadow-2xl animate-fade-in"
+          >
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3">
+              <h2 id="results-search-title" className="flex items-center gap-2 font-display text-base font-bold tracking-tight">
+                <IconSearch className="h-4 w-4 text-accent" />
+                {t.search.title}
+              </h2>
+              <button type="button" onClick={closeSearch} aria-label={t.search.close} title={t.search.close} className={iconButton("sm")}>
+                <IconClose className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 [&_ol]:max-h-none">
+              <TranscriptSearch
+                autoFocus
+                onPreviewPlay={pauseCards}
+                onOpenClip={(clipId, at) => ask({ kind: "open-at", clipId, at }, t.search.signInOpen)}
+                onCreateClip={(range, at) => ask({ kind: "create-at", range, at }, t.search.signInCreate)}
+              />
+            </div>
+          </div>
+        </div>
       )}
     </main>
   );
@@ -521,6 +642,7 @@ function ClipCard({
   exportDisabled,
   onExport,
   onEdit,
+  onSubtitles,
   onCancel,
   montage,
 }: {
@@ -537,6 +659,8 @@ function ClipCard({
   onExport: () => void;
   /** Ouvrir ce clip seul dans le studio. */
   onEdit: () => void;
+  /** Télécharger les sous-titres seuls (.srt), minutés comme la vidéo montée. */
+  onSubtitles: () => void;
   onCancel: () => void;
   /** Montage automatique de ce clip : en cours, prêt, en échec (aperçu en recadrage simple). */
   montage: "idle" | MontageState["status"];
@@ -545,27 +669,38 @@ function ClipCard({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
-  /** « Pourquoi cette note ? » ouvert par-dessus l'aperçu (la page reste sans défilement). */
-  const [why, setWhy] = useState(false);
-  const whyPanel = usePresence(why);
+  /**
+   * Panneau ouvert par-dessus l'aperçu (la page reste sans défilement) : « Pourquoi cette note ? »
+   * ou « Textes de publication ».
+   */
+  const [panel, setPanel] = useState<"why" | "publish" | null>(null);
+  const publish = isPublishTexts(m.publish) ? m.publish : null;
+  // Contenu gardé pendant l'animation de fermeture.
+  const shownPanel = useRef<"why" | "publish">("why");
+  if (panel) shownPanel.current = panel;
+  const overlay = usePresence(panel !== null);
   const whyButton = useRef<HTMLButtonElement>(null);
-  const whyClose = useRef<HTMLButtonElement>(null);
-  /** Ferme « Pourquoi cette note ? » ; le focus revient sur le lien qui l'a ouvert. */
-  const closeWhy = useCallback(() => {
-    setWhy(false);
-    whyButton.current?.focus({ preventScroll: true });
+  const publishButton = useRef<HTMLButtonElement>(null);
+  const panelClose = useRef<HTMLButtonElement>(null);
+  /** Ferme le panneau ; le focus revient sur le lien qui l'a ouvert. */
+  const closePanel = useCallback(() => {
+    setPanel(null);
+    (shownPanel.current === "publish" ? publishButton : whyButton).current?.focus({ preventScroll: true });
   }, []);
+  const togglePanel = (which: "why" | "publish") => (panel === which ? closePanel() : setPanel(which));
   // Échap ferme le panneau (le plus récent d'abord, s'il y en a plusieurs).
-  useDismiss(why, closeWhy);
+  useDismiss(panel !== null, closePanel);
   // Ouverture : le focus va sur « Fermer » (le panneau recouvre l'aperçu).
   useEffect(() => {
-    if (why) whyClose.current?.focus({ preventScroll: true });
-  }, [why]);
+    if (panel) panelClose.current?.focus({ preventScroll: true });
+  }, [panel]);
   const { state: transcriptState } = useTranscript();
   const transcript = transcriptState.status === "done" ? transcriptState.transcript : null;
   const [family, setFamily] = useState<string | null>(null);
   // Durée du clip monté (hésitations et silences retirés).
   const length = outputDuration(clip);
+  // Sous-titres seuls (.srt) : lien discret à côté de « Pourquoi cette note ? » (avec un compte).
+  const srt = useMemo(() => (locked ? "none" : srtStatus(clip)), [clip, locked]);
   const format = m.editorial?.formats[0];
   const [rw, rh] = RATIO[clip.aspect];
 
@@ -736,23 +871,27 @@ function ClipCard({
             <div className="h-full bg-accent" style={{ width: `${progress * 100}%` }} />
           </div>
         </div>
-        {whyPanel.mounted && (
+        {overlay.mounted && (
           <div
             role="dialog"
-            aria-label={t.results.whyLabel(rank)}
+            aria-label={shownPanel.current === "publish" ? t.publish.label(rank) : t.results.whyLabel(rank)}
             className={`absolute inset-0 z-20 overflow-y-auto bg-surface/95 p-3 text-xs text-muted backdrop-blur ${
-              whyPanel.leaving ? "pointer-events-none animate-fade-out" : "animate-fade-in"
+              overlay.leaving ? "pointer-events-none animate-fade-out" : "animate-fade-in"
             }`}
           >
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="font-display text-sm font-bold text-fg">
-                {t.results.whyTitle(m.score)}
+                {shownPanel.current === "publish" ? t.publish.open : t.results.whyTitle(m.score)}
               </p>
-              <button ref={whyClose} type="button" onClick={closeWhy} className={button("ghost", "sm")}>
+              <button ref={panelClose} type="button" onClick={closePanel} className={button("ghost", "sm")}>
                 {t.common.close}
               </button>
             </div>
-            <ScoreExplanation moment={m} transcript={transcript} />
+            {shownPanel.current === "publish" && publish ? (
+              <PublishPanel texts={publish} />
+            ) : (
+              <ScoreExplanation moment={m} transcript={transcript} />
+            )}
           </div>
         )}
       </div>
@@ -775,12 +914,41 @@ function ClipCard({
           <button
             ref={whyButton}
             type="button"
-            onClick={() => (why ? closeWhy() : setWhy(true))}
-            aria-expanded={why}
+            onClick={() => togglePanel("why")}
+            aria-expanded={panel === "why"}
             className="font-semibold text-fg underline-offset-4 hover:underline"
           >
             {t.results.why}
           </button>
+          {publish && (
+            <>
+              {" · "}
+              <button
+                ref={publishButton}
+                type="button"
+                onClick={() => togglePanel("publish")}
+                aria-expanded={panel === "publish"}
+                className="font-semibold text-fg underline-offset-4 hover:underline"
+              >
+                {t.publish.open}
+              </button>
+            </>
+          )}
+          {srt !== "none" && (
+            <>
+              {" · "}
+              <button
+                type="button"
+                onClick={onSubtitles}
+                disabled={srt === "pending"}
+                aria-label={t.results.srtLabel(rank)}
+                title={srt === "pending" ? t.studio.srtPending : t.studio.srtTitle}
+                className="font-semibold text-fg underline-offset-4 hover:underline disabled:cursor-wait disabled:text-subtle disabled:no-underline"
+              >
+                {t.results.srt}
+              </button>
+            </>
+          )}
         </p>
         {m.reason && (
           <p className="line-clamp-2 text-xs leading-snug text-muted" title={m.reason}>
@@ -788,6 +956,7 @@ function ClipCard({
           </p>
         )}
         {note && <p className="text-[11px] text-warning">{note}</p>}
+        {m.focusMatch === false && <p className="text-[11px] text-subtle">{t.results.offFocus}</p>}
 
         {running ? (
           <div className="flex items-center gap-2">

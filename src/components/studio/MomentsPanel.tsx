@@ -9,6 +9,8 @@ import { HOOK_ANGLES } from "@/lib/ai/hooks";
 import type { Moment, VideoInsight } from "@/lib/ai/moments";
 import { FORMATS } from "@/lib/ai/editorial";
 import ScoreExplanation from "./ScoreExplanation";
+import PublishPanel from "@/components/results/PublishPanel";
+import { isPublishTexts } from "@/lib/ai/publish";
 import type { Transcript } from "@/lib/ai/transcript";
 import { formatTime } from "@/lib/time";
 import SignInPrompt from "@/components/auth/SignInPrompt";
@@ -141,6 +143,16 @@ function MomentsPanel({
                     <p className="mt-1.5 text-[13px] leading-snug text-fg">{t.moments.quoted(m.hook)}</p>
                   ))}
                 <MomentDetails moment={m} transcript={transcript} />
+                {isPublishTexts(m.publish) && (
+                  <details className="mt-1.5 text-xs text-muted">
+                    <summary className="cursor-pointer select-none font-semibold text-fg underline-offset-4 hover:underline">
+                      {t.publish.open}
+                    </summary>
+                    <div className="mt-2">
+                      <PublishPanel texts={m.publish} />
+                    </div>
+                  </details>
+                )}
                 <div className="mt-auto pt-3">
                   {ex?.status === "running" && (
                     <div className="mb-2 flex items-center gap-2" aria-live="polite">

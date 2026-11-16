@@ -2,15 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import EmptyState from "@/components/ui/EmptyState";
-import { IconFilm, IconPauseFill, IconPlayFill } from "@/components/ui/icons";
+import { IconFilm, IconPauseFill, IconPlayFill, IconSearch } from "@/components/ui/icons";
 import { t } from "@/i18n";
 import { cuesInRange } from "@/lib/ai/transcript";
 import type { Moment } from "@/lib/ai/moments";
 import { clamp, framingAt } from "@/lib/edit-plan";
+import { requestSeek, takeSeek } from "@/lib/playback";
 import { withShortcut } from "@/lib/shortcuts";
 import { formatTime } from "@/lib/time";
 import { displayClip, outputDuration, outputToSource, skipTarget, sourceToOutput } from "@/lib/tighten";
 import { useClipExport } from "@/state/useClipExport";
+import { useLevelPreview } from "@/state/useLevelPreview";
 import { useMomentClips } from "@/state/useMomentClips";
 import { useProject } from "@/state/project";
 import { useTranscript } from "@/state/transcript";
@@ -22,6 +24,7 @@ import MomentsPanel from "./MomentsPanel";
 import type { OverlayTarget, Place } from "./OverlayHandle";
 import PreviewStage from "./PreviewStage";
 import Timeline from "./Timeline";
+import TranscriptSearch from "./TranscriptSearch";
 
 /**
  * Studio de montage individuel (refonte du 12 novembre 2026) : un seul clip à la fois, celui
@@ -29,6 +32,8 @@ import Timeline from "./Timeline";
  * On n'y voit que ce clip et sa timeline ; on règle le montage intelligent, l'accroche et les
  * sous-titres (déplaçables à la souris dans l'aperçu), les silences et hésitations (retirés : la
  * lecture saute ces passages, comme l'export), puis on l'exporte (onglet Exportation).
+ * Sous la timeline : recherche dans la transcription (retrouver un passage, l'ouvrir dans son
+ * clip ou en faire un nouveau clip).
  * Ce composant gère la lecture (position, lecture/pause, raccourcis) ; les données du projet
  * viennent de l'état partagé.
  */
@@ -130,13 +135,14 @@ export default function Studio() {
     setPlaying(false);
   }, [composed]);
 
-  // Nouveau clip ouvert : la tête de lecture se place sur son début.
+  // Nouveau clip ouvert : la tête de lecture se place sur son début, ou sur le passage retrouvé
+  // par la recherche dans la transcription (clip ouvert ou créé depuis la recherche).
   const clipId = clip?.id;
   const clipStart = clip?.start;
   useEffect(() => {
     if (clipId === undefined || clipStart === undefined) return;
     videoRef.current?.pause();
-    seek(clipStart);
+    seek(takeSeek(clipId) ?? clipStart);
   }, [clipId, clipStart, seek]);
 
   /** Avance ou recule de quelques secondes du clip monté (passages retirés non comptés). */
@@ -165,6 +171,9 @@ export default function Studio() {
     });
   }, []);
 
+  // Volume harmonisé entendu dans l'aperçu (Web Audio API), comme à l'export.
+  useLevelPreview(videoRef, clip ?? null, playing, `${sourceUrl}|${composed}`);
+
   // Raccourcis (voir lib/shortcuts.ts) : mêmes fonctions que les boutons de l'écran. Échap dans
   // un champ (accroche, sous-titres) en fait sortir : règle commune à toutes les pages
   // (GlobalInteractions).
@@ -187,6 +196,41 @@ export default function Studio() {
     },
     [actionFor],
   );
+  // ---------- Recherche dans la transcription ----------
+  const stageRef = useRef<HTMLDivElement>(null);
+  /** Passage du clip ouvert : la lecture s'y place et démarre (passages retirés déjà sautés). */
+  const seekAndPlay = useCallback(
+    (at: number) => {
+      const v = videoRef.current;
+      if (!v) return;
+      stopAt.current = null;
+      seek(at);
+      stageRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      v.play().catch((e: unknown) => {
+        if ((e as { name?: string } | null)?.name !== "AbortError") console.error(e);
+      });
+    },
+    [seek],
+  );
+  /** Passage dans un autre clip : ce clip s'ouvre, placé sur le passage. */
+  const openClipAt = useCallback(
+    (id: string, at: number) => {
+      requestSeek(id, at);
+      select(id);
+    },
+    [select],
+  );
+  /** Passage hors des clips : un nouveau clip (15 à 45 s, sans accroche) s'ouvre, placé sur le passage. */
+  const createClipAt = useCallback(
+    (range: { start: number; end: number }, at: number) => {
+      const id = ensureClip({ ...range, score: 0, title: "", reason: "", hook: "" }, { select: true });
+      if (id) requestSeek(id, at);
+    },
+    [ensureClip],
+  );
+  /** Un aperçu de la recherche démarre : le lecteur du clip s'arrête. */
+  const pauseMain = useCallback(() => videoRef.current?.pause(), []);
+
   const exportMoment = useCallback(
     (m: Moment) => {
       const id = ensureClip(m);
@@ -240,12 +284,14 @@ export default function Studio() {
   return (
     <main className="grid flex-1 content-start gap-3 p-3 sm:gap-4 sm:p-4 xl:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-w-0 space-y-3 sm:space-y-4">
+        <div ref={stageRef} className="scroll-mt-3">
         {composed ? (
           <CompositionStage {...stageProps} />
         ) : (
           // Sans montage automatique (en cours, ou ancien clip) : zone 9:16 gardée, sans recadrage à la main.
           <PreviewStage {...stageProps} position={framingAt(clip.framing, clamp(time, clip.start, clip.end))} />
         )}
+        </div>
         <div className="rounded-2xl border border-line bg-surface p-3 sm:p-4">
           <div className="mb-3 flex items-center gap-3">
             <button
@@ -265,6 +311,19 @@ export default function Studio() {
           </div>
           <Timeline clip={clip} time={time} onSeek={seek} />
         </div>
+        <section className="rounded-2xl border border-line bg-surface p-4" aria-labelledby="transcript-search-title">
+          <h2 id="transcript-search-title" className="mb-3 flex items-center gap-2 font-display text-base font-bold tracking-tight">
+            <IconSearch className="h-4 w-4 text-accent" />
+            {t.search.title}
+          </h2>
+          <TranscriptSearch
+            currentClipId={clip.id}
+            onSeekCurrent={seekAndPlay}
+            onOpenClip={openClipAt}
+            onCreateClip={createClipAt}
+            onPreviewPlay={pauseMain}
+          />
+        </section>
         <MomentsPanel
           onSelect={openMoment}
           onExport={exportMoment}

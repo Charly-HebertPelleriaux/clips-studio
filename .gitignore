@@ -22,8 +22,8 @@ public/mediapipe/wasm/
 bench/videos/
 bench/reel/
 
-# Copie des fichiers avant l'audit du 14/11 (point de restauration, à supprimer quand tout est validé)
-_avant-audit-*/
+# Copies des fichiers avant une modification (points de restauration, à supprimer quand tout est validé)
+_avant-*/
 
 # Banc d'essai de l'amélioration : poids officiels, vidéos fabriquées, résultats intermédiaires
 bench/upscale/models/
