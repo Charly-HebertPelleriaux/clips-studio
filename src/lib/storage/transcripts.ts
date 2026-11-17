@@ -92,7 +92,24 @@ function stamp(db: IDBDatabase, keys: readonly string[], at = Date.now()): Promi
   });
 }
 
-/** Efface tout ce qui est gardé ici (Paramètres › Compte) : les prochaines analyses seront refaites. */
+/**
+ * Nombre de valeurs gardées ici (transcriptions, analyses, montages, recherches), pour
+ * Paramètres › Données ; null si le stockage est indisponible.
+ */
+export async function countValues(): Promise<number | null> {
+  try {
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      const req = db.transaction(STORE, "readonly").objectStore(STORE).count();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** Efface tout ce qui est gardé ici (Paramètres › Données) : les prochaines analyses seront refaites. */
 export async function clearValues(): Promise<boolean> {
   try {
     const db = await openDb();

@@ -39,7 +39,7 @@ réactions visibles (Face Landmarker, `src/lib/ai/reactions.ts`), mesures de la 
 | `/performances` | Résultats réels des clips publiés, saisis à la main | compte |
 | `/profil` | Profil, statistiques, distinctions, suppression du compte | compte |
 | `/offres` | Gratuit, Pro, Ultra (aucun paiement réel) | tous |
-| `/parametres` | Général, Montage, Compte | tous |
+| `/parametres` | Général, Montage, Compte, Offre et utilisation, Données et confidentialité (avec recherche) | tous |
 | `/aide` | Manuel FR/EN (`src/content/help.ts`) | tous |
 | `/transparence` | Fonctionnement réel du service (`src/content/transparency.ts`) | tous |
 | `/connexion` | Retour du lien e-mail | tous |

@@ -285,7 +285,7 @@ const fr: TransparencyContent = {
         {
           list: [
             "Vos préférences : langue, apparence, réglages de montage.",
-            "Les transcriptions, analyses et montages déjà calculés, pour rouvrir une vidéo sans tout refaire. Ils s'effacent d'eux-mêmes quand ils ne servent plus (30 jours pour les montages, 120 jours pour le reste), ou d'un clic dans Paramètres › Compte.",
+            "Les transcriptions, analyses et montages déjà calculés, pour rouvrir une vidéo sans tout refaire. Ils s'effacent d'eux-mêmes quand ils ne servent plus (30 jours pour les montages, 120 jours pour le reste), ou d'un clic dans Paramètres › Données et confidentialité.",
             "L'accès aux fichiers que vous avez ouverts (Chrome et Edge), pour les retrouver à la reprise d'un projet.",
             "Votre session de connexion.",
           ],
@@ -321,7 +321,7 @@ const fr: TransparencyContent = {
         {
           list: [
             "Retirer un projet de l'historique (barre latérale) ou une performance (page Performances).",
-            "Effacer les données gardées dans ce navigateur (Paramètres › Compte).",
+            "Effacer les données gardées dans ce navigateur (Paramètres › Données et confidentialité).",
             "Modifier ou réinitialiser votre profil, retirer votre photo (Profil).",
             "Vous déconnecter de tous vos appareils (Paramètres › Compte).",
             "Supprimer votre compte (Profil › Compte) : profil, photo, historique, consommation et performances sont effacés immédiatement et définitivement.",
@@ -663,7 +663,7 @@ const en: TransparencyContent = {
         {
           list: [
             "Your preferences: language, appearance, editing settings.",
-            "Transcripts, analyses and edits already computed, so a video can be reopened without redoing everything. They clear themselves when unused (30 days for edits, 120 days for the rest), or with one click in Settings › Account.",
+            "Transcripts, analyses and edits already computed, so a video can be reopened without redoing everything. They clear themselves when unused (30 days for edits, 120 days for the rest), or with one click in Settings › Data and privacy.",
             "Access to the files you opened (Chrome and Edge), to find them again when you resume a project.",
             "Your sign-in session.",
           ],
@@ -699,7 +699,7 @@ const en: TransparencyContent = {
         {
           list: [
             "Remove a project from your history (sidebar) or a performance entry (Performance page).",
-            "Clear the data kept in this browser (Settings › Account).",
+            "Clear the data kept in this browser (Settings › Data and privacy).",
             "Edit or reset your profile, remove your photo (Profile).",
             "Sign out of all your devices (Settings › Account).",
             "Delete your account (Profile › Account): profile, photo, history, usage and performance figures are erased immediately and permanently.",

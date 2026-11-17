@@ -259,7 +259,7 @@ export default function ProfilePage() {
               <Row label={tp.account.plan}>
                 <span className="flex items-center gap-3 text-sm text-muted">
                   {planName ?? "…"}
-                  <Link href="/parametres#compte" className="font-semibold text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg">
+                  <Link href="/parametres#offre" className="font-semibold text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg">
                     {tp.account.manage}
                   </Link>
                 </span>

@@ -369,3 +369,23 @@ export function IconChart({ className = "h-4 w-4" }: IconProps) {
     </svg>
   );
 }
+
+/** Offre et utilisation : un compteur (jauge). */
+export function IconGauge({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M4.5 17a8.5 8.5 0 1 1 15 0" />
+      <path d="M12 13.5l3.5-4" />
+      <circle cx="12" cy="14" r="1.2" />
+    </svg>
+  );
+}
+
+/** Données et confidentialité : un bouclier. */
+export function IconShield({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M12 3.5l7 2.6v5.4c0 4.4-2.9 7.7-7 9-4.1-1.3-7-4.6-7-9V6.1z" />
+    </svg>
+  );
+}

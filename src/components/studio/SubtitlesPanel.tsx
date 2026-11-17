@@ -14,22 +14,10 @@ import { useAuth } from "@/state/auth";
 import { usePreferences } from "@/state/preferences";
 import { useTranscript } from "@/state/transcript";
 import SubtitleTextEditor from "./SubtitleTextEditor";
-import { onRadioGroupKeyDown, radioTabIndex } from "@/components/ui/radio-group";
+import KaraokeColorPicker from "@/components/ui/KaraokeColorPicker";
 import { t } from "@/i18n";
 
 type Choice = "none" | Subtitles["style"];
-
-/** Couleurs proposées pour le mot prononcé (karaoké) ; « Autre couleur » ouvre le sélecteur. */
-const KARAOKE_COLORS = [
-  { value: KARAOKE_DEFAULT_COLOR, name: "orange" },
-  { value: "#ffd43b", name: "yellow" },
-  { value: "#3ee07f", name: "green" },
-  { value: "#22d3ee", name: "cyan" },
-  { value: "#3b82f6", name: "blue" },
-  { value: "#a855f7", name: "violet" },
-  { value: "#ff4fa3", name: "pink" },
-  { value: "#ffffff", name: "white" },
-] as const;
 
 /**
  * Sous-titres du clip : transcription de la vidéo (une seule fois par vidéo), choix du style
@@ -98,7 +86,6 @@ export default function SubtitlesPanel({
     setPreference("karaokeColor", color);
   };
   const highlight = validHexColor(clip.subtitles?.highlight) ?? KARAOKE_DEFAULT_COLOR;
-  const customColor = !KARAOKE_COLORS.some((c) => c.value === highlight);
 
   let body;
   if (!available) {
@@ -159,46 +146,7 @@ export default function SubtitlesPanel({
             <p id="karaoke-color" className="mb-1.5 text-xs font-medium text-muted">
               {t.subtitles.highlight}
             </p>
-            <div role="radiogroup" aria-labelledby="karaoke-color" onKeyDown={onRadioGroupKeyDown} className="flex flex-wrap items-center gap-1.5">
-              {KARAOKE_COLORS.map((c, i) => {
-                const selected = c.value === highlight;
-                return (
-                  <button
-                    key={c.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    tabIndex={radioTabIndex(selected, i, KARAOKE_COLORS.some((k) => k.value === highlight))}
-                    aria-label={t.subtitles.colors[c.name]}
-                    title={t.subtitles.colors[c.name]}
-                    onClick={() => chooseColor(c.value)}
-                    className={`h-6 w-6 rounded-full border border-black/20 transition-transform hover:scale-110 ${
-                      selected ? "ring-2 ring-fg ring-offset-2 ring-offset-surface" : ""
-                    }`}
-                    style={{ backgroundColor: c.value }}
-                  />
-                );
-              })}
-              <label
-                title={t.subtitles.customColor}
-                className={`relative h-6 w-6 cursor-pointer overflow-hidden rounded-full border border-black/20 transition-transform focus-within:ring-2 focus-within:ring-fg hover:scale-110 ${
-                  customColor ? "ring-2 ring-fg ring-offset-2 ring-offset-surface" : ""
-                }`}
-                style={{
-                  background: customColor
-                    ? highlight
-                    : "conic-gradient(#ff4d4f, #ffd43b, #3ee07f, #22d3ee, #3b82f6, #a855f7, #ff4fa3, #ff4d4f)",
-                }}
-              >
-                <input
-                  type="color"
-                  aria-label={t.subtitles.customColor}
-                  value={highlight}
-                  onChange={(e) => chooseColor(e.target.value)}
-                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                />
-              </label>
-            </div>
+            <KaraokeColorPicker value={highlight} onChange={chooseColor} labelledBy="karaoke-color" />
           </div>
         )}
         {clip.subtitles && (

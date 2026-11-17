@@ -426,7 +426,7 @@ const fr: HelpContent = {
                 "Utilisez une version récente de **Chrome** ou **Edge** : Firefox et Safari ne savent pas encore produire ce format.",
                 "**Gardez l'onglet ouvert** pendant l'export. Avec peu de mémoire, fermez les autres onglets.",
                 "Dans le studio, [[Ctrl]] + [[Entrée]] ([[⌘]] + [[Entrée]] sur Mac) exporte le clip ouvert.",
-                "Envie de faire autre chose pendant ce temps ? Activez la notification de fin d'export dans **Paramètres › Montage**.",
+                "Envie de faire autre chose pendant ce temps ? Activez la notification de fin d'export dans **Paramètres › Général**.",
               ],
             },
           ],
@@ -495,7 +495,7 @@ const fr: HelpContent = {
           title: "Les minutes d'IA",
           blocks: [
             {
-              p: "Chaque minute de vidéo transcrite par l'IA consomme une minute d'IA, et chaque vidéo analysée compte dans les vidéos du mois. Les deux compteurs reviennent à zéro le 1er de chaque mois. Votre consommation est affichée en bas de la barre latérale et dans **Paramètres › Compte**.",
+              p: "Chaque minute de vidéo transcrite par l'IA consomme une minute d'IA, et chaque vidéo analysée compte dans les vidéos du mois. Les deux compteurs reviennent à zéro le 1er de chaque mois. Votre consommation est affichée en bas de la barre latérale et dans **Paramètres › Offre et utilisation**.",
             },
             {
               p: "Rouvrir une vidéo déjà analysée ne coûte rien : la transcription et les moments forts sont gardés dans ce navigateur. Le montage et l'export se font sur votre ordinateur et ne consomment rien.",
@@ -541,10 +541,13 @@ const fr: HelpContent = {
             {
               list: [
                 "**Langue** de l'interface : automatique (celle du navigateur), français ou anglais. Aussi accessible directement depuis le menu du profil.",
-                "**Apparence** : sombre, claire ou celle du système.",
-                "**Réduire les animations**.",
-                "**Montage** : retirer d'emblée les silences et hésitations (et avec quelle intensité), volume harmonisé, style des sous-titres par défaut (Classique, Karaoké ou Viral), notification de fin d'export.",
-                "**Données de ce navigateur** : effacer les transcriptions et analyses gardées ici.",
+                "**Thème** : sombre, clair ou celui du système.",
+                "**Accessibilité** : réduire les animations, renforcer le contraste.",
+                "**Notification** à la fin d'un export.",
+                "**Montage** : retirer d'emblée les silences et hésitations (et avec quelle intensité), volume harmonisé, style des sous-titres par défaut (Classique, Karaoké ou Viral) et couleur du karaoké, analyse visuelle.",
+                "**Offre et utilisation** : votre offre, vos compteurs du mois et ce qu'elle comprend.",
+                "**Données et confidentialité** : effacer les transcriptions et analyses gardées ici, réinitialiser les préférences.",
+                "Le champ **Rechercher** trouve n'importe quel réglage et permet de le changer sur place.",
               ],
             },
             { tip: "Ces préférences sont gardées dans ce navigateur : sur un autre appareil, réglez-les à nouveau." },
@@ -971,7 +974,7 @@ const en: HelpContent = {
                 "Use a recent version of **Chrome** or **Edge**: Firefox and Safari can't produce this format yet.",
                 "**Keep the tab open** while exporting. Low on memory? Close your other tabs.",
                 "In the editor, [[Ctrl]] + [[Enter]] ([[⌘]] + [[Enter]] on a Mac) exports the open clip.",
-                "Want to do something else meanwhile? Turn on the export notification in **Settings › Editing**.",
+                "Want to do something else meanwhile? Turn on the export notification in **Settings › General**.",
               ],
             },
           ],
@@ -1040,7 +1043,7 @@ const en: HelpContent = {
           title: "AI minutes",
           blocks: [
             {
-              p: "Each minute of video transcribed by the AI uses one AI minute, and each analysed video counts towards the month's videos. Both counters reset on the 1st of every month. Your usage is shown at the bottom of the sidebar and in **Settings › Account**.",
+              p: "Each minute of video transcribed by the AI uses one AI minute, and each analysed video counts towards the month's videos. Both counters reset on the 1st of every month. Your usage is shown at the bottom of the sidebar and in **Settings › Plan and usage**.",
             },
             {
               p: "Reopening a video that was already analysed is free: the transcript and highlights are kept in this browser. Editing and export run on your computer and use nothing.",
@@ -1086,10 +1089,13 @@ const en: HelpContent = {
             {
               list: [
                 "Interface **language**: automatic (your browser's), French or English. Also available straight from the profile menu.",
-                "**Appearance**: dark, light or your system's.",
-                "**Reduce motion**.",
-                "**Editing**: remove silences and filler words right away (and how strongly), even volume, default caption style (Classic, Karaoke or Viral), export notification.",
-                "**Data in this browser**: clear the transcripts and analyses kept here.",
+                "**Theme**: dark, light or your system's.",
+                "**Accessibility**: reduce motion, increase contrast.",
+                "**Notification** when an export finishes.",
+                "**Editing**: remove silences and filler words right away (and how strongly), even volume, default caption style (Classic, Karaoke or Viral) and karaoke color, visual analysis.",
+                "**Plan and usage**: your plan, this month's counters and what it includes.",
+                "**Data and privacy**: clear the transcripts and analyses kept here, reset preferences.",
+                "The **Search** field finds any setting and lets you change it in place.",
               ],
             },
             { tip: "These preferences are kept in this browser: set them again on another device." },

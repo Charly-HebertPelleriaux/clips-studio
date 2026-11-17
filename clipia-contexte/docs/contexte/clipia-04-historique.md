@@ -1,0 +1,65 @@
+# Clips Studio (ClipIA) — Historique du projet
+
+Chronologie établie le 17 novembre 2026 à partir de l'historique Git du PC et des docs. Le détail
+de chaque fonction est dans son doc (voir `clipia-00-sommaire.md`) ; l'ancien état de chaque fichier
+est dans Git.
+
+## 8 novembre — premières étapes
+- Premier enregistrement : studio (import, découpe, recadrage, export MP4). Passage à Next.js 16 et React 19.3 (2 failles PostCSS corrigées).
+- Parcours Importer, Monter, Exporter ; accueil épuré (un bouton), phrase d'accueil, cartes de fonctionnalités ; refonte visuelle (thème unique, composants partagés).
+- Phase 3 : rendu image par image, accroche, cadrage animé, moteur de sous-titres, extraction audio.
+- Phase 4.1-4.2 : serveur Supabase, transcription Groq, sous-titres automatiques.
+
+## 9 novembre — IA et comptes
+- Phase 4.3 : meilleurs moments (Gemini). 4.4 : cadrage automatique sur les visages (MediaPipe). 4.5 : mesures et robustesse.
+- Phase 5.1-5.4 : connexion par e-mail, limites sans compte, historique sur le compte, IA réservée aux comptes.
+- Accroche + karaoké, timeline à la souris, renommer les projets ; offres Gratuit / Premium (sans paiement) ; sous-titres et accroche au style TikTok ; export toujours en 1080p.
+- Moteur éditorial des moments forts ; Résultats sur un écran (Exporter, Tout exporter).
+
+## 10 novembre — montage automatique et mise en ligne de test
+- Moteur de montage automatique 9:16 (compositions adaptatives, webcam), écran partagé fiabilisé.
+- Accroches rédigées par l'IA (émojis, contrôle anti-invention). Refonte des animations.
+- Durcissement des droits Supabase (audit de sécurité). Préparation de la mise en ligne de test (Cloudflare Pages, https://clips-studio-e8a.pages.dev).
+- Doc « Ouverture au public » (démarches et coûts).
+
+## 12 novembre — refonte du montage
+- Un clip à la fois, clips de 15 à 45 s, Exporter / Modifier, sous-titres déplaçables, correction du texte.
+- Suppression automatique des hésitations et silences. Montage intelligent : changements de scène, cadrage modifiable en un clic (remplace le cadrage automatique, masqué).
+- Langues FR/EN, Paramètres, Aide.
+
+## 13 novembre — YouTube abandonné, drives
+- Étapes 6.2 à 6.4 (connexion de chaîne YouTube, sous-titres YouTube) faites puis **retirées** le soir même : impossible de récupérer le fichier vidéo (règles de YouTube).
+- Nouveau bouton d'import ; import depuis Google Drive, Dropbox, MEGA ; OneDrive retiré (carte bancaire exigée par Azure).
+- Silences et hésitations réécrits d'après le son (moteur 2).
+
+## 14 novembre — audit technique, diviseur de scènes
+- Audit : cache IndexedDB daté et nettoyé, studio moins redessiné pendant la lecture, calculs longs mieux découpés (`yieldToMain`), transcription envoyée tranche par tranche, moteurs chargés au premier usage (805 → 582 Ko de source au démarrage), historique envoyé par lots ; code mort retiré (`ClipsBoard`, `ClipPicker`, `HookHandle`, `HeroVisual`, `oauth-retour.html`, `onedrive.ts`) ; CSP en essai.
+- **Incident Git** : depuis le 10/11, `git push` échouait (9 commits restés sur le PC, site en ligne bloqué au 10/11). Résolu le 14/11 vers 19 h 35 (rebase abandonné, fusion de `origin/main` avec la stratégie « ours », puis envoi).
+- Diviseur de scènes à deux niveaux (moteurs 13-14), cadrage par plan et transitions annulées (moteur 15), nouveau panneau Montage intelligent, boutons simplifiés.
+
+## 15 novembre — qualité, offres, sous-titres viraux
+- Amélioration de la qualité (netteté HD, Real-ESRGAN sur WebGPU).
+- Offres Gratuit / Pro / Ultra (remplacent Premium), réservations sous verrou côté serveur, modèle d'amélioration servi par Supabase Storage.
+- Sous-titres viraux et couleur du karaoké ; karaoké et viral ouverts à toutes les offres.
+
+## 16 novembre — lot « face à OpusClip »
+- Analyse concurrentielle (16 options). Audit UX : clavier, focus, priorités.
+- Textes de publication et consigne personnalisée (dans l'appel Gemini existant) ; recherche dans la transcription ; export des sous-titres en SRT.
+- Volume harmonisé (activé par défaut). Partage depuis un téléphone.
+- Sons reconnus (YAMNet) et réactions visibles (Face Landmarker).
+
+## 17 novembre — prises ratées, performances, IA, profil
+- Prises ratées (moteur des silences 3). Suivi des performances réelles des clips.
+- « Améliorer la voix » (débruitage) : livré sous forme de paquet, PC déconnecté ; enregistré tel quel dans Git à 12 h 17, **pas intégré** (voir `clipia-23-ameliorer-la-voix.md`).
+- Recherche IA. **Incident** vers 13 h 55 : migration de la recherche IA refusée (« column p.analyses_per_month does not exist ») car la migration des offres du 15/11 n'avait jamais été lancée ; la migration du 17/11 vérifie désormais ce prérequis et s'arrête avec un message clair.
+- Analyse visuelle des moments forts (Pro, Ultra). Pages Profil et Transparence (enregistré et envoyé à 18 h 12).
+- **Refonte de la page Paramètres** (soir, après le rangement) : cinq parties (Général, Montage, Compte, Offre et utilisation, Données et confidentialité), recherche, vue téléphone en liste, nouveau réglage « Renforcer le contraste », couleur du karaoké réglable pour les nouveaux clips, réinitialisation des préférences. Anciennes versions dans `archives/avant-parametres-2026-11-17/`.
+- **Rangement complet** (soir) : README réécrit ; 17 dossiers `_avant-*` réunis dans une archive ; `Claude outputs` remplacé par `en-attente/` et `archives/` ; journaux dans `logs/` ; 6 scripts d'installation déjà passés retirés ; `test-parole.mp4.mp4` renommée ; docs du projet réorganisés (numérotés, sans doublon, une liste « À faire » unique).
+
+## Choix essayés puis abandonnés
+- Import YouTube (lien, chaîne, sous-titres) : 13/11.
+- OneDrive : 13/11.
+- Cadrage automatique sur visage comme fonction Premium : remplacé par le montage intelligent (12/11) ; code gardé, non affiché.
+- Transitions glissées entre cadrages : annulées le 14/11 (`GLIDING = false`, code gardé).
+- Rétroprojection dans l'amélioration de la qualité : testée puis abandonnée (enlevait de la netteté), 15/11.
+- Boutons « Couper ici », « Recalculer le cadrage », « Transition » par plan : retirés le 14/11 (code gardé).

@@ -1,0 +1,58 @@
+# Clips Studio (ClipIA) — À faire (porteur)
+
+Liste unique des actions en attente, mise à jour le 17 novembre 2026 (soir). Elle remplace les
+sections « À faire » qui étaient dispersées dans les docs de fonctionnalité. Cocher (ou demander à
+Claude de retirer) chaque ligne faite.
+
+**Code** : tout est enregistré et envoyé sur GitHub (commit du 17/11, 18 h 12). Les lignes
+« sauvegarder.sh » des anciens docs sont donc faites. **Base Supabase** : Claude ne peut pas voir
+quelles migrations ont été lancées ; celles marquées « à confirmer » ont peut-être déjà été faites
+(le 17/11 vers 14 h, la migration de la recherche IA a été tentée, et a révélé que celle du 15/11
+manquait). Toutes les migrations se relancent sans danger : en cas de doute, les relancer dans l'ordre.
+
+## 0. Refonte de la page Paramètres (17/11, soir) — pas encore enregistrée
+1. `npm run dev`, puis ouvrir http://localhost:3000/parametres **connecté** : vérifier Compte et Offre et utilisation (non vérifiés par Claude, faute de compte dans son navigateur de test).
+2. Si tout convient : `bash scripts/sauvegarder.sh "Refonte des Paramètres"`. Sinon, les anciennes versions sont dans `archives/avant-parametres-2026-11-17/`.
+
+## A. Maintenant : finir le rangement du dossier (17/11)
+1. Git Bash, dans `clips-studio` : `bash ranger-le-dossier.sh --essai` (montre ce qui sera fait), puis `bash ranger-le-dossier.sh` (range, vérifie les types et les tests, puis se retire ; compte rendu dans `logs/rangement-2026-11-17.txt`).
+2. `bash scripts/sauvegarder.sh "Rangement du dossier"`.
+
+## B. Supabase (dans cet ordre)
+1. SQL Editor — migrations, une par une (à confirmer pour chacune) :
+   - `20261115120000_offres_gratuit_pro_ultra.sql` (offres Gratuit/Pro/Ultra, réservations sous verrou ; **prérequis** des suivantes)
+   - `20261117090000_performances.sql` (table `clip_performances`)
+   - `20261117150000_recherche_ia.sql` (s'arrête avec un message clair si la précédente des offres manque)
+   - `20261117180000_analyse_visuelle.sql`
+   - `20261117200000_profil.sql`
+2. Storage › `modeles` › Upload : `public/models/realesr-general-x4v3.f16.bin` (sans lui, Pro/Ultra ont la netteté HD à la place de l'IA).
+3. `bash scripts/deployer-fonctions.sh` (envoie les 4 fonctions : `transcribe`, `analyze`, `search`, `vision`).
+4. SQL Editor : `supabase/verifier-rls.sql` → les 27 lignes « OK ».
+5. `bash scripts/tester-protection.sh` → code 403 pour chaque fonction appelée depuis un site inconnu.
+
+## C. Essais dans le studio connecté (`npm run dev`, compte développeur)
+Fonctions jamais vérifiées par le porteur sur une vraie vidéo :
+- **Parcours complet** sur une vraie vidéo parlée longue ; puis Safari/iPhone et Android.
+- **Montage intelligent** : nouveau panneau (vignettes, cadrages, boutons du 14/11 au soir) ; vidéo « JE RÉAGIS À VOS FONDS D'ÉCRAN BIZARRES ».
+- **Sous-titres viraux** et couleur du karaoké avec la police TikTok Sans.
+- **Export SRT** : clic dans le studio et import dans un logiciel de montage (Premiere, CapCut, DaVinci).
+- **Prises ratées** sur une vidéo avec de vraies prises ratées.
+- **Volume harmonisé** : export réel dans Chrome et écoute de l'aperçu.
+- **Amélioration de la qualité** : interrupteur, diagnostic, comparaison avant/après, export.
+- **Réactions visibles** : ajuster les seuils avec `/diagnostic` › « Réactions visibles » ; mesurer le temps réel (≈ 30 s au plus prévu).
+- **Recherche IA** : sur une vidéo déjà analysée ; regarder les jetons dans Supabase › Edge Functions › search › Logs.
+- **Analyse visuelle** : l'activer (accueil ou Paramètres › Montage), analyser une vidéo, puis `/diagnostic` › banc avant/après sur 2 vidéos par catégorie (podcast, gaming, live, interview, éducatif) ; coûts réels avec `supabase/couts-vision.sql`.
+- **Performances** et **Profil** : aspect des pages, saisie, enregistrement.
+- **Clavier** (audit du 16/11) : Studio (clic sur la timeline puis Espace ; clic sur l'aperçu ; ←/→ après un clic sur Lecture), Résultats (lancer deux aperçus), connexion (Tab, Échap), Paramètres › Compte › Effacer (double clic).
+- **Partage depuis un téléphone** (adresse https du site de test) : liste détaillée dans `clipia-25-partage-telephone.md`. En profiter pour vérifier si l'**export marche dans Safari** (l'aide dit le contraire, jamais vérifié).
+- Mesurer les jetons réels de Gemini dans Google AI Studio après quelques analyses (les coûts des offres reposent sur des hypothèses).
+
+## D. Décisions à prendre
+Liste dans `clipia-02-decisions-et-methode.md` › Questions ouvertes. La plus urgente : intégrer ou non
+« Améliorer la voix » (paquet dans `en-attente/ameliorer-la-voix/`, à fusionner par Claude : ne pas le
+copier tel quel, voir `clipia-23-ameliorer-la-voix.md`).
+
+## E. Plus tard
+- Rendre la CSP bloquante (`public/_headers`) quand la console n'affiche plus d'écart.
+- Nettoyer le projet Google Cloud `clips-studio` de l'API YouTube (plus utilisée), si souhaité.
+- Avant l'ouverture au public : `clipia-41-ouverture-au-public.md` (nom, statut, textes légaux, Gemini payant, e-mails, captcha, paiement).

@@ -127,6 +127,27 @@
   --shadow-pop: 0 16px 48px -16px rgb(20 20 30 / 0.28);
 }
 
+/*
+ * Contraste renforcé (Paramètres › Général › Accessibilité, ou demandé par le système) :
+ * textes secondaires et bordures plus marqués. Attribut posé sur <html> (state/preferences.tsx).
+ * Les pages qui imposent leur thème (data-theme sur un bloc) suivent aussi.
+ */
+[data-contrast="more"]:not([data-theme="light"]),
+[data-contrast="more"] [data-theme="dark"] {
+  --line: rgb(255 255 255 / 0.16);
+  --line-strong: rgb(255 255 255 / 0.3);
+  --muted: #c8c8d0;
+  --subtle: #aeaeb7;
+}
+
+[data-contrast="more"][data-theme="light"],
+[data-contrast="more"] [data-theme="light"] {
+  --line: rgb(20 20 25 / 0.2);
+  --line-strong: rgb(20 20 25 / 0.36);
+  --muted: #3d3c44;
+  --subtle: #504f58;
+}
+
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;

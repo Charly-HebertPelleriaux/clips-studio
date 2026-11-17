@@ -1,72 +1,281 @@
 "use client";
 
 /**
- * Page « Paramètres » (menu du profil › Paramètres), en trois onglets :
- * - Général : langue de l'interface, apparence, animations ;
- * - Montage : réglages appliqués aux nouveaux clips, notification de fin d'export ;
- * - Compte : adresse, offre et crédits, déconnexion (ici ou partout), données de ce navigateur.
+ * Page « Paramètres » (menu du compte › Paramètres), en cinq parties, chacune avec son ancre :
+ * - Général (#general) : thème, langue, accessibilité (animations, contraste), notification de fin d'export ;
+ * - Montage (#montage) : réglages appliqués aux nouveaux clips (silences, volume, sous-titres, analyse visuelle) ;
+ * - Compte (#compte) : adresse, profil, sessions, suppression (confirmée sur la page Profil) ;
+ * - Offre et utilisation (#offre) : offre, compteurs du mois, limites (comptes seulement) ;
+ * - Données et confidentialité (#donnees) : analyses gardées ici, réinitialisation, transparence.
  *
- * L'onglet ouvert est dans l'adresse (#general, #montage, #compte) : un lien peut y mener
- * directement. Les choix sont gardés dans ce navigateur (state/preferences.tsx).
+ * Ordinateur : sommaire à gauche (titre, recherche, parties), partie choisie à droite.
+ * Téléphone : la liste des parties, puis la partie choisie avec un bouton retour (comme une app ;
+ * le retour du téléphone revient aussi à la liste).
+ *
+ * La recherche parcourt tous les réglages (sans accents ni majuscules) et les affiche sur place,
+ * utilisables directement. Chaque réglage est enregistré dès qu'il change (state/preferences.tsx).
  */
 import Link from "next/link";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Logo from "@/components/Logo";
 import SidebarFrame, { MenuButton } from "@/components/layout/SidebarFrame";
-import { button } from "@/components/ui/button";
-import { IconCheck, IconMonitor, IconMoon, IconSun } from "@/components/ui/icons";
+import { button, iconButton } from "@/components/ui/button";
+import {
+  IconCheck,
+  IconChevronRight,
+  IconClose,
+  IconGauge,
+  IconMonitor,
+  IconMoon,
+  IconScissors,
+  IconSearch,
+  IconSettings,
+  IconShield,
+  IconSpinner,
+  IconSun,
+  IconUser,
+} from "@/components/ui/icons";
+import KaraokeColorPicker from "@/components/ui/KaraokeColorPicker";
 import Segmented from "@/components/ui/Segmented";
 import Switch from "@/components/ui/Switch";
 import { onRadioGroupKeyDown, radioTabIndex } from "@/components/ui/radio-group";
 import { browserLanguage, t, UI_LANGUAGES, uiLocale } from "@/i18n";
+import { KARAOKE_DEFAULT_COLOR, validHexColor } from "@/lib/edit-plan";
 import { notificationsSupported } from "@/lib/notify";
 import { formatMinutes, isTopPlan, karaokeAllowed, PLAN_ORDER, planRank, usedMinutes, visualAllowed } from "@/lib/offer";
 import type { LanguagePreference, ThemePreference } from "@/lib/preferences";
-import { clearValues } from "@/lib/storage/transcripts";
+import { clearValues, countValues } from "@/lib/storage/transcripts";
 import { useAuth } from "@/state/auth";
 import { usePreferences } from "@/state/preferences";
 import { useProject } from "@/state/project";
 
-type TabId = "general" | "editing" | "account";
-/** Onglet ↔ ancre de l'adresse (en français, comme les autres adresses du site). */
-const TABS: { id: TabId; hash: string }[] = [
-  { id: "general", hash: "general" },
-  { id: "editing", hash: "montage" },
-  { id: "account", hash: "compte" },
+type SectionId = "general" | "editing" | "account" | "plan" | "data";
+type GroupId = keyof typeof t.settings.groups;
+
+/** Parties ↔ ancres de l'adresse (en français, comme les autres adresses du site). */
+const SECTIONS: { id: SectionId; hash: string; icon: ReactNode }[] = [
+  { id: "general", hash: "general", icon: <IconSettings className="h-[18px] w-[18px]" /> },
+  { id: "editing", hash: "montage", icon: <IconScissors className="h-[18px] w-[18px]" /> },
+  { id: "account", hash: "compte", icon: <IconUser className="h-[18px] w-[18px]" /> },
+  { id: "plan", hash: "offre", icon: <IconGauge className="h-[18px] w-[18px]" /> },
+  { id: "data", hash: "donnees", icon: <IconShield className="h-[18px] w-[18px]" /> },
 ];
 
-export default function Settings() {
-  const [tab, setTab] = useState<TabId>("general");
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+/** Délai avant qu'un bouton de confirmation réponde (évite la confirmation par un double clic). */
+const CONFIRM_ARM_MS = 400;
 
-  // Onglet demandé par l'adresse (#compte…), y compris quand elle change sans recharger la page.
+/** Texte sans accents ni majuscules, pour la recherche. */
+const fold = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
+
+/** Un réglage : où il se range, les mots qui le font trouver, et son affichage. */
+interface Item {
+  id: string;
+  section: SectionId;
+  group: GroupId;
+  /** Texte parcouru par la recherche (libellés, explications, options). */
+  text: string;
+  node: ReactNode;
+}
+
+/** Tous les réglages affichables maintenant (selon le compte), dans l'ordre de la page. */
+function useItems(): Item[] {
+  const { status, user, offer } = useAuth();
+  const s = t.settings;
+  const signedIn = status === "signed-in" && Boolean(user);
+  const words = (...parts: string[]) => parts.join(" ");
+  const modes = (["light", "balanced", "strong"] as const).map((m) => t.studio.tightenModes[m].label);
+
+  const items: (Item | false)[] = [
+    // Général
+    {
+      id: "theme",
+      section: "general",
+      group: "appearance",
+      text: words(s.general.theme, s.general.dark, s.general.light, s.general.system),
+      node: <ThemeSetting />,
+    },
+    {
+      id: "language",
+      section: "general",
+      group: "language",
+      text: words(s.general.language, s.general.languageHint, s.general.auto, ...UI_LANGUAGES.map((l) => l.label)),
+      node: <LanguageSetting />,
+    },
+    { id: "motion", section: "general", group: "accessibility", text: words(s.general.motion, s.general.motionHint), node: <MotionSetting /> },
+    { id: "contrast", section: "general", group: "accessibility", text: words(s.general.contrast, s.general.contrastHint), node: <ContrastSetting /> },
+    { id: "notify", section: "general", group: "notifications", text: words(s.editing.notify, s.editing.notifyHint), node: <NotifySetting /> },
+
+    // Montage
+    {
+      id: "silences",
+      section: "editing",
+      group: "sound",
+      text: words(s.editing.silences, s.editing.silencesHint, s.editing.silencesMode, ...modes),
+      node: <SilencesSetting />,
+    },
+    { id: "level", section: "editing", group: "sound", text: words(s.editing.level, s.editing.levelHint), node: <LevelSetting /> },
+    {
+      id: "subtitles",
+      section: "editing",
+      group: "subtitles",
+      text: words(s.editing.subtitles, s.editing.subtitlesHint, t.subtitles.classic, t.subtitles.karaoke, t.subtitles.viral, s.editing.color),
+      node: <SubtitleSetting />,
+    },
+    { id: "visual", section: "editing", group: "analysis", text: words(s.editing.visual, s.editing.visualHint), node: <VisualSetting /> },
+
+    // Compte
+    status === "signed-out" && {
+      id: "signed-out",
+      section: "account",
+      group: "identity",
+      text: words(s.account.signedOutTitle, s.account.signedOutText, t.common.signIn),
+      node: <SignedOutCard />,
+    },
+    signedIn && { id: "email", section: "account", group: "identity", text: words(s.account.email, s.account.emailHint), node: <EmailRow /> },
+    signedIn && { id: "profile", section: "account", group: "identity", text: words(s.account.profile, s.account.profileHint), node: <ProfileRow /> },
+    signedIn && {
+      id: "sign-out",
+      section: "account",
+      group: "sessions",
+      text: words(t.common.signOut, s.account.signOutHint, s.account.signOutAll, s.account.signOutAllHint),
+      node: <SessionRows />,
+    },
+    signedIn && { id: "delete", section: "account", group: "danger", text: words(s.account.delete, s.account.deleteHint), node: <DeleteRow /> },
+
+    // Offre et utilisation
+    signedIn && {
+      id: "plan",
+      section: "plan",
+      group: "plan",
+      text: words(s.plan.current, offer ? t.offers.planName(offer.plan, offer.planName) : "", s.plan.compare),
+      node: <PlanRow />,
+    },
+    signedIn &&
+      offer !== null && {
+        id: "usage",
+        section: "plan",
+        group: "usage",
+        text: words(s.plan.minutes, s.plan.videos, s.plan.searches, s.plan.visual, t.credits.label),
+        node: <UsageMeters />,
+      },
+    signedIn &&
+      offer !== null && {
+        id: "limits",
+        section: "plan",
+        group: "included",
+        text: words(s.plan.maxVideo, s.plan.clipsPerVideo),
+        node: <LimitRows />,
+      },
+
+    // Données et confidentialité
+    { id: "browser-data", section: "data", group: "browser", text: words(s.data.browser, s.data.browserHint, s.data.clear), node: <BrowserDataSetting /> },
+    { id: "reset", section: "data", group: "browser", text: words(s.data.reset, s.data.resetHint), node: <ResetSetting /> },
+    {
+      id: "transparency",
+      section: "data",
+      group: "privacy",
+      text: words(s.data.transparency, s.data.transparencyHint, t.menu.transparency),
+      node: <TransparencyRow />,
+    },
+  ];
+  return items.filter((x): x is Item => Boolean(x));
+}
+
+/** Réglages rangés par groupe, dans l'ordre d'apparition. */
+function byGroup(items: Item[]): { group: GroupId; items: Item[] }[] {
+  const out: { group: GroupId; items: Item[] }[] = [];
+  for (const item of items) {
+    const last = out[out.length - 1];
+    if (last && last.group === item.group) last.items.push(item);
+    else out.push({ group: item.group, items: [item] });
+  }
+  return out;
+}
+
+export default function Settings() {
+  const { status } = useAuth();
+  const items = useItems();
+  const [tab, setTab] = useState<SectionId | null>(null);
+  const [query, setQuery] = useState("");
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const panelTitle = useRef<HTMLHeadingElement>(null);
+  /** Téléphone : la partie a été ouverte depuis la liste (une entrée d'historique à retirer au retour). */
+  const pushed = useRef(false);
+
+  // L'offre n'a de sens qu'avec un compte : partie masquée sans compte.
+  const sections = SECTIONS.filter((x) => x.id !== "plan" || status !== "signed-out");
+  const current: SectionId = tab && sections.some((x) => x.id === tab) ? tab : tab === "plan" ? "account" : (tab ?? "general");
+
+  // Partie demandée par l'adresse (#compte…), y compris au retour arrière et sans recharger la page.
   useEffect(() => {
     const read = () => {
-      const found = TABS.find((x) => x.hash === window.location.hash.slice(1));
-      if (found) setTab(found.id);
+      const found = SECTIONS.find((x) => x.hash === window.location.hash.slice(1));
+      setTab(found ? found.id : null);
+      if (!found) pushed.current = false;
     };
     read();
     window.addEventListener("hashchange", read);
-    return () => window.removeEventListener("hashchange", read);
+    window.addEventListener("popstate", read);
+    return () => {
+      window.removeEventListener("hashchange", read);
+      window.removeEventListener("popstate", read);
+    };
   }, []);
 
-  const choose = (id: TabId, focus = false) => {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const searching = words.length > 0;
+  const titleOf = (id: SectionId) => t.settings.sections[id];
+  const found = searching
+    ? items.filter((item) => {
+        const text = fold(`${titleOf(item.section)} ${t.settings.groups[item.group]} ${item.text}`);
+        return words.every((w) => text.includes(w));
+      })
+    : [];
+
+  const choose = (id: SectionId, focus = false) => {
+    const hash = `#${SECTIONS.find((x) => x.id === id)!.hash}`;
+    const phone = !window.matchMedia("(min-width: 768px)").matches;
+    setQuery("");
+    if (phone && tab === null) {
+      // Liste → partie : une entrée d'historique, pour que le retour du téléphone revienne à la liste.
+      history.pushState(history.state, "", hash);
+      pushed.current = true;
+      window.scrollTo(0, 0);
+      requestAnimationFrame(() => panelTitle.current?.focus({ preventScroll: true }));
+    } else {
+      history.replaceState(history.state, "", hash);
+    }
     setTab(id);
-    const hash = TABS.find((x) => x.id === id)!.hash;
-    history.replaceState(null, "", `#${hash}`);
-    if (focus) tabRefs.current[TABS.findIndex((x) => x.id === id)]?.focus();
+    if (focus) tabRefs.current[sections.findIndex((x) => x.id === id)]?.focus();
   };
 
-  // Flèches pour passer d'un onglet à l'autre (gauche/droite sur téléphone, haut/bas sur ordinateur).
+  const back = () => {
+    const from = current;
+    if (pushed.current) {
+      pushed.current = false;
+      history.back();
+    } else {
+      history.replaceState(history.state, "", window.location.pathname + window.location.search);
+      setTab(null);
+    }
+    requestAnimationFrame(() => tabRefs.current[sections.findIndex((x) => x.id === from)]?.focus({ preventScroll: true }));
+  };
+
+  // Flèches pour passer d'une partie à l'autre (haut/bas, comme la liste affichée).
   const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const i = TABS.findIndex((x) => x.id === tab);
+    const i = sections.findIndex((x) => x.id === current);
     const next = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (next !== undefined) {
       e.preventDefault();
-      choose(TABS[(i + next + TABS.length) % TABS.length].id, true);
+      choose(sections[(i + next + sections.length) % sections.length].id, true);
     } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
-      choose(TABS[e.key === "Home" ? 0 : TABS.length - 1].id, true);
+      choose(sections[e.key === "Home" ? 0 : sections.length - 1].id, true);
     }
   };
 
@@ -77,22 +286,63 @@ export default function Settings() {
     </header>
   );
 
+  const sectionItems = items.filter((x) => x.section === current);
+
   return (
     <SidebarFrame header={header}>
-      <main className="flex-1 animate-page-in px-4 pb-16 pt-6 sm:px-8 lg:pt-12">
-        <div className="mx-auto w-full max-w-3xl">
-          <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{t.settings.title}</h1>
+      <main className="flex-1 animate-page-in px-4 pb-20 pt-6 sm:px-8 lg:pt-12">
+        <div className="mx-auto w-full max-w-5xl md:grid md:grid-cols-[15rem_minmax(0,1fr)] md:gap-12 lg:gap-16">
+          {/* ---------- Sommaire (téléphone : la liste des parties) ---------- */}
+          <div className={`${tab !== null ? "hidden md:block" : ""} md:sticky md:top-12 md:self-start`}>
+            <h1 className="font-display text-3xl font-extrabold tracking-tight">{t.settings.title}</h1>
 
-          <div className="mt-6 flex flex-col gap-6 md:mt-8 md:flex-row md:gap-10">
+            <div role="search" className="relative mt-5">
+              <label htmlFor="settings-search" className="sr-only">
+                {t.settings.search}
+              </label>
+              <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
+              <input
+                ref={searchInput}
+                id="settings-search"
+                type="search"
+                autoComplete="off"
+                spellCheck={false}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && query) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setQuery("");
+                  }
+                }}
+                placeholder={t.settings.searchPlaceholder}
+                className="h-10 w-full appearance-none rounded-xl border border-line bg-surface pl-9 pr-9 text-sm text-fg outline-none transition-colors placeholder:text-subtle hover:border-line-strong focus:border-accent [&::-webkit-search-cancel-button]:hidden"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    searchInput.current?.focus();
+                  }}
+                  aria-label={t.settings.clearSearch}
+                  className={iconButton("sm", "absolute right-1.5 top-1/2 -translate-y-1/2")}
+                >
+                  <IconClose className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
             <div
               role="tablist"
               aria-label={t.settings.title}
               aria-orientation="vertical"
               onKeyDown={onTabKey}
-              className="-mx-1 flex shrink-0 gap-1 overflow-x-auto px-1 md:mx-0 md:w-44 md:flex-col md:overflow-visible md:px-0"
+              className={`${searching ? "hidden md:flex" : "flex"} mt-5 flex-col overflow-hidden rounded-2xl border border-line bg-surface md:mt-4 md:gap-0.5 md:overflow-visible md:rounded-none md:border-0 md:bg-transparent`}
             >
-              {TABS.map((x, i) => {
-                const selected = tab === x.id;
+              {sections.map((x, i) => {
+                const selected = current === x.id;
                 return (
                   <button
                     key={x.id}
@@ -103,150 +353,276 @@ export default function Settings() {
                     role="tab"
                     id={`tab-${x.id}`}
                     aria-selected={selected}
-                    aria-controls={`panel-${x.id}`}
+                    aria-controls="settings-panel"
                     tabIndex={selected ? 0 : -1}
                     onClick={() => choose(x.id)}
-                    className={`h-9 shrink-0 rounded-lg px-3 text-left text-sm font-medium transition-colors ${
-                      selected ? "bg-raised text-fg" : "text-muted hover:bg-raised/60 hover:text-fg"
+                    className={`group flex h-[52px] items-center gap-3 border-b border-line px-4 text-left text-[15px] font-medium text-fg transition-colors last:border-b-0 hover:bg-raised/60 md:h-auto md:min-h-9 md:rounded-lg md:py-2 md:border-0 md:px-2.5 md:text-sm ${
+                      selected && !searching ? "md:bg-raised md:text-fg" : "md:text-muted md:hover:text-fg"
                     }`}
                   >
-                    {t.settings.tabs[x.id]}
+                    <span className={`shrink-0 transition-colors ${selected && !searching ? "md:text-fg" : "text-muted md:group-hover:text-fg"}`}>
+                      {x.icon}
+                    </span>
+                    <span className="min-w-0 flex-1 leading-tight">{titleOf(x.id)}</span>
+                    <IconChevronRight className="h-4 w-4 shrink-0 text-subtle md:hidden" />
                   </button>
                 );
               })}
             </div>
 
-            <section
-              role="tabpanel"
-              id={`panel-${tab}`}
-              aria-labelledby={`tab-${tab}`}
-              key={tab}
-              className="min-w-0 flex-1 animate-fade-in"
-            >
-              {tab === "general" && <GeneralPanel />}
-              {tab === "editing" && <EditingPanel />}
-              {tab === "account" && <AccountPanel />}
-            </section>
+            <p className={`${searching ? "hidden md:flex" : "flex"} mt-5 items-start gap-1.5 px-1 text-xs leading-relaxed text-subtle md:px-2.5`}>
+              <IconCheck className="mt-px h-3.5 w-3.5 shrink-0" />
+              {t.settings.autosave}
+            </p>
           </div>
+
+          {/* ---------- Partie choisie, ou résultats de la recherche ---------- */}
+          <section
+            id="settings-panel"
+            {...(searching
+              ? { "aria-label": t.settings.search, "aria-live": "polite" as const }
+              : { role: "tabpanel", "aria-labelledby": `tab-${current}` })}
+            className={`${tab === null && !searching ? "hidden md:block" : ""} ${searching ? "mt-6 md:mt-0" : ""} @container min-w-0`}
+          >
+            {searching ? (
+              <div key="search" className="animate-fade-in">
+                <p className="text-[13px] text-subtle md:pt-2">{found.length ? t.settings.results(found.length) : t.settings.noResults(query.trim())}</p>
+                {SECTIONS.map((sec) => {
+                  const list = found.filter((x) => x.section === sec.id);
+                  if (!list.length) return null;
+                  return byGroup(list).map((g) => (
+                    <Group key={`${sec.id}-${g.group}`} id={`found-${sec.id}-${g.group}`} title={`${titleOf(sec.id)} · ${t.settings.groups[g.group]}`}>
+                      {g.items.map((x) => (
+                        <Fragment key={x.id}>{x.node}</Fragment>
+                      ))}
+                    </Group>
+                  ));
+                })}
+              </div>
+            ) : (
+              <div key={current} className="animate-fade-in">
+                <button type="button" onClick={back} className={button("ghost", "sm", "-ml-3 mb-3 md:hidden")}>
+                  <IconChevronRight className="h-4 w-4 rotate-180" />
+                  {t.settings.title}
+                </button>
+                <h2 ref={panelTitle} tabIndex={-1} className="font-display text-2xl font-bold tracking-tight outline-none md:pt-1">
+                  {titleOf(current)}
+                </h2>
+                {current === "editing" && <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{t.settings.editing.intro}</p>}
+                {sectionItems.length === 0 ? (
+                  <p className="mt-8 flex items-center gap-2 text-sm text-muted">
+                    <IconSpinner className="h-4 w-4" />
+                    {t.common.loading}
+                  </p>
+                ) : (
+                  byGroup(sectionItems).map((g) => (
+                    <Group key={g.group} id={`group-${g.group}`} title={sectionItems.length === 1 && g.group === "identity" ? undefined : t.settings.groups[g.group]}>
+                      {g.items.map((x) => (
+                        <Fragment key={x.id}>{x.node}</Fragment>
+                      ))}
+                    </Group>
+                  ))
+                )}
+              </div>
+            )}
+          </section>
         </div>
       </main>
     </SidebarFrame>
   );
 }
 
-/** Une ligne de réglage : nom et explication à gauche, commande à droite (dessous sur téléphone). */
-/** Délai avant qu'un bouton de confirmation réponde (évite la confirmation par un double clic). */
-const CONFIRM_ARM_MS = 400;
+// ---------- Mise en page ----------
 
+/** Un groupe de réglages : titre, puis les lignes séparées par un filet. */
+function Group({ id, title, children }: { id: string; title?: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={title ? id : undefined} className="mt-9">
+      {title && (
+        <h3 id={id} className="mb-1 text-[13px] font-semibold text-subtle">
+          {title}
+        </h3>
+      )}
+      <div className="divide-y divide-line border-t border-line">{children}</div>
+    </section>
+  );
+}
+
+/**
+ * Une ligne de réglage : nom et explication à gauche, commande à droite (dessous sur téléphone).
+ * `below` : réglage qui dépend de celui-ci (intensité, couleur), affiché en retrait dessous.
+ */
 function Row({
   label,
   hint,
   children,
   stack = false,
+  wide = false,
+  compact = false,
+  below,
   id,
 }: {
   label: string;
   hint?: ReactNode;
   children?: ReactNode;
-  /** Commande sous le texte, sur toute la largeur (choix d'apparence…). */
+  /** Commande sous le texte, sur toute la largeur (choix du thème…). */
   stack?: boolean;
+  /** Commande large (choix entre plusieurs options) : à droite seulement si la colonne est assez large. */
+  wide?: boolean;
+  /** Petite commande (interrupteur) : toujours à droite, même sur téléphone. */
+  compact?: boolean;
+  below?: ReactNode;
   id?: string;
 }) {
   return (
-    <div
-      className={`border-b border-line py-5 first:pt-0 last:border-b-0 ${
-        stack ? "" : "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-8"
-      }`}
-    >
-      <div className="min-w-0">
-        <h2 id={id} className="text-sm font-semibold text-fg">
-          {label}
-        </h2>
-        {hint && <div className="mt-1 text-[13px] leading-relaxed text-muted">{hint}</div>}
+    <div className="py-4">
+      <div className={stack ? "" : compact ? "flex items-start justify-between gap-5 @lg:items-center @lg:gap-8" : `flex flex-col gap-3 ${wide ? "@2xl:flex-row @2xl:items-center @2xl:justify-between @2xl:gap-8" : "@lg:flex-row @lg:items-center @lg:justify-between @lg:gap-8"}`}>
+        <div className="min-w-0">
+          <h4 id={id} className="text-sm font-medium text-fg">
+            {label}
+          </h4>
+          {hint && <div className="mt-1 max-w-xl text-[13px] leading-relaxed text-muted">{hint}</div>}
+        </div>
+        {children && <div className={stack ? "mt-3.5" : compact ? "shrink-0 pt-0.5 @lg:pt-0" : "shrink-0"}>{children}</div>}
       </div>
-      {children && <div className={stack ? "mt-3" : "shrink-0"}>{children}</div>}
+      {below}
     </div>
   );
 }
 
-function GeneralPanel() {
-  const { preferences, setPreference, languageLocked } = usePreferences();
-  const detected = UI_LANGUAGES.find((l) => l.code === browserLanguage())?.label ?? "";
-
-  const themes: { value: ThemePreference; label: string; icon: ReactNode }[] = [
-    { value: "dark", label: t.settings.general.dark, icon: <IconMoon /> },
-    { value: "light", label: t.settings.general.light, icon: <IconSun /> },
-    { value: "system", label: t.settings.general.system, icon: <IconMonitor /> },
-  ];
-
+/** Réglage dépendant, en retrait sous le réglage principal. */
+function SubRow({ label, hint, id, children }: { label: string; hint?: string; id?: string; children: ReactNode }) {
   return (
-    <div>
-      <Row
-        label={t.settings.general.language}
-        stack
-        hint={
-          <>
-            {t.settings.general.languageHint}
-            {languageLocked && <span className="mt-1 block text-warning">{t.settings.general.languageLocked}</span>}
-          </>
-        }
-      >
-        <div className="max-w-md">
-          <Segmented<LanguagePreference>
-            label={t.settings.general.language}
-            value={preferences.language}
-            onChange={(v) => setPreference("language", v)}
-            options={[
-              { value: "auto", label: t.settings.general.auto },
-              ...UI_LANGUAGES.map((l) => ({ value: l.code, label: l.label })),
-            ]}
-          />
-          {preferences.language === "auto" && (
-            <p className="mt-2 text-xs text-subtle">{t.settings.general.autoHint(detected)}</p>
-          )}
-        </div>
-      </Row>
-
-      <Row label={t.settings.general.appearance} id="appearance-title" stack>
-        <div role="radiogroup" aria-labelledby="appearance-title" onKeyDown={onRadioGroupKeyDown} className="grid max-w-md grid-cols-3 gap-3">
-          {themes.map((o, i) => {
-            const selected = preferences.theme === o.value;
-            return (
-              <button
-                key={o.value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                tabIndex={radioTabIndex(selected, i, themes.some((x) => x.value === preferences.theme))}
-                onClick={() => setPreference("theme", o.value)}
-                className={`group rounded-xl border p-1.5 text-left transition-colors ${
-                  selected ? "border-accent" : "border-line hover:border-line-strong"
-                }`}
-              >
-                <ThemePreview kind={o.value} />
-                <span className={`mt-2 flex items-center gap-1.5 px-1 pb-0.5 text-[13px] font-medium ${selected ? "text-fg" : "text-muted"}`}>
-                  {o.icon}
-                  {o.label}
-                  {selected && <IconCheck className="ml-auto h-3.5 w-3.5 text-accent" />}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </Row>
-
-      <Row label={t.settings.general.motion} hint={t.settings.general.motionHint}>
-        <Switch
-          label={t.settings.general.motion}
-          checked={preferences.motion === "reduce"}
-          onChange={(on) => setPreference("motion", on ? "reduce" : "system")}
-        />
-      </Row>
+    <div className="mt-4 flex animate-fade-in flex-col gap-3 rounded-xl bg-raised/50 px-4 py-3.5 @2xl:flex-row @2xl:items-center @2xl:justify-between @2xl:gap-6">
+      <div className="min-w-0">
+        <p id={id} className="text-[13px] font-medium text-fg">
+          {label}
+        </p>
+        {hint && <p className="mt-0.5 text-[12.5px] leading-relaxed text-subtle">{hint}</p>}
+      </div>
+      <div className="shrink-0">{children}</div>
     </div>
   );
 }
 
-/** Vignette d'apparence : une petite fenêtre (barre latérale + contenu) aux couleurs du thème. */
+/** Ligne d'état sous l'explication (confirmation, erreur, avertissement). */
+function Note({ tone, children }: { tone: "warning" | "success" | "danger" | "subtle"; children: ReactNode }) {
+  const color = { warning: "text-warning", success: "text-success", danger: "text-danger", subtle: "text-subtle" }[tone];
+  return (
+    <span role={tone === "danger" ? "alert" : tone === "success" ? "status" : undefined} className={`mt-1 flex items-center gap-1 ${color}`}>
+      {tone === "success" && <IconCheck className="h-3.5 w-3.5" />}
+      {children}
+    </span>
+  );
+}
+
+/**
+ * Action à confirmer (effacer, réinitialiser) : « Confirmer » apparaît à la place exacte du bouton
+ * et ne répond qu'après un court instant (un double clic confirmait sans le vouloir, audit du
+ * 15/11/2026). Focus sur « Annuler » (Entrée n'agit pas par mégarde) ; Échap annule.
+ */
+function useConfirm() {
+  const [confirming, setConfirming] = useState(false);
+  const shownAt = useRef(0);
+  return {
+    confirming,
+    ask: () => {
+      shownAt.current = performance.now();
+      setConfirming(true);
+    },
+    cancel: () => setConfirming(false),
+    armed: () => performance.now() - shownAt.current >= CONFIRM_ARM_MS,
+  };
+}
+
+function ConfirmButtons({ label, onCancel, onConfirm }: { label: string; onCancel: () => void; onConfirm: () => void }) {
+  return (
+    <div
+      className="flex gap-2"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      }}
+    >
+      <button type="button" autoFocus onClick={onCancel} className={button("ghost", "sm")}>
+        {t.common.cancel}
+      </button>
+      <button type="button" onClick={onConfirm} className={button("secondary", "sm", "text-danger")}>
+        {label}
+      </button>
+    </div>
+  );
+}
+
+/** Message de réussite visible quelques secondes. */
+function useFlash(ms = 4000): [boolean, () => void] {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const timer = setTimeout(() => setOn(false), ms);
+    return () => clearTimeout(timer);
+  }, [on, ms]);
+  return [on, () => setOn(true)];
+}
+
+/** Le système demande des animations réduites (le réglage est alors appliqué d'office). */
+function useSystemReducedMotion(): boolean {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!media) return;
+    setReduce(media.matches);
+    const onChange = () => setReduce(media.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+  return reduce;
+}
+
+// ---------- Général ----------
+
+function ThemeSetting() {
+  const { preferences, setPreference } = usePreferences();
+  const g = t.settings.general;
+  const themes: { value: ThemePreference; label: string; icon: ReactNode }[] = [
+    { value: "dark", label: g.dark, icon: <IconMoon /> },
+    { value: "light", label: g.light, icon: <IconSun /> },
+    { value: "system", label: g.system, icon: <IconMonitor /> },
+  ];
+  return (
+    <Row label={g.theme} id="setting-theme" stack>
+      <div role="radiogroup" aria-labelledby="setting-theme" onKeyDown={onRadioGroupKeyDown} className="grid max-w-lg grid-cols-3 gap-3">
+        {themes.map((o, i) => {
+          const selected = preferences.theme === o.value;
+          return (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              tabIndex={radioTabIndex(selected, i, themes.some((x) => x.value === preferences.theme))}
+              onClick={() => setPreference("theme", o.value)}
+              className={`group rounded-xl border p-1.5 text-left transition-colors ${
+                selected ? "border-accent" : "border-line hover:border-line-strong"
+              }`}
+            >
+              <ThemePreview kind={o.value} />
+              <span className={`mt-2 flex items-center gap-1.5 px-1 pb-0.5 text-[13px] font-medium ${selected ? "text-fg" : "text-muted"}`}>
+                {o.icon}
+                {o.label}
+                {selected && <IconCheck className="ml-auto h-3.5 w-3.5 text-accent" />}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </Row>
+  );
+}
+
+/** Vignette du thème : une petite fenêtre (barre latérale + contenu) à ses couleurs. */
 function ThemePreview({ kind }: { kind: ThemePreference }) {
   const dark = { canvas: "#121214", surface: "#18181b", line: "#2a2a2f", fg: "#f4f4f5", muted: "#52525b" };
   const light = { canvas: "#f6f6f4", surface: "#ffffff", line: "#e4e4e0", fg: "#141417", muted: "#c4c4c8" };
@@ -278,18 +654,75 @@ function ThemePreview({ kind }: { kind: ThemePreference }) {
   );
 }
 
-function EditingPanel() {
+function LanguageSetting() {
+  const { preferences, setPreference, languageLocked } = usePreferences();
+  const g = t.settings.general;
+  const detected = UI_LANGUAGES.find((l) => l.code === browserLanguage())?.label ?? "";
+  return (
+    <Row
+      label={g.language}
+      wide
+      hint={
+        <>
+          {g.languageHint}
+          {preferences.language === "auto" && <Note tone="subtle">{g.autoHint(detected)}</Note>}
+          {languageLocked && <Note tone="warning">{g.languageLocked}</Note>}
+        </>
+      }
+    >
+      <div className="w-full max-w-sm @2xl:w-72">
+        <Segmented<LanguagePreference>
+          label={g.language}
+          value={preferences.language}
+          onChange={(v) => setPreference("language", v)}
+          options={[{ value: "auto", label: g.auto }, ...UI_LANGUAGES.map((l) => ({ value: l.code, label: l.label }))]}
+        />
+      </div>
+    </Row>
+  );
+}
+
+function MotionSetting() {
   const { preferences, setPreference } = usePreferences();
-  const { offer } = useAuth();
-  const karaokeOk = karaokeAllowed(offer);
-  const visualOk = visualAllowed(offer);
+  const system = useSystemReducedMotion();
+  const g = t.settings.general;
+  return (
+    <Row compact label={g.motion} hint={<>{g.motionHint}{system && <Note tone="subtle">{g.systemOn}</Note>}</>}>
+      <Switch
+        label={g.motion}
+        checked={system || preferences.motion === "reduce"}
+        disabled={system}
+        onChange={(on) => setPreference("motion", on ? "reduce" : "system")}
+      />
+    </Row>
+  );
+}
+
+function ContrastSetting() {
+  const { preferences, setPreference, systemContrast } = usePreferences();
+  const g = t.settings.general;
+  return (
+    <Row compact label={g.contrast} hint={<>{g.contrastHint}{systemContrast && <Note tone="subtle">{g.systemOn}</Note>}</>}>
+      <Switch
+        label={g.contrast}
+        checked={systemContrast || preferences.contrast === "more"}
+        disabled={systemContrast}
+        onChange={(on) => setPreference("contrast", on ? "more" : "system")}
+      />
+    </Row>
+  );
+}
+
+function NotifySetting() {
+  const { preferences, setPreference } = usePreferences();
+  const e = t.settings.editing;
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
 
   useEffect(() => {
     setPermission(notificationsSupported() ? Notification.permission : "unsupported");
   }, []);
 
-  const toggleNotify = async (on: boolean) => {
+  const toggle = async (on: boolean) => {
     if (!on) return setPreference("notifyExport", false);
     if (!notificationsSupported()) return;
     // L'autorisation n'est demandée qu'au moment où l'utilisateur active l'option.
@@ -299,255 +732,416 @@ function EditingPanel() {
   };
 
   return (
-    <div>
-      <p className="mb-5 text-[13px] leading-relaxed text-subtle">{t.settings.editing.intro}</p>
-      <Row label={t.settings.editing.silences} hint={t.settings.editing.silencesHint}>
-        <Switch
-          label={t.settings.editing.silences}
-          checked={preferences.removeSilences}
-          onChange={(on) => setPreference("removeSilences", on)}
-        />
-      </Row>
-      {preferences.removeSilences && (
-        <Row label={t.settings.editing.silencesMode} hint={t.settings.editing.silencesModeHint}>
-          <div className="w-full sm:w-72">
-            <Segmented
-              label={t.settings.editing.silencesMode}
-              options={(["light", "balanced", "strong"] as const).map((v) => ({ value: v, label: t.studio.tightenModes[v].label }))}
-              value={preferences.tightenMode}
-              onChange={(v) => setPreference("tightenMode", v)}
+    <Row
+      compact
+      label={e.notify}
+      hint={
+        <>
+          {e.notifyHint}
+          {permission === "denied" && <Note tone="warning">{e.notifyDenied}</Note>}
+          {permission === "unsupported" && <Note tone="subtle">{e.notifyUnsupported}</Note>}
+        </>
+      }
+    >
+      <Switch
+        label={e.notify}
+        checked={preferences.notifyExport && permission === "granted"}
+        disabled={permission === "unsupported" || permission === "denied"}
+        onChange={(on) => void toggle(on)}
+      />
+    </Row>
+  );
+}
+
+// ---------- Montage ----------
+
+function SilencesSetting() {
+  const { preferences, setPreference } = usePreferences();
+  const e = t.settings.editing;
+  return (
+    <Row
+      compact
+      label={e.silences}
+      hint={e.silencesHint}
+      below={
+        preferences.removeSilences && (
+          <SubRow label={e.silencesMode} id="setting-silences-mode">
+            <div className="w-full max-w-sm @2xl:w-72">
+              <Segmented
+                label={e.silencesMode}
+                options={(["light", "balanced", "strong"] as const).map((v) => ({ value: v, label: t.studio.tightenModes[v].label }))}
+                value={preferences.tightenMode}
+                onChange={(v) => setPreference("tightenMode", v)}
+              />
+            </div>
+          </SubRow>
+        )
+      }
+    >
+      <Switch label={e.silences} checked={preferences.removeSilences} onChange={(on) => setPreference("removeSilences", on)} />
+    </Row>
+  );
+}
+
+function LevelSetting() {
+  const { preferences, setPreference } = usePreferences();
+  const e = t.settings.editing;
+  return (
+    <Row compact label={e.level} hint={e.levelHint}>
+      <Switch label={e.level} checked={preferences.normalizeAudio} onChange={(on) => setPreference("normalizeAudio", on)} />
+    </Row>
+  );
+}
+
+function SubtitleSetting() {
+  const { preferences, setPreference } = usePreferences();
+  const { offer } = useAuth();
+  const e = t.settings.editing;
+  const allowed = karaokeAllowed(offer);
+  const style = allowed ? preferences.subtitleStyle : "classic";
+  const color = validHexColor(preferences.karaokeColor) ?? KARAOKE_DEFAULT_COLOR;
+  return (
+    <Row
+      label={e.subtitles}
+      wide
+      hint={
+        <>
+          {e.subtitlesHint}
+          {!allowed && <Note tone="subtle">{e.karaokeLocked}</Note>}
+        </>
+      }
+      below={
+        style === "karaoke" && (
+          <SubRow label={e.color} hint={e.colorHint} id="setting-karaoke-color">
+            <KaraokeColorPicker
+              value={color}
+              labelledBy="setting-karaoke-color"
+              offset="ring-offset-canvas"
+              onChange={(value) => {
+                const valid = validHexColor(value);
+                if (valid) setPreference("karaokeColor", valid);
+              }}
             />
-          </div>
-        </Row>
-      )}
-      <Row label={t.settings.editing.level} hint={t.settings.editing.levelHint}>
-        <Switch
-          label={t.settings.editing.level}
-          checked={preferences.normalizeAudio}
-          onChange={(on) => setPreference("normalizeAudio", on)}
+          </SubRow>
+        )
+      }
+    >
+      <div className="w-full max-w-sm @2xl:w-72">
+        <Segmented
+          label={e.subtitles}
+          options={(["classic", "karaoke", "viral"] as const).map((v) => ({ value: v, label: t.subtitles[v] }))}
+          value={style}
+          disabled={!allowed}
+          onChange={(v) => setPreference("subtitleStyle", v)}
         />
-      </Row>
-      <Row
-        label={t.settings.editing.subtitles}
-        hint={
-          <>
-            {t.settings.editing.subtitlesHint}
-            {!karaokeOk && (
-              <span className="mt-1 block text-subtle">{t.settings.editing.karaokeLocked}</span>
-            )}
-          </>
-        }
-      >
-        <div className="w-full sm:w-72">
-          <Segmented
-            label={t.settings.editing.subtitles}
-            options={(["classic", "karaoke", "viral"] as const).map((v) => ({ value: v, label: t.subtitles[v] }))}
-            value={karaokeOk ? preferences.subtitleStyle : "classic"}
-            disabled={!karaokeOk}
-            onChange={(v) => setPreference("subtitleStyle", v)}
-          />
+      </div>
+    </Row>
+  );
+}
+
+function VisualSetting() {
+  const { preferences, setPreference } = usePreferences();
+  const { offer } = useAuth();
+  const e = t.settings.editing;
+  const allowed = visualAllowed(offer);
+  return (
+    <Row
+      compact
+      label={e.visual}
+      hint={
+        <>
+          {e.visualHint}{" "}
+          <Link href="/aide#analyse-visuelle" className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+            {t.composer.visualConsentMore}
+          </Link>
+          {!allowed && <Note tone="subtle">{e.visualLocked}</Note>}
+        </>
+      }
+    >
+      {/* Accord explicite : « on » seulement quand l'utilisateur l'active (jamais par défaut). */}
+      <Switch
+        label={e.visual}
+        checked={allowed && preferences.visualAnalysis === "on"}
+        disabled={!allowed}
+        onChange={(on) => setPreference("visualAnalysis", on ? "on" : "off")}
+      />
+    </Row>
+  );
+}
+
+// ---------- Compte ----------
+
+function SignedOutCard() {
+  const { available, requireAccount } = useAuth();
+  const a = t.settings.account;
+  return (
+    <div className="py-5">
+      <div className="rounded-2xl border border-dashed border-line-strong p-5">
+        <p className="font-display text-base font-bold tracking-tight">{a.signedOutTitle}</p>
+        <p className="mt-1 text-[13px] leading-relaxed text-muted">{a.signedOutText}</p>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {available && (
+            <button type="button" onClick={() => requireAccount()} className={button("inverse", "sm")}>
+              {t.common.signIn}
+            </button>
+          )}
+          <Link href="/offres" className={button("ghost", "sm")}>
+            {t.common.seeOffers}
+          </Link>
         </div>
-      </Row>
-      <Row
-        label={t.settings.editing.visual}
-        hint={
-          <>
-            {t.settings.editing.visualHint}{" "}
-            <Link href="/aide#analyse-visuelle" className="text-fg underline underline-offset-2 hover:text-accent">
-              {t.composer.visualConsentMore}
-            </Link>
-            {!visualOk && <span className="mt-1 block text-subtle">{t.settings.editing.visualLocked}</span>}
-          </>
-        }
-      >
-        {/* Accord explicite : « on » seulement quand l'utilisateur l'active (jamais par défaut). */}
-        <Switch
-          label={t.settings.editing.visual}
-          checked={visualOk && preferences.visualAnalysis === "on"}
-          disabled={!visualOk}
-          onChange={(on) => setPreference("visualAnalysis", on ? "on" : "off")}
-        />
-      </Row>
-      <Row
-        label={t.settings.editing.notify}
-        hint={
-          <>
-            {t.settings.editing.notifyHint}
-            {permission === "denied" && <span className="mt-1 block text-warning">{t.settings.editing.notifyDenied}</span>}
-            {permission === "unsupported" && <span className="mt-1 block text-subtle">{t.settings.editing.notifyUnsupported}</span>}
-          </>
-        }
-      >
-        <Switch
-          label={t.settings.editing.notify}
-          checked={preferences.notifyExport && permission === "granted"}
-          disabled={permission === "unsupported" || permission === "denied"}
-          onChange={(on) => void toggleNotify(on)}
-        />
-      </Row>
+      </div>
     </div>
   );
 }
 
-function AccountPanel() {
-  const { status, user, offer, available, requireAccount, signOut } = useAuth();
-  const { busy } = useProject();
-  const [clearing, setClearing] = useState<"idle" | "confirm" | "done" | "failed">("idle");
-  /**
-   * « Confirmer » apparaît à la place exacte d'« Effacer » : un double clic effaçait sans
-   * confirmation. Il ne répond qu'après un court instant (audit du 15/11/2026).
-   */
-  const confirmShownAt = useRef(0);
-  const askClear = () => {
-    confirmShownAt.current = performance.now();
-    setClearing("confirm");
-  };
-
-  const clear = async () => {
-    if (performance.now() - confirmShownAt.current < CONFIRM_ARM_MS) return;
-    setClearing((await clearValues()) ? "done" : "failed");
-  };
-
-  const dataRow = (
-    <Row
-      label={t.settings.account.data}
-      hint={
-        <>
-          {t.settings.account.dataHint}
-          {clearing === "confirm" && <span className="mt-1 block text-warning">{t.settings.account.clearConfirmHint}</span>}
-          {clearing === "done" && (
-            <span role="status" className="mt-1 flex items-center gap-1 text-success">
-              <IconCheck className="h-3.5 w-3.5" /> {t.settings.account.clearDone}
-            </span>
-          )}
-          {clearing === "failed" && <span role="alert" className="mt-1 block text-danger">{t.settings.account.clearFailed}</span>}
-        </>
-      }
-    >
-      {clearing === "confirm" ? (
-        // Focus sur « Annuler » (Entrée n'efface pas par mégarde) ; Échap annule.
-        <div
-          className="flex gap-2"
-          onKeyDown={(e) => {
-            if (e.key !== "Escape") return;
-            e.preventDefault();
-            setClearing("idle");
-          }}
-        >
-          <button type="button" autoFocus onClick={() => setClearing("idle")} className={button("ghost", "sm")}>
-            {t.common.cancel}
-          </button>
-          <button type="button" onClick={() => void clear()} className={button("secondary", "sm", "text-danger")}>
-            {t.settings.account.clearConfirm}
-          </button>
-        </div>
-      ) : (
-        <button type="button" onClick={askClear} className={button("secondary", "sm")}>
-          {t.settings.account.clear}
-        </button>
-      )}
+function EmailRow() {
+  const { user } = useAuth();
+  const a = t.settings.account;
+  return (
+    <Row label={a.email} hint={a.emailHint}>
+      <span className="block max-w-[260px] truncate text-sm text-muted" title={user?.email}>
+        {user?.email}
+      </span>
     </Row>
   );
+}
 
-  if (status === "loading") return null;
-
-  if (status !== "signed-in" || !user) {
-    return (
-      <div>
-        <div className="mb-6 rounded-2xl border border-dashed border-line p-5">
-          <h2 className="font-display text-base font-bold tracking-tight">{t.settings.account.signedOutTitle}</h2>
-          <p className="mt-1 text-[13px] leading-relaxed text-muted">{t.settings.account.signedOutText}</p>
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            {available && (
-              <button type="button" onClick={() => requireAccount()} className={button("inverse", "sm")}>
-                {t.common.signIn}
-              </button>
-            )}
-            <Link href="/offres" className={button("ghost", "sm")}>
-              {t.common.seeOffers}
-            </Link>
-          </div>
-        </div>
-        {dataRow}
-      </div>
-    );
-  }
-
-  const used = offer ? Math.min(usedMinutes(offer), offer.monthlyMinutes) : 0;
-  /** Offre suivante, proposée par le bouton de mise à niveau. */
-  const nextPlan = PLAN_ORDER[Math.min(PLAN_ORDER.length - 1, planRank(offer?.plan) + 1)];
-  const ratio = offer && offer.monthlyMinutes > 0 ? used / offer.monthlyMinutes : 0;
-  const tone = ratio >= 1 ? "bg-danger" : ratio >= 0.8 ? "bg-warning" : "bg-accent";
-  const reset = offer ? new Date(offer.resetsAt).toLocaleDateString(uiLocale(), { day: "numeric", month: "long" }) : "";
-
+function ProfileRow() {
+  const a = t.settings.account;
   return (
-    <div>
-      <Row label={t.settings.account.email}>
-        <span className="block max-w-[260px] truncate text-sm text-muted" title={user.email}>
-          {user.email}
-        </span>
-      </Row>
+    <Row label={a.profile} hint={a.profileHint}>
+      <Link href="/profil" className={button("secondary", "sm")}>
+        {a.editProfile}
+      </Link>
+    </Row>
+  );
+}
 
-      <Row
-        label={t.settings.account.plan}
-        stack
-        hint={offer?.developer ? t.settings.account.developer : undefined}
-      >
-        {offer ? (
-          <div className="rounded-xl border border-line p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="font-display text-lg font-bold tracking-tight">{t.offers.planName(offer.plan, offer.planName)}</span>
-              {isTopPlan(offer) ? (
-                <span className="text-[13px] text-muted">{t.offers.topPlan}</span>
-              ) : (
-                <Link href="/offres" className={button("primary", "sm")}>
-                  {t.offers.upgradeTo(t.offers.planName(nextPlan, nextPlan))}
-                </Link>
-              )}
-            </div>
-            <p className="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-1 text-[13px]">
-              <span className="text-fg">{t.settings.account.usage(formatMinutes(used), formatMinutes(offer.monthlyMinutes))}</span>
-              <span className="text-subtle">{t.settings.account.resets(reset)}</span>
-            </p>
-            <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-raised">
-              <span className={`block h-full rounded-full ${tone}`} style={{ width: `${Math.max(2, ratio * 100)}%` }} />
-            </span>
-            <p className="mt-2 flex flex-wrap justify-between gap-x-4 gap-y-1 text-[13px] text-muted">
-              <span>{t.settings.account.videos(Math.min(offer.analysesUsed, offer.analysesPerMonth), offer.analysesPerMonth)}</span>
-              {offer.aiSearchesPerMonth > 0 && (
-                <span>{t.settings.account.searches(Math.min(offer.aiSearchesUsed, offer.aiSearchesPerMonth), offer.aiSearchesPerMonth)}</span>
-              )}
-              {offer.visualAnalysesPerMonth > 0 && (
-                <span>
-                  {t.settings.account.visual(Math.min(offer.visualAnalysesUsed, offer.visualAnalysesPerMonth), offer.visualAnalysesPerMonth)}
-                </span>
-              )}
-            </p>
-          </div>
-        ) : (
-          <span className="block h-[104px] rounded-xl border border-line" aria-hidden="true" />
-        )}
-      </Row>
-
-      <Row label={t.common.signOut} hint={t.settings.account.signOutHint}>
+function SessionRows() {
+  const { signOut } = useAuth();
+  const { busy } = useProject();
+  const a = t.settings.account;
+  return (
+    <>
+      <Row label={t.common.signOut} hint={a.signOutHint}>
         <button type="button" disabled={busy} onClick={() => void signOut("local")} className={button("secondary", "sm")}>
           {t.common.signOut}
         </button>
       </Row>
-      <Row label={t.settings.account.signOutAll} hint={t.settings.account.signOutAllHint}>
+      <Row label={a.signOutAll} hint={a.signOutAllHint}>
         <button type="button" disabled={busy} onClick={() => void signOut("global")} className={button("secondary", "sm")}>
-          {t.settings.account.signOutAll}
+          {a.signOutAll}
         </button>
       </Row>
+    </>
+  );
+}
 
-      {dataRow}
+/** Suppression : confirmée sur la page Profil (adresse à retaper), pas en double ici. */
+function DeleteRow() {
+  const a = t.settings.account;
+  return (
+    <Row label={a.delete} hint={a.deleteHint}>
+      <Link href="/profil#compte" className={button("secondary", "sm", "text-danger")}>
+        {a.deleteOpen}
+      </Link>
+    </Row>
+  );
+}
 
-      {/* Profil, statistiques et suppression du compte : sur la page Profil (pas en double ici). */}
-      <Row label={t.settings.account.profile} hint={t.settings.account.profileHint}>
-        <Link href="/profil#compte" className={button("secondary", "sm")}>
-          {t.settings.account.openProfile}
+// ---------- Offre et utilisation ----------
+
+function PlanRow() {
+  const { offer } = useAuth();
+  const p = t.settings.plan;
+  if (!offer) {
+    return (
+      <p className="flex items-center gap-2 py-5 text-sm text-muted">
+        <IconSpinner className="h-4 w-4" />
+        {p.loading}
+      </p>
+    );
+  }
+  const nextPlan = PLAN_ORDER[Math.min(PLAN_ORDER.length - 1, planRank(offer.plan) + 1)];
+  return (
+    <div className="flex flex-col gap-4 py-5 @lg:flex-row @lg:items-center @lg:justify-between">
+      <div className="min-w-0">
+        <p className="text-[13px] text-muted">{p.current}</p>
+        <p className="mt-0.5 font-display text-2xl font-extrabold tracking-tight">{t.offers.planName(offer.plan, offer.planName)}</p>
+        {offer.developer && <p className="mt-1 text-[13px] text-subtle">{p.developer}</p>}
+        {isTopPlan(offer) && !offer.developer && <p className="mt-1 text-[13px] text-subtle">{t.offers.topPlan}</p>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {!isTopPlan(offer) && (
+          <Link href="/offres" className={button("primary", "sm")}>
+            {t.offers.upgradeTo(t.offers.planName(nextPlan, nextPlan))}
+          </Link>
+        )}
+        <Link href="/offres" className={button(isTopPlan(offer) ? "secondary" : "ghost", "sm")}>
+          {p.compare}
         </Link>
-      </Row>
+      </div>
     </div>
+  );
+}
+
+function UsageMeters() {
+  const { offer } = useAuth();
+  if (!offer) return null;
+  const p = t.settings.plan;
+  const count = (n: number) => n.toLocaleString(uiLocale());
+  const usedMin = Math.min(usedMinutes(offer), offer.monthlyMinutes);
+  const meters = [
+    { label: p.minutes, used: usedMin, total: offer.monthlyMinutes, text: `${formatMinutes(usedMin)} / ${formatMinutes(offer.monthlyMinutes)}` },
+    { label: p.videos, used: offer.analysesUsed, total: offer.analysesPerMonth },
+    { label: p.searches, used: offer.aiSearchesUsed, total: offer.aiSearchesPerMonth },
+    { label: p.visual, used: offer.visualAnalysesUsed, total: offer.visualAnalysesPerMonth },
+  ].filter((m) => m.total > 0);
+  const reset = new Date(offer.resetsAt).toLocaleDateString(uiLocale(), { day: "numeric", month: "long" });
+
+  return (
+    <div className="py-5">
+      <ul className="grid gap-x-10 gap-y-5 @lg:grid-cols-2">
+        {meters.map((m) => {
+          const used = Math.min(m.used, m.total);
+          const ratio = used / m.total;
+          const tone = ratio >= 1 ? "bg-danger" : ratio >= 0.8 ? "bg-warning" : "bg-accent";
+          const value = m.text ?? `${count(used)} / ${count(m.total)}`;
+          return (
+            <li key={m.label}>
+              <p className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="font-medium text-fg">{m.label}</span>
+                <span className="tabular-nums text-muted">{value}</span>
+              </p>
+              <span
+                role="meter"
+                aria-label={m.label}
+                aria-valuemin={0}
+                aria-valuemax={m.total}
+                aria-valuenow={used}
+                aria-valuetext={value}
+                className="mt-2 block h-1.5 overflow-hidden rounded-full bg-raised"
+              >
+                <span className={`block h-full rounded-full transition-[width] duration-500 ${tone}`} style={{ width: `${Math.max(2, ratio * 100)}%` }} />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-5 text-[13px] text-subtle">{p.resets(reset)}</p>
+    </div>
+  );
+}
+
+function LimitRows() {
+  const { offer } = useAuth();
+  if (!offer) return null;
+  const p = t.settings.plan;
+  return (
+    <>
+      <Row label={p.maxVideo}>
+        <span className="text-sm tabular-nums text-muted">{formatMinutes(offer.maxVideoMinutes)}</span>
+      </Row>
+      <Row label={p.clipsPerVideo}>
+        <span className="text-sm tabular-nums text-muted">{offer.momentsPerAnalysis.toLocaleString(uiLocale())}</span>
+      </Row>
+    </>
+  );
+}
+
+// ---------- Données et confidentialité ----------
+
+function BrowserDataSetting() {
+  const d = t.settings.data;
+  /** undefined : comptage en cours ; null : stockage indisponible. */
+  const [count, setCount] = useState<number | null | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
+  const [done, flashDone] = useFlash();
+  const confirm = useConfirm();
+
+  useEffect(() => {
+    let alive = true;
+    void countValues().then((n) => alive && setCount(n));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const clear = async () => {
+    if (!confirm.armed()) return;
+    confirm.cancel();
+    const ok = await clearValues();
+    setFailed(!ok);
+    if (ok) {
+      setCount(0);
+      flashDone();
+    }
+  };
+
+  return (
+    <Row
+      label={d.browser}
+      hint={
+        <>
+          {d.browserHint}
+          {typeof count === "number" && !confirm.confirming && !done && <Note tone="subtle">{d.count(count)}</Note>}
+          {confirm.confirming && <Note tone="warning">{d.clearConfirmHint}</Note>}
+          {done && <Note tone="success">{d.clearDone}</Note>}
+          {failed && <Note tone="danger">{d.clearFailed}</Note>}
+        </>
+      }
+    >
+      {confirm.confirming ? (
+        <ConfirmButtons label={d.clearConfirm} onCancel={confirm.cancel} onConfirm={() => void clear()} />
+      ) : (
+        <button type="button" disabled={count === 0} onClick={confirm.ask} className={button("secondary", "sm")}>
+          {d.clear}
+        </button>
+      )}
+    </Row>
+  );
+}
+
+function ResetSetting() {
+  const { resetPreferences } = usePreferences();
+  const d = t.settings.data;
+  const [done, flashDone] = useFlash();
+  const confirm = useConfirm();
+  const reset = () => {
+    if (!confirm.armed()) return;
+    confirm.cancel();
+    resetPreferences();
+    flashDone();
+  };
+  return (
+    <Row
+      label={d.reset}
+      hint={
+        <>
+          {d.resetHint}
+          {confirm.confirming && <Note tone="warning">{d.resetConfirmHint}</Note>}
+          {done && <Note tone="success">{d.resetDone}</Note>}
+        </>
+      }
+    >
+      {confirm.confirming ? (
+        <ConfirmButtons label={d.resetConfirm} onCancel={confirm.cancel} onConfirm={reset} />
+      ) : (
+        <button type="button" onClick={confirm.ask} className={button("secondary", "sm")}>
+          {d.resetAction}
+        </button>
+      )}
+    </Row>
+  );
+}
+
+function TransparencyRow() {
+  const d = t.settings.data;
+  return (
+    <Row label={d.transparency} hint={d.transparencyHint}>
+      <Link href="/transparence" className={button("secondary", "sm")}>
+        {d.open}
+      </Link>
+    </Row>
   );
 }

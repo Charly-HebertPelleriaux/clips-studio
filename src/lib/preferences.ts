@@ -11,6 +11,8 @@ import { KARAOKE_DEFAULT_COLOR, validHexColor, type SubtitleStyle, type TightenM
 export type LanguagePreference = "auto" | UiLanguage;
 export type ThemePreference = "dark" | "light" | "system";
 export type MotionPreference = "system" | "reduce";
+/** Contraste : celui du système (renforcé s'il le demande) ou toujours renforcé. */
+export type ContrastPreference = "system" | "more";
 /**
  * Analyse visuelle des moments forts (Pro, Ultra) : quelques images réduites des passages retenus
  * sont envoyées à Google Gemini. « ask » : pas encore de choix (la question est posée une fois,
@@ -22,6 +24,8 @@ export interface Preferences {
   language: LanguagePreference;
   theme: ThemePreference;
   motion: MotionPreference;
+  /** Textes secondaires et bordures plus marqués (attribut data-contrast sur <html>). */
+  contrast: ContrastPreference;
   /** Nouveaux clips : silences et hésitations retirés d'emblée. */
   removeSilences: boolean;
   /** Nouveaux clips : intensité du nettoyage (léger, équilibré, intensif). */
@@ -45,6 +49,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   language: "auto",
   theme: "dark",
   motion: "system",
+  contrast: "system",
   removeSilences: true,
   tightenMode: "balanced",
   normalizeAudio: NORMALIZE_DEFAULT,
@@ -66,6 +71,7 @@ export function readPreferences(): Preferences {
       language: s.language === "auto" || isUiLanguage(s.language) ? s.language : DEFAULT_PREFERENCES.language,
       theme: s.theme === "dark" || s.theme === "light" || s.theme === "system" ? s.theme : DEFAULT_PREFERENCES.theme,
       motion: s.motion === "reduce" ? "reduce" : "system",
+      contrast: s.contrast === "more" ? "more" : "system",
       removeSilences: typeof s.removeSilences === "boolean" ? s.removeSilences : DEFAULT_PREFERENCES.removeSilences,
       tightenMode: s.tightenMode === "light" || s.tightenMode === "strong" || s.tightenMode === "balanced" ? s.tightenMode : DEFAULT_PREFERENCES.tightenMode,
       normalizeAudio: typeof s.normalizeAudio === "boolean" ? s.normalizeAudio : DEFAULT_PREFERENCES.normalizeAudio,
@@ -85,11 +91,11 @@ export function readPreferences(): Preferences {
 }
 
 /**
- * Petit script placé dans <head> (app/layout.tsx) : applique le thème, les animations et la
- * langue AVANT le premier affichage, pour éviter un éclair sombre sur une page claire.
+ * Petit script placé dans <head> (app/layout.tsx) : applique le thème, les animations, le
+ * contraste et la langue AVANT le premier affichage, pour éviter un éclair sombre sur une page claire.
  * Il reprend la logique de ce fichier, en version courte et sans dépendance.
  */
 export const PREFERENCES_BOOT_SCRIPT = `(function(){try{var p=JSON.parse(localStorage.getItem(${JSON.stringify(
   PREFERENCES_KEY,
-)})||"{}"),d=document.documentElement,th=p.theme==="light"||p.theme==="system"?p.theme:"dark";if(th==="system")th=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";d.setAttribute("data-theme",th);if(p.motion==="reduce")d.setAttribute("data-motion","reduce");var l=p.language;if(l!=="fr"&&l!=="en"){var n=(navigator.languages&&navigator.languages[0])||navigator.language||"fr";l=n.slice(0,2).toLowerCase()==="fr"?"fr":"en";}d.lang=l;}catch(e){}})();`;
+)})||"{}"),d=document.documentElement,th=p.theme==="light"||p.theme==="system"?p.theme:"dark";if(th==="system")th=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";d.setAttribute("data-theme",th);if(p.motion==="reduce")d.setAttribute("data-motion","reduce");if(p.contrast==="more"||matchMedia("(prefers-contrast: more)").matches)d.setAttribute("data-contrast","more");var l=p.language;if(l!=="fr"&&l!=="en"){var n=(navigator.languages&&navigator.languages[0])||navigator.language||"fr";l=n.slice(0,2).toLowerCase()==="fr"?"fr":"en";}d.lang=l;}catch(e){}})();`;
 
