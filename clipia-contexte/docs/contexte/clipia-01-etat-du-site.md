@@ -20,7 +20,7 @@ quitte jamais l'ordinateur.
 ## Pages
 | Adresse | Rôle | Accès |
 | --- | --- | --- |
-| `/` | Accueil : salutation, titre, capsule d'import, consigne facultative (une fois une vidéo ajoutée), question sur l'analyse visuelle (Pro/Ultra, une fois), 3 promesses, 3 étapes | tous |
+| `/` | Accueil, sur le modèle des sites d'IA (refonte du 17/11) : salutation, titre, cadre de saisie permanent au centre (vidéos en pièces jointes, consigne, « + Importer », envoi), question sur l'analyse visuelle (Pro/Ultra, une fois), 3 promesses. Plus d'étapes en bas de page | tous |
 | `/resultats` | « Clips détectés » : tous les clips sur un écran, aperçu fidèle à l'export ; par carte : Exporter / Télécharger · Partager · Modifier, « Pourquoi cette note ? », « Textes de publication », « Sous-titres .srt », « Résultats publiés » ; en haut : Tout exporter, Rechercher | tous (actions = compte) |
 | `/studio` | « Monter » : un seul clip à la fois | compte (`AccountGate`) |
 | `/performances` | Résultats réels des clips publiés (`clipia-31-performances.md`) | compte |
@@ -36,7 +36,7 @@ quitte jamais l'ordinateur.
 En-tête des pages de travail : étapes **Résultats › Monter** (`src/config/navigation.ts`, verrous dans `src/lib/journey.ts`).
 
 ## Parcours
-1. **Import (accueil)** : capsule « + » (fichiers, dossier, depuis un drive : `clipia-33-import-drives.md`) + bouton « Importer une vidéo » qui devient « Analyser ». Glisser-déposer et Ctrl+V. 20 vidéos max par analyse. Pas d'import par lien YouTube (retiré le 13/11). Champ facultatif « Que souhaitez-vous retrouver dans cette vidéo ? » (consigne, `clipia-10-analyse-ia.md`).
+1. **Import (accueil)** : cadre de saisie permanent (`src/components/composer/Composer.tsx`) : vidéos ajoutées en haut (avec ×), consigne facultative toujours visible (`clipia-10-analyse-ia.md`), « + Importer » en bas à gauche (fichiers, dossier, depuis un drive : `clipia-33-import-drives.md`), flèche d'envoi en bas à droite (grise sans vidéo). Entrée lance l'analyse (sans vidéo : message « Ajoutez d'abord une vidéo »), Maj+Entrée va à la ligne, « / » place le curseur dans le cadre. Glisser-déposer sur le cadre et Ctrl+V. 20 vidéos max par analyse. Pas d'import par lien YouTube (retiré le 13/11). Le cadre ne converse pas : il lance l'analyse habituelle.
 2. **Analyser** : lecture locale de chaque fichier (durée, image, son) ; fichiers illisibles signalés. Une vidéo ouvre `/resultats` (ou `/studio` si c'est la reprise d'un projet).
 3. **Résultats** : avec un compte, la détection IA démarre seule, une fois par vidéo, si aucun résultat n'est déjà gardé (transcription → signaux mesurés → analyse visuelle si activée → analyse Gemini). Chaque carte : aperçu (montage auto, accroche, sous-titres), note /100 et ses explications, actions (voir Pages). **Tout exporter (N)** : file d'attente, un à la fois, annulable. **Rechercher** : tiroir de recherche (`clipia-12-recherche.md`).
 4. **Studio** : aperçu + timeline du clip seul ; recherche dans la vidéo sous la timeline ; panneau Moments forts (changer de clip, Exporter / Sélectionner) ; à droite : Montage intelligent, Silences et hésitations (avec prises ratées), Volume harmonisé, Accroche, Sous-titres, puis **Exportation** (Améliorer la qualité, Exporter le clip, Sous-titres .srt, Partager la vidéo si le navigateur sait partager un fichier).

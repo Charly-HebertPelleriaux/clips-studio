@@ -10,9 +10,9 @@ quelles migrations ont été lancées ; celles marquées « à confirmer » ont 
 (le 17/11 vers 14 h, la migration de la recherche IA a été tentée, et a révélé que celle du 15/11
 manquait). Toutes les migrations se relancent sans danger : en cas de doute, les relancer dans l'ordre.
 
-## 0. Refonte de la page Paramètres (17/11, soir) — pas encore enregistrée
-1. `npm run dev`, puis ouvrir http://localhost:3000/parametres **connecté** : vérifier Compte et Offre et utilisation (non vérifiés par Claude, faute de compte dans son navigateur de test).
-2. Si tout convient : `bash scripts/sauvegarder.sh "Refonte des Paramètres"`. Sinon, les anciennes versions sont dans `archives/avant-parametres-2026-11-17/`.
+## 0. Nouvelle page d'accueil (17/11, soir) — pas encore enregistrée
+1. `npm run dev`, puis ouvrir http://localhost:3000 : importer une vidéo, écrire une consigne, lancer l'analyse **connecté** (parcours complet non essayé par Claude, faute de compte dans son navigateur de test). Vérifier aussi, connecté, Paramètres › Compte et Offre et utilisation (enregistrés le 17/11 à 22 h 56 sans cette vérification).
+2. Si tout convient : `bash scripts/sauvegarder.sh "Nouvelle page d'accueil"`. Sinon, les anciennes versions sont dans `archives/avant-accueil-2026-11-17/`.
 
 ## A. Maintenant : finir le rangement du dossier (17/11)
 1. Git Bash, dans `clips-studio` : `bash ranger-le-dossier.sh --essai` (montre ce qui sera fait), puis `bash ranger-le-dossier.sh` (range, vérifie les types et les tests, puis se retire ; compte rendu dans `logs/rangement-2026-11-17.txt`).

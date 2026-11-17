@@ -49,7 +49,7 @@ const fr: HelpContent = {
           blocks: [
             {
               steps: [
-                "**Importez** une vidéo depuis l'accueil (fichier, dossier ou glisser-déposer), puis cliquez sur **Analyser**.",
+                "**Importez** une vidéo depuis l'accueil (fichier, dossier ou glisser-déposer), puis cliquez sur la flèche d'envoi (ou [[Entrée]]).",
                 "Dans **Clips détectés**, l'IA vous propose les meilleurs passages, déjà montés : recadrés en 9:16, avec une accroche et des sous-titres.",
                 "Cliquez sur **Exporter** pour télécharger un clip tel quel, ou sur **Modifier** pour l'ajuster dans le studio avant de l'exporter.",
               ],
@@ -76,7 +76,7 @@ const fr: HelpContent = {
     {
       id: "importer",
       title: "Importer une vidéo",
-      intro: "Le bouton « Importer une vidéo » de l'accueil accepte vos fichiers vidéo.",
+      intro: "Au centre de l'accueil, le cadre de saisie reçoit vos vidéos et, si vous le souhaitez, une consigne pour l'IA.",
       articles: [
         {
           id: "ajouter",
@@ -84,10 +84,10 @@ const fr: HelpContent = {
           blocks: [
             {
               list: [
-                "**Importer** ouvre le sélecteur de fichiers. Vous pouvez aussi **glisser-déposer** un ou plusieurs fichiers (ou un dossier entier) sur la zone d'import, ou coller un fichier ([[Ctrl]] + [[V]]).",
-                "Le bouton **+** propose : **Fichiers vidéo**, **Dossier** (Chrome et Edge) et **Depuis un drive** (voir ci-dessous).",
+                "**+ Importer**, en bas à gauche du cadre, propose : **Fichiers vidéo**, **Dossier** (Chrome et Edge) et **Depuis un drive** (voir ci-dessous). Vous pouvez aussi **glisser-déposer** un ou plusieurs fichiers (ou un dossier entier) dans le cadre, ou coller un fichier ([[Ctrl]] + [[V]]).",
+                "Les vidéos ajoutées s'affichent en haut du cadre ; **×** en retire une.",
                 "Jusqu'à 20 vidéos par analyse. Formats conseillés : **MP4**, **MOV** ou **WebM**.",
-                "Une fois les vidéos ajoutées, le bouton devient **Analyser** ; [[Entrée]] lance l'analyse et [[/]] ramène au bouton depuis n'importe où sur l'accueil.",
+                "Écrivez dans le cadre ce que vous voulez retrouver (facultatif : « les moments les plus drôles »…), puis cliquez sur la **flèche** ou appuyez sur [[Entrée]] pour lancer l'analyse ([[Maj]] + [[Entrée]] va à la ligne). [[/]] place le curseur dans le cadre depuis n'importe où sur l'accueil.",
               ],
             },
           ],
@@ -597,7 +597,7 @@ const en: HelpContent = {
           blocks: [
             {
               steps: [
-                "**Import** a video from the home page (file, folder or drag and drop), then click **Analyze**.",
+                "**Import** a video from the home page (file, folder or drag and drop), then click the send arrow (or [[Enter]]).",
                 "In **Detected clips**, the AI suggests the best sections, already edited: framed in 9:16, with a hook and captions.",
                 "Click **Export** to download a clip as is, or **Edit** to adjust it in the editor before exporting.",
               ],
@@ -624,7 +624,7 @@ const en: HelpContent = {
     {
       id: "importer",
       title: "Importing a video",
-      intro: "The “Import a video” button on the home page takes your video files.",
+      intro: "In the middle of the home page, the input box takes your videos and, if you like, a request for the AI.",
       articles: [
         {
           id: "ajouter",
@@ -632,10 +632,10 @@ const en: HelpContent = {
           blocks: [
             {
               list: [
-                "**Import** opens the file picker. You can also **drag and drop** one or more files (or a whole folder) onto the import area, or paste a file ([[Ctrl]] + [[V]]).",
-                "The **+** button offers **Video files**, **Folder** (Chrome and Edge) and **From a cloud drive** (see below).",
+                "**+ Import**, at the bottom left of the box, offers **Video files**, **Folder** (Chrome and Edge) and **From a cloud drive** (see below). You can also **drag and drop** one or more files (or a whole folder) into the box, or paste a file ([[Ctrl]] + [[V]]).",
+                "Added videos show at the top of the box; **×** removes one.",
                 "Up to 20 videos per analysis. Recommended formats: **MP4**, **MOV** or **WebM**.",
-                "Once videos are added, the button becomes **Analyze**; [[Enter]] starts the analysis and [[/]] brings you back to the button from anywhere on the home page.",
+                "Type what you want to find in the box (optional: “the funniest moments”…), then click the **arrow** or press [[Enter]] to start the analysis ([[Shift]] + [[Enter]] adds a new line). [[/]] puts the cursor in the box from anywhere on the home page.",
               ],
             },
           ],

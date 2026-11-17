@@ -389,3 +389,12 @@ export function IconShield({ className = "h-4 w-4" }: IconProps) {
     </svg>
   );
 }
+
+/** Envoyer (lancer l'analyse) : une flèche vers le haut, comme dans les messageries. */
+export function IconArrowUp({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg {...base} className={className} strokeWidth={2.2}>
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </svg>
+  );
+}

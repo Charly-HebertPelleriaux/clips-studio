@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { button, iconButton } from "@/components/ui/button";
 import {
+  IconArrowUp,
   IconChevronRight,
   IconClose,
   IconCloud,
@@ -12,7 +13,6 @@ import {
   IconFolder,
   IconLink,
   IconPlus,
-  IconSparkle,
   IconSpinner,
 } from "@/components/ui/icons";
 import { section, t } from "@/i18n";
@@ -53,9 +53,7 @@ const c = {
   capsule:
     "border-line-strong bg-surface shadow-[0_1px_0_0_rgb(255_255_255/0.04)_inset,0_24px_60px_-28px_rgb(0_0_0/0.7)]",
   plus: "border-line-strong text-fg hover:border-fg/30 hover:bg-raised",
-  main:
-    "bg-accent text-on-accent shadow-[0_10px_28px_-12px_var(--color-accent)] hover:bg-accent-hover " +
-    "disabled:pointer-events-none disabled:opacity-60 disabled:shadow-none",
+  send: "bg-accent text-on-accent shadow-[0_10px_28px_-12px_var(--color-accent)] hover:bg-accent-hover disabled:pointer-events-none",
   chip: "border-line bg-raised/60",
   chipIcon: "bg-canvas/60 text-muted",
   menu: "border-line-strong bg-surface shadow-[var(--shadow-pop)]",
@@ -88,13 +86,15 @@ function progressText(received: number, total?: number): string {
 const DRIVE_CLOSE_MS = 220;
 
 /**
- * Import des vidéos, au centre de l'accueil : une capsule symétrique, « + » (fichiers, dossier,
- * drives) collé au bouton principal. Les drives sont regroupés sous « Depuis un drive », qui
- * ouvre un sous-menu au survol (ou au clic, au doigt, avec Entrée ou →). Sans vidéo, le bouton ouvre le sélecteur de
- * fichiers ; dès qu'une vidéo est ajoutée, il devient « Analyser ». Glisser-déposer sur toute la
- * zone, et coller un fichier ou un lien MEGA (Ctrl+V), restent possibles (sans phrase d'aide).
- * Une fois une vidéo ajoutée, un champ facultatif apparaît sous le bouton : « Que souhaitez-vous
- * retrouver dans cette vidéo ? » (consigne pour l'IA, voir lib/ai/focus.ts). Entrée y lance l'analyse.
+ * Cadre de saisie permanent, au centre de l'accueil (comme sur les sites d'IA) :
+ * - en haut, les vidéos ajoutées (comme des pièces jointes, chacune avec son « × ») ;
+ * - au milieu, la consigne facultative pour l'IA (« Que souhaitez-vous retrouver… », voir
+ *   lib/ai/focus.ts), toujours visible ; Entrée lance l'analyse, Maj+Entrée va à la ligne ;
+ * - en bas à gauche, « + Importer » (fichiers, dossier, drives ; les drives sont regroupés sous
+ *   « Depuis un drive », sous-menu au survol, au clic, au doigt, avec Entrée ou →) ;
+ * - en bas à droite, l'envoi (flèche), actif dès qu'une vidéo est ajoutée.
+ * Glisser-déposer sur tout le cadre, coller un fichier ou un lien MEGA (Ctrl+V) et « / » (curseur
+ * dans le cadre) restent possibles. Sous le cadre : progression, messages, accord pour l'analyse visuelle.
  */
 export default function Composer() {
   const router = useRouter();
@@ -120,6 +120,7 @@ export default function Composer() {
   const [focus, setFocus] = useState("");
   const focusInputId = useId();
   const focusHintId = useId();
+  const focusInput = useRef<HTMLTextAreaElement>(null);
   /** Import depuis un drive en cours (pour l'annuler). */
   const cloudAbort = useRef<AbortController | null>(null);
   const linkInput = useRef<HTMLInputElement>(null);
@@ -134,10 +135,10 @@ export default function Composer() {
   /** Analyse en cours de lancement : évite un double départ (Entrée et clic rapprochés). */
   const submitting = useRef(false);
 
-  // « / » n'importe où sur la page : on revient au bouton d'import.
+  // « / » n'importe où sur la page : le curseur va dans le cadre de saisie.
   useShortcuts({
     focusImport: () => {
-      const el = mainButton.current;
+      const el = focusInput.current;
       if (!el || el.disabled) return false;
       el.focus();
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -218,9 +219,9 @@ export default function Composer() {
       if (r.overflow) msgs.push(tx.overflow(MAX_FILES));
     }
     setNotice(msgs.length ? { kind: "info", text: msgs.join(" ") } : null);
-    // Le bouton principal devient « Analyser » : on y place le focus (Entrée lance l'analyse).
+    // Le curseur va dans le cadre : on peut écrire la consigne, ou lancer l'analyse avec Entrée.
     if (r.files.length > 0 && !window.matchMedia("(pointer: coarse)").matches) {
-      requestAnimationFrame(() => mainButton.current?.focus({ preventScroll: true }));
+      requestAnimationFrame(() => focusInput.current?.focus({ preventScroll: true }));
     }
   };
 
@@ -230,17 +231,15 @@ export default function Composer() {
     const next = filesRef.current.filter((f) => f !== file);
     filesRef.current = next;
     setFiles(next);
-    if (next.length === 0) {
-      setNotice(null);
-      setFocus("");
-    }
+    // La consigne déjà écrite reste (le cadre est permanent).
+    if (next.length === 0) setNotice(null);
     // Au clavier, le bouton activé disparaît : le focus passe au « × » suivant (ou au précédent),
     // sinon au bouton principal, au lieu de retomber sur la page. (À la souris, on ne déplace
     // rien : Espace ou Entrée ne doivent pas lancer une action que l'on n'a pas visée.)
     if (!byKeyboard) return;
     requestAnimationFrame(() => {
       const buttons = fileList.current?.querySelectorAll<HTMLButtonElement>("button[data-remove]") ?? [];
-      const target = buttons[Math.min(index, buttons.length - 1)] ?? mainButton.current;
+      const target = buttons[Math.min(index, buttons.length - 1)] ?? focusInput.current;
       target?.focus({ preventScroll: true });
     });
   };
@@ -260,9 +259,9 @@ export default function Composer() {
     if (cloudAbort.current !== ctrl) return;
     cloudAbort.current = null;
     setCloud(null);
-    // Le bouton principal redevient utilisable : il devient « Analyser » s'il y a des vidéos.
+    // Vidéos prêtes : le curseur revient dans le cadre (Entrée lance l'analyse).
     if (filesRef.current.length > 0 && !window.matchMedia("(pointer: coarse)").matches) {
-      requestAnimationFrame(() => mainButton.current?.focus({ preventScroll: true }));
+      requestAnimationFrame(() => focusInput.current?.focus({ preventScroll: true }));
     }
   };
 
@@ -450,8 +449,6 @@ export default function Composer() {
     if (result.destination !== pathname) router.push(result.destination);
   };
 
-  /** Bouton principal : sans vidéo, il ouvre le sélecteur ; avec des vidéos, il lance l'analyse. */
-  const onMain = () => (hasFiles ? void submit() : void chooseFiles());
 
   // Entrée sur la page (après avoir choisi un fichier) : lance aussi l'analyse.
   const submitRef = useRef(submit);
@@ -607,6 +604,32 @@ export default function Composer() {
     </button>
   );
 
+  /** Ligne d'état sous le cadre : drive, progression de l'analyse, ou message. */
+  const status: ReactNode = cloud ? (
+    <p role="status" className={`flex max-w-md items-center justify-center gap-2 text-center text-[12.5px] ${c.dim}`}>
+      <IconSpinner className="h-3.5 w-3.5 shrink-0" />
+      <span className="min-w-0 truncate">
+        {cloud.phase === "download" && cloud.name ? `${cloudLabel(cloud)} · ${cloudStatus(cloud)}` : cloudLabel(cloud)}
+      </span>
+      <button
+        type="button"
+        onClick={() => cloudAbort.current?.abort()}
+        className="shrink-0 font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
+      >
+        {tx.cloudCancel}
+      </button>
+    </p>
+  ) : running && progress ? (
+    <p role="status" className={`flex items-center justify-center gap-2 text-[13px] ${c.info}`}>
+      <IconSpinner className="h-3.5 w-3.5" />
+      {tx.analyzing(progress.done, progress.total)}
+    </p>
+  ) : hint ? (
+    <p role={hint.kind === "error" ? "alert" : "status"} className={`max-w-md text-center text-[13px] leading-relaxed ${hint.kind === "error" ? c.error : c.info}`}>
+      {hint.text}
+    </p>
+  ) : null;
+
   return (
     <div
       onDragEnter={(e) => accepts(e) && (e.preventDefault(), setDragOver(true))}
@@ -615,151 +638,143 @@ export default function Composer() {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
       }}
       onDrop={onDrop}
-      className="relative flex w-full flex-col items-center rounded-[28px] px-3 py-4"
+      className="relative flex w-full flex-col items-center"
     >
-      {dragOver && (
-        <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-[28px] border-2 border-dashed border-accent bg-accent/10 px-4 text-center text-sm font-semibold text-accent backdrop-blur-[1px] animate-fade-in">
-          {tx.dropHere}
-        </div>
-      )}
+      {/* ---------- Le cadre de saisie, permanent, comme sur les sites d'IA ----------
+          Vidéos ajoutées en haut (comme des pièces jointes), consigne au milieu, actions en bas :
+          « + Importer » à gauche, envoi à droite. Tout le cadre accepte le glisser-déposer.
+          Pas de « transform » ici : il ferait passer le menu « + » sous le texte qui suit.
+          z-20 : le menu et son sous-menu restent au-dessus du reste de la page. */}
+      <div
+        className={`relative z-20 w-full rounded-[28px] border text-left transition-[border-color,box-shadow] duration-200 focus-within:border-fg/25 ${c.capsule} ${
+          dragOver ? "border-accent" : ""
+        }`}
+      >
+        {dragOver && (
+          <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-[27px] border-2 border-dashed border-accent bg-accent/10 px-4 text-center text-sm font-semibold text-accent backdrop-blur-[1px] animate-fade-in">
+            {tx.dropHere}
+          </div>
+        )}
 
-      {/* Capsule : même marge intérieure à gauche et à droite, « + » et bouton de même hauteur,
-          centrée sur l'axe de la page (comme le titre). Pas de « transform » ici : il ferait passer
-          le menu « + » sous le texte qui suit (menu transparent, sous-menu qui clignote).
-          z-20 : le menu et son sous-menu restent toujours au-dessus du reste de la page. */}
-      <div className={`relative z-20 inline-flex items-center gap-1.5 rounded-full border p-1.5 ${c.capsule}`}>
-        <div ref={menuRef} className="relative">
-          <button
-            ref={plusButton}
-            type="button"
-            aria-label={tx.add}
-            title={tx.add}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            disabled={running || cloud !== null}
-            onClick={() => setMenuOpen((o) => !o)}
-            className={`grid h-12 w-12 place-items-center rounded-full border transition-[background-color,border-color,transform] active:scale-95 disabled:opacity-40 ${c.plus}`}
-          >
-            <IconPlus className={`h-5 w-5 transition-transform duration-200 ${menuOpen ? "rotate-45" : ""}`} />
-          </button>
-          {menu.mounted && (
-            <div
-              role="menu"
-              aria-label={tx.add}
-              className={`absolute left-0 top-full z-30 mt-3 w-64 origin-top-left rounded-2xl border p-1.5 text-left ${
-                menu.leaving ? "pointer-events-none animate-pop-out" : "animate-pop-in"
-              } ${c.menu}`}
-            >
-              {menuItem(<IconFilm className="h-5 w-5" />, tx.addFiles, tx.addFilesHint, () => void chooseFiles())}
-              {canPickFolder && menuItem(<IconFolder />, tx.addFolder, tx.addFolderHint, () => void chooseFolder())}
-              {MENU_PROVIDERS.length > 0 && driveItem}
-            </div>
-          )}
-        </div>
-
-        <button
-          ref={mainButton}
-          type="button"
-          aria-keyshortcuts="/"
-          onClick={onMain}
-          disabled={working || (hasFiles && !canSubmit)}
-          aria-busy={working}
-          title={hasFiles && !running ? tx.submitTitle : undefined}
-          className={`inline-flex h-12 min-w-[13.5rem] items-center justify-center gap-2 rounded-full px-7 text-[15px] font-semibold tracking-[-0.01em] outline-none transition-[background-color,transform,box-shadow] focus-visible:ring-4 focus-visible:ring-accent/30 active:scale-[0.98] ${c.main}`}
-        >
-          {running && progress ? (
-            <>
-              <IconSpinner />
-              {tx.analyzing(progress.done, progress.total)}
-            </>
-          ) : cloud ? (
-            <>
-              <IconSpinner />
-              <span className="tabular-nums">{cloudLabel(cloud)}</span>
-            </>
-          ) : hasFiles ? (
-            files.length > 1 ? tx.submitCount(files.length) : tx.submit
-          ) : (
-            <>
-              <IconFilm className="h-5 w-5" />
-              {tx.importVideo}
-            </>
-          )}
-        </button>
-      </div>
-
-      {hasFiles && !cloud && (
-        // Consigne facultative : n'apparaît qu'une fois une vidéo ajoutée (accueil inchangé sinon).
-        // Entrée lance l'analyse, comme le bouton.
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-          className="group mt-3 w-full max-w-md animate-pop-in"
-        >
-          <label htmlFor={focusInputId} className="sr-only">
-            {tx.focusLabel(files.length)}
-          </label>
-          <div
-            className={`flex items-center gap-2 rounded-full border py-1 pl-3.5 pr-1 transition-colors focus-within:border-fg/30 ${c.capsule}`}
-          >
-            <IconSparkle className="h-4 w-4 shrink-0 text-muted" />
-            <input
-              id={focusInputId}
-              type="text"
-              autoComplete="off"
-              enterKeyHint="go"
-              maxLength={FOCUS_MAX_LENGTH}
-              value={focus}
-              onChange={(e) => setFocus(e.target.value)}
-              disabled={running}
-              aria-describedby={focusHintId}
-              placeholder={tx.focusLabel(files.length)}
-              className="h-9 min-w-0 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-subtle disabled:opacity-60"
-            />
-            {focus && !running && (
-              <button
-                type="button"
-                aria-label={tx.focusClear}
-                title={tx.focusClear}
-                onClick={() => setFocus("")}
-                className={iconButton("sm", "rounded-full")}
+        {hasFiles && (
+          <ul ref={fileList} aria-label={tx.added} className="flex max-h-44 flex-wrap gap-2 overflow-y-auto px-3 pt-3">
+            {files.map((f) => (
+              <li
+                key={`${f.name}|${f.size}|${f.lastModified}`}
+                className={`flex max-w-full items-center gap-2.5 rounded-2xl border py-1.5 pl-1.5 pr-1 animate-pop-in ${c.chip}`}
               >
-                <IconClose className="h-3.5 w-3.5" />
-              </button>
+                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${c.chipIcon}`}>
+                  <IconFilm />
+                </span>
+                <span className="min-w-0">
+                  <span className="block max-w-[13rem] truncate text-sm font-medium text-fg" title={f.name}>
+                    {f.name}
+                  </span>
+                  <span className={`block text-xs ${c.dim}`}>{formatBytes(f.size)}</span>
+                </span>
+                <button
+                  type="button"
+                  aria-label={tx.remove(f.name)}
+                  title={tx.remove(f.name)}
+                  data-remove=""
+                  // detail = 0 : clic produit par le clavier (Entrée ou Espace).
+                  onClick={(e) => removeFile(f, e.detail === 0)}
+                  disabled={running}
+                  className={iconButton("sm", "rounded-full")}
+                >
+                  <IconClose className="h-3.5 w-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {/* Consigne pour l'IA (facultative). Entrée lance l'analyse ; Maj+Entrée va à la ligne. */}
+        <label htmlFor={focusInputId} className="sr-only">
+          {tx.focusLabel(Math.max(1, files.length))}
+        </label>
+        <textarea
+          ref={focusInput}
+          id={focusInputId}
+          rows={1}
+          autoComplete="off"
+          enterKeyHint="go"
+          aria-keyshortcuts="/"
+          maxLength={FOCUS_MAX_LENGTH}
+          value={focus}
+          onChange={(e) => setFocus(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            if (hasFiles) void submit();
+            else setNotice({ kind: "info", text: tx.needVideo });
+          }}
+          disabled={running}
+          aria-describedby={focusHintId}
+          placeholder={hasFiles ? tx.focusPlaceholderFiles(files.length) : tx.focusPlaceholder}
+          className="block max-h-48 min-h-[3.75rem] w-full resize-none bg-transparent px-5 pb-1 pt-4 text-[15px] leading-relaxed text-fg outline-none [field-sizing:content] placeholder:text-subtle disabled:opacity-60"
+        />
+        <p id={focusHintId} className="sr-only">
+          {tx.focusHint}
+        </p>
+
+        <div className="flex items-center justify-between gap-2 px-3 pb-3 pt-1">
+          <div ref={menuRef} className="relative">
+            <button
+              ref={plusButton}
+              type="button"
+              aria-label={hasFiles ? tx.add : undefined}
+              title={tx.add}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              disabled={running || cloud !== null}
+              onClick={() => setMenuOpen((o) => !o)}
+              className={`inline-flex h-10 items-center gap-1.5 rounded-full border text-sm font-semibold transition-[background-color,border-color,transform] active:scale-95 disabled:opacity-40 ${
+                hasFiles ? "w-10 justify-center" : "pl-3 pr-4"
+              } ${c.plus}`}
+            >
+              <IconPlus className={`h-[18px] w-[18px] transition-transform duration-200 ${menuOpen ? "rotate-45" : ""}`} />
+              {!hasFiles && tx.importVideo}
+            </button>
+            {menu.mounted && (
+              <div
+                role="menu"
+                aria-label={tx.add}
+                className={`absolute left-0 top-full z-30 mt-2 w-64 origin-top-left rounded-2xl border p-1.5 text-left ${
+                  menu.leaving ? "pointer-events-none animate-pop-out" : "animate-pop-in"
+                } ${c.menu}`}
+              >
+                {menuItem(<IconFilm className="h-5 w-5" />, tx.addFiles, tx.addFilesHint, () => void chooseFiles())}
+                {canPickFolder && menuItem(<IconFolder />, tx.addFolder, tx.addFolderHint, () => void chooseFolder())}
+                {MENU_PROVIDERS.length > 0 && driveItem}
+              </div>
             )}
           </div>
-          {/* Exemples visibles seulement pendant la saisie (lus par les lecteurs d'écran dans tous les cas). */}
-          <p
-            id={focusHintId}
-            className={`mt-1.5 px-3 text-center text-[12px] leading-snug ${c.dim} sr-only group-focus-within:not-sr-only`}
-          >
-            {tx.focusHint}
-          </p>
-        </form>
-      )}
 
-      {hasFiles && !cloud && !running && <VisualConsent />}
-
-      {cloud ? (
-        <p role="status" className={`mt-3 flex max-w-md items-center justify-center gap-2 text-center text-[12.5px] ${c.dim}`}>
-          <span className="min-w-0 truncate">{cloudStatus(cloud)}</span>
-          <button
-            type="button"
-            onClick={() => cloudAbort.current?.abort()}
-            className="shrink-0 font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
-          >
-            {tx.cloudCancel}
-          </button>
-        </p>
-      ) : (
-        hasFiles && (
-          <p className={`mt-3 text-center text-[12.5px] ${c.dim}`}>
-            {tx.videoCount(files.length)} · {formatBytes(totalBytes)}
-          </p>
-        )
-      )}
+          <div className="flex min-w-0 items-center gap-3">
+            {hasFiles && (
+              <span className={`hidden truncate text-[12.5px] tabular-nums sm:block ${c.dim}`}>
+                {tx.videoCount(files.length)} · {formatBytes(totalBytes)}
+              </span>
+            )}
+            <button
+              ref={mainButton}
+              type="button"
+              onClick={() => void submit()}
+              disabled={!canSubmit}
+              aria-busy={working}
+              aria-label={files.length > 1 ? tx.submitCount(files.length) : tx.submit}
+              title={hasFiles ? tx.submitTitle : tx.needVideo}
+              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full outline-none transition-[background-color,color,transform,box-shadow] focus-visible:ring-4 focus-visible:ring-accent/30 active:scale-95 ${
+                // Rien à envoyer : bouton gris (orange pendant le travail, avec l’indicateur).
+                canSubmit || working ? c.send : "cursor-not-allowed bg-raised text-subtle"
+              }`}
+            >
+              {working ? <IconSpinner className="h-[18px] w-[18px]" /> : <IconArrowUp className="h-[18px] w-[18px]" />}
+            </button>
+          </div>
+        </div>
+      </div>
 
       {linkOpen && (
         <form
@@ -801,47 +816,9 @@ export default function Composer() {
         </form>
       )}
 
-      {hasFiles && (
-        <ul ref={fileList} aria-label={tx.added} className="mt-3 flex max-h-48 w-full flex-wrap justify-center gap-2 overflow-y-auto">
-          {files.map((f) => (
-            <li
-              key={`${f.name}|${f.size}|${f.lastModified}`}
-              className={`flex max-w-full items-center gap-2.5 rounded-xl border py-1.5 pl-1.5 pr-1 text-left animate-pop-in ${c.chip}`}
-            >
-              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${c.chipIcon}`}>
-                <IconFilm />
-              </span>
-              <span className="min-w-0">
-                <span className="block max-w-[13rem] truncate text-sm font-medium text-fg" title={f.name}>
-                  {f.name}
-                </span>
-                <span className={`block text-xs ${c.dim}`}>{formatBytes(f.size)}</span>
-              </span>
-              <button
-                type="button"
-                aria-label={tx.remove(f.name)}
-                title={tx.remove(f.name)}
-                data-remove=""
-                // detail = 0 : clic produit par le clavier (Entrée ou Espace).
-                onClick={(e) => removeFile(f, e.detail === 0)}
-                disabled={running}
-                className={iconButton("sm", "rounded-full")}
-              >
-                <IconClose className="h-3.5 w-3.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {hasFiles && !cloud && !running && <VisualConsent />}
 
-      {hint && (
-        <p
-          role={hint.kind === "error" ? "alert" : "status"}
-          className={`mt-3 max-w-md text-center text-[13px] leading-relaxed ${hint.kind === "error" ? c.error : c.info}`}
-        >
-          {hint.text}
-        </p>
-      )}
+      {status && <div className="mt-3 flex w-full justify-center">{status}</div>}
 
       <input
         ref={fileInput}
