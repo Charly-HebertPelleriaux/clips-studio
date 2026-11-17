@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { button, iconButton } from "@/components/ui/button";
 import {
   IconArrowUp,
@@ -114,8 +114,8 @@ export default function Composer() {
   const driveClose = useRef<number | null>(null);
   const driveButton = useRef<HTMLButtonElement>(null);
   const driveMenu = useRef<HTMLDivElement>(null);
-  const [linkOpen, setLinkOpen] = useState(false);
-  const [link, setLink] = useState("");
+  /** « Depuis un drive › MEGA » choisi : le cadre attend un lien de partage MEGA. */
+  const [megaMode, setMegaMode] = useState(false);
   /** Consigne facultative pour l'IA (« Que souhaitez-vous retrouver ? »). */
   const [focus, setFocus] = useState("");
   const focusInputId = useId();
@@ -123,7 +123,6 @@ export default function Composer() {
   const focusInput = useRef<HTMLTextAreaElement>(null);
   /** Import depuis un drive en cours (pour l'annuler). */
   const cloudAbort = useRef<AbortController | null>(null);
-  const linkInput = useRef<HTMLInputElement>(null);
 
   const filesRef = useRef(files);
   filesRef.current = files;
@@ -301,9 +300,10 @@ export default function Composer() {
       return;
     }
     if (provider.kind === "link") {
+      // Pas de champ à part : le lien se colle dans le cadre de saisie.
       setNotice(null);
-      setLinkOpen(true);
-      requestAnimationFrame(() => linkInput.current?.focus());
+      setMegaMode(true);
+      requestAnimationFrame(() => focusInput.current?.focus());
       return;
     }
     const ctrl = startCloud({ phase: "open", service: provider.label });
@@ -321,15 +321,16 @@ export default function Composer() {
     })();
   };
 
-  /** Lien MEGA collé dans le champ, ou n'importe où sur la page (Ctrl+V). */
+  /** Lien MEGA collé (ou envoyé) dans le cadre de saisie, ou collé n'importe où sur la page (Ctrl+V). */
   const fromMegaLink = (text: string) => {
     const service = "MEGA";
     const ctrl = startCloud({ phase: "open", service });
     void (async () => {
       try {
         const item = await megaItemFromLink(text, ctrl.signal);
-        setLinkOpen(false);
-        setLink("");
+        // Lien valide : il quitte le cadre (une consigne déjà écrite, elle, reste).
+        setFocus((f) => (looksLikeMegaLink(f) ? "" : f));
+        setMegaMode(false);
         await downloadItems([item], service, ctrl);
       } catch (e) {
         cloudFailed(e, ctrl, service);
@@ -337,18 +338,6 @@ export default function Composer() {
         endCloud(ctrl);
       }
     })();
-  };
-
-  const submitLink = (e: FormEvent) => {
-    e.preventDefault();
-    if (link.trim() && !cloud) fromMegaLink(link);
-  };
-
-  const closeLink = () => {
-    setLinkOpen(false);
-    setLink("");
-    if (notice?.kind === "error") setNotice(null);
-    plusButton.current?.focus();
   };
 
   // Changement de page pendant un téléchargement : on l'arrête.
@@ -426,6 +415,16 @@ export default function Composer() {
 
   const hasFiles = files.length > 0;
   const canSubmit = hasFiles && !running && !busy && !cloud;
+  /** Le cadre contient un lien MEGA : l'envoi l'importe (au lieu de lancer l'analyse). */
+  const megaText = looksLikeMegaLink(focus) ? focus.trim() : null;
+  const canImportLink = megaText !== null && !running && !cloud;
+  /** Envoi (flèche ou Entrée) : importe le lien MEGA s'il y en a un, sinon lance l'analyse. */
+  const send = () => {
+    if (megaText) {
+      if (canImportLink) fromMegaLink(megaText);
+    } else if (hasFiles) void submit();
+    else setNotice({ kind: "info", text: tx.needVideo });
+  };
 
   const submit = async () => {
     if (!canSubmit || submitting.current) return;
@@ -571,12 +570,12 @@ export default function Composer() {
       {driveOpen && (
         // Grand écran : à droite du menu (la marge transparente garde le survol en passant de l'un
         // à l'autre). Petit écran : juste en dessous, dans le menu.
-        <div className="max-sm:pl-3 max-sm:pt-1 sm:absolute sm:left-full sm:top-[-6px] sm:pl-2.5">
+        <div className="max-sm:pl-3 max-sm:pt-1 sm:absolute sm:bottom-[-6px] sm:left-full sm:pl-2.5">
           <div
             ref={driveMenu}
             role="menu"
             aria-label={tx.fromCloud}
-            className={`w-full rounded-2xl p-1.5 animate-pop-in sm:w-60 sm:origin-top-left sm:border ${c.menu} max-sm:border-0 max-sm:bg-transparent max-sm:p-0 max-sm:shadow-none`}
+            className={`w-full rounded-2xl p-1.5 animate-pop-in sm:w-60 sm:origin-bottom-left sm:border ${c.menu} max-sm:border-0 max-sm:bg-transparent max-sm:p-0 max-sm:shadow-none`}
           >
             {MENU_PROVIDERS.map((p) => cloudMenuItem(p.id, p.label, p.kind === "link"))}
           </div>
@@ -703,15 +702,29 @@ export default function Composer() {
           maxLength={FOCUS_MAX_LENGTH}
           value={focus}
           onChange={(e) => setFocus(e.target.value)}
+          onPaste={(e) => {
+            // Lien MEGA collé dans le cadre (vide ou en mode MEGA) : importé tout de suite.
+            const text = e.clipboardData.getData("text").trim();
+            if (!looksLikeMegaLink(text) || (focus.trim() && !megaMode) || running || cloud) return;
+            e.preventDefault();
+            setFocus(text);
+            fromMegaLink(text);
+          }}
           onKeyDown={(e) => {
+            if (e.key === "Escape" && megaMode) {
+              // Échap quitte l'attente d'un lien MEGA (et seulement elle).
+              e.preventDefault();
+              e.stopPropagation();
+              setMegaMode(false);
+              return;
+            }
             if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
             e.preventDefault();
-            if (hasFiles) void submit();
-            else setNotice({ kind: "info", text: tx.needVideo });
+            send();
           }}
           disabled={running}
           aria-describedby={focusHintId}
-          placeholder={hasFiles ? tx.focusPlaceholderFiles(files.length) : tx.focusPlaceholder}
+          placeholder={megaMode ? tx.megaPlaceholder : hasFiles ? tx.focusPlaceholderFiles(files.length) : tx.focusPlaceholder}
           className="block max-h-48 min-h-[3.75rem] w-full resize-none bg-transparent px-5 pb-1 pt-4 text-[15px] leading-relaxed text-fg outline-none [field-sizing:content] placeholder:text-subtle disabled:opacity-60"
         />
         <p id={focusHintId} className="sr-only">
@@ -740,7 +753,7 @@ export default function Composer() {
               <div
                 role="menu"
                 aria-label={tx.add}
-                className={`absolute left-0 top-full z-30 mt-2 w-64 origin-top-left rounded-2xl border p-1.5 text-left ${
+                className={`absolute bottom-full left-0 z-30 mb-2 w-64 origin-bottom-left rounded-2xl border p-1.5 text-left ${
                   menu.leaving ? "pointer-events-none animate-pop-out" : "animate-pop-in"
                 } ${c.menu}`}
               >
@@ -760,14 +773,14 @@ export default function Composer() {
             <button
               ref={mainButton}
               type="button"
-              onClick={() => void submit()}
-              disabled={!canSubmit}
+              onClick={send}
+              disabled={!(canSubmit || canImportLink)}
               aria-busy={working}
-              aria-label={files.length > 1 ? tx.submitCount(files.length) : tx.submit}
-              title={hasFiles ? tx.submitTitle : tx.needVideo}
+              aria-label={megaText ? tx.megaImport : files.length > 1 ? tx.submitCount(files.length) : tx.submit}
+              title={megaText ? tx.megaImport : hasFiles ? tx.submitTitle : tx.needVideo}
               className={`grid h-10 w-10 shrink-0 place-items-center rounded-full outline-none transition-[background-color,color,transform,box-shadow] focus-visible:ring-4 focus-visible:ring-accent/30 active:scale-95 ${
                 // Rien à envoyer : bouton gris (orange pendant le travail, avec l’indicateur).
-                canSubmit || working ? c.send : "cursor-not-allowed bg-raised text-subtle"
+                canSubmit || canImportLink || working ? c.send : "cursor-not-allowed bg-raised text-subtle"
               }`}
             >
               {working ? <IconSpinner className="h-[18px] w-[18px]" /> : <IconArrowUp className="h-[18px] w-[18px]" />}
@@ -775,46 +788,6 @@ export default function Composer() {
           </div>
         </div>
       </div>
-
-      {linkOpen && (
-        <form
-          onSubmit={submitLink}
-          className={`mt-3 flex w-full max-w-md items-center gap-1.5 rounded-full border py-1 pl-3.5 pr-1 animate-pop-in ${c.capsule}`}
-        >
-          <IconLink className="h-4 w-4 shrink-0 text-muted" />
-          <input
-            ref={linkInput}
-            type="text"
-            inputMode="url"
-            autoComplete="off"
-            spellCheck={false}
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            onKeyDown={(e) => {
-              // Échap ferme le champ du lien (et seulement lui).
-              if (e.key !== "Escape") return;
-              e.preventDefault();
-              closeLink();
-            }}
-            disabled={cloud !== null}
-            aria-label={tx.megaLabel}
-            placeholder={tx.megaPlaceholder}
-            className="h-9 min-w-0 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-subtle disabled:opacity-60"
-          />
-          <button type="submit" disabled={!link.trim() || cloud !== null} className={button("primary", "md")}>
-            {tx.megaImport}
-          </button>
-          <button
-            type="button"
-            aria-label={tx.megaClose}
-            title={tx.megaClose}
-            onClick={closeLink}
-            className={iconButton("md", "rounded-full")}
-          >
-            <IconClose className="h-4 w-4" />
-          </button>
-        </form>
-      )}
 
       {hasFiles && !cloud && !running && <VisualConsent />}
 

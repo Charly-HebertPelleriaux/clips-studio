@@ -108,7 +108,7 @@ const fr: HelpContent = {
             },
             {
               list: [
-                "**MEGA** : collez le lien de partage du fichier, clé comprise (après « # »), dans le champ qui s'ouvre, ou directement sur la page ([[Ctrl]] + [[V]]). Les liens de dossier ne sont pas pris en charge.",
+                "**MEGA** : collez le lien de partage du fichier, clé comprise (après « # »), dans le cadre de saisie de l'accueil : l'import démarre aussitôt (ou avec la flèche, ou [[Entrée]]). Coller le lien n'importe où sur la page ([[Ctrl]] + [[V]]) fonctionne aussi. Les liens de dossier ne sont pas pris en charge.",
                 "Accès limité : Google Drive et Dropbox ne donnent accès qu'aux vidéos choisies. La vidéo va directement du service à votre navigateur, sans passer par nos serveurs.",
                 "Jusqu'à 4 Go par vidéo ; la durée dépend de votre connexion.",
               ],
@@ -656,7 +656,7 @@ const en: HelpContent = {
             },
             {
               list: [
-                "**MEGA**: paste the file's share link, including the key (after “#”), into the field that opens, or straight onto the page ([[Ctrl]] + [[V]]). Folder links aren't supported.",
+                "**MEGA**: paste the file's share link, including the key (after “#”), into the home page input box: the import starts right away (or with the arrow, or [[Enter]]). Pasting the link anywhere on the page ([[Ctrl]] + [[V]]) works too. Folder links aren't supported.",
                 "Limited access: Google Drive and Dropbox only share the videos you choose. The video goes straight from the service to your browser, never through our servers.",
                 "Up to 4 GB per video; how long it takes depends on your connection.",
               ],
