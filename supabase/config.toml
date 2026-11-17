@@ -9,3 +9,9 @@ verify_jwt = false
 
 [functions.analyze]
 verify_jwt = false
+
+[functions.search]
+verify_jwt = false
+
+[functions.vision]
+verify_jwt = false

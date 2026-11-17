@@ -92,6 +92,7 @@ export function explainMoment(moment: Moment, ctx: { words?: TranscriptWord[]; l
     // Réactions visibles (sourire, surprise…) qui ont rapporté des points : indices, pas certitudes.
     const reactions = e.measured.filter(isReactionMeasure);
     if (e.reactionBonus && reactions.length) strengths.push(t.score.reactionsSeen(reactions.map(storedMeasure).join(", ")));
+    visualLines(moment, strengths, weaknesses);
     for (const p of e.penalties) weaknesses.push(t.score.penalty(storedPenalty(p.label), p.points, tagOf(p.source)));
     if (e.confidence === "faible") weaknesses.push(t.score.lowConfidence);
     const best = e.formats[0];
@@ -101,7 +102,7 @@ export function explainMoment(moment: Moment, ctx: { words?: TranscriptWord[]; l
     return {
       basis: "editorial",
       summary:
-        t.score.summary(total, penalty ? Math.min(40, penalty) : 0, moment.score, e.soundBonus ?? 0, e.reactionBonus ?? 0) +
+        t.score.summary(total, penalty ? Math.min(40, penalty) : 0, moment.score, e.soundBonus ?? 0, e.reactionBonus ?? 0, moment.visualBonus ?? 0) +
         (best ? t.score.bestFormat(best.fit) : ""),
       strengths,
       weaknesses,
@@ -139,6 +140,7 @@ export function explainMoment(moment: Moment, ctx: { words?: TranscriptWord[]; l
       }
     }
     if (moment.soundEvent) strengths.unshift(t.score.soundEvent(t.soundFamilies[moment.soundEvent] ?? moment.soundEvent));
+    visualLines(moment, strengths, weaknesses);
     weaknesses.push(t.score.noSpeech);
     return {
       basis: "sound",
@@ -166,6 +168,7 @@ export function explainMoment(moment: Moment, ctx: { words?: TranscriptWord[]; l
   }
   if (moment.hook) strengths.push(t.score.citedHook(moment.hook));
   else weaknesses.push(t.score.noHook);
+  visualLines(moment, strengths, weaknesses);
   return {
     basis: "legacy",
     summary: t.score.legacySummary,
@@ -175,6 +178,25 @@ export function explainMoment(moment: Moment, ctx: { words?: TranscriptWord[]; l
     penalties,
     measured,
   };
+}
+
+/**
+ * Ce que l'analyse visuelle a vu (offres Pro et Ultra) : présenté comme des observations sur
+ * quelques images, avec les points ajoutés ou retirés. Rien sans analyse visuelle.
+ */
+function visualLines(moment: Moment, strengths: string[], weaknesses: string[]) {
+  const v = moment.visual;
+  if (!v) return;
+  const bonus = moment.visualBonus ?? 0;
+  const seen = [v.summary, v.key ? t.score.visualKey(v.key) : "", v.texts.length ? t.score.visualTexts(v.texts.join(" · ")) : ""]
+    .filter(Boolean)
+    .join(" ");
+  if (bonus > 0) strengths.push(t.score.visualSeen(seen, bonus));
+  else if (bonus < 0) weaknesses.push(t.score.visualUnwatchable(-bonus));
+  else if (seen) strengths.push(t.score.visualNeutral(seen));
+  const coherence = t.score.visualCoherence[v.coherence];
+  if (coherence && (v.coherence === "contradiction" || v.coherence === "unrelated")) weaknesses.push(coherence);
+  else if (coherence && v.coherence === "complement") strengths.push(coherence);
 }
 
 /** CRITERIA réexporté pour l'affichage (libellés de la grille). */

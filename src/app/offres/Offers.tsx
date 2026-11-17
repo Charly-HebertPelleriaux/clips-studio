@@ -77,6 +77,7 @@ export default function Offers() {
       rows: [
         { key: "minutes", value: (p) => formatMinutes(p.monthlyMinutes) },
         { key: "videos", value: (p) => String(p.analysesPerMonth) },
+        { key: "searches", value: (p) => String(p.aiSearchesPerMonth) },
         { key: "maxVideo", value: (p) => formatMinutes(p.maxVideoMinutes) },
         { key: "clips", value: (p) => t.offers.upTo(p.momentsPerAnalysis) },
       ],
@@ -87,6 +88,7 @@ export default function Offers() {
         { key: "moments", value: () => true },
         { key: "transcription", value: (p) => (p.hqTranscription ? t.offers.values.hq : t.offers.values.standard) },
         { key: "analysis", value: (p) => (p.deepAnalysis ? t.offers.values.deep : t.offers.values.standard) },
+        { key: "visual", value: (p) => (p.visualAnalysesPerMonth > 0 ? t.offers.values.perMonth(p.visualAnalysesPerMonth) : false) },
       ],
     },
     {
@@ -107,10 +109,12 @@ export default function Offers() {
     const list = [h.minutes(formatMinutes(p.monthlyMinutes)), h.videos(p.analysesPerMonth)];
     if (!previous || p.maxVideoMinutes !== previous.maxVideoMinutes) list.push(h.maxVideo(formatMinutes(p.maxVideoMinutes)));
     if (!previous || p.momentsPerAnalysis !== previous.momentsPerAnalysis) list.push(h.clips(p.momentsPerAnalysis));
+    if (!previous || p.aiSearchesPerMonth !== previous.aiSearchesPerMonth) list.push(h.searches(p.aiSearchesPerMonth));
     if (!previous) list.push(h.animated, h.sharpen);
     if (p.aiEnhance && !previous?.aiEnhance) list.push(h.aiEnhance);
     if (p.hqTranscription && !previous?.hqTranscription) list.push(h.hq);
     if (p.deepAnalysis && !previous?.deepAnalysis) list.push(h.deep);
+    if (p.visualAnalysesPerMonth > 0 && !previous?.visualAnalysesPerMonth) list.push(h.visual);
     return list;
   };
 

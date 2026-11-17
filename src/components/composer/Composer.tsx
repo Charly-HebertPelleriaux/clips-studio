@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { button, iconButton } from "@/components/ui/button";
@@ -37,6 +38,9 @@ import {
   rememberDroppedHandles,
 } from "@/lib/storage/file-handles";
 import { collectDroppedFiles, formatBytes, isVideoFile, MAX_FILES, mergeFiles, VIDEO_ACCEPT } from "@/lib/video-files";
+import { visualAllowed } from "@/lib/offer";
+import { useAuth } from "@/state/auth";
+import { usePreferences } from "@/state/preferences";
 import { useProject } from "@/state/project";
 import { usePresence } from "@/state/usePresence";
 import { useShortcuts } from "@/state/useShortcuts";
@@ -736,6 +740,8 @@ export default function Composer() {
         </form>
       )}
 
+      {hasFiles && !cloud && !running && <VisualConsent />}
+
       {cloud ? (
         <p role="status" className={`mt-3 flex max-w-md items-center justify-center gap-2 text-center text-[12.5px] ${c.dim}`}>
           <span className="min-w-0 truncate">{cloudStatus(cloud)}</span>
@@ -860,6 +866,36 @@ export default function Composer() {
           }}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * Analyse visuelle (Pro, Ultra) : la question est posée UNE fois, sous le champ de consigne, tant que
+ * l'utilisateur n'a pas choisi. Sans réponse, aucune image n'est envoyée. Le choix se change ensuite
+ * dans Paramètres › Montage.
+ */
+function VisualConsent() {
+  const { offer } = useAuth();
+  const { preferences, setPreference } = usePreferences();
+  if (!visualAllowed(offer) || preferences.visualAnalysis !== "ask") return null;
+  return (
+    <div role="group" aria-label={tx.visualConsentTitle} className="mt-3 w-full max-w-md animate-pop-in rounded-2xl border border-line bg-surface/80 px-4 py-3 text-left">
+      <p className="text-[12.5px] leading-relaxed text-muted">
+        <span className="font-semibold text-fg">{tx.visualConsentTitle} · </span>
+        {tx.visualConsentText}{" "}
+        <Link href="/aide#analyse-visuelle" className="text-fg underline underline-offset-2 hover:text-accent">
+          {tx.visualConsentMore}
+        </Link>
+      </p>
+      <div className="mt-2.5 flex justify-end gap-2">
+        <button type="button" onClick={() => setPreference("visualAnalysis", "off")} className={button("ghost", "sm")}>
+          {tx.visualConsentDecline}
+        </button>
+        <button type="button" onClick={() => setPreference("visualAnalysis", "on")} className={button("secondary", "sm")}>
+          {tx.visualConsentAccept}
+        </button>
+      </div>
     </div>
   );
 }

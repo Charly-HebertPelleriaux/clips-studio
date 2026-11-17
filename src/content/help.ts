@@ -158,6 +158,29 @@ const fr: HelpContent = {
           ],
         },
         {
+          id: "analyse-visuelle",
+          title: "Analyse visuelle (Pro et Ultra)",
+          blocks: [
+            {
+              p: "Avec les offres **Pro** et **Ultra**, l'IA peut aussi regarder ce qui se passe à l'image pour mieux choisir et classer les clips : une action (un but marqué sans être commenté, une victoire, une chute), un changement de scène, la réaction d'une personne ou du public, un objet montré, un texte important affiché à l'écran, et le lien entre ce qui est dit et ce qui est montré.",
+            },
+            {
+              steps: [
+                "Le moteur habituel (parole, son, réactions) choisit d'abord les passages candidats.",
+                "Pour les meilleurs d'entre eux seulement (8 à 24 selon l'offre), quelques images sont extraites dans votre navigateur, réduites et compressées.",
+                "Ces images, avec le texte dit dans ces passages, sont envoyées à Google Gemini, qui décrit ce qui s'y voit. **La vidéo, le son et le nom du fichier ne sont jamais envoyés.** Clips Studio ne garde ni les images ni leur description sur ses serveurs.",
+                "Ce qui est vu enrichit la sélection et la note (quelques points au plus) : l'image renforce un passage déjà intéressant, elle ne le remplace pas, et une image spectaculaire sans intérêt pour le récit ne fait pas gagner de points.",
+              ],
+            },
+            {
+              p: "L'analyse visuelle ne démarre qu'avec votre accord (question posée une fois sur l'accueil, réglage dans **Paramètres › Montage**). Une analyse visuelle est décomptée par vidéo analysée ; rouvrir la même vidéo ou relancer l'analyse avec une autre consigne réutilise ce qui a déjà été vu, sans nouvel envoi. Si elle échoue, les clips sont choisis comme d'habitude et un message l'indique.",
+            },
+            {
+              tip: "Les personnes ne sont jamais identifiées : l'IA décrit seulement des actions et des expressions (« sourit », « lève les bras »).",
+            },
+          ],
+        },
+        {
           id: "note",
           title: "La note sur 100",
           blocks: [
@@ -303,7 +326,29 @@ const fr: HelpContent = {
               ],
             },
             {
-              tip: "La recherche utilise la transcription déjà gardée dans ce navigateur : aucune minute d'IA consommée, et elle marche même hors ligne.",
+              tip: "La recherche par **Mots-clés** utilise la transcription déjà gardée dans ce navigateur : gratuite, sans minute d'IA consommée, et elle marche même hors ligne.",
+            },
+          ],
+        },
+        {
+          id: "recherche-ia",
+          title: "Recherche IA : décrire le passage avec vos mots",
+          blocks: [
+            {
+              p: "Dans le même panneau, choisissez **Recherche IA** pour décrire ce que vous cherchez en langage courant : « le moment où je parle du prix », « quand tout le monde rigole », « l'explication du fonctionnement du logiciel ». L'IA comprend le sens de la demande et retrouve l'idée même si la vidéo la dit avec d'autres mots.",
+            },
+            {
+              list: [
+                "La recherche ne part qu'au clic sur **Rechercher avec l'IA** (ou [[Entrée]]) : rien n'est envoyé pendant que vous tapez. Seul le texte de la transcription est envoyé, jamais la vidéo ni le son.",
+                "Chaque recherche envoyée compte pour **1 recherche IA**, même sans résultat : 20 par mois avec l'offre Gratuite, 150 avec Pro, 300 avec Ultra, remises à zéro le 1er du mois. Ce qu'il vous reste est affiché sous le bouton.",
+                "La même demande sur la même vidéo est resservie depuis ce navigateur, sans rien décompter : le bouton devient **Afficher le résultat déjà obtenu**.",
+                "Les passages affichés sont ceux de la transcription (texte et heures réels) ; l'IA indique seulement lesquels correspondent, avec une courte explication et la mention **Correspond** ou **Idée proche**. Les rires et applaudissements repérés dans le son sont pris en compte.",
+                "La transcription n'indique pas qui parle : quand votre demande vise une personne (« je », « l'invité »), un avertissement vous invite à vérifier en écoutant.",
+                "**Retrouver**, **Ouvrir le clip** et **Créer un clip** marchent comme pour la recherche par mots-clés.",
+              ],
+            },
+            {
+              tip: "Si aucun passage ne correspond, l'IA le dit plutôt que d'en inventer un : essayez une autre formulation, ou la recherche par mots-clés (gratuite).",
             },
           ],
         },
@@ -658,6 +703,29 @@ const en: HelpContent = {
           ],
         },
         {
+          id: "analyse-visuelle",
+          title: "Visual analysis (Pro and Ultra)",
+          blocks: [
+            {
+              p: "With the **Pro** and **Ultra** plans, the AI can also look at what happens on screen to pick and rank clips better: an action (a goal scored without commentary, a win, a fall), a scene change, a person's or the audience's reaction, an object being shown, important on-screen text, and how what is said relates to what is shown.",
+            },
+            {
+              steps: [
+                "The usual engine (speech, sound, reactions) first picks the candidate sections.",
+                "For the best of them only (8 to 24 depending on the plan), a few images are extracted in your browser, downscaled and compressed.",
+                "These images, with the text spoken in those sections, are sent to Google Gemini, which describes what can be seen. **The video, the audio and the file name are never sent.** Clips Studio keeps neither the images nor their description on its servers.",
+                "What is seen enriches the selection and the score (a few points at most): the image reinforces a section that is already interesting, it doesn't replace it, and a spectacular image with no value for the story earns no points.",
+              ],
+            },
+            {
+              p: "Visual analysis only starts with your consent (asked once on the home page, setting in **Settings › Editing**). One visual analysis is counted per analyzed video; reopening the same video or running the analysis again with another request reuses what has already been seen, with nothing sent again. If it fails, clips are picked as usual and a message says so.",
+            },
+            {
+              tip: "People are never identified: the AI only describes actions and expressions (“smiles”, “raises their arms”).",
+            },
+          ],
+        },
+        {
           id: "note",
           title: "The score out of 100",
           blocks: [
@@ -803,7 +871,29 @@ const en: HelpContent = {
               ],
             },
             {
-              tip: "Search uses the transcript already kept in this browser: no AI minutes are used, and it works even offline.",
+              tip: "**Keywords** search uses the transcript already kept in this browser: free, no AI minutes used, and it works even offline.",
+            },
+          ],
+        },
+        {
+          id: "recherche-ia",
+          title: "AI search: describe the passage in your own words",
+          blocks: [
+            {
+              p: "In the same panel, choose **AI search** to describe what you are looking for in everyday language: “the moment I talk about the price”, “when everyone laughs”, “the explanation of how the software works”. The AI understands the meaning of the request and finds the idea even when the video puts it in other words.",
+            },
+            {
+              list: [
+                "The search is only sent when you click **Search with AI** (or press [[Enter]]): nothing is sent while you type. Only the transcript text is sent, never the video or the sound.",
+                "Each search sent counts as **1 AI search**, even with no result: 20 per month on the Free plan, 150 on Pro, 300 on Ultra, reset on the 1st of the month. What you have left is shown under the button.",
+                "The same request on the same video is served again from this browser, without counting anything: the button becomes **Show the result already obtained**.",
+                "The passages shown come from the transcript (real text and times); the AI only says which ones match, with a short explanation and a **Match** or **Related idea** label. Laughter and applause detected in the sound are taken into account.",
+                "The transcript does not say who is speaking: when your request is about a person (“I”, “the guest”), a warning asks you to check by listening.",
+                "**Go to passage**, **Open clip** and **Create a clip** work as in keyword search.",
+              ],
+            },
+            {
+              tip: "If no passage matches, the AI says so rather than making one up: try another wording, or keyword search (free).",
             },
           ],
         },

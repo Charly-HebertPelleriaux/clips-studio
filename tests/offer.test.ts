@@ -107,3 +107,17 @@ test("durées affichées", () => {
   assert.match(formatMinutes(210), /^3 h 30$/);
   assert.match(formatMinutes(600), /^10 h$/);
 });
+
+test("recherches IA : plafond par offre, blocage au plafond, valeurs connues si la base n'est pas migrée", async () => {
+  const { remainingSearches, searchBlocker } = await import("../src/lib/offer");
+  assert.deepEqual(KNOWN_PLANS.map((p) => p.aiSearchesPerMonth), [20, 150, 300]);
+  // Base pas encore migrée : colonnes absentes → valeurs connues de l'offre, rien d'utilisé.
+  const old = row("free");
+  assert.equal(old.aiSearchesPerMonth, 20);
+  assert.equal(old.aiSearchesUsed, 0);
+  assert.equal(searchBlocker(old), null);
+  const used = row("pro", { ai_searches_per_month: 150, ai_searches_used: 150 });
+  assert.equal(remainingSearches(used), 0);
+  assert.match(searchBlocker(used) ?? "", /150/);
+  assert.equal(planFromRow({ id: "ultra", ai_searches_per_month: 250 }).aiSearchesPerMonth, 250);
+});

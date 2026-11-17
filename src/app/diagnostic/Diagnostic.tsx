@@ -6,6 +6,7 @@ import EnhanceLab from "./EnhanceLab";
 import MontageLab from "./MontageLab";
 import ReactionLab from "./ReactionLab";
 import SoundLab from "./SoundLab";
+import VisualLab from "./VisualLab";
 
 /**
  * Diagnostic : teste directement les encodeurs du navigateur (WebCodecs).
@@ -142,6 +143,7 @@ export default function Diagnostic() {
       <EnhanceLab />
       <SoundLab />
       <ReactionLab />
+      <VisualLab />
     </main>
   );
 }

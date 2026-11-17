@@ -4,8 +4,10 @@
  * Menu du profil, en bas de la barre latérale (inspiré de celui de Claude).
  *
  * Un clic sur le profil déroule, au-dessus de lui, un menu :
- *   adresse e-mail · Paramètres · Langue › · Aide · Mettre à niveau le forfait · Se déconnecter.
- * Sans compte, le même menu propose Paramètres, Langue, Aide, les offres et la connexion.
+ *   adresse e-mail · Profil · Paramètres · Langue › · Aide · Transparence ·
+ *   Mettre à niveau le forfait · Se déconnecter.
+ * Sans compte, le même menu propose Paramètres, Langue, Aide, Transparence, les offres et la connexion.
+ * Avec un compte, l'avatar et le nom suivent le profil (photo, nom affiché ou @pseudo, couleur).
  * Barre latérale réduite : seul l'avatar reste, le menu s'ouvre à sa droite.
  *
  * Le menu est dessiné hors de la barre latérale (portail vers <body>, position fixe) : il n'est
@@ -18,10 +20,12 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import Avatar from "@/components/profile/Avatar";
 import {
   IconCheck,
   IconChevronRight,
   IconChevronUpDown,
+  IconEye,
   IconGlobe,
   IconHelp,
   IconSettings,
@@ -33,7 +37,9 @@ import {
 import { t, UI_LANGUAGES, type UiLanguage } from "@/i18n";
 import { useAuth } from "@/state/auth";
 import { isTopPlan } from "@/lib/offer";
+import { profileInitial, profileLabel } from "@/lib/profile";
 import { usePreferences } from "@/state/preferences";
+import { useProfile } from "@/state/profile";
 import { useProject } from "@/state/project";
 import { usePresence } from "@/state/usePresence";
 
@@ -64,6 +70,7 @@ export default function AccountMenu({
   const { status, user, offer, available, requireAccount, signOut } = useAuth();
   const { busy, historySync } = useProject();
   const { language, theme, setPreference, languageLocked } = usePreferences();
+  const { profile, avatarUrl } = useProfile();
 
   const [open, setOpen] = useState(false);
   const [languagesOpen, setLanguagesOpen] = useState(false);
@@ -205,19 +212,14 @@ export default function AccountMenu({
   }
 
   const avatar = signedIn ? (
-    <span
-      aria-hidden="true"
-      className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent text-xs font-bold uppercase text-on-accent"
-    >
-      {user.email.slice(0, 1) || "?"}
-    </span>
+    <Avatar url={avatarUrl} initial={profileInitial(profile, user.email)} accent={profile?.accent} />
   ) : (
     <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line-strong text-muted">
       <IconUser className="h-3.5 w-3.5" />
     </span>
   );
 
-  const name = signedIn ? user.email : t.menu.guest;
+  const name = signedIn ? profileLabel(profile, user.email) : t.menu.guest;
   const detail = signedIn
     ? historySync === "error"
       ? t.menu.unsynced
@@ -318,6 +320,12 @@ export default function AccountMenu({
               {signedIn ? user.email : t.menu.guestHint}
             </p>
 
+            {signedIn && (
+              <MenuItem icon={<IconUser />} onSelect={() => go("/profil")} onHover={() => setLanguagesOpen(false)}>
+                {t.menu.profile}
+              </MenuItem>
+            )}
+
             <MenuItem icon={<IconSettings />} onSelect={() => go("/parametres")} onHover={() => setLanguagesOpen(false)}>
               {t.menu.settings}
             </MenuItem>
@@ -353,6 +361,10 @@ export default function AccountMenu({
 
             <MenuItem icon={<IconHelp />} onSelect={() => go("/aide")} onHover={() => setLanguagesOpen(false)}>
               {t.menu.help}
+            </MenuItem>
+
+            <MenuItem icon={<IconEye />} onSelect={() => go("/transparence")} onHover={() => setLanguagesOpen(false)}>
+              {t.menu.transparency}
             </MenuItem>
 
             <div role="separator" className="mx-2 my-1 h-px bg-line" />

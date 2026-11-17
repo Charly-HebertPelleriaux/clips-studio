@@ -13,6 +13,10 @@ import { createAdminClient, verifyAuth } from "npm:@supabase/server@1.9.2/core";
 
 /** Garde-fou contre les abus, toutes offres : analyses par compte sur 24 h glissantes. */
 export const DAILY_ANALYSES = 30;
+/** Garde-fou contre les abus, toutes offres : recherches IA par compte sur 24 h glissantes. */
+export const DAILY_SEARCHES = 100;
+/** Garde-fou contre les abus : analyses visuelles par compte sur 24 h glissantes (comme les analyses). */
+export const DAILY_VISION = 30;
 
 /** Offre effective du compte et consommation du mois (compte développeur : droits Ultra). */
 export interface Offer {
@@ -31,6 +35,12 @@ export interface Offer {
   deepAnalysis: boolean;
   /** Amélioration IA de la qualité (modèle servi par Storage) : offres Pro et Ultra. */
   aiEnhance: boolean;
+  /** Recherches IA par mois (recherche intelligente dans une vidéo déjà analysée). */
+  aiSearchesPerMonth: number;
+  aiSearchesUsed: number;
+  /** Analyses visuelles des moments forts par mois (0 : non comprises dans l'offre). */
+  visualAnalysesPerMonth: number;
+  visualAnalysesUsed: number;
   developer: boolean;
 }
 
@@ -50,6 +60,12 @@ export async function offerOf(userId: string): Promise<Offer> {
     hqTranscription: row.hq_transcription === true,
     deepAnalysis: row.deep_analysis === true,
     aiEnhance: row.ai_enhance === true,
+    // Base sans la migration du 17/11 : aucune recherche (la réservation échouerait de toute façon).
+    aiSearchesPerMonth: Number(row.ai_searches_per_month ?? 0),
+    aiSearchesUsed: Number(row.ai_searches_used ?? 0),
+    // Base sans la migration de l'analyse visuelle : aucune (la réservation échouerait de toute façon).
+    visualAnalysesPerMonth: Number(row.visual_analyses_per_month ?? 0),
+    visualAnalysesUsed: Number(row.visual_analyses_used ?? 0),
     developer: row.developer === true,
   };
 }
@@ -70,14 +86,17 @@ export async function connectedUser(req: Request): Promise<string | null> {
   }
 }
 
-/** Quota de l'offre atteint : code renvoyé à l'application (« credits », « analyses », « daily-limit »). */
+/**
+ * Quota de l'offre atteint : code renvoyé à l'application (« credits », « analyses », « searches »,
+ * « daily-limit »).
+ */
 export class LimitReached extends Error {
-  constructor(readonly code: "credits" | "analyses" | "daily-limit") {
+  constructor(readonly code: "credits" | "analyses" | "searches" | "visual" | "daily-limit") {
     super(code);
   }
 }
 
-const LIMIT_CODES = ["credits", "analyses", "daily-limit"] as const;
+const LIMIT_CODES = ["credits", "analyses", "searches", "visual", "daily-limit"] as const;
 
 async function reserve(fn: string, args: Record<string, unknown>): Promise<number> {
   const { data, error } = await createAdminClient().rpc(fn, args);
@@ -95,6 +114,22 @@ export const reserveTranscription = (userId: string, seconds: number) =>
 
 /** Réserve une analyse (refus « analyses » au plafond du mois, « daily-limit » sur 24 h). */
 export const reserveAnalysis = (userId: string) => reserve("reserver_analyse", { uid: userId, par_jour: DAILY_ANALYSES });
+
+/** Réserve une recherche IA (refus « searches » au plafond du mois, « daily-limit » sur 24 h). */
+export const reserveSearch = (userId: string) => reserve("reserver_recherche", { uid: userId, par_jour: DAILY_SEARCHES });
+
+/** Réserve une analyse visuelle (refus « visual » au plafond du mois, « daily-limit » sur 24 h). */
+export const reserveVision = (userId: string) => reserve("reserver_vision", { uid: userId, par_jour: DAILY_VISION });
+
+/**
+ * Note le détail d'une consommation sur sa ligne : analyse visuelle (jetons image et texte, coût
+ * réel, budget : supabase/couts-vision.sql) ou analyse (nombre de moments, durée de la vidéo :
+ * statistiques du profil, mes_statistiques). Jamais d'image, de texte ni de nom de fichier.
+ */
+export async function noteUsageDetails(eventId: number, userId: string, details: Record<string, unknown>): Promise<void> {
+  const { error } = await createAdminClient().from("usage_events").update({ details }).eq("id", eventId).eq("user_id", userId);
+  if (error) console.error("usage_events.details", error.message);
+}
 
 /** Ajuste une réservation à la consommation réelle, ou l'annule (null) si l'IA n'a rien fait. */
 export async function settleUsage(eventId: number, userId: string, amount: number | null): Promise<void> {

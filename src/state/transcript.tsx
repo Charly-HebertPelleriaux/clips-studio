@@ -8,7 +8,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { aiConfigured } from "@/lib/ai/config";
 import { analysisFocus, focusPriority } from "@/lib/ai/focus";
-import { findMoments, momentCount, reactionPlan, type Moment, type VideoInsight } from "@/lib/ai/moments";
+import { candidatePayload, findMoments, momentCount, reactionPlan, type Moment, type VideoInsight } from "@/lib/ai/moments";
+import { rankWithVisual, validVisual, type VisualTrack } from "@/lib/ai/visual";
+import { runVisualAnalysis, soundCandidates, VisualError, type VisualStatus } from "@/lib/ai/visual-analysis";
+import { readPreferences } from "@/lib/preferences";
 import { validReactions } from "@/lib/ai/reactions";
 import { fitLength, soundMoments } from "@/lib/ai/sound-moments";
 import { measureAudio, measureLoudness, transcribeFile, type TranscriptionProgress } from "@/lib/ai/transcribe";
@@ -18,7 +21,7 @@ import { buildCues, dropHallucinatedWords, hasSpeech, type Transcript } from "@/
 import { CLIP_SECONDS, type SubtitleCue } from "@/lib/edit-plan";
 import { loadTranscript, loadValue, pruneCache, saveTranscript, saveValue, transcriptKey } from "@/lib/storage/transcripts";
 import { fitMoments } from "@/lib/journey";
-import { analysisBlocker, OfferLimitError, transcriptionBlocker } from "@/lib/offer";
+import { analysisBlocker, OfferLimitError, remainingVisual, transcriptionBlocker, visualAllowed, visualTier, type Offer } from "@/lib/offer";
 import { useAuth } from "./auth";
 import { useProject } from "./project";
 import { t } from "@/i18n";
@@ -33,7 +36,7 @@ export type TranscriptState =
 
 export type AnalysisState =
   | { status: "idle" }
-  | { status: "running"; step: "transcription" | "analysis" }
+  | { status: "running"; step: "transcription" | "visual" | "analysis" }
   | {
       status: "done";
       moments: Moment[];
@@ -45,6 +48,8 @@ export type AnalysisState =
       focus?: string;
       /** Consigne réellement prise en compte par l'IA (null : pas utilisée). */
       focusApplied?: string | null;
+      /** Analyse visuelle (Pro, Ultra, avec l'accord de l'utilisateur) ; absente : pas demandée. */
+      visual?: VisualStatus;
     }
   | { status: "error"; message: string; offer: boolean };
 
@@ -62,6 +67,17 @@ interface SavedMoments {
   focus?: string;
   /** Consigne réellement prise en compte par l'IA. */
   focusApplied?: string | null;
+  /** Analyse visuelle : utilisée, impossible, ou quota du mois atteint (absent : pas demandée). */
+  visual?: VisualStatus;
+}
+
+/**
+ * Analyse visuelle à faire pour cette analyse ? Offre Pro ou Ultra ET accord de l'utilisateur
+ * (sans accord explicite, aucune image n'est envoyée). « quota » : plus d'analyse visuelle ce mois-ci.
+ */
+function visualWanted(offer: Offer | null): "yes" | "no" | "quota" {
+  if (!offer || !visualAllowed(offer) || readPreferences().visualAnalysis !== "on") return "no";
+  return remainingVisual(offer) > 0 ? "yes" : "quota";
 }
 
 /**
@@ -312,9 +328,53 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         let focusApplied: string | null = null;
         // Consigne lue au moment de l'analyse (elle accompagne le fichier importé).
         const focus = analysisFocus(source.file);
+
+        // Analyse visuelle (Pro, Ultra, avec l'accord de l'utilisateur) : quelques images des
+        // meilleurs passages candidats, une seule fois par analyse. Les passages déjà vus pour
+        // cette vidéo sont réutilisés sans nouvel envoi. En cas d'échec : analyse comme avant.
+        const wanted = visualWanted(offer);
+        // (« as » : ces deux valeurs sont modifiées par seeCandidates, que TypeScript ne suit pas.)
+        let visual = undefined as VisualTrack | undefined;
+        let visualStatus = (wanted === "quota" ? "quota" : undefined) as VisualStatus | undefined;
+        const visualKey = `${key}|visual`;
+        const seeCandidates = async (candidates: { id: string; start: number; end: number; signals?: string }[]) => {
+          if (wanted !== "yes" || !offer || visualStatus || candidates.length === 0) return;
+          setAnalysis({ status: "running", step: "visual" });
+          try {
+            const stored = await loadValue<VisualTrack>(visualKey);
+            const run = await runVisualAnalysis({
+              file: source.file,
+              candidates,
+              words: transcript.words,
+              duration,
+              language: transcript.language,
+              tier: visualTier(offer),
+              sounds: transcript.sounds,
+              reactions: transcript.reactions,
+              cached: validVisual(stored) ? stored : null,
+              signal: ctrl.signal,
+            });
+            if (run.track) {
+              visual = run.track;
+              if (run.fresh) await saveValue(visualKey, run.track);
+            }
+            visualStatus = "used";
+            if (run.fresh) void refreshOffer(); // compteur d'analyses visuelles à jour
+          } catch (e) {
+            if (ctrl.signal.aborted) return;
+            console.warn("Analyse visuelle impossible pour cette vidéo :", e);
+            visualStatus = e instanceof VisualError && (e.code === "quota" || e.code === "plan") ? "quota" : "failed";
+          }
+          setAnalysis({ status: "running", step: "analysis" });
+        };
         // Sans parole exploitable (jeu sans commentaire, musique…), l'IA du texte n'a rien à lire :
         // pas d'appel (ni de crédit consommé), on passe directement à la sélection au son.
         if (hasSpeech(transcript.words)) {
+          // Mêmes candidats que ceux que l'analyse éditoriale recevra (calcul identique, local).
+          await seeCandidates(
+            candidatePayload(transcript.words, fitted, momentCount(duration, fitted), transcript.loudness, transcript.sounds, transcript.reactions),
+          );
+          if (ctrl.signal.aborted) return;
           ({ moments, video, focus: focusApplied } = await findMoments(transcript.words, {
             duration,
             language: transcript.language,
@@ -324,6 +384,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
             reactions: transcript.reactions,
             signal: ctrl.signal,
             focus,
+            ...(visual ? { visual } : {}),
           }));
           if (ctrl.signal.aborted) return;
         }
@@ -339,6 +400,15 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
           }
           moments = localMoments(measured, duration);
           basis = "sound";
+          // Vidéo sans parole (jeu sans commentaire, sport, live muet) : l'analyse visuelle examine
+          // deux fois plus de passages choisis au son, puis garde les meilleurs (le son reste la base).
+          if (wanted === "yes" && !visualStatus) {
+            const count = momentCount(duration);
+            const wider = soundMoments(measured.loudness, duration, fitLength(CLIP_SECONDS, duration), count * 2, measured.sounds);
+            await seeCandidates(soundCandidates(wider));
+            if (ctrl.signal.aborted) return;
+            if (visual && wider.length) moments = rankWithVisual(wider, visual, count);
+          }
         }
         // Durée imposée : chaque passage est ramené entre 15 et 45 s (fin de phrase si possible).
         moments = fitMoments(moments, duration, transcript.words, CLIP_SECONDS, focusPriority);
@@ -349,6 +419,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
           basis,
           // Sans consigne, rien de plus n'est enregistré (comme avant).
           ...(focus ? { focus, focusApplied } : {}),
+          ...(visualStatus ? { visual: visualStatus } : {}),
         };
         await saveValue(`${key}|moments`, saved);
         setAnalysis({ status: "done", ...saved });

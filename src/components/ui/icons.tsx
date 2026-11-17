@@ -340,6 +340,26 @@ export function IconBell({ className = "h-4 w-4" }: IconProps) {
   );
 }
 
+/** Transparence : un œil ouvert (voir comment fonctionne le service). */
+export function IconEye({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M2.8 12.3a.8.8 0 0 1 0-.6C4.6 7.6 8 5.5 12 5.5s7.4 2.1 9.2 6.2a.8.8 0 0 1 0 .6c-1.8 4.1-5.2 6.2-9.2 6.2s-7.4-2.1-9.2-6.2z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </svg>
+  );
+}
+
+/** Photo (changer l'image du profil). */
+export function IconCamera({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M4 8.5a2 2 0 0 1 2-2h1.8l1.5-2h5.4l1.5 2H18a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+      <circle cx="12" cy="12.7" r="3.2" />
+    </svg>
+  );
+}
+
 /** Performances des clips publiés (barres montantes). */
 export function IconChart({ className = "h-4 w-4" }: IconProps) {
   return (

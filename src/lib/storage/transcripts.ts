@@ -26,7 +26,9 @@ export const CACHE_RULES = {
   montageMaxAge: 30 * DAY,
   /** Transcription et moments : refaire coûte des crédits, gardés 120 jours après leur dernière utilisation. */
   valueMaxAge: 120 * DAY,
-  /** Au-delà, les plus anciennes entrées partent (montages d'abord). */
+  /** Résultat d'une recherche IA (demande identique resservie sans appel) : gardé 60 jours. */
+  searchMaxAge: 60 * DAY,
+  /** Au-delà, les plus anciennes entrées partent (montages d'abord, puis recherches IA). */
   maxEntries: 600,
   /** Une valeur relue n'est re-datée que si sa date a plus de ceci (évite une écriture à chaque lecture). */
   refreshAfter: 7 * DAY,
@@ -124,10 +126,14 @@ function montageVersion(key: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** Résultat d'une recherche IA (`ai-search|v1|…`, voir lib/ai/smart-search.ts). */
+const isSearch = (key: string) => key.startsWith("ai-search|");
+
 /**
  * Ce qu'il faut retirer du cache (logique pure, testée dans tests/storage.test.ts) :
  * montages d'une autre version du moteur, valeurs trop anciennes, puis les plus anciennes
- * au-delà de `maxEntries` (montages d'abord, car ils se recalculent gratuitement).
+ * au-delà de `maxEntries` (montages d'abord, car ils se recalculent gratuitement ; puis les
+ * recherches IA, petites et moins coûteuses à refaire qu'une transcription).
  * `stamp` : valeurs sans date (gardées avant ce nettoyage) : datées d'aujourd'hui, elles
  * expireront normalement.
  */
@@ -135,32 +141,36 @@ export function cachePlan(
   entries: readonly CacheEntry[],
   now: number,
   engine = MONTAGE_ENGINE,
-  rules: { montageMaxAge: number; valueMaxAge: number; maxEntries: number } = CACHE_RULES,
+  rules: { montageMaxAge: number; valueMaxAge: number; searchMaxAge?: number; maxEntries: number } = CACHE_RULES,
 ): { remove: string[]; stamp: string[] } {
   const remove: string[] = [];
   const stampKeys: string[] = [];
-  const kept: { key: string; at: number; montage: boolean }[] = [];
+  /** rank : ordre de départ au-delà du maximum (2 : montage, 1 : recherche IA, 0 : le reste). */
+  const kept: { key: string; at: number; rank: number }[] = [];
   for (const e of entries) {
     const version = montageVersion(e.key);
     const montage = version !== null;
+    const search = !montage && isSearch(e.key);
+    const rank = montage ? 2 : search ? 1 : 0;
     if (montage && version !== engine) {
       remove.push(e.key);
       continue;
     }
     if (e.savedAt === null) {
       stampKeys.push(e.key);
-      kept.push({ key: e.key, at: now, montage });
+      kept.push({ key: e.key, at: now, rank });
       continue;
     }
-    if (now - e.savedAt > (montage ? rules.montageMaxAge : rules.valueMaxAge)) {
+    const maxAge = montage ? rules.montageMaxAge : search ? (rules.searchMaxAge ?? rules.valueMaxAge) : rules.valueMaxAge;
+    if (now - e.savedAt > maxAge) {
       remove.push(e.key);
       continue;
     }
-    kept.push({ key: e.key, at: e.savedAt, montage });
+    kept.push({ key: e.key, at: e.savedAt, rank });
   }
   if (kept.length > rules.maxEntries) {
-    // Montages en premier, puis du plus ancien au plus récent.
-    const order = [...kept].sort((a, b) => Number(b.montage) - Number(a.montage) || a.at - b.at);
+    // Montages en premier, puis recherches IA, puis du plus ancien au plus récent.
+    const order = [...kept].sort((a, b) => b.rank - a.rank || a.at - b.at);
     const extra = new Set(order.slice(0, kept.length - rules.maxEntries).map((k) => k.key));
     for (const k of extra) remove.push(k);
     return { remove, stamp: stampKeys.filter((k) => !extra.has(k)) };

@@ -20,7 +20,7 @@ import Switch from "@/components/ui/Switch";
 import { onRadioGroupKeyDown, radioTabIndex } from "@/components/ui/radio-group";
 import { browserLanguage, t, UI_LANGUAGES, uiLocale } from "@/i18n";
 import { notificationsSupported } from "@/lib/notify";
-import { formatMinutes, isTopPlan, karaokeAllowed, PLAN_ORDER, planRank, usedMinutes } from "@/lib/offer";
+import { formatMinutes, isTopPlan, karaokeAllowed, PLAN_ORDER, planRank, usedMinutes, visualAllowed } from "@/lib/offer";
 import type { LanguagePreference, ThemePreference } from "@/lib/preferences";
 import { clearValues } from "@/lib/storage/transcripts";
 import { useAuth } from "@/state/auth";
@@ -282,6 +282,7 @@ function EditingPanel() {
   const { preferences, setPreference } = usePreferences();
   const { offer } = useAuth();
   const karaokeOk = karaokeAllowed(offer);
+  const visualOk = visualAllowed(offer);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
 
   useEffect(() => {
@@ -346,6 +347,26 @@ function EditingPanel() {
             onChange={(v) => setPreference("subtitleStyle", v)}
           />
         </div>
+      </Row>
+      <Row
+        label={t.settings.editing.visual}
+        hint={
+          <>
+            {t.settings.editing.visualHint}{" "}
+            <Link href="/aide#analyse-visuelle" className="text-fg underline underline-offset-2 hover:text-accent">
+              {t.composer.visualConsentMore}
+            </Link>
+            {!visualOk && <span className="mt-1 block text-subtle">{t.settings.editing.visualLocked}</span>}
+          </>
+        }
+      >
+        {/* Accord explicite : « on » seulement quand l'utilisateur l'active (jamais par défaut). */}
+        <Switch
+          label={t.settings.editing.visual}
+          checked={visualOk && preferences.visualAnalysis === "on"}
+          disabled={!visualOk}
+          onChange={(on) => setPreference("visualAnalysis", on ? "on" : "off")}
+        />
       </Row>
       <Row
         label={t.settings.editing.notify}
@@ -491,8 +512,16 @@ function AccountPanel() {
             <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-raised">
               <span className={`block h-full rounded-full ${tone}`} style={{ width: `${Math.max(2, ratio * 100)}%` }} />
             </span>
-            <p className="mt-2 text-[13px] text-muted">
-              {t.settings.account.videos(Math.min(offer.analysesUsed, offer.analysesPerMonth), offer.analysesPerMonth)}
+            <p className="mt-2 flex flex-wrap justify-between gap-x-4 gap-y-1 text-[13px] text-muted">
+              <span>{t.settings.account.videos(Math.min(offer.analysesUsed, offer.analysesPerMonth), offer.analysesPerMonth)}</span>
+              {offer.aiSearchesPerMonth > 0 && (
+                <span>{t.settings.account.searches(Math.min(offer.aiSearchesUsed, offer.aiSearchesPerMonth), offer.aiSearchesPerMonth)}</span>
+              )}
+              {offer.visualAnalysesPerMonth > 0 && (
+                <span>
+                  {t.settings.account.visual(Math.min(offer.visualAnalysesUsed, offer.visualAnalysesPerMonth), offer.visualAnalysesPerMonth)}
+                </span>
+              )}
             </p>
           </div>
         ) : (
@@ -512,6 +541,13 @@ function AccountPanel() {
       </Row>
 
       {dataRow}
+
+      {/* Profil, statistiques et suppression du compte : sur la page Profil (pas en double ici). */}
+      <Row label={t.settings.account.profile} hint={t.settings.account.profileHint}>
+        <Link href="/profil#compte" className={button("secondary", "sm")}>
+          {t.settings.account.openProfile}
+        </Link>
+      </Row>
     </div>
   );
 }

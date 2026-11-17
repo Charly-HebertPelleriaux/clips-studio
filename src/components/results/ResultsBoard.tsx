@@ -385,6 +385,8 @@ export default function ResultsBoard() {
     const step =
       analysis.step === "analysis"
         ? t.results.selecting
+        : analysis.step === "visual"
+          ? t.results.visualStep
         : p?.step === "transcription"
           ? t.results.transcribing(Math.round(p.progress * 100))
           : p
@@ -532,6 +534,15 @@ export default function ResultsBoard() {
       </div>
 
       {status && <div className="shrink-0">{status}</div>}
+      {analysis.status === "done" && (analysis.visual === "failed" || analysis.visual === "quota") && moments.length > 0 && (
+        // Analyse visuelle demandée mais impossible : on le dit, les clips restent ceux du moteur habituel.
+        <div className="shrink-0">
+          <StatusLine
+            icon={<IconAlert className="h-4 w-4 text-muted" />}
+            text={analysis.visual === "quota" ? t.results.visualQuota : t.results.visualFailed}
+          />
+        </div>
+      )}
       {showCards && !signedIn && (
         <div className="shrink-0">
           <SignInPrompt text={t.results.accountRequired} reason={t.results.signInEditExport} />

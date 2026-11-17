@@ -61,3 +61,27 @@ test("cache : rien à faire quand tout est récent et sous le maximum", () => {
   const plan = cachePlan([{ key: "a|1|2", savedAt: NOW }, { key: "montage|v15|a|1|0.00|1.00", savedAt: NOW }], NOW, 15);
   assert.deepEqual(plan, { remove: [], stamp: [] });
 });
+
+test("cache : recherches IA gardées 60 jours, et parties avant les transcriptions au-delà du maximum", () => {
+  const aged = cachePlan(
+    [
+      { key: "ai-search|v1|fr|a.mp4|1|600|1:2|prix", savedAt: NOW - 61 * DAY },
+      { key: "ai-search|v1|fr|a.mp4|1|600|1:2|rires", savedAt: NOW - 59 * DAY },
+    ],
+    NOW,
+    15,
+  );
+  assert.deepEqual(aged.remove, ["ai-search|v1|fr|a.mp4|1|600|1:2|prix"]);
+  const full = cachePlan(
+    [
+      { key: "t1", savedAt: NOW - 10 * DAY },
+      { key: "ai-search|v1|fr|x|1:2|a", savedAt: NOW - 1 * DAY },
+      { key: "montage|v15|x|1|0.00|1.00", savedAt: NOW - 1 * DAY },
+      { key: "t2", savedAt: NOW - 9 * DAY },
+    ],
+    NOW,
+    15,
+    { ...CACHE_RULES, maxEntries: 2 },
+  );
+  assert.deepEqual(full.remove.sort(), ["ai-search|v1|fr|x|1:2|a", "montage|v15|x|1|0.00|1.00"].sort());
+});

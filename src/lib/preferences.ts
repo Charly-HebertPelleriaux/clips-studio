@@ -11,6 +11,12 @@ import { KARAOKE_DEFAULT_COLOR, validHexColor, type SubtitleStyle, type TightenM
 export type LanguagePreference = "auto" | UiLanguage;
 export type ThemePreference = "dark" | "light" | "system";
 export type MotionPreference = "system" | "reduce";
+/**
+ * Analyse visuelle des moments forts (Pro, Ultra) : quelques images réduites des passages retenus
+ * sont envoyées à Google Gemini. « ask » : pas encore de choix (la question est posée une fois,
+ * sur l'accueil) ; tant que l'utilisateur n'a pas dit oui, aucune image n'est envoyée.
+ */
+export type VisualPreference = "ask" | "on" | "off";
 
 export interface Preferences {
   language: LanguagePreference;
@@ -31,6 +37,8 @@ export interface Preferences {
   karaokeColor: string;
   /** Notification du navigateur quand un export se termine, onglet en arrière-plan. */
   notifyExport: boolean;
+  /** Analyse visuelle des moments forts : accord de l'utilisateur (voir VisualPreference). */
+  visualAnalysis: VisualPreference;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -43,6 +51,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   subtitleStyle: "karaoke",
   karaokeColor: KARAOKE_DEFAULT_COLOR,
   notifyExport: false,
+  visualAnalysis: "ask",
 };
 
 export const PREFERENCES_KEY = `${PRODUCT.fileSlug}:preferences`;
@@ -68,6 +77,7 @@ export function readPreferences(): Preferences {
             : DEFAULT_PREFERENCES.subtitleStyle,
       karaokeColor: validHexColor(s.karaokeColor) ?? DEFAULT_PREFERENCES.karaokeColor,
       notifyExport: typeof s.notifyExport === "boolean" ? s.notifyExport : DEFAULT_PREFERENCES.notifyExport,
+      visualAnalysis: s.visualAnalysis === "on" || s.visualAnalysis === "off" ? s.visualAnalysis : "ask",
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };

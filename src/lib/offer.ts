@@ -1,7 +1,8 @@
 import { t } from "../i18n";
 /**
  * Offres (Gratuit, Pro, Ultra) et consommation du mois.
- * 1 minute d'IA = 1 minute de vidéo transcrite ; minutes et vidéos analysées remises à zéro le 1er.
+ * 1 minute d'IA = 1 minute de vidéo transcrite ; 1 recherche IA = 1 demande envoyée à l'IA
+ * (recherche intelligente) ; minutes, vidéos analysées et recherches remises à zéro le 1er.
  *
  * Les chiffres viennent de la table « plans » de Supabase (fonction mon_offre). Le SERVEUR les
  * applique (réservation des minutes et des analyses, choix des modèles, modèle d'amélioration IA
@@ -31,6 +32,10 @@ export interface PlanInfo {
   hqTranscription: boolean;
   /** Analyse approfondie (modèle Gemini plus puissant, avec réflexion). */
   deepAnalysis: boolean;
+  /** Recherches IA par mois (recherche intelligente dans une vidéo déjà analysée). */
+  aiSearchesPerMonth: number;
+  /** Analyses visuelles des moments forts par mois (0 : non comprise dans l'offre). */
+  visualAnalysesPerMonth: number;
 }
 
 /**
@@ -41,14 +46,17 @@ export const KNOWN_PLANS: readonly PlanInfo[] = [
   {
     id: "free", name: "Gratuit", priceMonthCents: 0, priceYearCents: 0, monthlyMinutes: 210, maxVideoMinutes: 20,
     momentsPerAnalysis: 3, analysesPerMonth: 15, karaoke: true, aiEnhance: false, hqTranscription: false, deepAnalysis: false,
+    aiSearchesPerMonth: 20, visualAnalysesPerMonth: 0,
   },
   {
     id: "pro", name: "Pro", priceMonthCents: 1200, priceYearCents: 12000, monthlyMinutes: 600, maxVideoMinutes: 180,
     momentsPerAnalysis: 10, analysesPerMonth: 60, karaoke: true, aiEnhance: true, hqTranscription: false, deepAnalysis: false,
+    aiSearchesPerMonth: 150, visualAnalysesPerMonth: 60,
   },
   {
     id: "ultra", name: "Ultra", priceMonthCents: 2900, priceYearCents: 29000, monthlyMinutes: 2400, maxVideoMinutes: 210,
     momentsPerAnalysis: 10, analysesPerMonth: 120, karaoke: true, aiEnhance: true, hqTranscription: true, deepAnalysis: true,
+    aiSearchesPerMonth: 300, visualAnalysesPerMonth: 120,
   },
 ];
 
@@ -73,6 +81,8 @@ export function planFromRow(row: Record<string, unknown>): PlanInfo {
     aiEnhance: bool(row.ai_enhance, k?.aiEnhance ?? false),
     hqTranscription: bool(row.hq_transcription, k?.hqTranscription ?? false),
     deepAnalysis: bool(row.deep_analysis, k?.deepAnalysis ?? false),
+    aiSearchesPerMonth: num(row.ai_searches_per_month, k?.aiSearchesPerMonth ?? 0),
+    visualAnalysesPerMonth: num(row.visual_analyses_per_month, k?.visualAnalysesPerMonth ?? 0),
   };
 }
 
@@ -94,6 +104,12 @@ export interface Offer {
   aiEnhance: boolean;
   hqTranscription: boolean;
   deepAnalysis: boolean;
+  /** Recherches IA du mois : plafond de l'offre et recherches déjà faites. */
+  aiSearchesPerMonth: number;
+  aiSearchesUsed: number;
+  /** Analyses visuelles du mois : plafond de l'offre (0 : non comprise) et analyses déjà faites. */
+  visualAnalysesPerMonth: number;
+  visualAnalysesUsed: number;
   /** Compte développeur : droits de l'offre Ultra pour les tests (voir supabase/acces-developpeur.sql). */
   developer: boolean;
 }
@@ -117,6 +133,11 @@ export function offerFromRow(row: Record<string, unknown>): Offer {
     aiEnhance: bool(row.ai_enhance, k?.aiEnhance ?? false),
     hqTranscription: bool(row.hq_transcription, k?.hqTranscription ?? false),
     deepAnalysis: bool(row.deep_analysis, k?.deepAnalysis ?? false),
+    aiSearchesPerMonth: num(row.ai_searches_per_month, k?.aiSearchesPerMonth ?? 0),
+    aiSearchesUsed: num(row.ai_searches_used, 0),
+    // Base sans la migration de l'analyse visuelle : rien (le serveur refuserait de toute façon).
+    visualAnalysesPerMonth: num(row.visual_analyses_per_month, 0),
+    visualAnalysesUsed: num(row.visual_analyses_used, 0),
     developer: Boolean(row.developer),
   };
 }
@@ -155,7 +176,7 @@ export const karaokeLockedMessage = () => t.limits.karaokeLocked;
 export class OfferLimitError extends Error {}
 
 /** Codes renvoyés par les fonctions serveur quand l'offre bloque la demande. */
-export const OFFER_LIMIT_CODES = new Set(["credits", "video-too-long", "analyses"]);
+export const OFFER_LIMIT_CODES = new Set(["credits", "video-too-long", "analyses", "searches"]);
 
 /** Tolérance du serveur sur les minutes (chevauchement de 2 s entre tranches de son, arrondis). */
 export const CREDIT_TOLERANCE_SECONDS = 60;
@@ -164,6 +185,17 @@ export const CREDIT_TOLERANCE_SECONDS = 60;
 export const usedMinutes = (o: Offer) => Math.ceil(o.usedSeconds / 60);
 export const remainingSeconds = (o: Offer) => Math.max(0, o.monthlyMinutes * 60 - o.usedSeconds);
 export const remainingAnalyses = (o: Offer) => Math.max(0, o.analysesPerMonth - o.analysesUsed);
+export const remainingSearches = (o: Offer) => Math.max(0, o.aiSearchesPerMonth - o.aiSearchesUsed);
+export const remainingVisual = (o: Offer) => Math.max(0, o.visualAnalysesPerMonth - o.visualAnalysesUsed);
+
+/**
+ * Analyse visuelle des moments forts comprise dans l'offre ? (Pro, Ultra, compte développeur.)
+ * Le serveur le vérifie de nouveau, sous verrou, avant chaque appel.
+ */
+export const visualAllowed = (o: Offer | null | undefined): boolean => Boolean(o && o.visualAnalysesPerMonth > 0);
+
+/** Réglages de l'analyse visuelle selon l'offre (Ultra : plus de passages examinés). */
+export const visualTier = (o: Offer): "pro" | "ultra" => (o.plan === "ultra" || o.developer ? "ultra" : "pro");
 
 /** « 3 h 30 », « 10 h », « 45 min ». */
 export function formatMinutes(minutes: number): string {
@@ -199,5 +231,14 @@ export function transcriptionBlocker(o: Offer, videoSeconds: number): string | n
  */
 export function analysisBlocker(o: Offer): string | null {
   if (o.analysesPerMonth > 0 && remainingAnalyses(o) <= 0) return t.limits.noAnalyses(o.analysesPerMonth, planLabel(o));
+  return null;
+}
+
+/**
+ * Peut-on lancer une recherche IA ? Renvoie null si oui, sinon le message à afficher (recherches
+ * du mois épuisées). Le serveur refait la vérification, sous verrou, avant d'appeler l'IA.
+ */
+export function searchBlocker(o: Offer): string | null {
+  if (remainingSearches(o) <= 0) return t.limits.noSearches(o.aiSearchesPerMonth, planLabel(o));
   return null;
 }

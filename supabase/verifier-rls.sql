@@ -67,6 +67,11 @@ begin
     insert into resultat values (17, 'Modifier les performances d''un autre compte', '0',
       case when sqlerrm like 'annuler:%' then substr(sqlerrm, 9) else '0' end);
   end;
+  -- Profil (17 nov., soir) : la photo et les statistiques d'un autre compte restent invisibles.
+  select count(*) into n from storage.objects where bucket_id = 'avatars';
+  insert into resultat values (22, 'Photos de profil visibles par un autre compte', '0', n::text);
+  insert into resultat values (23, 'Statistiques d''un autre compte (analyses vues)', '0',
+    coalesce(public.mes_statistiques() ->> 'analyses', '0'));
   execute 'reset role';
 
   -- 2) Le propriétaire voit ses projets, mais ne peut ni changer son plan ni écrire sa consommation.
@@ -121,6 +126,53 @@ begin
     insert into resultat values (13, 'Appeler soi-même la réservation de minutes', 'refusé',
       case when sqlerrm = 'annuler:1' then 'ACCEPTÉ' else 'refusé' end);
   end;
+  -- Recherche IA (17 nov.) : réserver soi-même une recherche depuis le site.
+  begin
+    perform public.reserver_recherche(proprietaire, 1000);
+    raise exception 'annuler:1';
+  exception when others then
+    insert into resultat values (19, 'Appeler soi-même la réservation de recherches IA', 'refusé',
+      case when sqlerrm = 'annuler:1' then 'ACCEPTÉ' else 'refusé' end);
+  end;
+  -- Analyse visuelle (17 nov.) : réserver soi-même une analyse visuelle, ou écrire le détail du coût.
+  begin
+    perform public.reserver_vision(proprietaire, 1000);
+    raise exception 'annuler:1';
+  exception when others then
+    insert into resultat values (20, 'Appeler soi-même la réservation d''analyses visuelles', 'refusé',
+      case when sqlerrm = 'annuler:1' then 'ACCEPTÉ' else 'refusé' end);
+  end;
+  begin
+    update public.usage_events set details = '{"costUsd": 0}'::jsonb where user_id = proprietaire;
+    get diagnostics n = row_count;
+    raise exception 'annuler:%', n;
+  exception when others then
+    insert into resultat values (21, 'Modifier le détail de sa consommation depuis le site', 'refusé',
+      case when sqlerrm like 'annuler:%' and sqlerrm <> 'annuler:0' then 'ACCEPTÉ' else 'refusé' end);
+  end;
+  -- Profil (17 nov., soir) : la table reste en lecture seule (tout passe par modifier_profil, qui vérifie).
+  begin
+    update public.profiles set bio = 'pirate', username = 'pirate' where id = proprietaire;
+    get diagnostics n = row_count;
+    raise exception 'annuler:%', n;
+  exception when others then
+    insert into resultat values (24, 'Modifier son profil sans passer par les contrôles', 'refusé',
+      case when sqlerrm like 'annuler:%' and sqlerrm <> 'annuler:0' then 'ACCEPTÉ' else 'refusé' end);
+  end;
+  begin
+    perform public.modifier_profil('admin', null, null, null);
+    raise exception 'annuler:1';
+  exception when others then
+    insert into resultat values (25, 'Prendre un pseudo réservé', 'refusé',
+      case when sqlerrm = 'annuler:1' then 'ACCEPTÉ' else 'refusé' end);
+  end;
+  begin
+    perform public.supprimer_mon_compte('pas-mon-adresse@exemple.fr');
+    raise exception 'annuler:1';
+  exception when others then
+    insert into resultat values (26, 'Supprimer son compte sans confirmer son adresse', 'refusé',
+      case when sqlerrm = 'annuler:1' then 'ACCEPTÉ' else 'refusé' end);
+  end;
   begin
     perform public.offre_de(inconnu);
     raise exception 'annuler:1';
@@ -143,6 +195,12 @@ begin
     insert into resultat values (18, 'Lire les performances sans compte', 'refusé', 'ACCEPTÉ (' || n || ')');
   exception when others then
     insert into resultat values (18, 'Lire les performances sans compte', 'refusé', 'refusé');
+  end;
+  begin
+    perform public.mes_statistiques();
+    insert into resultat values (27, 'Lire des statistiques sans compte', 'refusé', 'ACCEPTÉ');
+  exception when others then
+    insert into resultat values (27, 'Lire des statistiques sans compte', 'refusé', 'refusé');
   end;
   execute 'reset role';
 end $$;

@@ -11,6 +11,15 @@ import { separateMoments } from "../journey";
 import type { Loudness } from "../video/loudness";
 import type { SoundFamily, SoundTrack } from "../audio/sound-events";
 import { planReactionSamples, type ReactionPlan, type ReactionTrack } from "./reactions";
+import {
+  describeVisualForAI,
+  includeKeyEvent,
+  momentVisual,
+  visualBonus,
+  visualSignal,
+  type MomentVisual,
+  type VisualTrack,
+} from "./visual";
 import { aiConfigured, functionHeaders, functionUrl, sessionExpiredMessage } from "./config";
 import {
   adjustConfidence,
@@ -75,6 +84,13 @@ export interface Moment {
    * correspond-il réellement ? Absent sans consigne.
    */
   focusMatch?: boolean;
+  /**
+   * Analyse visuelle (offres Pro et Ultra) : ce que Gemini a vu sur quelques images du passage.
+   * Absent sans analyse visuelle.
+   */
+  visual?: MomentVisual;
+  /** Points ajoutés (ou retirés, images inexploitables) pour ce qui est visible ; absent : aucun. */
+  visualBonus?: number;
 }
 
 export interface Editorial {
@@ -214,6 +230,8 @@ export interface EditorialContext {
   sounds?: SoundTrack;
   /** Réactions visibles sur les passages candidats (absent : rien ne change). */
   reactions?: ReactionTrack;
+  /** Analyse visuelle des passages candidats (absent : rien ne change). */
+  visual?: VisualTrack;
   /** Candidats envoyés à l'IA (pour savoir si un passage en provient). */
   candidates?: { id: string; start: number; end: number }[];
   /** Noms et références relevés dans la vidéo (une accroche peut les citer). */
@@ -229,7 +247,7 @@ export interface EditorialContext {
  * Une réponse de l'ancienne fonction (sans sous-notes) reste acceptée, sans analyse éditoriale.
  */
 export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Moment[] {
-  const { words, duration, length, loudness, sounds, reactions } = ctx;
+  const { words, duration, length, loudness, sounds, reactions, visual } = ctx;
   const ends = sentenceEnds(words);
   const out: Moment[] = [];
   for (const r of raw) {
@@ -242,10 +260,14 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
       words,
       duration,
     );
-    const bounds = tidyBounds(words, ends, snapped.start, snapped.end, length.max * 1.5);
+    const tidy = tidyBounds(words, ends, snapped.start, snapped.end, length.max * 1.5);
+    // Action clé visible juste après la fin (ou juste avant le début) : incluse si la durée le permet.
+    const seenAt = visualSignal(visual, tidy.start, tidy.end);
+    const bounds = includeKeyEvent(tidy.start, tidy.end, seenAt, length.max, duration);
     const start = Math.max(0, bounds.start);
     const end = Math.min(duration, bounds.end);
     const len = end - start;
+    const sight = visual ? visualSignal(visual, start, end) : null;
     if (len < length.min * 0.6 || len > length.max * 1.5) continue;
 
     const measures = measure(words, ends, start, end, loudness, sounds, reactions);
@@ -279,6 +301,7 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
       ...(hooks.length ? { hooks } : {}),
       ...(hooks.length && plan?.angle ? { hookAngle: plan.angle } : {}),
       ...(hooks.length && plan?.basis ? { hookBasis: plan.basis } : {}),
+      ...(sight ? { visual: momentVisual(sight.reading) } : {}),
     };
     const hookRejected = plan ? hooks.length === 0 : Boolean(quote) && !verified;
     const hookIssues = plan ? plan.issues : hookRejected ? ["ce n'était pas une citation exacte"] : [];
@@ -288,10 +311,12 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
       // Ancienne réponse : note de l'IA, moins les défauts mesurés.
       const penalties = measuredPenalties(measures).reduce((n, p) => n + p.points, 0);
       const before = Math.max(0, Math.round(Math.min(100, Math.max(0, Number(m.score) || 0)) - penalties)) + bonus;
+      const seenPoints = visualBonus(sight, before);
       out.push({
         ...base,
-        score: Math.min(100, before + reactionBonus(measures, before)),
+        score: Math.max(0, Math.min(100, before + reactionBonus(measures, before) + seenPoints)),
         reason: clean(m.reason, 240),
+        ...(seenPoints ? { visualBonus: seenPoints } : {}),
       });
       continue;
     }
@@ -325,9 +350,13 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
     const before = finalScore(sub, penalties) + bonus;
     // Réactions visibles (sourire, surprise…) : quelques points, seulement pour un passage déjà bon.
     const seen = reactionBonus(measures, before);
+    // Ce qui est visible (analyse visuelle) : quelques points, selon le lien avec le récit (sous-note
+    // narrative) ; une image spectaculaire ne sauve pas un passage sans intérêt narratif.
+    const seenPoints = visualBonus(sight, before, sub.narrative);
     out.push({
       ...base,
-      score: Math.min(100, before + seen),
+      score: Math.max(0, Math.min(100, before + seen + seenPoints)),
+      ...(seenPoints ? { visualBonus: seenPoints } : {}),
       reason: clean(m.justification ?? m.reason, 300),
       editorial: {
         formats,
@@ -379,7 +408,14 @@ export function candidateLimit(count: number): number {
   return Math.min(24, Math.max(8, count * 4));
 }
 
-/** Candidats envoyés à l'IA : instants et mesures lisibles (sons reconnus et réactions visibles compris). */
+/** Indices visuels d'un candidat acceptés par le serveur (au-delà : demande refusée). */
+const MAX_VISUAL = 400;
+
+/**
+ * Candidats envoyés à l'IA : instants et mesures lisibles (sons reconnus et réactions visibles
+ * compris) et, avec l'analyse visuelle, ce qui se voit dans le passage (champ `visual`).
+ * Sans analyse visuelle, la liste est exactement celle d'avant.
+ */
 export function candidatePayload(
   words: TranscriptWord[],
   length: MomentLength,
@@ -387,13 +423,15 @@ export function candidatePayload(
   loudness?: Loudness,
   sounds?: SoundTrack,
   reactions?: ReactionTrack,
-) {
-  return preselect(words, length, candidateLimit(count), loudness, sounds, reactions).map((c) => ({
-    id: c.id,
-    start: Math.round(c.start * 10) / 10,
-    end: Math.round(c.end * 10) / 10,
-    signals: joinSignals(describeMeasures(c.measures)),
-  }));
+  visual?: VisualTrack,
+): { id: string; start: number; end: number; signals: string; visual?: string }[] {
+  return preselect(words, length, candidateLimit(count), loudness, sounds, reactions).map((c) => {
+    const start = Math.round(c.start * 10) / 10;
+    const end = Math.round(c.end * 10) / 10;
+    const seen = visual ? visualSignal(visual, start, end) : null;
+    const text = seen ? describeVisualForAI(seen.reading, MAX_VISUAL) : "";
+    return { id: c.id, start, end, signals: joinSignals(describeMeasures(c.measures)), ...(text ? { visual: text } : {}) };
+  });
 }
 
 /**
@@ -432,19 +470,23 @@ export async function findMoments(
     signal?: AbortSignal;
     /** Consigne facultative (« Que souhaitez-vous retrouver ? ») ; vide : analyse habituelle. */
     focus?: string;
+    /** Analyse visuelle des passages candidats (Pro, Ultra) ; absente : analyse comme avant. */
+    visual?: VisualTrack;
   },
 ): Promise<{
   moments: Moment[];
   video: VideoInsight | null;
   /** Consigne réellement prise en compte par le serveur, ou null (aucune, ou serveur plus ancien). */
   focus: string | null;
+  /** Jetons et coût de l'analyse éditoriale, mesurés par le serveur (absent des versions plus anciennes). */
+  usage: AnalysisUsage | null;
 }> {
   if (!aiConfigured) throw new MomentsError(t.errors.analysisNotConfigured);
   const lines = transcriptLines(words);
   if (lines.length === 0) throw new MomentsError(t.errors.emptyTranscript);
   const count = momentCount(options.duration, options.length);
   // Préclassement mesurable (gratuit, dans le navigateur) : guide l'IA, qui reste libre d'en sortir.
-  const candidates = candidatePayload(words, options.length, count, options.loudness, options.sounds, options.reactions);
+  const candidates = candidatePayload(words, options.length, count, options.loudness, options.sounds, options.reactions, options.visual);
   // Consigne : envoyée seulement si elle n'est pas vide (sinon la demande est exactement la même qu'avant).
   const focus = normalizeFocus(options.focus);
 
@@ -487,6 +529,7 @@ export async function findMoments(
     video?: unknown;
     /** Consigne prise en compte, renvoyée par le serveur (absente des versions plus anciennes). */
     focus?: unknown;
+    usage?: unknown;
   };
   if (res.status === 401) throw new MomentsError(sessionExpiredMessage());
   // Offre : vidéo trop longue (403) ou crédits épuisés (402) : message du serveur, avec lien vers les offres.
@@ -509,9 +552,25 @@ export async function findMoments(
     loudness: options.loudness,
     ...(options.sounds ? { sounds: options.sounds } : {}),
     ...(options.reactions ? { reactions: options.reactions } : {}),
+    ...(options.visual ? { visual: options.visual } : {}),
     candidates,
     known: video ? [video.topic, ...video.references] : [],
     ...(applied ? { focus: applied } : {}),
   });
-  return { moments, video, focus: applied };
+  return { moments, video, focus: applied, usage: parseUsage(data.usage) };
+}
+
+/** Jetons et coût d'un appel à Gemini, mesurés par la fonction serveur. */
+export interface AnalysisUsage {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+}
+
+export function parseUsage(raw: unknown): AnalysisUsage | null {
+  const u = raw as Record<string, unknown> | null;
+  if (!u || typeof u !== "object" || typeof u.model !== "string") return null;
+  const n = (v: unknown) => (Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : 0);
+  return { model: u.model, inputTokens: n(u.inputTokens), outputTokens: n(u.outputTokens), costUsd: n(u.costUsd) };
 }

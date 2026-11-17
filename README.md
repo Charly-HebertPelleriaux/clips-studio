@@ -55,11 +55,20 @@ Offres Gratuit / Premium : table `plans` de Supabase (aucun paiement).
 - **Langue** : interface en français et en anglais. Tous les textes sont dans `src/i18n/fr.ts` et
   `src/i18n/en.ts` (même forme, imposée par TypeScript) ; on les lit avec `t` (`import { t } from "@/i18n"`).
   Choix : automatique (langue du navigateur), ou menu du profil › Langue, ou Paramètres.
-- **Menu du profil** (bas de la barre latérale) : Paramètres, Langue, Aide, Mettre à niveau le forfait,
-  Se déconnecter (`src/components/layout/AccountMenu.tsx`).
+- **Menu du profil** (bas de la barre latérale) : Profil, Paramètres, Langue, Aide, Transparence,
+  Mettre à niveau le forfait, Se déconnecter (`src/components/layout/AccountMenu.tsx`).
 - **Paramètres** (`/parametres`) : langue, apparence (sombre, clair, système), animations, réglages des
   nouveaux clips, notification de fin d'export, compte et déconnexion partout, données du navigateur.
 - **Aide** (`/aide`) : manuel d'utilisation, texte dans `src/content/help.ts` (français et anglais).
+- **Transparence** (`/transparence`, 17 novembre 2026) : fonctionnement réel du service (trajet d'une
+  vidéo, rôle de l'IA, technologies, données, limites, offres et coûts). Texte dans
+  `src/content/transparency.ts` : **à mettre à jour à chaque changement de service, de modèle, de
+  limite ou de donnée gardée**. Les critères de la note sont lus dans `src/lib/ai/editorial.ts`.
+- **Profil** (`/profil`, 17 novembre 2026, comptes seulement) : photo, pseudo, nom, biographie, couleur ;
+  statistiques, distinctions et niveau calculés par la base (`mes_statistiques`, à partir de
+  `usage_events`) ; chronologie ; suppression définitive du compte. Base :
+  `supabase/migrations/20261117200000_profil.sql` ; site : `src/lib/profile.ts` (règles, tests),
+  `src/lib/cloud-profile.ts`, `src/state/profile.ts`, `src/components/profile/`.
 
 ## Accueil : import des vidéos (13 novembre 2026)
 
@@ -133,7 +142,8 @@ Autres commandes :
 ```
 src/
   app/                 pages : accueil, (app)/resultats, (app)/studio, offres, parametres, aide,
-                       connexion (retour du lien e-mail), diagnostic (outil de développement)
+                       transparence, profil, performances, connexion (retour du lien e-mail),
+                       diagnostic (outil de développement)
   components/          interface (composer = import, results, studio, layout, auth, ui)
   state/               état partagé : projet, transcription, compte, préférences, montage auto
   lib/
