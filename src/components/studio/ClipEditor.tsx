@@ -3,6 +3,7 @@
 import Segmented from "@/components/ui/Segmented";
 import { fieldLabel } from "@/components/ui/button";
 import { IconAlert } from "@/components/ui/icons";
+import BrollPanel from "./BrollPanel";
 import LevelPanel from "./LevelPanel";
 import MontagePanel from "./MontagePanel";
 import SubtitlesPanel from "./SubtitlesPanel";
@@ -29,8 +30,8 @@ interface Props {
 const DEFAULT_HOOK: Hook = { text: "", duration: null };
 
 /**
- * Réglages du clip ouvert : montage intelligent, silences et hésitations, volume harmonisé,
- * accroche, sous-titres.
+ * Réglages du clip ouvert : montage intelligent, B-Roll (Pro, Ultra), silences et hésitations,
+ * volume harmonisé, accroche, sous-titres.
  * Début, fin et durée ne se règlent plus (refonte du 12 novembre 2026) : le clip garde les
  * bornes choisies par l'analyse (15 à 45 s). Le recadrage à la main est masqué (FramingPanel).
  */
@@ -51,6 +52,8 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
 
       <div className="space-y-5 p-4">
         <MontagePanel clip={clip} info={info} time={time} onChange={onChange} onSeek={onSeek} />
+
+        <BrollPanel clip={clip} onChange={onChange} onSeek={onSeek} />
 
         <TightenPanel clip={clip} onChange={onChange} onListen={onListen ?? onSeek} />
 

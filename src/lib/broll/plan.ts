@@ -90,3 +90,64 @@ export function brollMediaTime(slot: BrollSlot, t: number): number {
 
 /** Clip à illustrer : option activée à sa création, calcul pas encore fait. */
 export const brollPending = (broll: ClipBroll | undefined) => broll?.status === "pending";
+
+// ---------- Modifications dans le studio ----------
+
+/** Durée d'un passage illustré modifié à la main (secondes). */
+export const BROLL_MIN_SECONDS = 1;
+export const BROLL_MAX_SECONDS = 8;
+/** Pas des boutons Déplacer et Durée. */
+export const BROLL_STEP = 0.5;
+
+const tenth = (n: number) => Math.round(n * 10) / 10;
+
+/** Retire un passage illustré. */
+export function removeBrollSlot(broll: ClipBroll, slotId: string): ClipBroll {
+  return { ...broll, slots: broll.slots.filter((s) => s.id !== slotId) };
+}
+
+/** Montre une autre vidéo pour ce passage ; l'ancienne rejoint les autres propositions. */
+export function swapBrollMedia(broll: ClipBroll, slotId: string, mediaId: string): ClipBroll {
+  return {
+    ...broll,
+    slots: broll.slots.map((s) => {
+      if (s.id !== slotId) return s;
+      const next = s.alternatives.find((m) => m.id === mediaId);
+      if (!next) return s;
+      const alternatives = [...(s.choice ? [s.choice] : []), ...s.alternatives.filter((m) => m.id !== mediaId)];
+      return { ...s, choice: next, alternatives };
+    }),
+  };
+}
+
+/**
+ * Déplace (`start` change, la durée reste) ou rallonge / raccourcit (`end` change) un passage.
+ * Il reste dans le clip, sans toucher ses voisins, entre 1 et 8 s, jamais plus long que sa vidéo.
+ */
+export function adjustBrollSlot(
+  broll: ClipBroll,
+  clip: Pick<Clip, "start" | "end">,
+  slotId: string,
+  change: { start?: number; end?: number },
+): ClipBroll {
+  const slots = [...broll.slots].sort((a, b) => a.start - b.start);
+  const i = slots.findIndex((s) => s.id === slotId);
+  if (i < 0) return broll;
+  const s = slots[i];
+  const lo = Math.max(clip.start, slots[i - 1]?.end ?? -Infinity);
+  const hi = Math.min(clip.end, slots[i + 1]?.start ?? Infinity);
+  const maxLen = Math.min(BROLL_MAX_SECONDS, s.choice?.duration ?? BROLL_MAX_SECONDS, hi - lo);
+  if (maxLen < BROLL_MIN_SECONDS) return broll;
+  let start = s.start;
+  let end = s.end;
+  if (change.start !== undefined) {
+    const len = Math.min(end - start, maxLen);
+    start = Math.min(Math.max(change.start, lo), hi - len);
+    end = start + len;
+  } else if (change.end !== undefined) {
+    end = Math.min(Math.max(change.end, start + BROLL_MIN_SECONDS), start + maxLen, hi);
+  }
+  const next = { ...s, start: tenth(start), end: tenth(end) };
+  if (next.end - next.start < BROLL_MIN_SECONDS - 0.01) return broll;
+  return { ...broll, slots: slots.map((x) => (x.id === slotId ? next : x)) };
+}

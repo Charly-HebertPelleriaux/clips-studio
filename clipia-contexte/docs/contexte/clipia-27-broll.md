@@ -24,8 +24,22 @@ seulement** : Pexels ne délivre plus de clé API (constat du porteur, 17/11).
    l'image 9:16 (recadrage centré), muette, synchronisée avec la lecture ; accroche et sous-titres
    par-dessus ; pastille « B-Roll · Pixabay » qui mène à la page de la vidéo (crédit de l'auteur).
 
-Échec (offre, réseau, clé absente) : le clip passe en `failed` avec le message, sans nouvel essai
-automatique. Le panneau du studio (étape 3) affichera ce message et un bouton pour réessayer.
+Échec (offre, réseau, clé absente, fonction pas à jour) : le clip passe en `failed` avec le message,
+sans nouvel essai automatique ; le panneau B-Roll du studio l'affiche, avec « Réessayer ».
+
+7. **Panneau B-Roll du studio** (`src/components/studio/BrollPanel.tsx`, sous « Montage intelligent ») :
+   état (recherche en cours, échec et message, rien à illustrer), puis chaque passage : vignette (un
+   clic place la lecture dessus), mots-clés, instant et durée, pourquoi, auteur (lien Pixabay) ;
+   « Plus tôt / Plus tard » et « − / + » (pas de 0,5 s ; dans le clip, sans toucher les voisins,
+   1 à 8 s, jamais plus long que la vidéo) ; « Changer » (autres vidéos, pastille 9:16 pour les
+   verticales ; l'ancienne reste proposée) ; « × » (retirer). « Ajouter des B-Roll » pour un clip
+   créé sans l'option, « Réessayer » après un échec, « Relancer la recherche » si rien n'a été trouvé.
+   Règles : `removeBrollSlot`, `swapBrollMedia`, `adjustBrollSlot` (lib/broll/plan.ts, testées).
+
+Premier essai du porteur (18/11) : aucun B-Roll, sans message. Cause : fonction `broll` déployée à
+00 h 00, avant l'étape 2 (version qui attendait des mots-clés) ; le site lui envoyait déjà des clips
+→ refus « Demande invalide », enregistré sur chaque clip mais pas encore affiché. Et la migration de
+l'étape 1 avait nommé la colonne `queries` (`clips` depuis) : la migration la renomme désormais.
 
 ## Où est le code
 - `src/components/home/BrollToggle.tsx` (accueil), `Settings.tsx` › `BrollSetting`, préférence `brollAuto`.
@@ -44,9 +58,7 @@ l'analyse est gardée dans le navigateur et n'est pas refaite quand on rouvre un
 B-Roll ensuite aurait coûté une analyse entière, et modifier ses consignes risquait de dégrader le
 choix des clips. Coût équivalent (seul le texte des clips retenus est relu).
 
-## Étapes suivantes (non faites)
-3. **Studio** : panneau B-Roll : supprimer, remplacer, voir les alternatives, durée et emplacement,
-   réessayer après un échec, ajouter des B-Roll à un clip existant.
+## Étape suivante (non faite)
 4. **Export** : fichier HD téléchargé au moment de l'export (lecture des pixels vérifiée dans le
    navigateur le 17/11), dessiné en plein cadre 9:16 sous l'accroche et les sous-titres ; attendre
    les B-Roll en cours avant d'exporter ; aide ; coût mesuré.

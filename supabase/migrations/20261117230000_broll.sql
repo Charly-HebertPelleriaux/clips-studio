@@ -30,10 +30,29 @@ create table if not exists public.broll_requests (
   clips integer not null check (clips > 0 and clips <= 10),
   at timestamptz not null default now()
 );
+-- Table créée par la première version de ce script (17/11, avant 23 h 50) : colonne « queries »
+-- (nombre de mots-clés). Elle devient « clips » (nombre de clips), avec la nouvelle limite.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'broll_requests' and column_name = 'queries'
+  ) then
+    delete from public.broll_requests;  -- anciens compteurs (en mots-clés) : sans valeur ici
+    alter table public.broll_requests drop constraint if exists broll_requests_queries_check;
+    alter table public.broll_requests rename column queries to clips;
+  end if;
+end $$;
+alter table public.broll_requests drop constraint if exists broll_requests_clips_check;
+alter table public.broll_requests add constraint broll_requests_clips_check check (clips > 0 and clips <= 10);
 alter table public.broll_requests enable row level security;
 create index if not exists broll_requests_user_at on public.broll_requests (user_id, at);
 
--- Vérification : les deux tables existent, RLS activé.
-select c.relname as table_creee, c.relrowsecurity as rls_active
+-- Vérification : les deux tables existent, RLS activé, et la colonne s'appelle bien « clips ».
+select c.relname as table_creee, c.relrowsecurity as rls_active,
+  exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'broll_requests' and column_name = 'clips'
+  ) as colonne_clips
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public' and c.relname in ('broll_cache', 'broll_requests');

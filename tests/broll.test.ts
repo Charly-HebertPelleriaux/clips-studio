@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { activeBroll, brollClipRequest, brollMediaTime, chooseBroll, mediaScore, usedBrollMedia } from "../src/lib/broll/plan";
 import { checkCandidate, checkProposedSlots, isBrollMediaUrl, normalizeBrollQuery, type ProposedSlot } from "../src/lib/broll/search";
-import type { BrollMedia, Clip } from "../src/lib/edit-plan";
+import type { BrollMedia, Clip, ClipBroll } from "../src/lib/edit-plan";
 import { brollAllowed, type Offer } from "../src/lib/offer";
 import { DEFAULT_PREFERENCES } from "../src/lib/preferences";
 
@@ -145,4 +145,57 @@ test("demande : transcription du clip seulement, en lignes horodatées", () => {
   assert.equal(req.id, "c1");
   assert.equal(req.lines.map((l) => l.text).join(" "), "La bourse chute.");
   assert.equal(brollClipRequest({ id: "c2", start: 40, end: 60 }, words), null);
+});
+
+test("studio : retirer un passage, montrer une autre vidéo (l'ancienne reste proposée)", async () => {
+  const { removeBrollSlot, swapBrollMedia } = await import("../src/lib/broll/plan");
+  const a = media("a", 1080, 1920);
+  const b = media("b", 3840, 2160);
+  const c = media("c", 1920, 1080);
+  const broll = {
+    status: "ready" as const,
+    slots: [
+      { id: "s1", start: 12, end: 16, query: "q1", why: "", choice: a, alternatives: [b, c] },
+      { id: "s2", start: 20, end: 24, query: "q2", why: "", choice: null, alternatives: [c] },
+    ],
+  };
+  assert.deepEqual(removeBrollSlot(broll, "s1").slots.map((s) => s.id), ["s2"]);
+  const swapped = swapBrollMedia(broll, "s1", "b");
+  assert.equal(swapped.slots[0].choice?.id, "b");
+  assert.deepEqual(swapped.slots[0].alternatives.map((m) => m.id), ["a", "c"]);
+  // Passage sans vidéo : la proposition choisie devient la vidéo montrée.
+  const filled = swapBrollMedia(broll, "s2", "c");
+  assert.equal(filled.slots[1].choice?.id, "c");
+  assert.deepEqual(filled.slots[1].alternatives, []);
+  // Vidéo inconnue : rien ne change.
+  assert.equal(swapBrollMedia(broll, "s1", "zzz").slots[0].choice?.id, "a");
+});
+
+test("studio : déplacer et changer la durée sans sortir du clip ni toucher les voisins", async () => {
+  const { adjustBrollSlot } = await import("../src/lib/broll/plan");
+  const clip = { start: 10, end: 40 };
+  const slot = (id: string, start: number, end: number, duration = 20) => ({
+    id,
+    start,
+    end,
+    query: id,
+    why: "",
+    choice: media(id, 1080, 1920, duration),
+    alternatives: [],
+  });
+  const broll = { status: "ready" as const, slots: [slot("s1", 12, 16), slot("s2", 20, 24, 5), slot("s3", 30, 33)] };
+  const at = (b: ClipBroll, id: string) => {
+    const s = b.slots.find((x) => x.id === id)!;
+    return [s.start, s.end];
+  };
+  // Déplacer : la durée reste, butée sur le début du clip et sur le voisin.
+  assert.deepEqual(at(adjustBrollSlot(broll, clip, "s1", { start: 8 }), "s1"), [10, 14]);
+  assert.deepEqual(at(adjustBrollSlot(broll, clip, "s1", { start: 18 }), "s1"), [16, 20]);
+  assert.deepEqual(at(adjustBrollSlot(broll, clip, "s3", { start: 38 }), "s3"), [37, 40]);
+  // Durée : 1 s au moins, jamais plus longue que la vidéo (5 s), ni sur le voisin.
+  assert.deepEqual(at(adjustBrollSlot(broll, clip, "s2", { end: 20.2 }), "s2"), [20, 21]);
+  assert.deepEqual(at(adjustBrollSlot(broll, clip, "s2", { end: 29 }), "s2"), [20, 25]);
+  assert.deepEqual(at(adjustBrollSlot(broll, clip, "s1", { end: 25 }), "s1"), [12, 20]);
+  // Passage inconnu : rien ne change.
+  assert.equal(adjustBrollSlot(broll, clip, "zzz", { start: 0 }), broll);
 });

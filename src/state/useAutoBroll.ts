@@ -7,8 +7,9 @@
  * les vidéos Pixabay candidates ; la meilleure vidéo de chaque passage est choisie ici, jamais deux
  * fois la même dans la vidéo (lib/broll/plan.ts).
  *
- * Une seule demande à la fois, et chaque clip n'est envoyé qu'une fois par visite : en cas d'échec,
- * le clip passe en « failed » (avec le message), sans nouvel essai automatique (pas de coût caché).
+ * Une seule demande à la fois ; en cas d'échec, le clip passe en « failed » (avec le message, affiché
+ * dans le panneau B-Roll du studio), sans nouvel essai automatique (pas de coût caché) : seul le
+ * bouton « Réessayer » le remet en attente.
  * Un résultat arrivé en retard n'écrase rien : il n'est appliqué que si le clip attend toujours.
  */
 import { useEffect, useRef } from "react";
@@ -47,10 +48,7 @@ export function useAutoBroll() {
 
     // Offre sans B-Roll (changement d'offre, compte déconnecté) : rien n'est envoyé.
     if (account !== "signed-in" || (offer && !brollAllowed(offer))) {
-      for (const c of pending) {
-        sent.current.add(c.id);
-        setBroll(c.id, { status: "failed", slots: [], message: t.settings.editing.brollLocked });
-      }
+      for (const c of pending) setBroll(c.id, { status: "failed", slots: [], message: t.settings.editing.brollLocked });
       return;
     }
     if (!offer) return; // offre pas encore connue
@@ -59,11 +57,7 @@ export function useAutoBroll() {
       const batch = pending.slice(0, BROLL_MAX_CLIPS);
       const requests = batch.map((c) => ({ clip: c, req: brollClipRequest(c, words) }));
       // Clip sans parole : rien à illustrer d'après le texte.
-      for (const { clip, req } of requests) {
-        if (req) continue;
-        sent.current.add(clip.id);
-        setBroll(clip.id, { status: "ready", slots: [] });
-      }
+      for (const { clip, req } of requests) if (!req) setBroll(clip.id, { status: "ready", slots: [] });
       const ready = requests.filter((r) => r.req);
       if (!ready.length) return;
       for (const { clip } of ready) sent.current.add(clip.id);
@@ -92,6 +86,9 @@ export function useAutoBroll() {
         })
         .finally(() => {
           running.current = false;
+          // Réponse reçue : le clip n'est plus « en attente » ; s'il le redevient (bouton Réessayer
+          // ou Relancer du studio), il pourra être renvoyé.
+          for (const { clip } of ready) sent.current.delete(clip.id);
         });
     }, SETTLE_MS);
     return () => clearTimeout(timer);
