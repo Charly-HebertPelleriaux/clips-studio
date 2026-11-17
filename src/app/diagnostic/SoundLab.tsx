@@ -21,7 +21,7 @@ type Line = { test: string; result: string };
 
 /** Vidéos de mesure du projet (public/samples, en développement seulement). */
 const SAMPLES = [
-  ["test-parole.mp4.mp4", "Parole (podcast court)"],
+  ["test-parole.mp4", "Parole (podcast court)"],
   ["test-1h.mp4", "Parole, 1 h"],
   ["test-live.mp4", "Live"],
   ["test-live-scenes.mp4", "Live (scènes)"],

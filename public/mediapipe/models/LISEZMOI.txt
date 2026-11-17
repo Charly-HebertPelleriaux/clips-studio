@@ -1,5 +1,25 @@
-Modèle de repérage des visages « BlazeFace full range » (MediaPipe, Google).
-Source : https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_full_range/float16/1/blaze_face_full_range.tflite
-Licence : Apache 2.0 (fiche du modèle : https://storage.googleapis.com/mediapipe-assets/MediaPipe%20BlazeFace%20Model%20Card%20(Full%20Range).pdf)
-Usage prévu ici : cadrage automatique. Pas de reconnaissance de personnes.
-Installé par scripts/installer-mediapipe.sh.
+Modèles MediaPipe (Google) utilisés par le site. Licence : Apache 2.0.
+Tout se passe dans le navigateur : ni la vidéo ni le son ne sont envoyés nulle part.
+Ces fichiers sont versionnés dans Git : un simple « npm install » suffit sur un nouveau PC
+(les paquets @mediapipe/tasks-vision et @mediapipe/tasks-audio sont dans package.json, et
+scripts/copier-mediapipe.mjs copie leurs fichiers WebAssembly avant « npm run dev » et « npm run build »).
+
+1. blaze_face_full_range.tflite (1 083 786 octets) : repérage des visages « BlazeFace full range ».
+   Source : https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_full_range/float16/1/blaze_face_full_range.tflite
+   Fiche du modèle : https://storage.googleapis.com/mediapipe-assets/MediaPipe%20BlazeFace%20Model%20Card%20(Full%20Range).pdf
+   Usage : cadrage du montage intelligent, réactions visibles. Pas de reconnaissance de personnes.
+
+2. face_landmarker.task (3 758 596 octets) : expressions du visage « Face Landmarker ».
+   Source : https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+   Usage : réactions visibles (sourire, rire, surprise…) qui renforcent un moment fort
+   (src/lib/video/reaction-detection.ts). On ne garde que 6 indices d'expression par instant,
+   ni image ni repère du visage.
+
+3. yamnet.tflite (4 126 810 octets) : reconnaissance des sons « YAMNet » (521 catégories AudioSet).
+   Source : https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite
+   Usage : rires, applaudissements, acclamations, musique… pour choisir les moments forts
+   (public/mediapipe/sound-worker.js, src/lib/audio/sound-events.ts).
+
+Historique : téléchargés à l'origine par scripts/installer-mediapipe.sh (9 nov.), installer-sons.sh et
+installer-reactions.sh (16 nov.), retirés au rangement du 17 nov. 2026 (toujours dans l'historique Git).
+Pour retélécharger un modèle : curl -fL -o public/mediapipe/models/<fichier> <source ci-dessus>

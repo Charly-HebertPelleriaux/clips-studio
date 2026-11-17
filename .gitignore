@@ -1,11 +1,21 @@
+# Dépendances et fichiers construits (recréés par npm install, npm run dev, npm run build)
 node_modules/
 .next/
 out/
 next-env.d.ts
 *.tsbuildinfo
+
+# Secrets : seul le modèle .env.example est versionné
 .env*
 !.env.example
+
+# Comptes rendus des scripts (tout va dans logs/) et archives locales du porteur
+logs/
 logs-*.txt
+archives/
+# Anciens points de restauration (remplacés par archives/avant-<sujet>-<date>/)
+_avant-*/
+
 .DS_Store
 
 # Vidéos de test volumineuses (mesures) : jamais envoyées sur GitHub
@@ -23,9 +33,6 @@ public/mediapipe/audio/
 # Banc d'essai du diviseur de scènes : vidéos fabriquées ou extraites, images décodées, résultats
 bench/videos/
 bench/reel/
-
-# Copies des fichiers avant une modification (points de restauration, à supprimer quand tout est validé)
-_avant-*/
 
 # Banc d'essai de l'amélioration : poids officiels, vidéos fabriquées, résultats intermédiaires
 bench/upscale/models/

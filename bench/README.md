@@ -23,7 +23,7 @@ Les annotations sont dans `bench/annotations`. Extraire les vidéos correspondan
 mkdir -p bench/reel
 ffmpeg -i public/samples/test-live.mp4 -t 72 -an -c:v copy bench/reel/direct.mp4
 cp public/samples/test-live-scenes.mp4 bench/reel/live-scenes.mp4
-ffmpeg -ss 60 -i public/samples/test-parole.mp4.mp4 -t 40 -an -r 30 -c:v libx264 -crf 18 bench/reel/monte.mp4
+ffmpeg -ss 60 -i public/samples/test-parole.mp4 -t 40 -an -r 30 -c:v libx264 -crf 18 bench/reel/monte.mp4
 cp bench/annotations/*.json bench/reel/
 npx tsx bench/evaluer.ts bench/reel nouveau balanced
 ```

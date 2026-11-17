@@ -4,7 +4,7 @@
 # Utilisation depuis Git Bash :
 #   bash ~/Desktop/PROJET/clips-studio/scripts/sauvegarder.sh "Titre de la sauvegarde"
 #
-# Le compte rendu est affiché et enregistré dans PROJET/journal-sauvegarde.txt
+# Le compte rendu est affiché et enregistré dans clips-studio/logs/sauvegarde.txt (non envoyé sur GitHub)
 
 TITRE="$1"
 if [ -z "$TITRE" ]; then
@@ -14,8 +14,9 @@ if [ -z "$TITRE" ]; then
 fi
 
 DOSSIER_PROJET="$(cd "$(dirname "$0")/.." && pwd)"
-JOURNAL="$(dirname "$DOSSIER_PROJET")/journal-sauvegarde.txt"
+JOURNAL="$DOSSIER_PROJET/logs/sauvegarde.txt"
 cd "$DOSSIER_PROJET" || exit 1
+mkdir -p logs
 
 {
   echo "== $(date)"

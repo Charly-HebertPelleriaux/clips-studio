@@ -1,7 +1,0 @@
-Modèle d'expressions du visage « Face Landmarker » (MediaPipe, Google) : face_landmarker.task.
-Source : https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
-Licence : Apache 2.0. Donne, pour un visage, des coefficients d'expression (sourire, mâchoire, sourcils, yeux…).
-Usage prévu ici : repérer des réactions visibles (sourire, rire, surprise…) qui renforcent un moment fort.
-Pas de reconnaissance de personnes : on ne garde que 6 indices d'expression par instant, ni image ni repère du visage.
-Tout se passe dans le navigateur (lib/video/reaction-detection.ts) : la vidéo n'est envoyée nulle part.
-Installé par scripts/installer-reactions.sh.

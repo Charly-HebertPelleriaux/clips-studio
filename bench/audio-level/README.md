@@ -5,7 +5,7 @@ Compare le son des clips **avec** et **sans** normalisation, mesuré par un outi
 (`src/lib/audio/level.ts`, `src/lib/audio/limiter.ts`) et un encodage AAC final.
 
 ```bash
-npx tsx bench/audio-level/compare.ts public/samples/test-parole.mp4.mp4@20 public/samples/test-live.mp4@300
+npx tsx bench/audio-level/compare.ts public/samples/test-parole.mp4@20 public/samples/test-live.mp4@300
 # fichier@début[:durée]  (40 s par défaut) ; ECOUTE=dossier pour garder chaque clip avant / après
 ```
 

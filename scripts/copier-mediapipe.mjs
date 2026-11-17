@@ -22,7 +22,7 @@ if (existsSync(vision)) {
   cpSync(vision, to, { recursive: true });
   console.log("MediaPipe : fichiers copies dans public/mediapipe/wasm");
 } else {
-  console.warn("MediaPipe (visages) n'est pas installe : cadrage automatique indisponible (lancez scripts/installer-mediapipe.sh).");
+  console.warn("MediaPipe (visages) n'est pas installe : repérage des visages indisponible (lancez npm install).");
 }
 
 // Sons
@@ -48,5 +48,5 @@ if (existsSync(join(audio, "wasm"))) {
     console.warn("MediaPipe (sons) : bibliotheque audio_bundle.js introuvable. Reconnaissance des sons indisponible.");
   }
 } else {
-  console.warn("MediaPipe (sons) n'est pas installe : reconnaissance des sons indisponible (lancez scripts/installer-sons.sh).");
+  console.warn("MediaPipe (sons) n'est pas installe : reconnaissance des sons indisponible (lancez npm install).");
 }

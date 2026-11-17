@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Envoie les fonctions serveur (dossier supabase/functions) sur le projet Supabase.
 # Pré-requis : .env.local rempli, et « npx supabase login » fait une fois.
-# Compte rendu : PROJET/supabase-deploiement.txt
+# Compte rendu : clips-studio/logs/deploiement-fonctions.txt (non envoyé sur GitHub)
 DOSSIER_PROJET="$(cd "$(dirname "$0")/.." && pwd)"
-JOURNAL="$(dirname "$DOSSIER_PROJET")/supabase-deploiement.txt"
+JOURNAL="$DOSSIER_PROJET/logs/deploiement-fonctions.txt"
 cd "$DOSSIER_PROJET" || exit 1
+mkdir -p logs
 {
   echo "== $(date)"
   URL=$(grep -E '^NEXT_PUBLIC_SUPABASE_URL=' .env.local 2>/dev/null | cut -d= -f2- | tr -d '\r ')

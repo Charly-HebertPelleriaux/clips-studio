@@ -2,7 +2,7 @@
  * Banc du volume harmonisé (hors site) : compare objectivement le son des clips AVEC et SANS
  * normalisation, avec un mesureur indépendant (filtre ebur128 de ffmpeg, EBU R128 / BS.1770).
  *
- *   npx tsx bench/audio-level/compare.ts public/samples/test-parole.mp4.mp4@20 autre.mp4@0:30 …
+ *   npx tsx bench/audio-level/compare.ts public/samples/test-parole.mp4@20 autre.mp4@0:30 …
  *
  * Chaque argument : fichier@début[:durée] (durée par défaut 40 s). Demande ffmpeg dans le PATH.
  * Même chaîne que l'export : mesure (lib/audio/level.ts, avec l'analyse des silences), gain fixe

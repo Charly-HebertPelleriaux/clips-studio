@@ -23,7 +23,7 @@ const SAMPLES = [
   ["test-visage.mp4", "Visage"],
   ["test-live-webcam.mp4", "Live avec webcam"],
   ["test-live-webcam-haut-droite.mp4", "Webcam en haut à droite"],
-  ["test-parole.mp4.mp4", "Parole (podcast court)"],
+  ["test-parole.mp4", "Parole (podcast court)"],
   ["test-live-sans-webcam.mp4", "Live sans webcam"],
 ] as const;
 

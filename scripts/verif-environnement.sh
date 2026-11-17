@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Vérification de l'environnement de développement (lecture seule : ne modifie rien).
 # Lancement depuis Git Bash :  bash ~/Desktop/PROJET/clips-studio/scripts/verif-environnement.sh
-# Résultat affiché à l'écran et enregistré dans PROJET/verif-environnement.txt
+# Résultat affiché à l'écran et enregistré dans clips-studio/logs/verif-environnement.txt
 
 DOSSIER_SCRIPT="$(cd "$(dirname "$0")" && pwd)"
 DOSSIER_PROJET="$(dirname "$DOSSIER_SCRIPT")"
-RAPPORT="$(dirname "$DOSSIER_PROJET")/verif-environnement.txt"
+RAPPORT="$DOSSIER_PROJET/logs/verif-environnement.txt"
+mkdir -p "$DOSSIER_PROJET/logs"
 
 ps() { powershell.exe -NoProfile -NonInteractive -Command "$1" < /dev/null; }
 

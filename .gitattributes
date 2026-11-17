@@ -13,3 +13,8 @@
 *.MOV binary
 *.wasm binary
 *.tflite binary
+*.zip binary
+*.gz binary
+*.m4a binary
+*.bin binary
+*.task binary
