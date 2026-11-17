@@ -29,6 +29,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import SignInPrompt from "@/components/auth/SignInPrompt";
+import Link from "next/link";
 import PublishPanel from "@/components/results/PublishPanel";
 import SharePanel from "@/components/results/SharePanel";
 import ScoreExplanation from "@/components/studio/ScoreExplanation";
@@ -63,6 +64,7 @@ import { displayClip, needsTightening, outputDuration, outputToSource, skipTarge
 import { computeCrop } from "@/lib/video/crop";
 import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
 import type { VideoInfo } from "@/lib/video/probe";
+import { performanceHref } from "@/lib/performance";
 import { useAuth } from "@/state/auth";
 import { downloadSubtitles } from "@/state/useClipExport";
 import { useMomentClips } from "@/state/useMomentClips";
@@ -574,6 +576,11 @@ export default function ResultsBoard() {
                 exportState={ex}
                 waiting={clipId !== null && queued.has(clipId) && ex?.status !== "running"}
                 note={action.kind === "overlap" ? t.results.overlapNote(action.number) : null}
+                resultsHref={
+                  signedIn && clipId && state.projectId
+                    ? performanceHref({ projectId: state.projectId, clipId })
+                    : null
+                }
                 locked={!signedIn}
                 exportDisabled={busy && ex?.status !== "running"}
                 onExport={() => ask({ kind: "export", moment: m }, t.results.signInExportOne)}
@@ -663,6 +670,7 @@ function ClipCard({
   onSubtitles,
   onCancel,
   montage,
+  resultsHref,
 }: {
   moment: Moment;
   clip: Clip;
@@ -684,6 +692,8 @@ function ClipCard({
   onCancel: () => void;
   /** Montage automatique de ce clip : en cours, prêt, en échec (aperçu en recadrage simple). */
   montage: "idle" | MontageState["status"];
+  /** Page Performances, saisie de ce clip (clip créé, avec un compte) ; null sinon. */
+  resultsHref: string | null;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -989,6 +999,18 @@ function ClipCard({
               >
                 {t.results.srt}
               </button>
+            </>
+          )}
+          {resultsHref && (
+            <>
+              {" · "}
+              <Link
+                href={resultsHref}
+                title={t.performance.resultsLinkTitle}
+                className="font-semibold text-fg underline-offset-4 hover:underline"
+              >
+                {t.performance.resultsLink}
+              </Link>
             </>
           )}
         </p>

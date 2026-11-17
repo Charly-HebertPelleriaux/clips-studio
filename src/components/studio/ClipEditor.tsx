@@ -22,6 +22,8 @@ interface Props {
   errors: string[];
   onChange: (patch: Partial<Clip>) => void;
   onSeek: (time: number) => void;
+  /** Place la lecture à cet instant (vidéo source) et la lance : écouter un passage. */
+  onListen?: (time: number) => void;
 }
 
 const DEFAULT_HOOK: Hook = { text: "", duration: null };
@@ -32,7 +34,7 @@ const DEFAULT_HOOK: Hook = { text: "", duration: null };
  * Début, fin et durée ne se règlent plus (refonte du 12 novembre 2026) : le clip garde les
  * bornes choisies par l'analyse (15 à 45 s). Le recadrage à la main est masqué (FramingPanel).
  */
-export default function ClipEditor({ clip, title, info, time, errors, onChange, onSeek }: Props) {
+export default function ClipEditor({ clip, title, info, time, errors, onChange, onSeek, onListen }: Props) {
   const hook = clip.hook ?? DEFAULT_HOOK;
   const setHook = (patch: Partial<Hook>) => onChange({ hook: { ...hook, ...patch } });
 
@@ -50,7 +52,7 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
       <div className="space-y-5 p-4">
         <MontagePanel clip={clip} info={info} time={time} onChange={onChange} onSeek={onSeek} />
 
-        <TightenPanel clip={clip} onChange={onChange} />
+        <TightenPanel clip={clip} onChange={onChange} onListen={onListen ?? onSeek} />
 
         <LevelPanel clip={clip} onChange={onChange} />
 

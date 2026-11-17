@@ -40,7 +40,7 @@ import { perPercent } from "@/lib/async";
 import { keepScreenAwake } from "@/lib/video/capabilities";
 // Moteurs d'export et de montage : chargés au premier usage (pas au démarrage de chaque page).
 import { ExportError } from "@/lib/video/export-error";
-import { needsTightening } from "@/lib/tighten";
+import { needsTightening, withUserChoices } from "@/lib/tighten";
 import { levelEnabled, needsLevel, type LevelMeasure } from "@/lib/audio/level";
 import { aiEnhanceAllowed, allowedSubtitles, karaokeAllowed } from "@/lib/offer";
 import { recordClipExported } from "@/lib/visit-history";
@@ -651,7 +651,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           const tighten = await tightenPreparer.current(clip, controller.signal);
           const now = stateRef.current.clips.find((c) => c.id === id);
           if (tighten && now && needsTightening(now)) {
-            const kept = { ...tighten, enabled: now.tighten?.enabled ?? tighten.enabled };
+            const kept = withUserChoices(tighten, now.tighten);
             dispatch({ type: "setTighten", id, tighten: kept });
             clip = { ...clip, tighten: kept };
           } else if (now) clip = { ...clip, tighten: now.tighten };

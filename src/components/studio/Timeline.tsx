@@ -135,12 +135,12 @@ export default function Timeline({ clip, time, onSeek }: Props) {
             style={{ left: pct(c.start), width: `max(2px, calc(${pct(c.end)} - ${pct(c.start)} - 2px))` }}
           />
         ))}
-        {/* Coupes (hésitations, silences retirés). */}
+        {/* Coupes (hésitations, silences, prises ratées retirés). */}
         {cuts.map((c) => (
           <span
             key={c.start}
             aria-hidden="true"
-            title={`${c.kind === "filler" ? ui.timeline.fillerRemoved : ui.timeline.silenceRemoved} (${(c.end - c.start).toFixed(1).replace(".", ui.units.decimal)} s)`}
+            title={`${c.kind === "retake" ? ui.timeline.retakeRemoved : c.kind === "filler" ? ui.timeline.fillerRemoved : ui.timeline.silenceRemoved} (${(c.end - c.start).toFixed(1).replace(".", ui.units.decimal)} s)`}
             className="absolute inset-y-1 w-px -translate-x-1/2 bg-fg/30"
             style={{ left: pct(c.start) }}
           />

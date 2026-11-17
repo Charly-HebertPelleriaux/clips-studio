@@ -48,6 +48,25 @@ begin
     insert into resultat values (5, 'Supprimer un projet d''un autre compte', '0',
       case when sqlerrm like 'annuler:%' then substr(sqlerrm, 9) else '0' end);
   end;
+  -- Performances des clips (17 nov.) : invisibles et non modifiables par un autre compte.
+  select count(*) into n from public.clip_performances;
+  insert into resultat values (15, 'Performances visibles par un autre compte', '0', n::text);
+  begin
+    insert into public.clip_performances (user_id, project_id, clip_id, platform, published_on, views)
+      values (proprietaire, 'pirate', 'pirate', 'tiktok', current_date, 1);
+    raise exception 'annuler:1';
+  exception when others then
+    insert into resultat values (16, 'Créer une performance chez quelqu''un d''autre', 'refusé',
+      case when sqlerrm = 'annuler:1' then 'ACCEPTÉ' else 'refusé' end);
+  end;
+  begin
+    update public.clip_performances set views = 0 where user_id = proprietaire;
+    get diagnostics n = row_count;
+    raise exception 'annuler:%', n;
+  exception when others then
+    insert into resultat values (17, 'Modifier les performances d''un autre compte', '0',
+      case when sqlerrm like 'annuler:%' then substr(sqlerrm, 9) else '0' end);
+  end;
   execute 'reset role';
 
   -- 2) Le propriétaire voit ses projets, mais ne peut ni changer son plan ni écrire sa consommation.
@@ -118,6 +137,12 @@ begin
     insert into resultat values (9, 'Lire les projets sans compte', 'refusé', 'ACCEPTÉ (' || n || ')');
   exception when others then
     insert into resultat values (9, 'Lire les projets sans compte', 'refusé', 'refusé');
+  end;
+  begin
+    select count(*) into n from public.clip_performances;
+    insert into resultat values (18, 'Lire les performances sans compte', 'refusé', 'ACCEPTÉ (' || n || ')');
+  exception when others then
+    insert into resultat values (18, 'Lire les performances sans compte', 'refusé', 'refusé');
   end;
   execute 'reset role';
 end $$;

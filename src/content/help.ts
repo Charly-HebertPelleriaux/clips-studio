@@ -225,6 +225,7 @@ const fr: HelpContent = {
                 "**Intensité** : légère (seules les très longues pauses), équilibrée (naturel avant tout, par défaut), intensive (rythme plus serré).",
                 "**Hésitations** : les garder, retirer les évidentes (« euh », « je je »), ou toutes (aussi « hum », « bah » d'hésitation, mots commencés puis repris). Un « hum » de réponse ou un « bah oui » voulu restent toujours.",
                 "**Respirations** et **pauses expressives** (phrase en suspens, silence avant une chute) : gardées par défaut.",
+                "**Prises ratées** : une phrase recommencée (« Bonjour, aujourd'hui nous allons… Bonjour, aujourd'hui je vais »), une erreur de diction corrigée aussitôt ou des mots répétés sans le vouloir sont repérés. Une répétition voulue (« très très », « On ne lâche rien. On ne lâche rien ! ») n'est jamais retirée. Les cas certains sont coupés, les autres marqués « à vérifier » : chacun est listé sous le titre, **Garder** ou **Couper** change d'avis, et toucher le texte fait écouter le passage.",
                 "Dans le doute, le son d'origine est gardé : mieux vaut une pause un peu longue qu'un mot abîmé. Chaque raccord est vérifié puis fondu (ni clic, ni trou dans le bruit de fond), et l'image reste synchronisée avec le son.",
                 "L'intensité de départ se change dans **Paramètres › Montage** ; tout le reste se règle clip par clip (bouton **Réglages**).",
               ],
@@ -382,6 +383,58 @@ const fr: HelpContent = {
                 "Dans le studio, [[Ctrl]] + [[Entrée]] ([[⌘]] + [[Entrée]] sur Mac) exporte le clip ouvert.",
                 "Envie de faire autre chose pendant ce temps ? Activez la notification de fin d'export dans **Paramètres › Montage**.",
               ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "performances",
+      title: "Performances",
+      intro: "Après publication, comparez la note de vos clips à ce qu'ils ont réellement obtenu.",
+      articles: [
+        {
+          id: "saisir",
+          title: "Enregistrer les résultats d'un clip",
+          blocks: [
+            {
+              steps: [
+                "Ouvrez **Performances** dans la barre latérale (ou l'icône en forme de graphique au survol d'un projet, ou le lien **Résultats publiés** sous un clip).",
+                "Dans **À renseigner**, cliquez sur **Saisir** à côté du clip publié.",
+                "Choisissez la plateforme, la date de publication et la date du relevé, puis recopiez les chiffres affichés par la plateforme. Seules les **vues** sont obligatoires.",
+              ],
+            },
+            {
+              tip: "Relevez vos chiffres au même âge pour tous vos clips, idéalement **7 jours** après la publication : les vues d'un clip récent changent encore beaucoup. Un relevé de moins de 3 jours est gardé, mais pas encore comparé.",
+            },
+            {
+              p: "Aucune connexion à TikTok, Instagram ou YouTube n'est demandée : vous recopiez les chiffres vous-même. Seuls ces chiffres, les dates et la note du clip sont gardés, sur votre compte.",
+            },
+          ],
+        },
+        {
+          id: "comprendre",
+          title: "Lire les comparaisons",
+          blocks: [
+            {
+              list: [
+                "**Par rapport à d'habitude** : le clip divisé par la médiane de vos clips de la même plateforme (×2 = deux fois plus que d'habitude).",
+                "**Note initiale** : le lien entre la note donnée par Clips Studio et les résultats, mesuré sur les rangs, avec une marge d'incertitude.",
+                "**Critères** : chaque critère de la note, comparé aux résultats. Le seuil est corrigé car les 7 critères sont testés ensemble.",
+                "**Comparer** : cochez 2 ou 3 clips pour voir côte à côte leurs critères et leurs résultats.",
+              ],
+            },
+            {
+              tip: "Une corrélation n'est pas une preuve : un clip peut faire plus de vues grâce à son sujet, à l'heure de publication ou à la croissance de votre compte. Rien n'est conclu avec moins de 8 clips (15 pour les critères).",
+            },
+          ],
+        },
+        {
+          id: "ponderations",
+          title: "Pondérations personnalisées",
+          blocks: [
+            {
+              p: "À partir de 30 clips issus d'au moins 3 vidéos différentes, Clips Studio étudie si le poids des critères pourrait être adapté à votre public. Il ne propose un ajustement (30 % au plus par critère) que s'il aurait mieux classé les clips de vidéos qu'il n'avait pas vues. La note n'est jamais modifiée automatiquement.",
             },
           ],
         },
@@ -672,6 +725,7 @@ const en: HelpContent = {
                 "**Strength**: light (only very long pauses), balanced (natural first, the default), strong (tighter pace).",
                 "**Filler words**: keep them, remove the obvious ones (“um”, “I I”), or all of them (also hesitant “hmm”s and words started then restarted). A “hmm” used as an answer always stays.",
                 "**Breaths** and **expressive pauses** (trailing sentences, a beat before a punchline): kept by default.",
+                "**Flubbed takes**: a restarted sentence (“Today we are going to… Today I'll show you”), a slip corrected right away or words repeated by accident are found. A deliberate repetition (“very very”, “We never give up. We never give up!”) is never removed. Clear cases are removed, the others are marked “to check”: each one is listed under the title, **Keep** or **Remove** changes your mind, and tapping the text plays the passage.",
                 "When in doubt, the original audio is kept: a slightly long pause is better than a damaged word. Every join is checked and crossfaded (no click, no gap in the background noise), and the picture stays in sync with the sound.",
                 "The starting strength is set in **Settings › Editing**; everything else is adjusted clip by clip (**Settings** button).",
               ],
@@ -829,6 +883,58 @@ const en: HelpContent = {
                 "In the editor, [[Ctrl]] + [[Enter]] ([[⌘]] + [[Enter]] on a Mac) exports the open clip.",
                 "Want to do something else meanwhile? Turn on the export notification in **Settings › Editing**.",
               ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "performances",
+      title: "Performance",
+      intro: "After publishing, compare your clips' score with what they actually achieved.",
+      articles: [
+        {
+          id: "saisir",
+          title: "Saving a clip's results",
+          blocks: [
+            {
+              steps: [
+                "Open **Performance** in the sidebar (or the chart icon when hovering a project, or the **Published results** link below a clip).",
+                "In **To fill in**, click **Enter** next to the published clip.",
+                "Choose the platform, the publishing date and the reading date, then copy the numbers shown by the platform. Only **views** are required.",
+              ],
+            },
+            {
+              tip: "Read all your clips at the same age, ideally **7 days** after publishing: a recent clip's views still change a lot. A reading less than 3 days old is saved but not compared yet.",
+            },
+            {
+              p: "No TikTok, Instagram or YouTube connection is needed: you copy the numbers yourself. Only these numbers, the dates and the clip's score are kept, on your account.",
+            },
+          ],
+        },
+        {
+          id: "comprendre",
+          title: "Reading the comparisons",
+          blocks: [
+            {
+              list: [
+                "**Vs usual**: the clip divided by the median of your clips on the same platform (×2 = twice as much as usual).",
+                "**Initial score**: the link between Clips Studio's score and the results, measured on ranks, with a margin of uncertainty.",
+                "**Criteria**: each criterion of the score, compared with the results. The threshold is corrected because the 7 criteria are tested together.",
+                "**Compare**: tick 2 or 3 clips to see their criteria and results side by side.",
+              ],
+            },
+            {
+              tip: "Correlation is not proof: a clip may get more views thanks to its topic, posting time or your account's growth. Nothing is concluded with fewer than 8 clips (15 for criteria).",
+            },
+          ],
+        },
+        {
+          id: "ponderations",
+          title: "Personalized weights",
+          blocks: [
+            {
+              p: "From 30 clips taken from at least 3 different videos, Clips Studio studies whether the criteria weights could be tuned to your audience. It only proposes an adjustment (30% at most per criterion) if it would have ranked clips from unseen videos better. The score is never changed automatically.",
             },
           ],
         },

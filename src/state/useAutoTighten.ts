@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { Clip, Tighten } from "@/lib/edit-plan";
 import { needsLevel, unreadableLevel } from "@/lib/audio/level";
-import { needsTightening, normalizeSettings } from "@/lib/tighten";
+import { needsTightening, normalizeSettings, withUserChoices } from "@/lib/tighten";
 import { useProject } from "./project";
 import { useTranscript } from "./transcript";
 
@@ -103,8 +103,8 @@ export function useAutoTighten() {
           .then((tighten) => {
             const now = clipsRef.current.find((c) => c.id === clip.id);
             if (!tighten || !now || keyOf(now) !== key || !needsTightening(now)) return;
-            // L'interrupteur a pu changer pendant le calcul : on garde le choix actuel.
-            setTighten(clip.id, { ...tighten, enabled: now.tighten?.enabled ?? tighten.enabled });
+            // L'interrupteur et les choix sur les prises ratées ont pu changer pendant le calcul : on garde ceux de l'utilisateur.
+            setTighten(clip.id, withUserChoices(tighten, now.tighten));
             // Volume mesuré pendant la même lecture du son : enregistré sans rien relire.
             if (needsLevel(now)) measureLevel(now);
           })

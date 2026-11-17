@@ -1,7 +1,8 @@
 /**
  * Calcul des coupes d'un clip dans le navigateur : lecture du son du clip (à sa qualité d'origine),
  * analyse (lib/speech/acoustics.ts), choix des coupes avec la transcription (lib/speech/plan.ts),
- * contrôle de chaque raccord (lib/speech/quality.ts).
+ * prises ratées repérées dans le texte puis vérifiées par le son (lib/speech/retakes.ts), contrôle
+ * de chaque raccord (lib/speech/quality.ts). Aucun appel à l'IA : tout vient des mots horodatés.
  *
  * - Gratuit et local : rien n'est envoyé ; environ une demi-seconde par clip.
  * - Un calcul à la fois ; un même clip (mêmes bornes, mêmes réglages) n'est calculé qu'une fois
@@ -103,6 +104,7 @@ async function compute(r: TightenRequest, settings: TightenSettings): Promise<Ti
       engine: TIGHTEN_ENGINE,
       basis: plan.report.basis,
       range: [r.start, r.end],
+      ...(plan.retakes.length ? { retakes: plan.retakes } : {}),
     },
     report: plan.report,
     seconds: (performance.now() - startedAt) / 1000,

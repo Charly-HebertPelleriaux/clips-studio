@@ -36,6 +36,17 @@ vidéo et gardés avec la transcription : voir `src/lib/ai/reactions.ts`. Instal
 `bash scripts/installer-reactions.sh`. Sans ce fichier, tout fonctionne comme avant.
 Banc de mesure : page `/diagnostic`, section « Réactions visibles ».
 
+**Performances réelles** (17 novembre 2026) : page `/performances` (barre latérale, icône au survol
+d'un projet exporté, ou lien « Résultats publiés » sous un clip). L'utilisateur recopie, après
+publication, les chiffres de chaque clip (vues, j'aime, commentaires, partages, durée moyenne vue,
+rétention, complétion), par plateforme. Chaque relevé garde la note du clip et ses sous-notes au
+moment de la saisie. La page compare un clip à la médiane du créateur, la note initiale et chacun
+des critères aux résultats (corrélation de rangs, intervalle à 95 %, correction de Holm, seuils
+minimaux de clips) et étudie des pondérations personnalisées sans jamais les appliquer. Aucune
+interface payante ni connexion aux réseaux sociaux. Table `clip_performances` :
+`supabase/migrations/20261117090000_performances.sql` (à coller une fois dans l'éditeur SQL).
+Calculs : `src/lib/performance.ts` et `src/lib/performance-stats.ts`.
+
 Sans compte : import et consultation des résultats déjà gardés dans ce navigateur seulement.
 Offres Gratuit / Premium : table `plans` de Supabase (aucun paiement).
 
@@ -136,12 +147,14 @@ src/
                        sound-classifier.ts (collecte à 16 kHz, classeur public/mediapipe/sound-worker.js)
     video/             lecture, extraction du son, export (Mediabunny / WebCodecs), dessins,
                        repérage des visages et des expressions (face-detection.ts, reaction-detection.ts)
+    performance*.ts    résultats des clips publiés : saisie, comparaisons, étude des pondérations
     storage/           cache du navigateur (IndexedDB) et accès aux fichiers
     cloud/             import depuis Google Drive, Dropbox et MEGA
   i18n/                textes français et anglais
 supabase/
   functions/           transcribe (Groq), analyze (Gemini), _shared (comptes, CORS, limites)
   migrations/          tables, règles RLS, offres (à coller dans l'éditeur SQL de Supabase)
+                       dont 20261117090000_performances.sql (résultats des clips publiés)
 tests/                 tests unitaires (node:test, lancés par tsx)
 bench/                 bancs d'essai hors site (ffmpeg) : découpage en scènes, volume harmonisé (audio-level)
 public/samples/demo.mp4  vidéo de test, gardée pour rouvrir les anciens projets qui l'utilisaient

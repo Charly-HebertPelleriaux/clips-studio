@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import Logo from "@/components/Logo";
 import { iconButton } from "@/components/ui/button";
-import { IconAlert, IconClock, IconClose, IconPencil, IconPlus, IconSidebar, IconTrash } from "@/components/ui/icons";
+import { IconAlert, IconChart, IconClock, IconClose, IconPencil, IconPlus, IconSidebar, IconTrash } from "@/components/ui/icons";
+import { performanceHref } from "@/lib/performance";
 import { groupByRecency, projectTitle, type ProjectRecord } from "@/lib/project-history";
 import { formatTime } from "@/lib/time";
 import CreditMeter from "@/components/auth/CreditMeter";
@@ -59,6 +60,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
   );
   const { status: account, available: accountsAvailable, requireAccount } = useAuth();
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const pathname = usePathname();
   /** Annule la suppression d'un projet ; au clavier, le focus revient sur sa ligne. */
   const cancelRemove = (id: string, byKeyboard: boolean) => {
     setConfirmId(null);
@@ -108,6 +110,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
         <span className="my-1 h-px w-6 bg-line" aria-hidden="true" />
         {iconAction(t.sidebar.newProject, newProject, <IconPlus />, busy)}
         {iconAction(t.sidebar.history, onToggleCollapse, <IconClock />)}
+        {account === "signed-in" && iconAction(t.sidebar.performances, () => go(performanceHref()), <IconChart className="h-5 w-5" />)}
         <div className="mt-auto">
           <AccountMenu compact />
         </div>
@@ -137,6 +140,21 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
           </span>
           {t.sidebar.newProject}
         </button>
+        {account === "signed-in" && (
+          <Link
+            href={performanceHref()}
+            onClick={onClose}
+            aria-current={pathname === "/performances" ? "page" : undefined}
+            className={`group mt-px flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium text-fg transition-colors hover:bg-raised ${
+              pathname === "/performances" ? "bg-raised" : ""
+            }`}
+          >
+            <span className="grid h-5 w-5 place-items-center text-muted transition-colors group-hover:text-fg">
+              <IconChart className="h-4 w-4" />
+            </span>
+            {t.sidebar.performances}
+          </Link>
+        )}
       </div>
 
       <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-2.5 pb-4">
@@ -278,9 +296,9 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                         disabled={(busy && !active) || opening !== null}
                         aria-busy={opening === p.id}
                         aria-current={active ? "true" : undefined}
-                        className={`w-full rounded-lg py-1.5 pl-2.5 pr-16 text-left transition-colors disabled:opacity-50 ${
-                          active ? "bg-raised" : "hover:bg-raised/60"
-                        }`}
+                        className={`w-full rounded-lg py-1.5 pl-2.5 text-left transition-colors disabled:opacity-50 ${
+                          p.exportedCount > 0 ? "pr-[5.75rem]" : "pr-16"
+                        } ${active ? "bg-raised" : "hover:bg-raised/60"}`}
                       >
                         <span className="flex items-center gap-2">
                           {active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
@@ -294,6 +312,21 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                       </button>
 
                       {!asking && renameButton("project", p.id, name, active ? "right-1 top-1/2 -translate-y-1/2" : "right-8 top-1/2 -translate-y-1/2")}
+                      {/* Résultats publiés des clips de ce projet (projets avec au moins un export). */}
+                      {!asking && p.exportedCount > 0 && (
+                        <Link
+                          href={performanceHref({ projectId: p.id })}
+                          onClick={onClose}
+                          aria-label={t.sidebar.performancesOf(name)}
+                          title={t.sidebar.performances}
+                          className={iconButton(
+                            "sm",
+                            `absolute top-1/2 -translate-y-1/2 opacity-0 focus:opacity-100 group-hover:opacity-100 ${active ? "right-8" : "right-[3.75rem]"}`,
+                          )}
+                        >
+                          <IconChart className="h-3.5 w-3.5" />
+                        </Link>
+                      )}
                       {!active && !asking && (
                         <button
                           type="button"

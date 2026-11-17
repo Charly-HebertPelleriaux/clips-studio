@@ -295,8 +295,8 @@ export interface Clip {
 export interface Cut {
   start: number;
   end: number;
-  /** Hésitation (« euh », répétition, faux départ…) ou morceau de pause. */
-  kind: "filler" | "silence";
+  /** Hésitation (« euh », répétition, faux départ…), morceau de pause, ou prise ratée (Retake). */
+  kind: "filler" | "silence" | "retake";
   /**
    * Durée du fondu enchaîné du son au raccord (secondes), choisie par le contrôle qualité
    * (lib/speech/quality.ts). Absente : 25 ms.
@@ -323,6 +323,32 @@ export interface TightenSettings {
   expressive: boolean;
   /** Hésitations : les garder, retirer les évidentes (« euh », « je je »), ou toutes. */
   hesitations: "keep" | "clear" | "all";
+  /**
+   * Repérer les prises ratées (phrase recommencée, erreur corrigée, mots répétés sans le vouloir) :
+   * les certaines sont coupées, les autres seulement proposées ; chacune s'annule dans le studio.
+   * Absent (anciens clips) : oui.
+   */
+  retakes?: boolean;
+}
+
+/**
+ * Prise ratée repérée dans un clip (lib/speech/retakes.ts, vérifiée par le son dans plan.ts) :
+ * la tentative ratée et ce qui la sépare de la reprise forment une coupe, appliquée ou non.
+ */
+export interface Retake {
+  /** Clé stable (instants des mots de la transcription) : le choix de l'utilisateur suit d'un calcul à l'autre. */
+  id: string;
+  /** Phrase recommencée, erreur de diction corrigée, mots répétés, phrase abandonnée. */
+  kind: "restart" | "correction" | "repeat" | "abandoned";
+  /** Passage retiré si la coupe est appliquée (bords dans le calme, raccord écouté). */
+  cut: Cut;
+  /** Situation certaine : coupée sans rien demander (annulable) ; sinon seulement proposée. */
+  auto: boolean;
+  /** 0 à 1 : certitude qu'il s'agit d'une prise ratée. */
+  confidence: number;
+  /** Texte de la tentative retirée, et début de la reprise gardée (affichage). */
+  removed: string;
+  kept: string;
 }
 
 export interface Tighten {
@@ -344,6 +370,13 @@ export interface Tighten {
   basis?: "audio" | "text";
   /** Bornes du clip lors du calcul : si elles changent, les coupes sont recalculées. */
   range?: [number, number];
+  /** Prises ratées repérées (moteur 3) : coupes proposées, en plus de `cuts`. */
+  retakes?: Retake[];
+  /**
+   * Choix de l'utilisateur pour chaque prise ratée (clé `Retake.id`) : true = couper, false =
+   * garder. Gardés quand les coupes sont recalculées. Absent : choix automatique (`Retake.auto`).
+   */
+  retakeChoices?: Record<string, boolean>;
 }
 
 export const HOOK_MAX_LENGTH = 120;
@@ -510,7 +543,7 @@ export function needsCompositing(clip: Clip): boolean {
       (clip.hook && clip.hook.text.trim()) ||
       (clip.subtitles && clip.subtitles.cues.length > 0) ||
       (clip.framing.keyframes && clip.framing.keyframes.length > 0) ||
-      (clip.tighten?.enabled && clip.tighten.cuts.length > 0),
+      (clip.tighten?.enabled && (clip.tighten.cuts.length > 0 || Boolean(clip.tighten.retakes?.length))),
   );
 }
 

@@ -342,6 +342,7 @@ export default function Studio() {
           errors={activeErrors}
           onChange={updateActive}
           onSeek={seek}
+          onListen={seekAndPlay}
         />
         <ExportPanel clip={clip} />
       </aside>

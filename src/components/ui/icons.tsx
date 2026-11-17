@@ -339,3 +339,13 @@ export function IconBell({ className = "h-4 w-4" }: IconProps) {
     </svg>
   );
 }
+
+/** Performances des clips publiés (barres montantes). */
+export function IconChart({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M4 20h16" />
+      <path d="M7 16v-4M12 16V8M17 16v-7" />
+    </svg>
+  );
+}

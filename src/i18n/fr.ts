@@ -6,6 +6,9 @@
  * sont des fonctions : (n) => `${n} clip${n > 1 ? "s" : ""}`.
  * Utilisation : import { t } from "@/i18n" ; puis t.menu.settings.
  */
+/** Première lettre en majuscule (début de phrase). */
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 export const fr = {
   meta: {
     tagline: "vos longues vidéos en clips courts",
@@ -17,6 +20,7 @@ export const fr = {
       "/studio": "Monter",
       "/parametres": "Paramètres",
       "/aide": "Aide",
+      "/performances": "Performances",
     } as Record<string, string>,
   },
   common: {
@@ -147,6 +151,24 @@ export const fr = {
     },
     tightenBreaths: "Garder les respirations",
     tightenExpressive: "Garder les pauses expressives",
+    tightenRetakes: "Repérer les prises ratées",
+    retakes: "Prises ratées",
+    retakesCount: (cut: number, total: number) => `${cut} coupée${cut > 1 ? "s" : ""} sur ${total}`,
+    retakeKinds: {
+      restart: "Phrase recommencée",
+      correction: "Erreur corrigée",
+      repeat: "Mots répétés",
+      abandoned: "Phrase abandonnée",
+    },
+    retakeCut: "coupée",
+    retakeToCheck: "à vérifier",
+    retakeVideo: "gardée : raccord trop court à l'image",
+    retakeKeep: "Garder",
+    retakeApply: "Couper",
+    retakeKeepTitle: "Remettre ce passage dans le clip",
+    retakeCutTitle: "Retirer ce passage du clip",
+    retakeListen: "Écouter ce passage",
+    retakeListenJoin: "Écouter le raccord",
     level: "Volume harmonisé",
     levelLabel: "Harmoniser le volume du clip",
     levelMeasuring: "Mesure du son…",
@@ -191,6 +213,8 @@ export const fr = {
     closeMenu: "Fermer le menu",
     openMenu: "Ouvrir le menu",
     newProject: "Nouveau projet",
+    performances: "Performances",
+    performancesOf: (name: string) => `Performances de « ${name} »`,
     history: "Historique",
     session: "Cette session",
     rename: "Renommer (F2)",
@@ -992,6 +1016,7 @@ export const fr = {
     sceneShort: (n: number) => `Scène ${n}`,
     fillerRemoved: "Hésitation retirée",
     silenceRemoved: "Silence retiré",
+    retakeRemoved: "Prise ratée retirée",
     shotTitle: (n: number, kind: string) => `Plan ${n} · ${kind}`,
   },
   stage: {
@@ -1007,6 +1032,190 @@ export const fr = {
     title: (name: string) => `Reprendre « ${name} »`,
     selectVideo: "Sélectionner la vidéo",
     opening: "Ouverture…",
+  },
+  performance: {
+    resultsLink: "Résultats publiés",
+    resultsLinkTitle: "Saisir les chiffres obtenus après publication (vues, j'aime…)",
+    title: "Performances",
+    intro:
+      "Après publication, recopiez les chiffres de vos clips. Clips Studio les compare à la note qu'il leur avait donnée, pour comprendre peu à peu ce qui marche vraiment auprès de votre public.",
+    gateTitle: "Le suivi des performances demande un compte",
+    gateText: "Connectez-vous (gratuit, sans mot de passe) pour enregistrer les résultats de vos clips publiés et les comparer à leur note.",
+    metricLabel: "Indicateur comparé",
+    filteredOn: (name: string) => `Projet : ${name}`,
+    showAll: "Tous les projets",
+    caution:
+      "Une corrélation n'est pas une preuve de cause : un clip peut faire plus de vues pour son sujet, l'heure de publication ou la croissance de votre compte. Rien n'est conclu avec trop peu de clips, et la note n'est jamais modifiée automatiquement.",
+    loadError: "Impossible de charger vos performances.",
+    tableMissing:
+      "Le suivi des performances n'est pas encore installé sur la base de données : collez supabase/migrations/20261117090000_performances.sql dans Supabase › SQL Editor, puis « Run ».",
+    retry: "Réessayer",
+    clipNumber: (n: number) => `Clip ${n}`,
+    untitled: "Clip sans titre",
+    scoreOf: (score: number) => `note ${score}/100`,
+    noScore: "Note inconnue : la vidéo n'a pas été analysée dans ce navigateur au moment de la saisie.",
+    platforms: { tiktok: "TikTok", instagram: "Reels", youtube: "Shorts", other: "Autre" },
+    metrics: {
+      views: "Vues",
+      engagement: "Taux d'engagement",
+      watch: "Durée moyenne vue",
+      retention: "Rétention",
+      completion: "Complétion",
+    },
+    metricPhrases: {
+      views: "les vues",
+      engagement: "le taux d'engagement",
+      watch: "la durée moyenne vue",
+      retention: "la rétention",
+      completion: "la complétion",
+    },
+    where: {
+      tiktok:
+        "Sur TikTok : ouvrez la vidéo, puis ses statistiques. Vous y trouvez les vues, j'aime, commentaires, partages, la durée moyenne de visionnage et la part de vidéos regardées en entier (complétion).",
+      instagram:
+        "Sur Instagram : sous le Reel, « Voir les statistiques ». Vous y trouvez les vues, j'aime, commentaires, partages et la durée moyenne de visionnage.",
+      youtube:
+        "Dans YouTube Studio : Contenu › Shorts › la vidéo › Statistiques. Vous y trouvez les vues, la durée moyenne de visionnage et la part de personnes qui ont continué à regarder (rétention).",
+      other: "Recopiez les chiffres tels que la plateforme les affiche ; laissez vide ce qu'elle ne donne pas.",
+    },
+    form: {
+      title: "Résultats après publication",
+      editTitle: "Modifier les résultats",
+      platform: "Plateforme",
+      publishedOn: "Publié le",
+      measuredOn: "Chiffres relevés le",
+      measuredHint: (days: number) => `Idéalement ${days} jours après la publication, pour tous vos clips.`,
+      likes: "J'aime",
+      comments: "Commentaires",
+      shares: "Partages",
+      avgWatch: "Durée moyenne vue",
+      avgWatchHint: "En secondes (12,5) ou en minutes (0:12).",
+      retention: "Rétention (%)",
+      retentionHint: "Part des personnes restées après le début.",
+      completion: "Complétion (%)",
+      completionHint: "Part des vues jusqu'à la fin.",
+      countsHint: "Nombres acceptés : 12400, 12 400 ou 12,4 k. Seules les vues et les dates sont obligatoires.",
+      fixErrors: "Corrigez les champs en rouge.",
+      privacy: "Seuls ces chiffres sont gardés, sur votre compte.",
+      save: "Enregistrer",
+    },
+    check: {
+      required: "Obligatoire.",
+      notCount: "Nombre entier attendu (ex. 12 400 ou 12,4 k).",
+      notNumber: "Nombre attendu (ex. 42,5).",
+      notDuration: "Durée attendue, en secondes (12,5) ou en minutes (0:12).",
+      notDate: "Date invalide.",
+      tooLarge: "Nombre trop grand.",
+      percentRange: "Entre 0 et 100 %.",
+      future: "Date dans le futur.",
+      beforePublished: "Avant la date de publication.",
+      moreLikesThanViews: "Plus de j'aime que de vues : vérifiez les chiffres.",
+      moreSharesThanViews: "Plus de partages que de vues : vérifiez les chiffres.",
+      moreCommentsThanViews: "Plus de commentaires que de vues : vérifiez les chiffres.",
+      watchLongerThanClip: (s: number) =>
+        `Durée moyenne vue bien plus longue que le clip (${s} s) : c'est possible avec les revisionnages, mais vérifiez l'unité.`,
+      tooRecent: (days: number) =>
+        `Clip publié il y a moins de ${days} jours : ses chiffres vont encore beaucoup changer. Il est gardé, mais pas encore comparé aux autres.`,
+    },
+    published: {
+      title: "Clips publiés",
+      hint: (days: number) =>
+        `« Par rapport à d'habitude » : le clip divisé par la médiane de vos clips de cette plateforme (relevés d'au moins ${days} jours). Cochez 2 ou 3 clips pour les comparer.`,
+      empty: (platform: string) => `Aucun résultat enregistré pour ${platform}. Choisissez un clip ci-dessous pour commencer.`,
+      caption: (platform: string) => `Résultats des clips publiés sur ${platform}`,
+    },
+    columns: {
+      clip: "Clip",
+      score: "Note",
+      interactions: "J'aime · comm. · partages",
+      retention: "Rétention",
+      completion: "Complétion",
+      age: "Âge",
+      vsMedian: (metric: string) => `${metric} / d'habitude`,
+      vsMedianHint: "Valeur du clip divisée par la médiane de vos clips comparables (×1 = comme d'habitude).",
+      actions: "Actions",
+    },
+    interactions: (likes: string, comments: string, shares: string) => `${likes} · ${comments} · ${shares}`,
+    engagementTitle: (pct: string) => `Taux d'engagement : ${pct}`,
+    seconds: (s: number) => `${String(s).replace(".", ",")} s`,
+    days: (n: number) => `${n} j`,
+    publishedOn: (date: string) => `Publié le ${new Date(`${date}T12:00:00`).toLocaleDateString("fr-FR")}`,
+    tooRecentTitle: (days: number) => `Moins de ${days} jours : pas encore comparé aux autres clips`,
+    percentile: (p: number, n: number) => `Mieux que ${p} % de vos ${n} clips comparables`,
+    notComparable: "Pas encore comparable (relevé trop récent, indicateur non renseigné ou moins de 3 clips).",
+    edit: "Modifier",
+    delete: "Supprimer",
+    deleteLabel: (label: string) => `Supprimer les résultats de « ${label} »`,
+    compare: {
+      select: "Comparer",
+      toggle: (label: string) => `Comparer « ${label} »`,
+      pickMore: "Cochez un deuxième clip pour les comparer.",
+      title: "Comparaison",
+      clear: "Effacer",
+      row: "Élément comparé",
+      caution:
+        "Les écarts de critères montrent en quoi ces clips diffèrent, pas pourquoi l'un a mieux marché : d'autres raisons (sujet, moment de publication…) peuvent jouer.",
+    },
+    todo: {
+      title: "À renseigner",
+      hint: "Clips de vos projets exportés sans résultat sur cette plateforme. La note gardée est celle du clip au moment de la saisie.",
+      noHistory: "Aucun projet dans votre historique pour l'instant.",
+      allDone: (platform: string) => `Tous vos clips ont des résultats sur ${platform}.`,
+      enter: "Saisir",
+    },
+    scoreSection: {
+      title: (metric: string) => `Note initiale et ${metric.toLowerCase()}`,
+      hint: "Chaque point est un clip. Le lien est mesuré sur les rangs (insensible à un clip devenu viral) ; la barre montre où il se situe probablement (intervalle à 95 %).",
+      subject: "la note initiale",
+    },
+    excludedRecent: (n: number, days: number) =>
+      `${n} relevé${n > 1 ? "s" : ""} de moins de ${days} jours ${n > 1 ? "ne sont" : "n'est"} pas encore compté${n > 1 ? "s" : ""}.`,
+    unevenAges: (min: number, max: number) =>
+      `Vos relevés ont des âges très différents (${min} à ${max} jours) : les plus anciens ont eu plus de temps pour faire des vues. Relever vos clips au même âge rend la comparaison plus juste.`,
+    criteriaSection: {
+      title: "Critères de la note",
+      hint: "Chaque critère de la grille, comparé aux résultats (clips notés par l'analyse éditoriale seulement). Les 7 critères étant testés ensemble, le seuil est corrigé pour ne pas prendre le hasard pour un lien.",
+      weight: (w: number) => `${w} pts`,
+      subject: (name: string) => `le critère « ${name} »`,
+    },
+    interval: (lo: string, hi: string) => `Lien probablement compris entre ${lo} et ${hi} (intervalle à 95 %)`,
+    verdicts: {
+      notEnough: (n: number, needed: number) =>
+        `Pas encore assez de clips pour comparer : ${n} sur ${needed} nécessaires (sur cette plateforme, relevés d'au moins 3 jours, indicateur renseigné).`,
+      noVariation: (subject: string) => `${cap(subject)} varie trop peu d'un clip à l'autre pour être comparé.`,
+      noClearLink: (subject: string, metric: string, n: number) =>
+        `Pas de lien net entre ${subject} et ${metric} sur ${n} clips : les écarts observés peuvent venir du hasard.`,
+      lead: (subject: string, metric: string, positive: boolean, strength: string, n: number) =>
+        `Tendance à confirmer (${n} clips) : ${subject} et ${metric} évoluent plutôt ${positive ? "dans le même sens" : "en sens inverse"} (lien ${strength}). Pas encore assez net pour conclure.`,
+      signal: (subject: string, metric: string, positive: boolean, strength: string, n: number) =>
+        `Sur vos ${n} clips, ${subject} et ${metric} évoluent ${positive ? "dans le même sens" : "en sens inverse"} (lien ${strength}). C'est une corrélation, pas la preuve que l'un explique l'autre.`,
+      strength: { none: "très faible", weak: "faible", moderate: "modéré", strong: "fort" },
+    },
+    scatter: {
+      label: (n: number) => `Nuage de points : note initiale et résultat de ${n} clips`,
+      xAxis: "Note initiale (sur 100)",
+      point: (label: string, score: number, value: string) => `${label} : note ${score}, ${value}`,
+    },
+    weights: {
+      title: "Pondérations personnalisées (étude)",
+      hint: "Peut-on adapter le poids de chaque critère à votre public ? Clips Studio l'étudie avec prudence : seuls les critères au lien net bougent, de 30 % au plus, et seulement si l'ajustement aurait mieux classé les clips de vidéos qu'il n'avait pas vues.",
+      notEnough: (clips: number, videos: number) =>
+        `L'étude commence à ${clips} clips notés par l'analyse éditoriale, issus d'au moins ${videos} vidéos différentes (sur cette plateforme, relevés d'au moins 3 jours).`,
+      clips: "Clips",
+      videos: "Vidéos différentes",
+      noSignal: (n: number) => `Sur ${n} clips, aucun critère n'a de lien net avec cet indicateur : la grille actuelle est gardée telle quelle.`,
+      cannotValidate:
+        "Un ajustement serait possible, mais il ne peut pas encore être vérifié sur des vidéos qu'il n'a pas vues (il faut au moins 3 vidéos avec 3 clips relevés chacune). Rien n'est proposé pour l'instant.",
+      notBetter: (before: string, after: string, folds: number) =>
+        `Un ajustement a été essayé, mais il n'aurait pas mieux classé les clips de vidéos qu'il n'avait pas vues (lien ${before} avant, ${after} après, sur ${folds} vidéos). La grille actuelle est gardée.`,
+      proposal: (before: string, after: string, folds: number) =>
+        `Sur ${folds} vidéos qu'il n'avait pas vues, cet ajustement aurait mieux classé vos clips (lien ${before} avec la grille actuelle, ${after} avec l'ajustement). Proposition à examiner :`,
+      criterion: "Critère",
+      current: "Actuel",
+      proposed: "Proposé",
+      neverAutomatic:
+        "Les pondérations ne sont jamais modifiées automatiquement : cette étude sert à décider, plus tard et en connaissance de cause, s'il faut personnaliser la note.",
+    },
   },
   help: {
     title: "Aide",
