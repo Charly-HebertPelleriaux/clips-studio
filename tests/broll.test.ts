@@ -1,11 +1,14 @@
 /**
- * B-Roll automatiques (étape 1) : réglage désactivé par défaut, offres Pro et Ultra, mots-clés
- * normalisés comme sur le serveur, contrôle de ce que renvoie la fonction « broll ».
+ * B-Roll automatiques : réglage désactivé par défaut, offres Pro et Ultra, mots-clés normalisés
+ * comme sur le serveur, contrôle de ce que renvoie la fonction « broll » (Pixabay seulement),
+ * choix de la meilleure vidéo sans répétition, passage montré à un instant donné.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { brollQueryReady, checkCandidate, isBrollMediaUrl, normalizeBrollQuery } from "../src/lib/broll/search";
+import { activeBroll, brollClipRequest, brollMediaTime, chooseBroll, mediaScore, usedBrollMedia } from "../src/lib/broll/plan";
+import { checkCandidate, checkProposedSlots, isBrollMediaUrl, normalizeBrollQuery, type ProposedSlot } from "../src/lib/broll/search";
+import type { BrollMedia, Clip } from "../src/lib/edit-plan";
 import { brollAllowed, type Offer } from "../src/lib/offer";
 import { DEFAULT_PREFERENCES } from "../src/lib/preferences";
 
@@ -28,46 +31,118 @@ test("mots-clés : minuscules, ponctuation retirée, longueur bornée, accents g
   assert.equal(normalizeBrollQuery("café 🎉 parisien"), "café parisien");
   assert.equal(normalizeBrollQuery("time-lapse"), "time-lapse");
   assert.ok(normalizeBrollQuery("a".repeat(200)).length <= 60);
-  assert.equal(brollQueryReady(normalizeBrollQuery("?!")), false);
-  assert.equal(brollQueryReady("ok"), true);
 });
 
 test("mots-clés : même normalisation dans le site et dans la fonction serveur", () => {
   const body = (src: string, name: string) => {
     const m = new RegExp(`function ${name}\\(raw: string\\): string \\{([\\s\\S]*?)\\n\\}`).exec(src);
     assert.ok(m, `${name} introuvable`);
-    return m[1].replace(/MAX_QUERY/g, "N").replace(/\s+/g, " ").trim();
+    return m[1].replace(/\s+/g, " ").trim();
   };
   const server = readFileSync(new URL("../supabase/functions/broll/index.ts", import.meta.url), "utf8");
   const client = readFileSync(new URL("../src/lib/broll/search.ts", import.meta.url), "utf8");
   assert.equal(body(client, "normalizeBrollQuery"), body(server, "normalizeQuery"));
 });
 
-const good = {
-  provider: "pexels",
-  id: 123,
-  page: "https://www.pexels.com/video/city-123/",
+const media = (id: string, w: number, h: number, duration = 15): BrollMedia => ({
+  provider: "pixabay",
+  id,
+  page: `https://pixabay.com/videos/x-${id}/`,
   author: "Jane",
-  authorUrl: "https://www.pexels.com/@jane",
-  duration: 12,
-  thumb: "https://images.pexels.com/videos/123/thumb.jpeg",
-  preview: { url: "https://videos.pexels.com/video-files/123/sd.mp4", width: 540, height: 960 },
-  hd: { url: "https://videos.pexels.com/video-files/123/hd.mp4", width: 1080, height: 1920 },
-};
+  authorUrl: null,
+  duration,
+  thumb: `https://cdn.pixabay.com/video/${id}.jpg`,
+  preview: { url: `https://cdn.pixabay.com/video/${id}_tiny.mp4`, width: Math.round(w / 3), height: Math.round(h / 3) },
+  hd: { url: `https://cdn.pixabay.com/video/${id}_large.mp4`, width: w, height: h },
+});
 
-test("candidates : seules des adresses https de Pexels, Vimeo ou Pixabay sont acceptées", () => {
+test("vidéos renvoyées : seules des adresses https de Pixabay sont acceptées", () => {
   assert.equal(isBrollMediaUrl("https://cdn.pixabay.com/video/x.mp4"), true);
-  assert.equal(isBrollMediaUrl("https://player.vimeo.com/external/1.hd.mp4"), true);
-  assert.equal(isBrollMediaUrl("http://videos.pexels.com/x.mp4"), false);
-  assert.equal(isBrollMediaUrl("https://evil.example/pexels.com/x.mp4"), false);
-  assert.equal(isBrollMediaUrl("https://pexels.com.evil.example/x.mp4"), false);
+  assert.equal(isBrollMediaUrl("http://cdn.pixabay.com/video/x.mp4"), false);
+  assert.equal(isBrollMediaUrl("https://videos.pexels.com/x.mp4"), false);
+  assert.equal(isBrollMediaUrl("https://evil.example/pixabay.com/x.mp4"), false);
+  assert.equal(isBrollMediaUrl("https://pixabay.com.evil.example/x.mp4"), false);
 
-  const c = checkCandidate(good);
-  assert.ok(c);
-  assert.equal(c.id, "123");
-  assert.equal(c.hd.height, 1920);
+  const good = media("7", 3840, 2160);
+  assert.deepEqual(checkCandidate(good), good);
   assert.equal(checkCandidate({ ...good, hd: { ...good.hd, url: "https://evil.example/v.mp4" } }), null);
-  assert.equal(checkCandidate({ ...good, provider: "youtube" }), null);
+  assert.equal(checkCandidate({ ...good, provider: "pexels" }), null);
   assert.equal(checkCandidate({ ...good, duration: 0 }), null);
-  assert.equal(checkCandidate({ ...good, author: "" })?.author, "Pexels");
+  assert.equal(checkCandidate({ ...good, author: "" })?.author, "Pixabay");
+});
+
+test("passages proposés : dans le clip, durée raisonnable, sans chevauchement, 3 au plus", () => {
+  const clip = { start: 100, end: 140 };
+  const slot = (start: number, end: number, query = "city night") => ({ start, end, query, why: "", candidates: [media("1", 1080, 1920)] });
+  const out = checkProposedSlots(
+    [slot(95, 99), slot(110, 113), slot(112, 115, "overlap"), slot(120, 121.2), slot(125, 140.5), slot(126, 140), slot(126, 131), slot(130, 120), slot(131, 133, "  ")],
+    clip,
+  );
+  assert.deepEqual(
+    out.map((s) => [s.start, s.end]),
+    [
+      [110, 113],
+      [120, 121.2],
+      [126, 131],
+    ],
+  );
+  assert.equal(out[0].candidates.length, 1);
+  assert.deepEqual(checkProposedSlots("rien", clip), []);
+});
+
+test("choix : vidéo verticale et assez longue d'abord, jamais deux fois la même", () => {
+  const landscapeHd = media("a", 1920, 1080);
+  const landscape4k = media("b", 3840, 2160);
+  const vertical = media("c", 1080, 1920);
+  const shortVertical = media("d", 1080, 1920, 2);
+  assert.ok(mediaScore(vertical, 4) > mediaScore(landscape4k, 4));
+  assert.ok(mediaScore(landscape4k, 4) > mediaScore(landscapeHd, 4));
+  assert.ok(mediaScore(vertical, 4) > mediaScore(shortVertical, 4));
+
+  let n = 0;
+  const id = () => `s${++n}`;
+  const proposed: ProposedSlot[] = [
+    { start: 10, end: 14, query: "q1", why: "w", candidates: [landscapeHd, vertical, landscape4k] },
+    { start: 20, end: 24, query: "q2", why: "w", candidates: [vertical, landscape4k] },
+    { start: 30, end: 33, query: "q3", why: "w", candidates: [] },
+  ];
+  const used = new Set<string>(["b"]);
+  const slots = chooseBroll(proposed, used, id);
+  assert.equal(slots[0].choice?.id, "c");
+  assert.deepEqual(slots[0].alternatives.map((m) => m.id), ["a"]);
+  // « c » est déjà montré, « b » l'est ailleurs dans la vidéo : rien d'autre ne convient.
+  assert.equal(slots[1].choice, null);
+  assert.equal(slots[2].choice, null);
+  assert.deepEqual([...used].sort(), ["b", "c"]);
+  assert.deepEqual([...usedBrollMedia([{ broll: { status: "ready", slots } }])], ["c"]);
+});
+
+test("passage montré : seulement s'il a une vidéo, dans les bornes du clip, vidéo jamais dépassée", () => {
+  const slot = { id: "s1", start: 12, end: 16, query: "q", why: "", choice: media("c", 1080, 1920, 3), alternatives: [] };
+  const empty = { ...slot, id: "s2", start: 20, end: 24, choice: null };
+  const clip: Pick<Clip, "start" | "end" | "broll"> = { start: 10, end: 30, broll: { status: "ready", slots: [slot, empty] } };
+  assert.equal(activeBroll(clip, 11), null);
+  assert.equal(activeBroll(clip, 12)?.id, "s1");
+  assert.equal(activeBroll(clip, 15.9)?.id, "s1");
+  assert.equal(activeBroll(clip, 16), null);
+  assert.equal(activeBroll(clip, 21), null);
+  assert.equal(activeBroll({ ...clip, end: 14 }, 14.5), null);
+  assert.equal(activeBroll({ ...clip, broll: { status: "pending", slots: [slot] } }, 13), null);
+  assert.equal(brollMediaTime(slot, 13), 1);
+  assert.ok(brollMediaTime(slot, 15.9) < 3);
+});
+
+test("demande : transcription du clip seulement, en lignes horodatées", () => {
+  const words = [
+    { text: "Avant", start: 5, end: 5.5 },
+    { text: "La", start: 10.2, end: 10.4 },
+    { text: "bourse", start: 10.4, end: 10.9 },
+    { text: "chute.", start: 10.9, end: 11.4 },
+    { text: "Après", start: 31, end: 31.5 },
+  ];
+  const req = brollClipRequest({ id: "c1", start: 10, end: 30 }, words);
+  assert.ok(req);
+  assert.equal(req.id, "c1");
+  assert.equal(req.lines.map((l) => l.text).join(" "), "La bourse chute.");
+  assert.equal(brollClipRequest({ id: "c2", start: 40, end: 60 }, words), null);
 });

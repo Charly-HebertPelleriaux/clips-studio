@@ -295,6 +295,7 @@ const fr: TransparencyContent = {
           list: [
             "**À Groq** : le son compressé, tranche par tranche, le temps de la transcription.",
             "**À Google** : le texte de la transcription (analyse, recherche IA) ; et, si vous l'activez, quelques images réduites des passages candidats (640 pixels, compressées), avec le texte qui y est dit.",
+            "**B-Roll automatiques** (si vous les activez, offres Pro et Ultra) : le texte des clips retenus, à Google, pour choisir les passages à illustrer ; puis des mots-clés en anglais (« city traffic night »), à **Pixabay**, pour trouver les vidéos. Votre navigateur télécharge ensuite ces vidéos directement depuis Pixabay. Les résultats de Pixabay sont gardés 24 h sur nos serveurs, sans lien avec votre compte (Pixabay l'exige).",
             "Jamais la vidéo complète, jamais le nom du fichier, jamais votre adresse e-mail.",
           ],
         },
@@ -403,6 +404,11 @@ const fr: TransparencyContent = {
             {
               term: "Analyse visuelle",
               text: "Chaque image envoyée est facturée : leur nombre est plafonné à chaque analyse, avec un budget fixé à l'avance.",
+              where: "ai",
+            },
+            {
+              term: "B-Roll automatiques",
+              text: "La banque de vidéos Pixabay est gratuite ; seul le choix des passages à illustrer est facturé (un court texte relu par l'IA, moins d'un centime par vidéo). D'où une limite de 100 clips par jour et par compte.",
               where: "ai",
             },
             {
@@ -673,6 +679,7 @@ const en: TransparencyContent = {
           list: [
             "**To Groq**: the compressed audio, chunk by chunk, for the transcription.",
             "**To Google**: the transcript text (analysis, AI search); and, if you turn it on, a few reduced images of the candidate passages (640 pixels, compressed), with what is said in them.",
+            "**Automatic B-roll** (if you turn it on, Pro and Ultra plans): the text of the selected clips, to Google, to choose the parts to illustrate; then English keywords (“city traffic night”), to **Pixabay**, to find the footage. Your browser then downloads that footage straight from Pixabay. Pixabay results are kept 24 hours on our servers, with no link to your account (Pixabay requires it).",
             "Never the full video, never the file name, never your email address.",
           ],
         },
@@ -774,6 +781,11 @@ const en: TransparencyContent = {
               where: "ai",
             },
             { term: "Visual analysis", text: "Each image sent is billed: their number is capped for each analysis, with a budget set in advance.", where: "ai" },
+            {
+              term: "Automatic B-roll",
+              text: "The Pixabay video library is free; only choosing the parts to illustrate is billed (a short text read by the AI, under one cent per video). Hence a limit of 100 clips per day per account.",
+              where: "ai",
+            },
             { term: "Most accurate models", text: "Thorough analysis and high-accuracy transcription cost several times more than the standard versions.", where: "ai" },
             { term: "Editing, subtitles, export", text: "Computed by your computer: they cost the service nothing and are open to every plan.", where: "local" },
             { term: "Accounts, database, hosting, emails", text: "Fixed costs, small per user, which grow with the number of accounts.", where: "server" },

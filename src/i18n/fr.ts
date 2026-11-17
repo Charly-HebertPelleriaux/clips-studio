@@ -486,7 +486,7 @@ export const fr = {
       visualLocked: "Offres Pro et Ultra.",
       broll: "B-Roll automatiques",
       brollHint:
-        "L'IA repère les passages qui gagnent à être illustrés et y place de vraies vidéos libres de droits (Pexels, Pixabay), recadrées en 9:16. Rien n'est ajouté quand l'image n'apporterait rien. Idéal pour les podcasts, interviews audio, narrations et commentaires sans montage face caméra.",
+        "L'IA repère les passages qui gagnent à être illustrés et y place de vraies vidéos libres de droits (Pixabay), recadrées en 9:16. Rien n'est ajouté quand l'image n'apporterait rien. Idéal pour les podcasts, interviews audio, narrations et commentaires sans montage face caméra.",
       brollLocked: "Offres Pro et Ultra.",
       notifyTitle: "Votre clip est prêt",
     },
@@ -540,10 +540,12 @@ export const fr = {
     },
   },
   broll: {
+    badge: "B-Roll · Pixabay",
+    credit: (author: string) => `Vidéo de ${author} sur Pixabay (ouvrir la page)`,
     cancelled: "Recherche de B-Roll annulée.",
     offline: "Recherche de B-Roll impossible : vérifiez votre connexion Internet.",
     notDeployed: "La recherche de B-Roll n'est pas encore installée sur le serveur (fonction « broll » à déployer).",
-    notConfigured: "Les banques de vidéos (Pexels, Pixabay) ne sont pas encore configurées sur le serveur.",
+    notConfigured: "La banque de vidéos (Pixabay) n'est pas encore configurée sur le serveur.",
     failed: (status: number) => `La recherche de B-Roll a échoué (${status}).`,
   },
   enhance: {

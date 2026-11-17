@@ -31,7 +31,7 @@ un seul endroit ; les autres docs y renvoient.
 - `clipia-24-amelioration-qualite.md` — upscale (netteté HD, Real-ESRGAN sur WebGPU).
 - `clipia-25-partage-telephone.md` — partage du clip depuis un téléphone (Web Share).
 - `clipia-26-clavier-et-interactions.md` — architecture du clavier, focus, actions involontaires.
-- `clipia-27-broll.md` — B-Roll automatiques (Pexels, Pixabay ; Pro et Ultra) : option, fonction serveur, licences, étapes.
+- `clipia-27-broll.md` — B-Roll automatiques (Pixabay ; Pro et Ultra) : option, choix des passages, aperçu, licences, étapes restantes.
 
 **Comptes et offres**
 - `clipia-30-offres-et-couts.md` — Gratuit / Pro / Ultra, tous les quotas, coûts et marges, contrôles serveur.

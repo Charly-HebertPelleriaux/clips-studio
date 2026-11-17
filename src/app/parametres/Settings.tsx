@@ -126,7 +126,7 @@ function useItems(): Item[] {
       node: <SubtitleSetting />,
     },
     { id: "visual", section: "editing", group: "analysis", text: words(s.editing.visual, s.editing.visualHint), node: <VisualSetting /> },
-    { id: "broll", section: "editing", group: "analysis", text: words(s.editing.broll, s.editing.brollHint, "b-roll broll illustration pexels pixabay"), node: <BrollSetting /> },
+    { id: "broll", section: "editing", group: "analysis", text: words(s.editing.broll, s.editing.brollHint, "b-roll broll illustration pixabay"), node: <BrollSetting /> },
 
     // Compte
     status === "signed-out" && {

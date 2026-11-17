@@ -195,7 +195,7 @@ export const remainingVisual = (o: Offer) => Math.max(0, o.visualAnalysesPerMont
 export const visualAllowed = (o: Offer | null | undefined): boolean => Boolean(o && o.visualAnalysesPerMonth > 0);
 
 /**
- * B-Roll automatiques (vidéos d'illustration Pexels / Pixabay) compris dans l'offre ? Pro, Ultra et
+ * B-Roll automatiques (vidéos d'illustration Pixabay) compris dans l'offre ? Pro, Ultra et
  * compte développeur (décision du porteur, 18/11/2026). La fonction serveur « broll » applique la
  * même règle : ce test sert à l'affichage.
  */

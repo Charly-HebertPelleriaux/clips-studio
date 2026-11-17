@@ -163,6 +163,8 @@ type Action =
   | { type: "setTighten"; id: string; tighten: Clip["tighten"] }
   /** Volume du clip mesuré (useAutoTighten, export) : le réglage du clip est gardé. */
   | { type: "setLevelMeasure"; id: string; measure: LevelMeasure }
+  /** B-Roll automatiques calculés (useAutoBroll) ou modifiés (studio). */
+  | { type: "setBroll"; id: string; broll: Clip["broll"] }
   /** Offre sans karaoké : les sous-titres karaoké passent en style classique. */
   | { type: "withoutKaraoke" }
   | { type: "select"; id: string | null }
@@ -269,6 +271,15 @@ function reducer(state: ProjectState, action: Action): ProjectState {
         exports: state.exports[action.id]?.status === "running" ? state.exports : withoutKey(state.exports, action.id),
       };
     }
+    case "setBroll": {
+      if (!state.clips.some((c) => c.id === action.id)) return state;
+      return {
+        ...state,
+        clips: state.clips.map((c) => (c.id === action.id ? { ...c, broll: action.broll } : c)),
+        // L'image exportée change : l'ancien export de ce clip n'est plus valable.
+        exports: state.exports[action.id]?.status === "running" ? state.exports : withoutKey(state.exports, action.id),
+      };
+    }
     case "select":
       return { ...state, activeId: action.id };
     case "setExport":
@@ -297,6 +308,8 @@ interface ProjectContextValue {
   setComposition: (id: string, composition: Clip["composition"]) => void;
   /** Silences et hésitations calculés pour un extrait de la liste. */
   setTighten: (id: string, tighten: Clip["tighten"]) => void;
+  /** B-Roll automatiques d'un extrait de la liste (calculés, ou modifiés dans le studio). */
+  setBroll: (id: string, broll: Clip["broll"]) => void;
   /** Volume du clip mesuré (lib/audio/level.ts). */
   setLevelMeasure: (id: string, measure: LevelMeasure) => void;
   /**
@@ -801,6 +814,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       addClip: (clip: Clip, options?: { select?: boolean }) => dispatch({ type: "addClip", clip, select: options?.select }),
       setComposition: (id, composition) => dispatch({ type: "setComposition", id, composition }),
       setTighten: (id, tighten) => dispatch({ type: "setTighten", id, tighten }),
+      setBroll: (id, broll) => dispatch({ type: "setBroll", id, broll }),
       setLevelMeasure: (id, measure) => dispatch({ type: "setLevelMeasure", id, measure }),
       registerTightenPreparer,
       select: (id) => dispatch({ type: "select", id }),

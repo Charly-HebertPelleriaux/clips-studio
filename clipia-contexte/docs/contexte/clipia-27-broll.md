@@ -1,56 +1,71 @@
 # Clips Studio (ClipIA) — B-Roll automatiques
 
 Écrit le 17 novembre 2026 (soir). Demande du porteur : une option facultative, jamais activée par
-défaut, qui illustre les clips avec de vraies vidéos libres de droits (Pexels, Pixabay), sans vidéo
-générée par IA. Destinée aux podcasts, interviews audio, narrations et commentaires sans montage
-face caméra. **Offres Pro et Ultra** (décision du porteur du 17/11, après l'estimation du coût).
+défaut, qui illustre les clips avec de vraies vidéos libres de droits, sans vidéo générée par IA.
+Destinée aux podcasts, interviews audio, narrations et commentaires sans montage face caméra.
+**Offres Pro et Ultra** (décision du porteur du 17/11, après l'estimation du coût). **Pixabay
+seulement** : Pexels ne délivre plus de clé API (constat du porteur, 17/11).
 
-## Ce qui est fait (étape 1 sur 4)
-- **Option** « B-Roll automatiques » sous le cadre de saisie de l'accueil (`src/components/home/BrollToggle.tsx`),
-  centrée, discrète, avec « RECOMMANDATION : idéal pour les vidéos sans montage face caméra. »
-  Désactivée par défaut ; grisée avec un lien « Pro et Ultra » vers `/offres` sans compte ou en
-  Gratuit. Même réglage dans Paramètres › Montage › Analyse. Préférence `brollAuto` (navigateur).
-  Une fois activée par l'utilisateur, elle le reste pour les imports suivants (comme les autres réglages).
-- **Règle d'offre** : `brollAllowed` (`src/lib/offer.ts`) = Pro, Ultra ou compte développeur ; la
-  fonction serveur applique la même règle (refus 403, code `broll-plan`).
-- **Fonction serveur `broll`** (`supabase/functions/broll/index.ts`) : reçoit au plus 30 mots-clés
-  en anglais, interroge Pexels (vidéos verticales, Full HD au moins) puis Pixabay en complément
-  (s'il manque des candidats ou si Pexels est saturé), renvoie au plus 8 vidéos par mot-clé : page,
-  auteur, durée, vignette, fichier d'aperçu léger, fichier HD (le plus léger qui remplit 1080 × 1920
-  une fois recadré). Aucun appel à une IA. Clés `PEXELS_API_KEY`, `PIXABAY_API_KEY` (secrets).
-- **Migration** `20261117230000_broll.sql` : `broll_cache` (résultats gardés 24 h, partagés entre
-  comptes, sans lien avec un compte) et `broll_requests` (nombre de mots-clés par compte, pour le
-  garde-fou de 400 sur 24 h). RLS activé, aucune règle d'accès pour le site.
-- **Côté site** : `src/lib/broll/search.ts` (appel, contrôle des adresses renvoyées : https de
-  Pexels, Vimeo ou Pixabay seulement). Tests : `tests/broll.test.ts` (dont normalisation des
-  mots-clés identique dans le site et la fonction).
+## Parcours
+1. L'utilisateur active « B-Roll automatiques » avant d'importer (accueil, sous le cadre de saisie,
+   ou Paramètres › Montage › Analyse). L'option reste ensuite activée pour les imports suivants.
+2. Chaque clip créé à partir d'un moment (`useMomentClips`) reçoit `broll = { status: "pending" }`.
+   Sans l'option, ou en Gratuit, rien n'est ajouté (les anciens clips ne sont jamais touchés).
+3. `useAutoBroll` (cadre des pages de travail) envoie ensemble les textes des clips en attente
+   (10 au plus par demande) à la fonction serveur `broll`, une seule fois par clip et par visite.
+4. La fonction fait choisir par Gemini les passages à illustrer (3 au plus par clip, 1,5 à 6 s,
+   jamais pendant l'accroche ni la dernière seconde, espacés, mots-clés en anglais), puis cherche
+   chaque mot-clé dans Pixabay (cache partagé de 24 h) et renvoie des vidéos candidates.
+5. Le navigateur choisit la meilleure vidéo de chaque passage (`lib/broll/plan.ts`) : verticale
+   d'abord, puis assez grande pour remplir 1080 × 1920 une fois recadrée, puis assez longue, puis
+   l'ordre de Pixabay ; jamais deux fois la même vidéo dans le projet. 7 autres propositions sont
+   gardées pour le studio. Un passage sans vidéo convenable n'affiche rien.
+6. Aperçu du studio (`CompositionStage`) : pendant un passage, la vidéo légère de Pixabay remplit
+   l'image 9:16 (recadrage centré), muette, synchronisée avec la lecture ; accroche et sous-titres
+   par-dessus ; pastille « B-Roll · Pixabay » qui mène à la page de la vidéo (crédit de l'auteur).
+
+Échec (offre, réseau, clé absente) : le clip passe en `failed` avec le message, sans nouvel essai
+automatique. Le panneau du studio (étape 3) affichera ce message et un bouton pour réessayer.
+
+## Où est le code
+- `src/components/home/BrollToggle.tsx` (accueil), `Settings.tsx` › `BrollSetting`, préférence `brollAuto`.
+- `src/lib/offer.ts` › `brollAllowed` (Pro, Ultra, développeur) ; même règle dans la fonction.
+- `src/lib/edit-plan.ts` : `Clip.broll` (`ClipBroll`, `BrollSlot`, `BrollMedia`).
+- `src/lib/broll/search.ts` (appel et contrôles : instants dans le clip, adresses https de Pixabay
+  seulement), `src/lib/broll/plan.ts` (règles pures), `src/state/useAutoBroll.ts`, `project.tsx` › `setBroll`.
+- `supabase/functions/broll/index.ts` ; migration `20261117230000_broll.sql` (`broll_cache`,
+  `broll_requests`). Secrets : `PIXABAY_API_KEY` (et `GEMINI_API_KEY`) ; modèle `GEMINI_BROLL_MODEL`
+  (sinon `GEMINI_MODEL`).
+- Tests : `tests/broll.test.ts` (offre, réglage, normalisation identique site / serveur, contrôles,
+  choix sans répétition, passage montré).
+
+Pourquoi un appel à part plutôt que dans l'analyse des moments forts (changement du plan initial) :
+l'analyse est gardée dans le navigateur et n'est pas refaite quand on rouvre une vidéo ; activer les
+B-Roll ensuite aurait coûté une analyse entière, et modifier ses consignes risquait de dégrader le
+choix des clips. Coût équivalent (seul le texte des clips retenus est relu).
 
 ## Étapes suivantes (non faites)
-2. **Choix automatique** : la fonction `analyze` propose, pour chaque clip, au plus 3 passages à
-   illustrer avec des mots-clés en anglais, dans le même appel à Gemini (option activée seulement),
-   avec la consigne de ne rien proposer quand l'image n'apporte rien. Le navigateur choisit la
-   meilleure vidéo (verticale ou assez grande, assez longue, jamais deux fois la même dans une
-   vidéo). B-Roll visible dans l'aperçu (fichier léger).
-3. **Studio** : panneau B-Roll : supprimer, remplacer, voir les alternatives, durée et emplacement.
-4. **Export** : fichier HD téléchargé au moment de l'export, dessiné en plein cadre 9:16 sous
-   l'accroche et les sous-titres ; aide, Transparence, coûts mesurés.
+3. **Studio** : panneau B-Roll : supprimer, remplacer, voir les alternatives, durée et emplacement,
+   réessayer après un échec, ajouter des B-Roll à un clip existant.
+4. **Export** : fichier HD téléchargé au moment de l'export (lecture des pixels vérifiée dans le
+   navigateur le 17/11), dessiné en plein cadre 9:16 sous l'accroche et les sous-titres ; attendre
+   les B-Roll en cours avant d'exporter ; aide ; coût mesuré.
+- Aperçu des clips sans montage automatique (recadrage simple, `PreviewStage`) : pas encore de B-Roll.
 
-## Banques vidéo (vérifié le 17/11 sur leurs pages officielles)
-| | Pexels | Pixabay |
-| --- | --- | --- |
-| Prix de l'API | gratuit | gratuit |
-| Limites | 200 recherches / heure, 20 000 / mois (illimité gratuit sur demande, avec démonstration) | 100 recherches / minute |
-| Obligations | lien visible vers Pexels là où les résultats s'affichent ; ne pas copier le service Pexels | résultats gardés 24 h ; provenance indiquée là où les résultats s'affichent ; pas de téléchargement en masse |
-| Licence | usage gratuit et commercial, modification permise, crédit non obligatoire ; interdits : revendre tel quel, personnes montrées de façon dégradante, faux soutien d'une marque | même esprit ; interdits : revendre ou distribuer tel quel, usage trompeur, marques reconnaissables pour vendre des produits |
-| Lecture par le navigateur (CORS) | oui (`Access-Control-Allow-Origin: *`) | oui sur un GET simple (le pré-vol OPTIONS est refusé : ne pas ajouter d'en-tête) |
-| Vidéos verticales | filtre `orientation=portrait` | pas de filtre (surtout du paysage : recadrage 9:16, fichier 4K préféré) |
+## Pixabay (vérifié le 17/11 sur ses pages officielles)
+- API gratuite ; 100 recherches par minute ; résultats gardés 24 h (table `broll_cache`) ; provenance
+  indiquée là où les résultats s'affichent (pastille de l'aperçu, panneau du studio à venir) ; pas
+  de téléchargement en masse (seules les vidéos retenues sont téléchargées, par l'utilisateur).
+- Licence : usage gratuit et commercial, modification permise, crédit non obligatoire ; interdits :
+  revendre ou distribuer tel quel, usage trompeur, marques reconnaissables pour vendre des produits.
+- Lecture par le navigateur : autorisée sur un GET simple (`Access-Control-Allow-Origin: *`) ; le
+  pré-vol OPTIONS est refusé (ne pas ajouter d'en-tête). Vérifié aussi : chargement depuis le site,
+  dessin dans un canevas et lecture des pixels (nécessaire pour l'export).
+- Pas de filtre « vertical » : surtout du paysage (fichier 4K préféré s'il pèse moins de 60 Mo,
+  sinon Full HD, plus doux une fois recadré).
 
-Les limites de Pexels valent pour tout le site (une seule clé) : d'où le cache partagé de 24 h, le
-garde-fou par compte et Pixabay en relais. **Avant l'ouverture au public : demander à Pexels
-l'accès illimité.**
-
-## Coût estimé (à mesurer à l'étape 2)
-- Recherche dans les banques : 0 €. Téléchargement des vidéos : 0 € pour Clips Studio (fait par le
-  navigateur de l'utilisateur, directement depuis les banques). Fonction serveur : un appel par vidéo.
-- Choix des passages : quelques lignes de plus dans la réponse de l'analyse existante (≈ 1 500 jetons
-  pour 10 clips) : ≈ 0,004 $ par vidéo (Flash-Lite, Pro), ≈ 0,013 $ (Flash, Ultra).
+## Coût estimé (à mesurer : la fonction note les jetons et le coût dans son journal)
+- Pixabay : 0 €. Téléchargement des vidéos : 0 € pour Clips Studio (fait par le navigateur).
+- Choix des passages (Gemini 3.5 Flash-Lite, toutes offres) : ≈ 7 000 jetons lus et 1 500 écrits
+  pour 10 clips, soit ≈ 0,006 $ par vidéo. Garde-fou : 100 clips par compte sur 24 h (≈ 0,06 $ par
+  jour au pire, ≈ 1,8 $ par mois pour un compte qui en abuserait chaque jour).

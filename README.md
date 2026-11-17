@@ -94,7 +94,7 @@ src/                   code du site (détail ci-dessous)
 tests/                 tests unitaires
 supabase/
   migrations/          tables, règles RLS, offres : à coller dans Supabase › SQL Editor, dans l'ordre
-  functions/           transcribe (Groq), analyze, search, vision (Gemini), broll (Pexels, Pixabay), _shared (comptes, CORS, limites)
+  functions/           transcribe (Groq), analyze, search, vision (Gemini), broll (Gemini + Pixabay), _shared (comptes, CORS, limites)
   verifier-rls.sql     contrôle des règles d'accès (lecture seule, tout doit être « OK »)
   acces-developpeur.sql  donner les droits développeur à un compte
   couts-vision.sql     coût réel de l'analyse visuelle (lecture seule)
@@ -181,7 +181,8 @@ Edge Functions › Secrets (jamais dans le site, `.env.local`, GitHub ou une con
 | `GEMINI_VISION_MODEL`, `GEMINI_VISION_DEEP_MODEL`, `GEMINI_VISION_THINKING` | Analyse visuelle Pro / Ultra |
 | `VISION_BUDGET_PRO_USD`, `VISION_BUDGET_ULTRA_USD` | Budget par analyse visuelle (0,012 et 0,025 $) |
 | `VISION_MEDIA_RESOLUTION` | Résolution des images envoyées (`low`) |
-| `PEXELS_API_KEY`, `PIXABAY_API_KEY` | Banques de vidéos des B-Roll automatiques (Pro, Ultra) ; sans elles, la fonction `broll` répond « pas encore configurées » |
+| `PIXABAY_API_KEY` | Banque de vidéos des B-Roll automatiques (Pro, Ultra) ; sans elle, la fonction `broll` répond « pas encore configurée » |
+| `GEMINI_BROLL_MODEL` | Choix des passages à illustrer (défaut : `GEMINI_MODEL`) |
 
 ## Données gardées dans le navigateur
 

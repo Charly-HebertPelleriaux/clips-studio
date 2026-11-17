@@ -481,7 +481,7 @@ export const en: UiTexts = {
       visualLocked: "Pro and Ultra plans.",
       broll: "Automatic B-roll",
       brollHint:
-        "The AI spots the parts that are worth illustrating and places real royalty-free footage there (Pexels, Pixabay), cropped to 9:16. Nothing is added when the image would bring nothing. Best for podcasts, audio interviews, narration and commentary without on-camera editing.",
+        "The AI spots the parts that are worth illustrating and places real royalty-free footage there (Pixabay), cropped to 9:16. Nothing is added when the image would bring nothing. Best for podcasts, audio interviews, narration and commentary without on-camera editing.",
       brollLocked: "Pro and Ultra plans.",
       notifyTitle: "Your clip is ready",
     },
@@ -535,10 +535,12 @@ export const en: UiTexts = {
     },
   },
   broll: {
+    badge: "B-roll · Pixabay",
+    credit: (author: string) => `Video by ${author} on Pixabay (open the page)`,
     cancelled: "B-roll search cancelled.",
     offline: "B-roll search isn't possible: check your Internet connection.",
     notDeployed: "B-roll search isn't installed on the server yet (\"broll\" function to deploy).",
-    notConfigured: "The video libraries (Pexels, Pixabay) aren't configured on the server yet.",
+    notConfigured: "The video library (Pixabay) isn't configured on the server yet.",
     failed: (status: number) => `B-roll search failed (${status}).`,
   },
   enhance: {

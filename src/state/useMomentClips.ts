@@ -9,7 +9,7 @@ import { useCallback, useMemo } from "react";
 import type { Moment } from "@/lib/ai/moments";
 import { overlapError, validateClip, type Clip, type Composition, type Tighten } from "@/lib/edit-plan";
 import { clipFromMoment, momentAction } from "@/lib/journey";
-import { karaokeAllowed } from "@/lib/offer";
+import { brollAllowed, karaokeAllowed } from "@/lib/offer";
 import { useAuth } from "./auth";
 import { useProject } from "./project";
 import { useTranscript } from "./transcript";
@@ -31,6 +31,8 @@ export function useMomentClips() {
   const normalizeAudio = preferences.normalizeAudio;
   /** Réglages de départ des silences et hésitations (Paramètres › Montage : intensité). */
   const tightenSettings = useMemo(() => ({ mode: preferences.tightenMode }), [preferences.tightenMode]);
+  /** B-Roll automatiques demandés pour les nouveaux clips (option choisie, offre Pro ou Ultra). */
+  const broll = preferences.brollAuto && brollAllowed(offer);
   const aspect = state.defaultAspect;
   const cues = transcript.status === "done" ? transcript.cues : null;
   /** Mots et volume de la vidéo : suppression des hésitations et des silences. */
@@ -71,12 +73,14 @@ export function useMomentClips() {
       if (options.composition) clip.composition = options.composition;
       // Silences et hésitations déjà calculés (page Résultats) : repris tels quels.
       if (options.tighten && clip.tighten) clip.tighten = { ...options.tighten, enabled: clip.tighten.enabled };
+      // B-Roll : calculés ensuite par useAutoBroll (jamais si l'option n'a pas été activée).
+      if (broll) clip.broll = { status: "pending", slots: [] };
       const duration = state.source?.info.duration ?? 0;
       if (validateClip(clip, duration).length > 0 || overlapError(clip, state.clips)) return null;
       addClip(clip, { select: options.select });
       return clip.id;
     },
-    [state.clips, state.source, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, addClip, select],
+    [state.clips, state.source, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, broll, addClip, select],
   );
 
   /**

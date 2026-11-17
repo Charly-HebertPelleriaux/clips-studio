@@ -14,13 +14,13 @@ manquait). Toutes les migrations se relancent sans danger : en cas de doute, les
 1. Accueil : importer une vidéo, écrire une consigne, lancer l'analyse ; importer un vrai lien MEGA (parcours non essayés par Claude, faute de compte dans son navigateur de test).
 2. Paramètres › Compte et Offre et utilisation.
 
-## 0 bis. B-Roll automatiques, étape 1 (17/11, soir) — pas encore enregistrée
-1. Créer un compte gratuit et une clé API sur https://www.pexels.com/api/ et sur https://pixabay.com/api/docs/ (clé affichée une fois connecté). Aucune carte bancaire.
-2. Ranger les clés dans les secrets Supabase (Edge Functions › Secrets, ou `npx supabase secrets set PEXELS_API_KEY=… PIXABAY_API_KEY=…`). **Jamais dans le chat, le code ou GitHub.**
+## 0 bis. B-Roll automatiques, étapes 1 et 2 (17/11, soir) — pas encore enregistrées
+1. Créer un compte gratuit sur https://pixabay.com et copier la clé affichée sur https://pixabay.com/api/docs/ (aucune carte bancaire).
+2. La ranger dans les secrets Supabase (Edge Functions › Secrets, nom `PIXABAY_API_KEY`). **Jamais dans le chat, le code ou GitHub.**
 3. SQL Editor : `supabase/migrations/20261117230000_broll.sql` (aucun prérequis).
 4. `bash scripts/deployer-fonctions.sh` (nouvelle fonction `broll`).
-5. `bash scripts/sauvegarder.sh "B-Roll automatiques : étape 1"`.
-6. Avant l'ouverture au public : demander à Pexels l'accès illimité (gratuit, avec démonstration du lien « Pexels » affiché).
+5. Essai, connecté avec un compte Pro, Ultra ou développeur : activer « B-Roll automatiques » sur l'accueil, importer une vidéo de podcast ou de narration, ouvrir un clip dans le studio et vérifier les B-Roll dans l'aperçu (pastille « B-Roll · Pixabay »).
+6. `bash scripts/sauvegarder.sh "B-Roll automatiques : étapes 1 et 2"`.
 
 ## A. Maintenant : finir le rangement du dossier (17/11)
 1. Git Bash, dans `clips-studio` : `bash ranger-le-dossier.sh --essai` (montre ce qui sera fait), puis `bash ranger-le-dossier.sh` (range, vérifie les types et les tests, puis se retire ; compte rendu dans `logs/rangement-2026-11-17.txt`).

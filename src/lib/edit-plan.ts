@@ -289,6 +289,58 @@ export interface Clip {
    * clips) : réglage par défaut (NORMALIZE_DEFAULT), mesure faite automatiquement.
    */
   level?: ClipLevel;
+  /**
+   * B-Roll automatiques (offres Pro et Ultra, lib/broll) : vidéos d'illustration Pixabay posées sur
+   * quelques passages du clip. Absent : non demandés (option désactivée à la création du clip).
+   */
+  broll?: ClipBroll;
+}
+
+/** Fichier d'une vidéo d'illustration (adresse https de Pixabay, dimensions en pixels). */
+export interface BrollRendition {
+  url: string;
+  width: number;
+  height: number;
+}
+
+/** Vidéo d'illustration trouvée dans la banque (Pixabay), avec son crédit. */
+export interface BrollMedia {
+  provider: "pixabay";
+  id: string;
+  /** Page de la vidéo sur Pixabay (crédit, lien). */
+  page: string;
+  author: string;
+  authorUrl: string | null;
+  /** Durée, en secondes. */
+  duration: number;
+  /** Vignette (image fixe). */
+  thumb: string;
+  /** Fichier léger : aperçu dans le studio. */
+  preview: BrollRendition;
+  /** Fichier HD : téléchargé seulement à l'export. */
+  hd: BrollRendition;
+}
+
+/** Passage illustré : instants (secondes de la vidéo source), mots-clés, vidéo choisie et autres propositions. */
+export interface BrollSlot {
+  id: string;
+  start: number;
+  end: number;
+  /** Mots-clés (anglais) de la recherche. */
+  query: string;
+  /** Pourquoi cette image aide (affiché dans le studio). */
+  why: string;
+  /** Vidéo montrée ; null : aucune vidéo convenable trouvée (rien n'est montré). */
+  choice: BrollMedia | null;
+  /** Autres vidéos trouvées pour ce passage (pour en changer dans le studio). */
+  alternatives: BrollMedia[];
+}
+
+export interface ClipBroll {
+  /** pending : à calculer ; ready : calculés (éventuellement aucun passage) ; failed : échec (message). */
+  status: "pending" | "ready" | "failed";
+  slots: BrollSlot[];
+  message?: string;
 }
 
 /** Passage retiré du clip, en secondes de la vidéo source. */
@@ -551,7 +603,7 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-function newId(): string {
+export function newId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
     return crypto.randomUUID().slice(0, 8);
   }
