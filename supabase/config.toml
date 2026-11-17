@@ -15,3 +15,6 @@ verify_jwt = false
 
 [functions.vision]
 verify_jwt = false
+
+[functions.broll]
+verify_jwt = false

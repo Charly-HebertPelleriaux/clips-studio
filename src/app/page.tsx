@@ -2,6 +2,7 @@
 
 import Composer from "@/components/composer/Composer";
 import ResumeBanner from "@/components/composer/ResumeBanner";
+import BrollToggle from "@/components/home/BrollToggle";
 import Greeting from "@/components/home/Greeting";
 import Logo from "@/components/Logo";
 import SidebarFrame, { MenuButton } from "@/components/layout/SidebarFrame";
@@ -50,6 +51,7 @@ export default function Home() {
                 <ResumeBanner />
               </div>
               <Composer />
+              <BrollToggle />
             </div>
 
             <ul className="mt-[clamp(14px,2.6vh,24px)] flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-[12.5px] text-muted">

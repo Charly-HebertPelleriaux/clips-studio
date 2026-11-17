@@ -15,6 +15,7 @@ porteur ; aucun paiement réel (offre activée à la main en base). Migrations e
 | Clips par vidéo | jusqu'à 3 | jusqu'à 10 | jusqu'à 10 |
 | Recherches IA / mois (17/11) | 20 | 150 | 300 |
 | Analyses visuelles / mois (17/11) | 0 | 60 | 120 |
+| B-Roll automatiques (17/11, soir) | non | oui | oui |
 | Transcription | Whisper Large v3 Turbo | Turbo | **Whisper Large v3 (haute précision)** |
 | Analyse des moments forts | Gemini 3.5 Flash-Lite | Flash-Lite | **Gemini 3.5 Flash, réflexion « low » (approfondie)** |
 | Amélioration de la qualité | Netteté HD | Netteté HD + IA | Netteté HD + IA |
@@ -32,7 +33,8 @@ Montage, cadrage, visages, réactions, sons, silences, volume, export et super-r
 4. Détection des moments forts + accroches + notes + textes de publication (Gemini 3.5 Flash-Lite, 0,30 $ / 2,50 $ par M jetons) : 0,008 à 0,04 $ par vidéo, surtout la sortie (≈ 600 jetons par clip, + ≈ 300 pour les textes de publication). Toutes offres.
 5. **Analyse visuelle** (Flash-Lite, images à 280 jetons) : ≈ 0,01 $ (Pro) / 0,02 $ (Ultra) par analyse, budget plafonné à 0,012 / 0,025 $. Pire cas : ≈ 0,7 $/mois (Pro), ≈ 2,4 $/mois (Ultra). Détail : `clipia-11-analyse-visuelle.md`.
 6. **Recherche IA** (Flash-Lite, texte seul) : ≈ 0,002 $ (20 min), 0,006 $ (1 h), 0,02 $ (3 h 30) par recherche sans cache. Pire cas : ≈ 0,04 $ (Gratuit), ≈ 2,6 $ (Pro, vidéos de 3 h), ≈ 6 $ (Ultra, 3 h 30) par mois. Détail : `clipia-12-recherche.md`.
-7. Comptes, historique, e-mails, modèle IA servi (Supabase, Resend) : quasi nul par utilisateur, mais frais fixes ≈ 45 $/mois dès le passage en payant (Supabase Pro 25 $, Resend 20 $).
+7. **B-Roll automatiques** (Pro, Ultra) : banques Pexels et Pixabay gratuites, vidéos téléchargées par le navigateur de l'utilisateur (0 € de bande passante) ; seul coût : quelques lignes de plus dans la réponse de l'analyse, ≈ 0,004 $ (Pro) / 0,013 $ (Ultra) par vidéo, estimé, à mesurer. Limite réelle : 200 recherches par heure chez Pexels pour tout le site (cache partagé 24 h, 400 mots-clés par compte sur 24 h). Détail : `clipia-27-broll.md`.
+8. Comptes, historique, e-mails, modèle IA servi (Supabase, Resend) : quasi nul par utilisateur, mais frais fixes ≈ 45 $/mois dès le passage en payant (Supabase Pro 25 $, Resend 20 $).
 Écartées (bien plus chères, non mises en place) : super-résolution ou rendu sur serveur (0,4 à 3,7 $ par minute de clip chez les prestataires), recherche d'actualité par Google Search dans Gemini (14 $ / 1 000 recherches, jusqu'à des dizaines par appel), envoi de la vidéo complète à une IA (seules quelques images choisies sont envoyées).
 
 ## Hypothèses du calcul (script `modele_couts.py` dans la conversation du 15/11)

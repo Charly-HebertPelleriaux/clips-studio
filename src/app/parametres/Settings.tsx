@@ -42,7 +42,7 @@ import { onRadioGroupKeyDown, radioTabIndex } from "@/components/ui/radio-group"
 import { browserLanguage, t, UI_LANGUAGES, uiLocale } from "@/i18n";
 import { KARAOKE_DEFAULT_COLOR, validHexColor } from "@/lib/edit-plan";
 import { notificationsSupported } from "@/lib/notify";
-import { formatMinutes, isTopPlan, karaokeAllowed, PLAN_ORDER, planRank, usedMinutes, visualAllowed } from "@/lib/offer";
+import { brollAllowed, formatMinutes, isTopPlan, karaokeAllowed, PLAN_ORDER, planRank, usedMinutes, visualAllowed } from "@/lib/offer";
 import type { LanguagePreference, ThemePreference } from "@/lib/preferences";
 import { clearValues, countValues } from "@/lib/storage/transcripts";
 import { useAuth } from "@/state/auth";
@@ -126,6 +126,7 @@ function useItems(): Item[] {
       node: <SubtitleSetting />,
     },
     { id: "visual", section: "editing", group: "analysis", text: words(s.editing.visual, s.editing.visualHint), node: <VisualSetting /> },
+    { id: "broll", section: "editing", group: "analysis", text: words(s.editing.broll, s.editing.brollHint, "b-roll broll illustration pexels pixabay"), node: <BrollSetting /> },
 
     // Compte
     status === "signed-out" && {
@@ -864,6 +865,24 @@ function VisualSetting() {
         checked={allowed && preferences.visualAnalysis === "on"}
         disabled={!allowed}
         onChange={(on) => setPreference("visualAnalysis", on ? "on" : "off")}
+      />
+    </Row>
+  );
+}
+
+/** B-Roll automatiques (Pro, Ultra) : jamais activés par défaut. */
+function BrollSetting() {
+  const { preferences, setPreference } = usePreferences();
+  const { offer } = useAuth();
+  const e = t.settings.editing;
+  const allowed = brollAllowed(offer);
+  return (
+    <Row compact label={e.broll} hint={<>{e.brollHint}{!allowed && <Note tone="subtle">{e.brollLocked}</Note>}</>}>
+      <Switch
+        label={e.broll}
+        checked={allowed && preferences.brollAuto}
+        disabled={!allowed}
+        onChange={(on) => setPreference("brollAuto", on)}
       />
     </Row>
   );

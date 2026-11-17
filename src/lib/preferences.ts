@@ -43,6 +43,11 @@ export interface Preferences {
   notifyExport: boolean;
   /** Analyse visuelle des moments forts : accord de l'utilisateur (voir VisualPreference). */
   visualAnalysis: VisualPreference;
+  /**
+   * B-Roll automatiques (Pro, Ultra) : vidéos d'illustration ajoutées aux nouveaux clips. Jamais
+   * activé par défaut : seulement si l'utilisateur le choisit (accueil ou Paramètres › Montage).
+   */
+  brollAuto: boolean;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -57,6 +62,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   karaokeColor: KARAOKE_DEFAULT_COLOR,
   notifyExport: false,
   visualAnalysis: "ask",
+  brollAuto: false,
 };
 
 export const PREFERENCES_KEY = `${PRODUCT.fileSlug}:preferences`;
@@ -84,6 +90,7 @@ export function readPreferences(): Preferences {
       karaokeColor: validHexColor(s.karaokeColor) ?? DEFAULT_PREFERENCES.karaokeColor,
       notifyExport: typeof s.notifyExport === "boolean" ? s.notifyExport : DEFAULT_PREFERENCES.notifyExport,
       visualAnalysis: s.visualAnalysis === "on" || s.visualAnalysis === "off" ? s.visualAnalysis : "ask",
+      brollAuto: s.brollAuto === true,
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };

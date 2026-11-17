@@ -20,7 +20,7 @@ quitte jamais l'ordinateur.
 ## Pages
 | Adresse | Rôle | Accès |
 | --- | --- | --- |
-| `/` | Accueil, sur le modèle des sites d'IA (refonte du 17/11) : salutation, titre, cadre de saisie permanent au centre (vidéos en pièces jointes, consigne, « + Importer », envoi), question sur l'analyse visuelle (Pro/Ultra, une fois), 3 promesses. Plus d'étapes en bas de page | tous |
+| `/` | Accueil, sur le modèle des sites d'IA (refonte du 17/11) : salutation, titre, cadre de saisie permanent au centre (vidéos en pièces jointes, consigne, « + Importer », envoi), question sur l'analyse visuelle (Pro/Ultra, une fois), option « B-Roll automatiques » (Pro/Ultra, désactivée par défaut, `clipia-27-broll.md`), 3 promesses. Plus d'étapes en bas de page | tous |
 | `/resultats` | « Clips détectés » : tous les clips sur un écran, aperçu fidèle à l'export ; par carte : Exporter / Télécharger · Partager · Modifier, « Pourquoi cette note ? », « Textes de publication », « Sous-titres .srt », « Résultats publiés » ; en haut : Tout exporter, Rechercher | tous (actions = compte) |
 | `/studio` | « Monter » : un seul clip à la fois | compte (`AccountGate`) |
 | `/performances` | Résultats réels des clips publiés (`clipia-31-performances.md`) | compte |

@@ -80,6 +80,11 @@ export const en: UiTexts = {
     needVideo: "Add a video first: drop it in the box or click Import.",
     focusHint: "Optional. E.g. the funniest moments, the parts where I talk about prices, the audience's reactions.",
     focusClear: "Clear the request",
+    broll: "Automatic B-roll",
+    brollRecommendationLabel: "Recommended:",
+    brollRecommendation: "best for videos without on-camera editing.",
+    brollLocked: "Pro and Ultra",
+    brollLockedTitle: "Automatic B-roll: Pro and Ultra plans",
     visualConsentTitle: "Visual analysis",
     visualConsentText:
       "To better spot actions, reactions and on-screen text, a few small images from the selected sections (not the video) are sent to Google Gemini. The video stays on your computer.",
@@ -474,6 +479,10 @@ export const en: UiTexts = {
       visualHint:
         "Spots what can be seen (action, reaction, goal, on-screen text) to pick and rank clips better. A few small images from the selected sections are sent to Google Gemini; the video stays on your computer.",
       visualLocked: "Pro and Ultra plans.",
+      broll: "Automatic B-roll",
+      brollHint:
+        "The AI spots the parts that are worth illustrating and places real royalty-free footage there (Pexels, Pixabay), cropped to 9:16. Nothing is added when the image would bring nothing. Best for podcasts, audio interviews, narration and commentary without on-camera editing.",
+      brollLocked: "Pro and Ultra plans.",
       notifyTitle: "Your clip is ready",
     },
     account: {
@@ -524,6 +533,13 @@ export const en: UiTexts = {
       transparencyHint: "What goes to the AI services, what stays on your computer, and why.",
       open: "Open",
     },
+  },
+  broll: {
+    cancelled: "B-roll search cancelled.",
+    offline: "B-roll search isn't possible: check your Internet connection.",
+    notDeployed: "B-roll search isn't installed on the server yet (\"broll\" function to deploy).",
+    notConfigured: "The video libraries (Pexels, Pixabay) aren't configured on the server yet.",
+    failed: (status: number) => `B-roll search failed (${status}).`,
   },
   enhance: {
     title: "Enhance quality",

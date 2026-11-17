@@ -10,9 +10,17 @@ quelles migrations ont été lancées ; celles marquées « à confirmer » ont 
 (le 17/11 vers 14 h, la migration de la recherche IA a été tentée, et a révélé que celle du 15/11
 manquait). Toutes les migrations se relancent sans danger : en cas de doute, les relancer dans l'ordre.
 
-## 0. Nouvelle page d'accueil (17/11, soir) — pas encore enregistrée
-1. `npm run dev`, puis ouvrir http://localhost:3000 : importer une vidéo, écrire une consigne, lancer l'analyse **connecté** (parcours complet non essayé par Claude, faute de compte dans son navigateur de test). Vérifier aussi, connecté, Paramètres › Compte et Offre et utilisation (enregistrés le 17/11 à 22 h 56 sans cette vérification).
-2. Si tout convient : `bash scripts/sauvegarder.sh "Nouvelle page d'accueil"`. Sinon, les anciennes versions sont dans `archives/avant-accueil-2026-11-17/`.
+## 0. À vérifier connecté (enregistré le 17/11 sans cette vérification)
+1. Accueil : importer une vidéo, écrire une consigne, lancer l'analyse ; importer un vrai lien MEGA (parcours non essayés par Claude, faute de compte dans son navigateur de test).
+2. Paramètres › Compte et Offre et utilisation.
+
+## 0 bis. B-Roll automatiques, étape 1 (17/11, soir) — pas encore enregistrée
+1. Créer un compte gratuit et une clé API sur https://www.pexels.com/api/ et sur https://pixabay.com/api/docs/ (clé affichée une fois connecté). Aucune carte bancaire.
+2. Ranger les clés dans les secrets Supabase (Edge Functions › Secrets, ou `npx supabase secrets set PEXELS_API_KEY=… PIXABAY_API_KEY=…`). **Jamais dans le chat, le code ou GitHub.**
+3. SQL Editor : `supabase/migrations/20261117230000_broll.sql` (aucun prérequis).
+4. `bash scripts/deployer-fonctions.sh` (nouvelle fonction `broll`).
+5. `bash scripts/sauvegarder.sh "B-Roll automatiques : étape 1"`.
+6. Avant l'ouverture au public : demander à Pexels l'accès illimité (gratuit, avec démonstration du lien « Pexels » affiché).
 
 ## A. Maintenant : finir le rangement du dossier (17/11)
 1. Git Bash, dans `clips-studio` : `bash ranger-le-dossier.sh --essai` (montre ce qui sera fait), puis `bash ranger-le-dossier.sh` (range, vérifie les types et les tests, puis se retire ; compte rendu dans `logs/rangement-2026-11-17.txt`).

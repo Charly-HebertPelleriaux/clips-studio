@@ -85,6 +85,11 @@ export const fr = {
     needVideo: "Ajoutez d'abord une vidéo : glissez-la dans le cadre ou cliquez sur Importer.",
     focusHint: "Facultatif. Ex. : les moments les plus drôles, les passages où je parle de prix, les réactions du public.",
     focusClear: "Effacer la consigne",
+    broll: "B-Roll automatiques",
+    brollRecommendationLabel: "Recommandation :",
+    brollRecommendation: "idéal pour les vidéos sans montage face caméra.",
+    brollLocked: "Pro et Ultra",
+    brollLockedTitle: "B-Roll automatiques : offres Pro et Ultra",
     visualConsentTitle: "Analyse visuelle",
     visualConsentText:
       "Pour mieux repérer les actions, réactions et textes à l'écran, quelques images réduites des passages retenus (pas la vidéo) sont envoyées à Google Gemini. La vidéo reste sur votre ordinateur.",
@@ -479,6 +484,10 @@ export const fr = {
       visualHint:
         "Repère ce qui se voit (action, réaction, but, texte à l'écran) pour mieux choisir et classer les clips. Quelques images réduites des passages retenus sont envoyées à Google Gemini ; la vidéo reste sur votre ordinateur.",
       visualLocked: "Offres Pro et Ultra.",
+      broll: "B-Roll automatiques",
+      brollHint:
+        "L'IA repère les passages qui gagnent à être illustrés et y place de vraies vidéos libres de droits (Pexels, Pixabay), recadrées en 9:16. Rien n'est ajouté quand l'image n'apporterait rien. Idéal pour les podcasts, interviews audio, narrations et commentaires sans montage face caméra.",
+      brollLocked: "Offres Pro et Ultra.",
       notifyTitle: "Votre clip est prêt",
     },
     account: {
@@ -529,6 +538,13 @@ export const fr = {
       transparencyHint: "Ce qui part vers les services d'IA, ce qui reste sur votre ordinateur, et pourquoi.",
       open: "Ouvrir",
     },
+  },
+  broll: {
+    cancelled: "Recherche de B-Roll annulée.",
+    offline: "Recherche de B-Roll impossible : vérifiez votre connexion Internet.",
+    notDeployed: "La recherche de B-Roll n'est pas encore installée sur le serveur (fonction « broll » à déployer).",
+    notConfigured: "Les banques de vidéos (Pexels, Pixabay) ne sont pas encore configurées sur le serveur.",
+    failed: (status: number) => `La recherche de B-Roll a échoué (${status}).`,
   },
   enhance: {
     title: "Améliorer la qualité",
