@@ -104,6 +104,9 @@ interface CachedExport {
 const EXPORT_CACHE_SIZE = 3;
 
 /** Clé d'un export : fichier source, clip (sans son identifiant) et droits qui changent le rendu. */
+/** Attente maximale des B-Roll en cours de recherche avant un export. */
+const BROLL_WAIT_MS = 60_000;
+
 function exportSignature(file: File, clip: Clip, aiAllowed: boolean): string {
   const { id: _id, ...rest } = clip;
   void _id;
@@ -689,6 +692,21 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           console.error(e);
         }
       }
+      // B-Roll encore en cours de recherche (export lancé juste après la création du clip) : on les
+      // attend (60 s au plus) pour exporter le clip tel qu'il apparaîtra dans l'aperçu.
+      const brollWarnings: string[] = [];
+      if (clip.broll?.status === "pending") {
+        const deadline = Date.now() + BROLL_WAIT_MS;
+        while (Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 500));
+          if (controller.signal.aborted) throw new ExportError(t.errors.exportCancelled);
+          const now = stateRef.current.clips.find((c) => c.id === id);
+          if (!now || now.broll?.status !== "pending") break;
+        }
+        const now = stateRef.current.clips.find((c) => c.id === id);
+        if (now?.broll?.status === "pending") brollWarnings.push(t.broll.exportWaitTimeout);
+        clip = { ...clip, broll: now?.broll };
+      }
       // Karaoké et viral : avec un compte ; vérifié aussi à l'export (offre relue si besoin).
       const currentOffer = offerRef.current ?? (await refreshOffer());
       clip = { ...clip, subtitles: allowedSubtitles(clip.subtitles, karaokeAllowed(currentOffer)) };
@@ -732,7 +750,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       });
       recordClipExported();
       notifyExportDone(r.fileName);
-      const warnings = [...enhanceWarnings, ...r.warnings.filter((w) => !enhanceWarnings.includes(w))];
+      const warnings = [...brollWarnings, ...enhanceWarnings, ...r.warnings.filter((w) => !enhanceWarnings.includes(w))];
       if (r.enhanced !== "none") warnings.unshift(r.enhanced === "ai" ? t.enhance.doneAi : t.enhance.doneClassic);
       result = {
         status: "done",

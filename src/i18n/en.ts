@@ -561,6 +561,8 @@ export const en: UiTexts = {
     by: (author: string) => `Video by ${author}`,
     source: "Footage: Pixabay",
     badge: "B-roll · Pixabay",
+    exportMissing: (n: number) => (n > 1 ? `${n} B-roll clips couldn't be downloaded: those parts are exported without footage.` : "One B-roll clip couldn't be downloaded: that part is exported without footage."),
+    exportWaitTimeout: "This clip's B-roll is still being searched: exported without it. Export it again in a moment.",
     credit: (author: string) => `Video by ${author} on Pixabay (open the page)`,
     cancelled: "B-roll search cancelled.",
     offline: "B-roll search isn't possible: check your Internet connection.",

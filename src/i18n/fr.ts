@@ -566,6 +566,8 @@ export const fr = {
     by: (author: string) => `Vidéo de ${author}`,
     source: "Vidéos : Pixabay",
     badge: "B-Roll · Pixabay",
+    exportMissing: (n: number) => (n > 1 ? `${n} B-Roll n'ont pas pu être téléchargés : ces passages sont exportés sans illustration.` : "Un B-Roll n'a pas pu être téléchargé : ce passage est exporté sans illustration."),
+    exportWaitTimeout: "Les B-Roll de ce clip sont encore en cours de recherche : clip exporté sans eux. Réexportez-le dans un instant.",
     credit: (author: string) => `Vidéo de ${author} sur Pixabay (ouvrir la page)`,
     cancelled: "Recherche de B-Roll annulée.",
     offline: "Recherche de B-Roll impossible : vérifiez votre connexion Internet.",

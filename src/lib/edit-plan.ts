@@ -588,14 +588,16 @@ export function needsAutoMontage(clip: Clip): boolean {
   return Math.abs(first - clip.start) > 0.05 || Math.abs(last - clip.end) > 0.05;
 }
 
-/** Le clip a-t-il besoin du rendu image par image (accroche, sous-titres, cadrage animé) ? */
+/** Le clip a-t-il besoin du rendu image par image (accroche, sous-titres, cadrage animé, B-Roll) ? */
 export function needsCompositing(clip: Clip): boolean {
   return Boolean(
     (clip.composition && clip.composition.segments.length > 0) ||
       (clip.hook && clip.hook.text.trim()) ||
       (clip.subtitles && clip.subtitles.cues.length > 0) ||
       (clip.framing.keyframes && clip.framing.keyframes.length > 0) ||
-      (clip.tighten?.enabled && (clip.tighten.cuts.length > 0 || Boolean(clip.tighten.retakes?.length))),
+      (clip.tighten?.enabled && (clip.tighten.cuts.length > 0 || Boolean(clip.tighten.retakes?.length))) ||
+      // B-Roll : des vidéos d'illustration à poser sur certains passages.
+      (clip.broll?.status === "ready" && clip.broll.slots.some((s) => s.choice && s.end > clip.start && s.start < clip.end)),
   );
 }
 

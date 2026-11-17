@@ -256,6 +256,23 @@ const fr: HelpContent = {
           ],
         },
         {
+          id: "b-roll",
+          title: "B-Roll automatiques (Pro, Ultra)",
+          blocks: [
+            {
+              p: "Des vidéos d'illustration réelles et libres de droits (Pixabay, jamais de vidéo générée par IA) s'affichent quelques secondes à la place de l'image, sur les passages qui gagnent à être montrés : un objet, un lieu, une action dont on parle. Idéal pour les podcasts, interviews audio, narrations et commentaires sans montage face caméra. Rien n'est ajouté quand l'image n'apporterait rien.",
+            },
+            {
+              list: [
+                "**Activer** : l'option **B-Roll automatiques**, sous le cadre de l'accueil, avant d'importer (ou **Paramètres › Montage**). Elle est désactivée au départ. Pour un clip créé sans l'option : **Ajouter des B-Roll** dans le studio.",
+                "Le studio montre chaque B-Roll dans l'aperçu, avec l'accroche et les sous-titres par-dessus ; le son reste celui du clip. Le panneau **B-Roll** les liste : toucher la vignette fait aller au passage, **Plus tôt / Plus tard** le déplacent, **− / +** changent sa durée, **Changer** propose d'autres vidéos, **×** le retire.",
+                "À l'export, les vidéos sont téléchargées en haute qualité directement depuis Pixabay, puis intégrées au clip. Si l'une d'elles ne peut pas être téléchargée, le passage est exporté sans illustration et un message l'indique.",
+                "Seul le texte des clips est relu par l'IA pour choisir les passages et les mots-clés ; votre vidéo ne quitte pas votre ordinateur.",
+              ],
+            },
+          ],
+        },
+        {
           id: "volume",
           title: "Volume harmonisé",
           blocks: [
@@ -799,6 +816,23 @@ const en: HelpContent = {
                 "**Flubbed takes**: a restarted sentence (“Today we are going to… Today I'll show you”), a slip corrected right away or words repeated by accident are found. A deliberate repetition (“very very”, “We never give up. We never give up!”) is never removed. Clear cases are removed, the others are marked “to check”: each one is listed under the title, **Keep** or **Remove** changes your mind, and tapping the text plays the passage.",
                 "When in doubt, the original audio is kept: a slightly long pause is better than a damaged word. Every join is checked and crossfaded (no click, no gap in the background noise), and the picture stays in sync with the sound.",
                 "The starting strength is set in **Settings › Editing**; everything else is adjusted clip by clip (**Settings** button).",
+              ],
+            },
+          ],
+        },
+        {
+          id: "b-roll",
+          title: "Automatic B-roll (Pro, Ultra)",
+          blocks: [
+            {
+              p: "Real, royalty-free footage (Pixabay, never AI-generated video) replaces the image for a few seconds on the parts worth showing: an object, a place, an action being talked about. Best for podcasts, audio interviews, narration and commentary without on-camera editing. Nothing is added when the image would bring nothing.",
+            },
+            {
+              list: [
+                "**Turn it on**: the **Automatic B-roll** option, under the home page box, before importing (or **Settings › Editing**). It starts off. For a clip created without it: **Add B-roll** in the editor.",
+                "The editor shows each B-roll in the preview, with the hook and captions on top; the sound stays the clip's. The **B-roll** panel lists them: tap the thumbnail to jump to the part, **Earlier / Later** move it, **− / +** change its length, **Change** offers other footage, **×** removes it.",
+                "On export, the footage is downloaded in high quality straight from Pixabay, then built into the clip. If one can't be downloaded, that part is exported without footage and a message says so.",
+                "Only the clips' text is read by the AI to choose the parts and keywords; your video never leaves your computer.",
               ],
             },
           ],

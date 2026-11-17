@@ -26,6 +26,11 @@
  * composition passent par la carte graphique (nettoyage temporel, agrandissement Lanczos ou IA,
  * netteté) avant l'accroche et les sous-titres, dans le même encodage (aucun ré-encodage en plus).
  * Si la carte échoue, l'export continue sans amélioration (avertissement) : le clip reste exportable.
+ *
+ * B-Roll automatiques (lib/broll/export.ts, Pro et Ultra) : les vidéos d'illustration sont
+ * téléchargées en HD au début de l'export (15 % de la progression), puis posées en plein cadre 9:16
+ * pendant leurs passages, avant l'accroche et les sous-titres. Une vidéo impossible à télécharger :
+ * passage exporté sans illustration, avec un avertissement.
  */
 import {
   clipFileStem,
@@ -35,6 +40,8 @@ import {
   type Resolution,
 } from "../edit-plan";
 import { createScratch } from "../montage/render";
+import type { BrollExport } from "../broll/export";
+import { hasBroll } from "../broll/export";
 import type { EnhancePlan } from "../enhance/analyze";
 import { drawEnhancedFrame } from "../enhance/frame";
 import type { Enhancer } from "../enhance/gpu";
@@ -108,6 +115,8 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
   await ensureAacEncoder(m.canEncodeAudio);
 
   const input = new m.Input({ formats: m.ALL_FORMATS, source: new m.BlobSource(file) });
+  // Vidéos d'illustration (B-Roll) décodées pendant l'export : libérées à la fin, même en cas d'erreur.
+  let broll: BrollExport | null = null;
   try {
     const videoTrack = await input.getPrimaryVideoTrack();
     if (!videoTrack) throw new ExportError(t.errors.noVideoTrack);
@@ -127,7 +136,8 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
     const crop = computeCrop(srcWidth, srcHeight, aspect, clip.framing.x, clip.framing.y);
     const size = outputSize(aspect, resolution);
     const wantsEnhance = Boolean(options.enhance && options.enhance.method !== "none");
-    const composite = options.forceComposite || needsCompositing(clip) || wantsEnhance;
+    const withBroll = hasBroll(clip);
+    const composite = options.forceComposite || needsCompositing(clip) || wantsEnhance || withBroll;
 
     if (!(await m.canEncodeVideo("avc", { width: size.width, height: size.height }))) {
       throw new ExportError(
@@ -140,6 +150,21 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
     const shown = displayClip(clip);
 
     const warnings: string[] = [];
+    // B-Roll : vidéos téléchargées maintenant (début de la progression), lues ensuite image par image.
+    const brollShare = withBroll ? 0.15 : 0;
+    if (withBroll) {
+      try {
+        const { prepareBrollExport } = await import("../broll/export");
+        broll = await prepareBrollExport(m, clip, size.width, size.height, {
+          signal,
+          onProgress: (p) => onProgress?.(p * brollShare),
+        });
+      } catch (e) {
+        if (signal?.aborted) throw new ExportError(t.errors.exportCancelled);
+        throw e;
+      }
+      if (broll?.missing) warnings.push(t.broll.exportMissing(broll.missing));
+    }
     // Amélioration : moteur prêt avant le premier image (sinon export sans amélioration, prévenu).
     let enhancer: Enhancer | null = null;
     if (wantsEnhance) {
@@ -168,7 +193,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
             m,
             clip.start,
             cuts,
-            await createFrameRenderer(shown, srcWidth, srcHeight, size.width, size.height, enhancer, () => {
+            await createFrameRenderer(shown, srcWidth, srcHeight, size.width, size.height, enhancer, broll, () => {
               // Carte graphique en échec pendant l'export : la suite est exportée sans amélioration.
               enhancer?.dispose();
               enhancer = null;
@@ -211,7 +236,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
 
     const abort = () => void conversion.cancel();
     signal?.addEventListener("abort", abort, { once: true });
-    conversion.onProgress = (p) => onProgress?.(p);
+    conversion.onProgress = (p) => onProgress?.(brollShare + (1 - brollShare) * p);
 
     // Ce que le moteur a réellement fait (netteté HD si le modèle d'IA n'a pas pu être chargé).
     const enhancedWith = enhancer ? enhancer.plan.method : "none";
@@ -240,6 +265,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
     };
   } finally {
     // Libère le lecteur et ses décodeurs (le fichier produit est déjà en mémoire).
+    (broll as BrollExport | null)?.dispose();
     input.dispose();
   }
 }
@@ -261,6 +287,7 @@ async function createFrameRenderer(
   W: number,
   H: number,
   enhancer: Enhancer | null,
+  broll: BrollExport | null,
   onEnhanceError: () => void,
 ) {
   const family = await loadOverlayFont();
@@ -296,6 +323,8 @@ async function createFrameRenderer(
       onEnhanceError();
       await drawEnhancedFrame(ctx, W, H, clip, draw, srcWidth, srcHeight, t, scratch, null, zones);
     }
+    // B-Roll : la vidéo d'illustration de cet instant remplit l'image, sous l'accroche et les sous-titres.
+    if (broll) await broll.draw(ctx, t);
     drawOverlays(ctx, W, H, clip, t, family);
     return canvas;
   };

@@ -58,15 +58,29 @@ l'analyse est gardée dans le navigateur et n'est pas refaite quand on rouvre un
 B-Roll ensuite aurait coûté une analyse entière, et modifier ses consignes risquait de dégrader le
 choix des clips. Coût équivalent (seul le texte des clips retenus est relu).
 
-## Étape suivante (non faite)
-4. **Export** : fichier HD téléchargé au moment de l'export (lecture des pixels vérifiée dans le
-   navigateur le 17/11), dessiné en plein cadre 9:16 sous l'accroche et les sous-titres ; attendre
-   les B-Roll en cours avant d'exporter ; aide ; coût mesuré.
-- Aperçu des clips sans montage automatique (recadrage simple, `PreviewStage`) : pas encore de B-Roll.
+8. **Export** (étape 4, 18/11, `src/lib/broll/export.ts`, branché dans `lib/video/export-clip.ts`) :
+   les vidéos des passages du clip sont téléchargées en HD au début de l'export (15 % de la
+   progression), directement depuis Pixabay (GET simple ; fichier léger en secours), décodées par
+   Mediabunny déjà recadrées en 9:16 (`CanvasSink`, « cover »), puis posées image par image pendant
+   leurs passages, avant l'accroche et les sous-titres ; le son reste celui du clip. Vidéo impossible
+   à télécharger ou à lire : passage exporté sans illustration, avertissement. Un clip avec des B-Roll
+   passe toujours par le rendu image par image (`needsCompositing`). B-Roll encore en recherche au
+   moment d'exporter : l'export les attend 60 s au plus (`project.tsx`, `BROLL_WAIT_MS`), sinon
+   exporte sans eux avec un message. Aide : Studio › « B-Roll automatiques ».
+   **Vérifié dans le navigateur le 18/11** (page d'essai temporaire, supprimée) : export 1080 × 1920
+   de `demo.mp4` avec une vidéo Pixabay de 3 à 6 s : image d'origine avant et après, vidéo Pixabay
+   pendant, accroche par-dessus ; vidéo introuvable → export complet avec l'avertissement.
+
+## Limites connues
+- Aperçu des clips sans montage automatique (recadrage simple, `PreviewStage`) : pas de B-Roll dans
+  l'aperçu (ils sont bien dans l'export).
+- Parcours complet (vraie recherche Gemini + Pixabay, panneau du studio) pas encore essayé par
+  Claude, faute de compte Pro dans son navigateur de test ; coût réel à relever dans le journal de la
+  fonction `broll` (« jetons … coût $ »).
 
 ## Pixabay (vérifié le 17/11 sur ses pages officielles)
 - API gratuite ; 100 recherches par minute ; résultats gardés 24 h (table `broll_cache`) ; provenance
-  indiquée là où les résultats s'affichent (pastille de l'aperçu, panneau du studio à venir) ; pas
+  indiquée là où les résultats s'affichent (pastille de l'aperçu, panneau du studio : auteur et lien) ; pas
   de téléchargement en masse (seules les vidéos retenues sont téléchargées, par l'utilisateur).
 - Licence : usage gratuit et commercial, modification permise, crédit non obligatoire ; interdits :
   revendre ou distribuer tel quel, usage trompeur, marques reconnaissables pour vendre des produits.

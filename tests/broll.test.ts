@@ -199,3 +199,23 @@ test("studio : déplacer et changer la durée sans sortir du clip ni toucher les
   // Passage inconnu : rien ne change.
   assert.equal(adjustBrollSlot(broll, clip, "zzz", { start: 0 }), broll);
 });
+
+test("export : seuls les passages avec une vidéo, dans les bornes du clip, demandent le rendu image par image", async () => {
+  const { exportedBrollSlots, hasBroll } = await import("../src/lib/broll/export");
+  const { needsCompositing } = await import("../src/lib/edit-plan");
+  const v = media("v", 1080, 1920);
+  const base = { start: 10, end: 30, aspect: "9:16" as const, id: "c", framing: { mode: "manual" as const, x: 0.5, y: 0.5 } };
+  const slots = [
+    { id: "in", start: 12, end: 15, query: "a", why: "", choice: v, alternatives: [] },
+    { id: "empty", start: 18, end: 20, query: "b", why: "", choice: null, alternatives: [] },
+    { id: "out", start: 40, end: 43, query: "c", why: "", choice: v, alternatives: [] },
+  ];
+  const clip = { ...base, broll: { status: "ready" as const, slots } };
+  assert.deepEqual(exportedBrollSlots(clip).map((s) => s.id), ["in"]);
+  assert.equal(hasBroll(clip), true);
+  assert.equal(needsCompositing(clip), true);
+  const none = { ...base, broll: { status: "ready" as const, slots: [slots[1], slots[2]] } };
+  assert.equal(hasBroll(none), false);
+  assert.equal(needsCompositing(none), false);
+  assert.equal(hasBroll({ ...base, broll: { status: "pending" as const, slots: [] } }), false);
+});
