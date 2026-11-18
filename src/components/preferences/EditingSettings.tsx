@@ -23,9 +23,10 @@ import { KARAOKE_DEFAULT_COLOR, validHexColor } from "@/lib/edit-plan";
 import { brollAllowed, karaokeAllowed, visualAllowed } from "@/lib/offer";
 import type { EditingKey, HookDurationPreference } from "@/lib/preferences";
 import { useAuth } from "@/state/auth";
+import FramingSettings from "./FramingSettings";
 import { useEditingScope } from "./scope";
 
-export type PrefsSection = "audio" | "content";
+export type PrefsSection = "framing" | "audio" | "content";
 
 /** « Propre à cette vidéo · Rétablir » sous un réglage changé pour une seule vidéo. */
 function Scoped({ keys }: { keys: EditingKey[] }) {
@@ -58,6 +59,7 @@ const hint = (text: ReactNode, keys: EditingKey[], extra?: ReactNode) => (
 );
 
 export default function EditingSettings({ section }: { section: PrefsSection }) {
+  if (section === "framing") return <FramingSettings />;
   return section === "audio" ? (
     <>
       <Group id="prefs-voice" title={t.prefs.groups.voice}>

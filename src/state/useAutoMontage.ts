@@ -11,7 +11,9 @@
  * Le résultat n'est appliqué que si l'extrait existe encore, avec les mêmes bornes, et attend
  * toujours son montage : un calcul arrivé en retard ne peut rien écraser.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { framingOf } from "@/lib/preferences";
+import { useEditingPreferences } from "./useEditingPreferences";
 import { needsAutoMontage, type Clip } from "@/lib/edit-plan";
 import { useProject } from "./project";
 import { useTranscript } from "./transcript";
@@ -24,6 +26,9 @@ const keyOf = (c: Clip) => `${c.id}|${c.start.toFixed(2)}|${c.end.toFixed(2)}`;
 export function useAutoMontage() {
   const { state, setComposition, busy } = useProject();
   const { state: transcript } = useTranscript();
+  /** Préférences de cadrage de la vidéo (générales + réglages propres). */
+  const editing = useEditingPreferences();
+  const framing = useMemo(() => framingOf(editing), [editing]);
   const file = state.source?.file ?? null;
   const done = transcript.status === "done" ? transcript.transcript : null;
   const clipsRef = useRef(state.clips);
@@ -46,7 +51,7 @@ export function useAutoMontage() {
         started.current.add(key);
         // Moteur chargé au premier montage (il n'alourdit pas le démarrage des autres pages).
         import("@/lib/montage/engine")
-          .then(({ autoMontage }) => autoMontage(file, clip.start, clip.end, { loudness: done?.loudness }))
+          .then(({ autoMontage }) => autoMontage(file, clip.start, clip.end, { loudness: done?.loudness, framing }))
           .then((r) => {
             const now = clipsRef.current.find((c) => c.id === clip.id);
             if (now && keyOf(now) === key && needsAutoMontage(now)) setComposition(clip.id, r.composition);
@@ -59,7 +64,7 @@ export function useAutoMontage() {
       }
     }, SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [file, busy, state.clips, done, setComposition]);
+  }, [file, busy, state.clips, done, framing, setComposition]);
 }
 
 /** Composant sans affichage qui fait tourner useAutoMontage (placé dans le cadre des pages de travail). */

@@ -19,6 +19,11 @@ manquait). Toutes les migrations se relancent sans danger : en cas de doute, les
 2. Essai connecté : changer une préférence (bouton **Préférences** de l'accueil), recharger la page, se déconnecter puis se reconnecter : elle est gardée. Ajouter une vidéo, onglet **Cette vidéo**, changer un réglage : les préférences générales ne bougent pas, et les clips de cette vidéo suivent le réglage.
 3. `bash scripts/sauvegarder.sh "Préférences de montage : étape 1"`.
 
+## 0 quater. Préférences de montage, étape 2 : cadrage (18/11) — pas encore enregistrée
+1. Essai, connecté : **Préférences › Cadrage**, exclure un style puis analyser une vidéo de podcast à deux (ou trois, quatre) personnes : le style exclu n'apparaît jamais ; en automatique, Split / Three / Four sont proposés quand le plan montre ces personnes. Vérifier l'aperçu et l'export d'un clip en Split.
+2. Les montages automatiques déjà faits sont recalculés une fois (moteur 16) à l'ouverture du projet.
+3. `bash scripts/sauvegarder.sh "Préférences de montage : étape 2 (cadrage)"`.
+
 ## 0 bis. B-Roll automatiques, étape 4 (18/11) — pas encore enregistrée
 1. Si ce n'est pas déjà fait depuis l'étape 3 : SQL Editor → relancer `supabase/migrations/20261117230000_broll.sql` (dernière ligne : `colonne_clips = true`), vérifier le secret `PIXABAY_API_KEY`, puis `bash scripts/deployer-fonctions.sh`.
 2. Essai complet, connecté (Pro, Ultra ou développeur) : option activée, vidéo de podcast ou de narration, B-Roll visibles dans l'aperçu du studio, puis **exporter** un clip et vérifier les B-Roll dans le fichier.

@@ -14,6 +14,7 @@ import { PRODUCT } from "@/config/product";
 import { isUiLanguage, type UiLanguage } from "@/i18n";
 import { NORMALIZE_DEFAULT } from "@/lib/audio/level";
 import { KARAOKE_DEFAULT_COLOR, validHexColor, type SubtitleStyle, type TightenMode } from "@/lib/edit-plan";
+import { cleanExcluded, cleanFraming, isFramingStyle, type FramingDefault, type FramingPrefs, type FramingStyle } from "@/lib/montage/framing";
 
 export type LanguagePreference = "auto" | UiLanguage;
 export type ThemePreference = "dark" | "light" | "system";
@@ -61,6 +62,10 @@ export interface Preferences {
   hookEnabled: boolean;
   /** Nouveaux clips : durée d'affichage de l'accroche. */
   hookDuration: HookDurationPreference;
+  /** Cadrage : style favorisé par le montage intelligent (« auto » : l'IA choisit seule). Indication. */
+  framingPreferred: FramingDefault;
+  /** Cadrage : styles jamais utilisés par le montage intelligent. Obligatoire. */
+  framingExcluded: FramingStyle[];
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -78,6 +83,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   brollAuto: false,
   hookEnabled: true,
   hookDuration: "full",
+  framingPreferred: "auto",
+  framingExcluded: [],
 };
 
 /** Préférences de MONTAGE : gardées dans le compte et modifiables pour une seule vidéo. */
@@ -91,6 +98,8 @@ export const EDITING_KEYS = [
   "brollAuto",
   "hookEnabled",
   "hookDuration",
+  "framingPreferred",
+  "framingExcluded",
 ] as const satisfies readonly (keyof Preferences)[];
 export type EditingKey = (typeof EDITING_KEYS)[number];
 export type EditingPreferences = Pick<Preferences, EditingKey>;
@@ -121,10 +130,15 @@ function editingValue<K extends EditingKey>(key: K, v: unknown): EditingPreferen
         return v === "ask" || v === "on" || v === "off";
       case "hookDuration":
         return v === "full" || v === "3" || v === "5";
+      case "framingPreferred":
+        return v === "auto" || isFramingStyle(v);
+      case "framingExcluded":
+        return Array.isArray(v);
     }
     return false;
   })();
   if (!ok) return undefined;
+  if (key === "framingExcluded") return cleanExcluded(v) as EditingPreferences[K];
   return (key === "karaokeColor" ? validHexColor(v) : v) as EditingPreferences[K];
 }
 
@@ -158,6 +172,10 @@ export function withOverride(p: Preferences, override: EditingOverride | null | 
 export function syncOnSignIn(remote: EditingOverride | null): "apply" | "upload" {
   return remote && Object.keys(remote).length > 0 ? "apply" : "upload";
 }
+
+/** Préférences de cadrage du montage intelligent (lib/montage/framing.ts), cohérentes. */
+export const framingOf = (p: Pick<Preferences, "framingPreferred" | "framingExcluded">): FramingPrefs =>
+  cleanFraming({ preferred: p.framingPreferred, excluded: p.framingExcluded });
 
 /** Durée d'accroche du plan de montage (null = tout le clip). */
 export const hookSeconds = (d: HookDurationPreference): number | null => (d === "full" ? null : Number(d));

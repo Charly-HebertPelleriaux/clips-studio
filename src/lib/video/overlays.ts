@@ -17,7 +17,7 @@
  * Les mots mal découpés par la transcription (« l' homme », « peut -être », ponctuation isolée…)
  * sont recollés à l'affichage, sans modifier la transcription enregistrée.
  */
-import { validHexColor, type Clip, type Hook, type SubtitleCue, type Subtitles, type SubtitleStyle } from "../edit-plan";
+import { isPeopleMode, validHexColor, type Clip, type Hook, type SubtitleCue, type Subtitles, type SubtitleStyle } from "../edit-plan";
 import { emojiOnly } from "../emoji";
 import { CAM_FACE_BOTTOM_DEFAULT, fadesIn, GLIDING, SPLIT_SHARE, segmentIndexAt, TRANSITION_SECONDS } from "../montage/geometry";
 import { skipTarget } from "../tighten";
@@ -182,6 +182,8 @@ export function splitHookLayout(clip: Clip, t: number): SplitHookLayout | null {
  * le clip, même si les plans suivants passent en plein écran, carré flouté, image entière ou
  * écran partagé : elle ne saute pas d'une place à l'autre.
  * - le clip commence en écran partagé : sur la jonction webcam / écran, sous le visage ;
+ * - le clip commence avec plusieurs personnes (duo, trio, quad) : sur le trait du milieu, entre les
+ *   personnes du haut et celles du bas (jamais sur un visage) ;
  * - sinon (ou sans montage) : null, position habituelle en haut.
  */
 export function hookSplitLayout(clip: Clip): SplitHookLayout | null {
@@ -189,6 +191,7 @@ export function hookSplitLayout(clip: Clip): SplitHookLayout | null {
   if (!c?.segments.length) return null;
   const first = skipTarget(clip, clip.start) ?? clip.start;
   const seg = c.segments[segmentIndexAt(c, first)];
+  if (seg && isPeopleMode(seg.mode)) return { weight: 1, sep: 0.5, faceBottom: 0 };
   if (seg?.mode !== "split") return null;
   const share = seg.camShare ?? SPLIT_SHARE;
   const inCam = Math.min(1, Math.max(0, seg.camFaceBottom ?? c.camFaceBottom ?? CAM_FACE_BOTTOM_DEFAULT));

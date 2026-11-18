@@ -37,8 +37,9 @@ import {
 import type { LanguageChoice } from "@/lib/languages";
 import type { VideoInfo } from "@/lib/video/probe";
 import { perPercent } from "@/lib/async";
-import type { EditingOverride } from "@/lib/preferences";
+import { framingOf, withOverride, type EditingOverride } from "@/lib/preferences";
 import { fileOverride } from "@/lib/video-preferences";
+import { usePreferences } from "./preferences";
 import { keepScreenAwake } from "@/lib/video/capabilities";
 // Moteurs d'export et de montage : chargés au premier usage (pas au démarrage de chaque page).
 import { ExportError } from "@/lib/video/export-error";
@@ -370,6 +371,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   stateRef.current = state;
   const controllers = useRef(new Map<string, AbortController>());
   const tightenPreparer = useRef<TightenPreparer | null>(null);
+  /** Préférences générales (cadrage du montage lancé par l'export si le clip n'est pas encore monté). */
+  const { preferences } = usePreferences();
+  const preferencesRef = useRef(preferences);
+  preferencesRef.current = preferences;
   const registerTightenPreparer = useCallback((prepare: TightenPreparer | null) => {
     tightenPreparer.current = prepare;
     return () => {
@@ -666,7 +671,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       if (needsAutoMontage(clip)) {
         try {
           const { autoMontage } = await import("@/lib/montage/engine");
-          const m = await autoMontage(source.file, clip.start, clip.end, { signal: controller.signal });
+          const framing = framingOf(withOverride(preferencesRef.current, stateRef.current.prefsOverride));
+          const m = await autoMontage(source.file, clip.start, clip.end, { signal: controller.signal, framing });
           const now = stateRef.current.clips.find((c) => c.id === id);
           if (now && needsAutoMontage(now)) {
             dispatch({ type: "setComposition", id, composition: m.composition });

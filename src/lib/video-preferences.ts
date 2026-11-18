@@ -32,7 +32,9 @@ export function changeOverride<K extends keyof EditingOverride>(
   general: EditingOverride[K],
 ): EditingOverride | null {
   const next: EditingOverride = { ...(override ?? {}) };
-  if (value === general) delete next[key];
+  // Listes (styles exclus) comparées par leur contenu.
+  const same = Array.isArray(value) && Array.isArray(general) ? JSON.stringify([...value].sort()) === JSON.stringify([...general].sort()) : value === general;
+  if (same) delete next[key];
   else next[key] = value;
   const clean = cleanEditing(next, { overrideOnly: true });
   return Object.keys(clean).length ? clean : null;

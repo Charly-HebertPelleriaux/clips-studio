@@ -45,13 +45,40 @@ préférences gardées dans le compte et modifiables pour une seule vidéo ; pui
 - Tests : `tests/preferences.test.ts` (valeurs par défaut, contrôle, réglages par vidéo, connexion,
   accroche, projet dans le compte).
 
+## Étape 2 (faite le 18/11) : les styles de cadrage
+- **Styles** (noms de la capture d'Opus Clip, demandés par le porteur) et compositions du moteur
+  (`src/lib/montage/framing.ts`) : Fill = `full` ; Fit = `fit` et `square` ; **Split = `duo`**,
+  **Three = `trio`**, **Four = `quad`** (nouveaux, une case par personne) ; Screen Share et
+  Gameplay = `split` (webcam en haut, écran en bas), Gameplay pour un live avec webcam, Screen Share
+  pour les autres vidéos.
+- **Préférences** `framingPreferred` (« auto » ou un style : indication) et `framingExcluded`
+  (obligatoire), dans le compte et par vidéo comme les autres. Fill et Fit jamais exclus ensemble
+  (`cleanExcluded`, bouton désactivé), un style préféré exclu redevient « auto ».
+- **Moteur 16** (`MONTAGE_ENGINE`, les montages automatiques existants sont refaits une fois) :
+  `decide(traits, start, end, framing)`. Personnes à l'image = visages d'au moins 60 % de la taille
+  du plus grand (décor écarté), de gauche à droite (trio : la plus grande en haut). Duo / trio / quad
+  possibles seulement si le plan montre exactement 2 / 3 / 4 personnes du début à la fin, jamais en
+  live ; une case = tête et épaules (3,2 hauteurs de visage), cadre fixe par plan (médiane). Notées
+  comme les autres (chaque visage visible et lisible ; adéquation 0,9). Style exclu : jamais choisi ;
+  style préféré : +0,15 par pas (gagne quand il convient, la raison affichée le dit) ; en live, il
+  passe devant s'il est possible ; rien de permis possible : image entière, sinon plein cadre.
+  Préférences dans la clé des montages gardés (`framingKey`) : un autre réglage = un autre calcul.
+- **Partout où un montage est lancé** : clips (useAutoMontage), page Résultats, export (si le clip
+  n'est pas encore monté), recalcul du studio : préférences de la vidéo (générales + propres).
+- **Rendu** (`render.ts`, aperçu et export) : cases `PEOPLE_CELLS` (`geometry.ts`), traits fins entre
+  elles ; accroche automatique sur le trait du milieu (`overlays.ts` › `hookSplitLayout`).
+  **Vérifié dans le navigateur** (page d'essai temporaire, supprimée) sur des images réelles.
+- **Studio** : le plan propose Split / Three / Four quand le moteur y a repéré ce nombre de
+  personnes (`retarget` garde les personnes pour pouvoir y revenir) ; pictogrammes dans `VerticalFrame`.
+- **Fenêtre** : onglet **Cadrage** (premier onglet), une rangée de 8 cartes illustrées (Automatique +
+  7 styles) : clic = préféré, petit bouton = exclure / autoriser, description de la carte survolée
+  dessous ; états distincts (préféré orange, exclu pâle et barré).
+- Tests : `tests/framing.test.ts` (11) ; les 70 tests du moteur passent toujours.
+- **Limite à surveiller** sur de vraies vidéos : une scène parfaitement immobile avec plusieurs
+  visages peut être prise pour un live avec webcam par l'analyse (comportement d'avant), et alors
+  sans duo / trio / quad. Les personnes qui parlent bougent assez pour l'éviter dans les essais.
+
 ## Étapes suivantes (non faites)
-2. **Cadrage** : styles autorisés / exclus / par défaut / choix de l'IA, transmis au moteur
-   (`lib/montage/decide.ts` : exclusion = obligatoire, défaut = simple bonus). Correspondance avec
-   l'existant : Fill = `full`, Fit = `fit` (et `square`), Gameplay et Screen Share = `split`
-   (webcam en haut, écran en bas) selon la nature détectée. **Split / Three / Four** (2 à 4
-   personnes empilées) n'existent pas : nouvelles compositions dans le moteur (une zone par visage,
-   par plan), aperçu et export. Aperçus visuels de chaque style dans la fenêtre.
 3. **Audio** : réduction des bruits parasites (intégrer « Améliorer la voix », `clipia-23`),
    priorité à la voix. Musique et effets : reportés.
 4. **Analyse IA** : préférences transmises à l'analyse des moments forts (rythme posé / dynamique,

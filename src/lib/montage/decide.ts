@@ -19,19 +19,29 @@
  * entière : on ne passe pas d'un extrême (écran partagé) à l'autre.
  * Autres vidéos : la composition la mieux notée en moyenne sur la scène.
  *
+ * Plusieurs personnes à l'image (moteur 16) : compositions « duo », « trio », « quad » (une case par
+ * visage), possibles seulement quand le plan montre exactement ce nombre de personnes, du début à
+ * la fin. Notées comme les autres : tout le monde visible et lisible.
+ *
+ * Préférences de l'utilisateur (lib/montage/framing.ts) : un style EXCLU n'est jamais choisi
+ * (obligatoire) ; le style PRÉFÉRÉ reçoit un bonus (indication : il gagne quand il convient, pas
+ * quand il est impossible ou nettement moins bon). Sans aucun cadrage permis possible : image
+ * entière, sinon plein cadre (Fill et Fit ne peuvent pas être exclus tous les deux).
+ *
  * Calcul pur (tests/montage.test.ts).
  */
-import { MONTAGE_ENGINE, type Composition, type CompositionMode, type CompositionSegment, type Rect } from "../edit-plan";
+import { isPeopleMode, MONTAGE_ENGINE, PEOPLE_MODES, type Composition, type CompositionMode, type CompositionSegment, type Rect } from "../edit-plan";
 import type { FaceBox } from "../ai/faces";
 import { cellsIn, type LiveScene, type Moment, type Traits } from "./analyze";
-import { CAM_FACE_BOTTOM_DEFAULT, clampRect, fitAspect, largestWindow, rectAround, splitScreenRect } from "./geometry";
+import { DEFAULT_FRAMING, modeAllowed, modePreferred, type FramingPrefs } from "./framing";
+import { CAM_FACE_BOTTOM_DEFAULT, clampRect, fitAspect, largestWindow, PEOPLE_CELLS, rectAround, splitScreenRect } from "./geometry";
 import { t } from "../../i18n";
 
 /** Sortie 9:16 (pixels de l'export). */
 const OUT_W = 1080;
 const OUT_H = 1920;
 
-export const MODES: CompositionMode[] = ["full", "square", "fit", "split"];
+export const MODES: CompositionMode[] = ["full", "square", "fit", "split", "duo", "trio", "quad"];
 
 /**
  * Live avec webcam : cadrage de chaque scène, par ordre de préférence (le premier possible est
@@ -62,6 +72,14 @@ export const MONTAGE = {
   splitShare: 0.42,
   /** Taille de visage visée à l'écran (part de la hauteur) pour lire une expression. */
   targetFace: 0.18,
+  /** Personnes à l'image : visages au moins aussi grands que cette part du plus grand (décor écarté). */
+  peopleMinRatio: 0.6,
+  /** Case d'une personne : hauteur de la source montrée (tête et épaules), en hauteurs de visage. */
+  personHeight: 3.2,
+  /** Plusieurs personnes : adéquation au moment quand tout le monde est à l'image (hypothèse éditoriale). */
+  peopleMoment: 0.9,
+  /** Style préféré de l'utilisateur : bonus à chaque pas (indication, pas une obligation). */
+  preferredBonus: 0.15,
 };
 
 export interface ModeMetrics {
@@ -77,7 +95,7 @@ export interface ModeMetrics {
 /** Fenêtres de la source montrées par une composition à un instant. */
 interface View {
   /** Zones montrées, avec la largeur et la hauteur qu'elles occupent à l'écran (pixels). */
-  parts: { rect: Rect; outW: number; outH: number; role: "subject" | "screen" | "cam" }[];
+  parts: { rect: Rect; outW: number; outH: number; role: "subject" | "screen" | "cam" | "person" }[];
 }
 
 const area = (r: Rect) => r.w * r.h;
@@ -98,6 +116,23 @@ const toFraction = (p: { left: number; top: number; width: number; height: numbe
   w: p.width / W,
   h: p.height / H,
 });
+
+/** Personnes à l'image : les visages importants (les petits visages du décor écartés), de gauche à droite. */
+export function peopleOf(m: Moment): FaceBox[] {
+  const big = Math.max(0, ...m.faces.map((f) => f.h));
+  return m.faces.filter((f) => f.h >= big * MONTAGE.peopleMinRatio).sort((a, b) => a.cx - b.cx);
+}
+
+/** Zone de la source montrée pour une personne, au format de sa case : tête et épaules, visage en haut. */
+export function personRect(f: FaceBox, aspect: number, srcW: number, srcH: number): Rect {
+  let h = Math.min(1, f.h * MONTAGE.personHeight);
+  let w = (h * aspect * srcH) / srcW;
+  if (w > 1) {
+    w = 1;
+    h = (w * srcW) / (aspect * srcH);
+  }
+  return rectAround(f.cx, f.cy + h * 0.12, w, h);
+}
 
 /** Ce qu'il faut garder à l'image : les visages importants, sinon la zone d'action. */
 export function subjectOf(m: Moment, kind: Traits["kind"]): { rect: Rect; face: FaceBox | null } {
@@ -156,7 +191,34 @@ export function viewsAt(m: Moment, t: Traits): Record<CompositionMode, View | nu
     square: kind === "vertical" ? null : { parts: [{ rect: square, outW: OUT_W, outH: OUT_W, role: "subject" }] },
     fit: kind === "vertical" ? null : { parts: [{ rect: fit, outW: OUT_W, outH: (OUT_W * srcH) / srcW, role: "subject" }] },
     split: null,
+    duo: null,
+    trio: null,
+    quad: null,
   };
+
+  // Plusieurs personnes : une case chacune, si le plan montre exactement 2, 3 ou 4 personnes
+  // (jamais en live : la webcam et le jeu ont leur propre composition). Trio : la personne la plus
+  // grande en haut, les deux autres en bas, de gauche à droite.
+  if (kind !== "live-webcam") {
+    const people = peopleOf(m);
+    const mode = (Object.keys(PEOPLE_MODES) as (keyof typeof PEOPLE_MODES)[]).find((x) => PEOPLE_MODES[x] === people.length);
+    if (mode) {
+      const ordered =
+        mode === "trio"
+          ? (() => {
+              const top = people.reduce((a, b) => (b.h > a.h ? b : a));
+              return [top, ...people.filter((p) => p !== top)];
+            })()
+          : people;
+      views[mode] = {
+        parts: PEOPLE_CELLS[mode].map((cell, i) => {
+          const outW = cell.w * OUT_W;
+          const outH = cell.h * OUT_H;
+          return { rect: personRect(ordered[i], outW / outH, srcW, srcH), outW, outH, role: "person" as const };
+        }),
+      };
+    }
+  }
 
   // Écran partagé : webcam en haut, écran (jeu, logiciel) en bas. Le bas montre le centre de
   // l'écran sans jamais remontrer la webcam (voir splitScreenRect).
@@ -197,7 +259,11 @@ export function measureView(mode: CompositionMode, view: View, m: Moment, t: Tra
   const visibleIn = (target: Rect, parts: typeof shown) =>
     area(target) <= 0 ? 1 : Math.max(0, ...parts.map((p) => overlap(target, p.rect) / area(target)));
   let visible: number;
-  if (t.kind === "live-webcam" && mode !== "full") {
+  const people = isPeopleMode(mode) ? peopleOf(m) : null;
+  if (people) {
+    // Chaque personne doit être dans une case (moyenne sur toutes les personnes).
+    visible = people.reduce((sum, f) => sum + visibleIn(faceRect(f), shown), 0) / Math.max(1, people.length);
+  } else if (t.kind === "live-webcam" && mode !== "full") {
     const face = subject.face ? faceRect(subject.face) : null;
     const actionHalf = Math.max(0.12, m.activity.spread * 1.5);
     const action = clampRect({ x: m.activity.x - actionHalf, y: m.activity.y - 0.25, w: actionHalf * 2, h: 0.5 });
@@ -208,7 +274,16 @@ export function measureView(mode: CompositionMode, view: View, m: Moment, t: Tra
 
   // size : visage à l'écran (hauteur affichée / hauteur de l'écran).
   let size = 0.5;
-  if (subject.face) {
+  if (people) {
+    // Taille moyenne des visages, chacun dans sa case.
+    size =
+      people.reduce((sum, f) => {
+        const holder = shown.find((p) => overlap(faceRect(f), p.rect) > 0);
+        if (!holder) return sum;
+        const scale = holder.outH / (holder.rect.h * t.srcH);
+        return sum + Math.min(1, (f.h * t.srcH * scale) / OUT_H / MONTAGE.targetFace);
+      }, 0) / Math.max(1, people.length);
+  } else if (subject.face) {
     const f = subject.face;
     const holder = shown.find((p) => overlap(faceRect(f), p.rect) > 0);
     if (holder) {
@@ -260,8 +335,9 @@ export function measureView(mode: CompositionMode, view: View, m: Moment, t: Tra
   //   que le jeu soit agité ou calme) ; pendant une réaction forte, le jeu passe au second plan.
   const reaction = subject.face ? m.reaction : 0;
   const wide = subject.rect.w > largestWindow(9 / 16, t.srcW, t.srcH).w;
-  const moment =
-    mode === "full"
+  const moment = people
+    ? MONTAGE.peopleMoment
+    : mode === "full"
       ? subject.face
         ? Math.max(0.6, reaction)
         : 0.3
@@ -341,6 +417,9 @@ const REASONS: Record<CompositionMode, (ctx: { reaction: boolean; kind: Traits["
   square: ({ kind }) => (kind === "podcast" ? t.montageReasons.podcast : t.montageReasons.square),
   fit: () => t.montageReasons.fit,
   split: () => t.montageReasons.split,
+  duo: () => t.montageReasons.duo,
+  trio: () => t.montageReasons.trio,
+  quad: () => t.montageReasons.quad,
 };
 
 /** Live : raison affichée selon la scène et le cadrage choisi. */
@@ -362,7 +441,10 @@ const liveReason = (scene: LiveScene, mode: CompositionMode) =>
  * - Autres vidéos : chaque composition est notée toutes les 0,5 s sur la scène (mesures
  *   objectives pondérées, measureView) ; la meilleure en moyenne sur la scène est retenue.
  */
-export function decide(traits: Traits, start: number, end: number): Decision {
+export function decide(traits: Traits, start: number, end: number, framing: FramingPrefs = DEFAULT_FRAMING): Decision {
+  // Préférences de l'utilisateur : styles exclus (jamais choisis), style préféré (bonus).
+  const allowed = (x: CompositionMode) => modeAllowed(x, traits.kind, framing);
+  const preferred = (x: CompositionMode) => modePreferred(x, traits.kind, framing);
   const step = MONTAGE.step;
   const moments = traits.moments.length
     ? traits.moments
@@ -402,12 +484,21 @@ export function decide(traits: Traits, start: number, end: number): Decision {
     // Le cadrage de la scène : parmi les compositions possibles sur toute la scène.
     const kind: LiveScene = scene.kind ?? "overlay";
     const everywhere = (x: CompositionMode) => inScene.every((s) => s.scores[x]);
-    const possible = MODES.filter(everywhere);
+    // Seules les compositions permises par l'utilisateur (exclusion : obligatoire).
+    const possible = MODES.filter(everywhere).filter(allowed);
+    // Rien de permis n'est possible sur tout le plan : image entière, sinon plein cadre (l'un des deux
+    // est toujours permis), même si le cadre manque à certains pas (le pas voisin prend le relais).
+    const fallbackMode: CompositionMode =
+      (["fit", "full", "square"] as CompositionMode[]).find((x) => allowed(x) && inScene.some((s) => s.scores[x])) ?? (allowed("fit") ? "fit" : "full");
     let mode: CompositionMode;
-    if (live) mode = LIVE_MODES[kind].find(everywhere) ?? possible[0] ?? "full";
-    else {
-      const total = (x: CompositionMode) => inScene.reduce((sum, s) => sum + (s.scores[x]?.score ?? 0), 0);
-      mode = possible.reduce<CompositionMode>((best, x) => (total(x) > total(best) ? x : best), possible[0] ?? "full");
+    if (live) {
+      // Live : règle explicite par scène ; le style préféré passe devant s'il est possible.
+      const order = LIVE_MODES[kind].filter(allowed);
+      mode = order.find((x) => preferred(x) && everywhere(x)) ?? order.find(everywhere) ?? possible[0] ?? fallbackMode;
+    } else {
+      const total = (x: CompositionMode) =>
+        inScene.reduce((sum, s) => sum + (s.scores[x]?.score ?? 0) + (preferred(x) ? MONTAGE.preferredBonus : 0), 0);
+      mode = possible.length ? possible.reduce<CompositionMode>((best, x) => (total(x) > total(best) ? x : best), possible[0]) : fallbackMode;
     }
     inScene.forEach((s) => (s.chosen = mode));
     steps.push(...inScene);
@@ -419,12 +510,13 @@ export function decide(traits: Traits, start: number, end: number): Decision {
     const views = raw.map((v) => (last = v ?? last));
     const reaction = mode === "full" && inScene.some((s) => momentAt(s.t, scene.index).reaction >= MONTAGE.reactionThreshold);
     const first = views[0].parts;
+    const reasonText = live ? liveReason(kind, mode) : REASONS[mode]({ reaction, kind: traits.kind });
     const seg: CompositionSegment = {
       start: scene.start,
       end: scene.end,
       mode,
       main: mode === "split" ? first[1].rect : first[0].rect,
-      reason: live ? liveReason(kind, mode) : REASONS[mode]({ reaction, kind: traits.kind }),
+      reason: preferred(mode) ? `${reasonText} (${t.montageReasons.preferred})` : reasonText,
       ...(live ? { scene: kind } : {}),
       // Changement de scène sur une coupure de l'image : le cadrage change net, sans fondu.
       ...(k > 0 && scene.cut ? { cut: true } : {}),
@@ -434,6 +526,8 @@ export function decide(traits: Traits, start: number, end: number): Decision {
       seg.camShare = MONTAGE.splitShare;
       seg.camFaceBottom = faceBottom(first[0].rect, moments.filter((m) => m.t >= scene.start - step && m.t < scene.end + step && (m.sceneIndex ?? scene.index) === scene.index));
     }
+    // Plusieurs personnes : un cadre fixe par personne pour tout le plan (médiane de chaque case).
+    if (isPeopleMode(mode)) seg.people = first.map((_, i) => medianRect(views.map((v) => v.parts[i]?.rect ?? first[i].rect)));
     // Suivi du sujet en plein écran et en carré. Pas en écran partagé : l'écran du bas reste fixe.
     if (mode === "full" || mode === "square") {
       const centers = inScene.map((s, i) => {
@@ -455,7 +549,7 @@ export function decide(traits: Traits, start: number, end: number): Decision {
     : undefined;
 
   // Résumé (mesurable) du montage obtenu.
-  const share = { full: 0, square: 0, fit: 0, split: 0 } as Record<CompositionMode, number>;
+  const share = Object.fromEntries(MODES.map((m) => [m, 0])) as Record<CompositionMode, number>;
   steps.forEach((s) => (share[s.chosen] += 1 / steps.length));
   const meanScore = steps.reduce((s, x) => s + (x.scores[x.chosen]?.score ?? 0), 0) / steps.length;
   return {
@@ -475,6 +569,15 @@ export function decide(traits: Traits, start: number, end: number): Decision {
       meanScore,
     },
   };
+}
+
+/** Rectangle médian (chaque coordonnée prise séparément) : un cadre stable malgré les visages qui bougent un peu. */
+function medianRect(rects: Rect[]): Rect {
+  const med = (vals: number[]) => {
+    const v = [...vals].sort((a, b) => a - b);
+    return v[Math.floor(v.length / 2)];
+  };
+  return clampRect({ x: med(rects.map((r) => r.x)), y: med(rects.map((r) => r.y)), w: med(rects.map((r) => r.w)), h: med(rects.map((r) => r.h)) });
 }
 
 /** Bas du visage du streamer dans la zone montrée en haut (0 à 1), au plus bas : l'accroche va dessous. */

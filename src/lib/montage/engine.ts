@@ -10,6 +10,7 @@
  * - Gratuit : tout est calculé sur l'ordinateur de l'utilisateur.
  */
 import { MONTAGE_ENGINE, type Composition, type ContentKind, type SceneSensitivity, type SceneStructure } from "../edit-plan";
+import { cleanFraming, framingKey, type FramingPrefs } from "./framing";
 import { loadValue, saveValue } from "../storage/transcripts";
 import type { Loudness } from "../video/loudness";
 import { analyze, ANALYSIS, type FoundCut, type Observation, type Traits } from "./analyze";
@@ -109,7 +110,7 @@ function startJob(key: string, file: File, start: number, end: number, options: 
       ]);
       // Plans exacts : chaque plan reçoit son propre cadrage, calculé pour lui seul.
       const traits = analyze(observations, width, height, options.loudness, edges ?? undefined, { cuts, edgeFrames, exactShots: true });
-      const decision = decide(traits, start, end);
+      const decision = decide(traits, start, end, options.framing);
       listeners.forEach((l) => l(1));
       return {
         composition: { ...decision.composition, structure },
@@ -143,6 +144,8 @@ export interface MontageOptions {
   sensitivity?: SceneSensitivity;
   /** Découpage à garder (corrigé à la main) : seul le cadrage est recalculé. */
   structure?: SceneStructure;
+  /** Préférences de cadrage de l'utilisateur (styles exclus, style préféré) ; absentes : aucune. */
+  framing?: FramingPrefs;
   /** Recalcule (ignore le résultat gardé) et renvoie aussi le détail des notes. */
   fresh?: boolean;
   signal?: AbortSignal;
@@ -153,7 +156,10 @@ export interface MontageOptions {
 export function autoMontage(file: File, start: number, end: number, options: MontageOptions = {}): Promise<MontageResult> {
   // Découpage corrigé à la main : toujours un calcul neuf, jamais partagé.
   if (options.structure) options = { ...options, fresh: true };
-  const key = `${keyOf(file, start, end, options.sensitivity)}${options.structure ? `|corrigé|${++manualRuns}` : ""}`;
+  // Préférences de cadrage dans la clé : un autre réglage donne un autre montage (jamais celui gardé).
+  const framing = cleanFraming(options.framing);
+  options = { ...options, framing };
+  const key = `${keyOf(file, start, end, options.sensitivity)}${framingKey(framing)}${options.structure ? `|corrigé|${++manualRuns}` : ""}`;
   let job = options.fresh ? undefined : jobs.get(key);
   if (!job) {
     // « fresh » : nouveau calcul ; un calcul déjà lancé continue pour ceux qui l'attendent.

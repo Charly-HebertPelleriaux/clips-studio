@@ -26,6 +26,28 @@ export function FramingIcon({ mode, className = "h-[18px] w-[11px]" }: { mode: C
           <path d="M0.5 9.2h11v8.7a1.6 1.6 0 0 1-1.6 1.6H2.1a1.6 1.6 0 0 1-1.6-1.6z" fill="currentColor" opacity="0.6" />
         </>
       )}
+      {/* Plusieurs personnes : une case par personne. */}
+      {mode === "duo" && (
+        <>
+          <rect x="0.5" y="0.5" width="11" height="9" rx="1.6" fill="currentColor" />
+          <rect x="0.5" y="10.5" width="11" height="9" rx="1.6" fill="currentColor" opacity="0.6" />
+        </>
+      )}
+      {mode === "trio" && (
+        <>
+          <rect x="0.5" y="0.5" width="11" height="9" rx="1.6" fill="currentColor" />
+          <rect x="0.5" y="10.5" width="5" height="9" rx="1.2" fill="currentColor" opacity="0.6" />
+          <rect x="6.5" y="10.5" width="5" height="9" rx="1.2" fill="currentColor" opacity="0.6" />
+        </>
+      )}
+      {mode === "quad" && (
+        <>
+          <rect x="0.5" y="0.5" width="5" height="9" rx="1.2" fill="currentColor" />
+          <rect x="6.5" y="0.5" width="5" height="9" rx="1.2" fill="currentColor" opacity="0.8" />
+          <rect x="0.5" y="10.5" width="5" height="9" rx="1.2" fill="currentColor" opacity="0.6" />
+          <rect x="6.5" y="10.5" width="5" height="9" rx="1.2" fill="currentColor" opacity="0.45" />
+        </>
+      )}
       <rect x="0.5" y="0.5" width="11" height="19" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1" />
     </svg>
   );

@@ -137,9 +137,16 @@ export interface Subtitles {
  * - full : plein écran, cadre 9:16 qui suit le sujet ;
  * - square : zone carrée de la source, centrée, sur un fond flouté tiré de la vidéo ;
  * - fit : image source entière, à pleine largeur, sur fond flouté (tout reste visible) ;
- * - split : webcam en haut, écran (jeu, logiciel) en bas.
+ * - split : webcam en haut, écran (jeu, logiciel) en bas ;
+ * - duo : deux personnes, l'une au-dessus de l'autre ;
+ * - trio : une personne en haut, deux côte à côte en bas ;
+ * - quad : quatre personnes, deux par deux.
  */
-export type CompositionMode = "full" | "square" | "fit" | "split";
+export type CompositionMode = "full" | "square" | "fit" | "split" | "duo" | "trio" | "quad";
+
+/** Compositions qui montrent plusieurs personnes, une zone chacune (nombre de personnes). */
+export const PEOPLE_MODES = { duo: 2, trio: 3, quad: 4 } as const satisfies Partial<Record<CompositionMode, number>>;
+export const isPeopleMode = (mode: CompositionMode): mode is keyof typeof PEOPLE_MODES => mode in PEOPLE_MODES;
 
 /** Zone de la source, en fractions de sa largeur et de sa hauteur (0 à 1). */
 export interface Rect {
@@ -164,6 +171,11 @@ export interface CompositionSegment {
   main: Rect;
   /** Écran partagé : zone de la webcam, montrée en haut. */
   cam?: Rect;
+  /**
+   * Duo, trio, quad : la zone de la source montrée pour chaque personne, dans l'ordre des cases
+   * (de gauche à droite dans la source ; en haut puis en bas à l'écran).
+   */
+  people?: Rect[];
   /** Écran partagé : part de la hauteur donnée à la webcam (0,3 à 0,5). */
   camShare?: number;
   /** Plein écran ou carré : centre du cadre au fil du temps (suivi du sujet). */
@@ -572,8 +584,10 @@ export function removeKeyframe(framing: Framing, t: number): Framing {
  * 15 (14 novembre 2026) : cadrage optimal recalculé pour CHAQUE plan (plus de plan court rattaché à
  *   son voisin ni de scène de 2 s minimum pour le cadrage) ; transitions de cadrage annulées : le
  *   cadrage change net, pile au changement de plan.
+ * 16 (18 novembre 2026) : compositions à plusieurs personnes (duo, trio, quad : une zone par visage)
+ *   et préférences de cadrage de l'utilisateur (styles exclus jamais choisis, style préféré favorisé).
  */
-export const MONTAGE_ENGINE = 15;
+export const MONTAGE_ENGINE = 16;
 
 export function needsAutoMontage(clip: Clip): boolean {
   const c = clip.composition;

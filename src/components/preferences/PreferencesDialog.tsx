@@ -26,7 +26,7 @@ import EditingSettings, { type PrefsSection } from "./EditingSettings";
 import { ScopeProvider, useGeneralScope, useVideoScope } from "./scope";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
-const SECTIONS: PrefsSection[] = ["audio", "content"];
+const SECTIONS: PrefsSection[] = ["framing", "audio", "content"];
 
 export function PreferencesDialog({
   leaving,
@@ -60,7 +60,7 @@ export function PreferencesDialog({
   // Déjà des réglages propres à cette vidéo : on les montre d'abord.
   const [kind, setKind] = useState<"general" | "video">(override ? "video" : "general");
   const scope = kind === "video" && target ? video : general;
-  const [section, setSection] = useState<PrefsSection>("audio");
+  const [section, setSection] = useState<PrefsSection>("framing");
 
   useDismiss(!leaving, onClose, { modal: true });
 

@@ -2,7 +2,9 @@
  * Géométrie des compositions 9:16 : zones de la source, cadres au bon format, suivi du sujet.
  * Tout est en calcul pur (tests/montage.test.ts) et partagé par l'aperçu et l'export.
  */
-import type { Composition, CompositionSegment, Rect } from "../edit-plan";
+import { isPeopleMode, PEOPLE_MODES, type Composition, type CompositionSegment, type Rect } from "../edit-plan";
+
+const PEOPLE_COUNT = PEOPLE_MODES;
 import { t } from "../../i18n";
 
 /** Zone en pixels de la source. */
@@ -84,7 +86,7 @@ export function trackCenter(seg: CompositionSegment, t: number): { x: number; y:
 export function mainRectAt(seg: CompositionSegment, t: number): Rect {
   // Écran partagé : l'écran du bas reste fixe pendant tout le plan (pas de suivi), même pour un
   // montage enregistré avant ce choix.
-  if (seg.mode === "split") return seg.main;
+  if (seg.mode === "split" || isPeopleMode(seg.mode)) return seg.main;
   const c = trackCenter(seg, t);
   return rectAround(c.x, c.y, seg.main.w, seg.main.h);
 }
@@ -180,8 +182,15 @@ export function retarget(
     reason: t.montageReasons.manual,
     ...(seg.scene ? { scene: seg.scene } : {}),
     ...(seg.cut ? { cut: true } : {}),
+    // Personnes repérées dans le plan : gardées, pour pouvoir y revenir.
+    ...(seg.people ? { people: seg.people } : {}),
   };
   if (mode === "fit") return { ...base, main: { x: 0, y: 0, w: 1, h: 1 } };
+  if (isPeopleMode(mode)) {
+    // Possible seulement si le moteur a repéré le bon nombre de personnes dans ce plan.
+    if (seg.people?.length !== PEOPLE_COUNT[mode]) return seg;
+    return { ...base, main: seg.people[0] };
+  }
   if (mode === "split") {
     // Même cadre que le montage automatique : l'écran, sans la webcam (le plan d'origine peut être
     // un gros plan sur la webcam).
@@ -192,6 +201,29 @@ export function retarget(
   const win = largestWindow(mode === "full" ? 9 / 16 : 1, srcW, srcH);
   return { ...base, main: rectAround(c.x, c.y, win.w, win.h), track: seg.track };
 }
+
+/**
+ * Cases des compositions à plusieurs personnes, en fractions de l'image 9:16 (x, y, w, h), dans
+ * l'ordre des personnes du segment (CompositionSegment.people). Partagées par le moteur (taille de
+ * chaque case) et le rendu (aperçu, export).
+ */
+export const PEOPLE_CELLS: Record<keyof typeof PEOPLE_MODES, Rect[]> = {
+  duo: [
+    { x: 0, y: 0, w: 1, h: 0.5 },
+    { x: 0, y: 0.5, w: 1, h: 0.5 },
+  ],
+  trio: [
+    { x: 0, y: 0, w: 1, h: 0.5 },
+    { x: 0, y: 0.5, w: 0.5, h: 0.5 },
+    { x: 0.5, y: 0.5, w: 0.5, h: 0.5 },
+  ],
+  quad: [
+    { x: 0, y: 0, w: 0.5, h: 0.5 },
+    { x: 0.5, y: 0, w: 0.5, h: 0.5 },
+    { x: 0, y: 0.5, w: 0.5, h: 0.5 },
+    { x: 0.5, y: 0.5, w: 0.5, h: 0.5 },
+  ],
+};
 
 /** Zone de webcam connue dans la composition (repérée par le moteur), sinon null. */
 export const camOf = (c: Composition): Rect | null => c.cam ?? c.segments.find((s) => s.cam)?.cam ?? null;

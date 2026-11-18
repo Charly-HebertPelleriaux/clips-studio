@@ -20,9 +20,11 @@
  * Calcul fait sur l'ordinateur, sans coût.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { framingOf } from "@/lib/preferences";
+import { useEditingPreferences } from "@/state/useEditingPreferences";
 import { button } from "@/components/ui/button";
 import { IconAlert, IconChevronRight, IconSparkle, IconSpinner } from "@/components/ui/icons";
-import type { Clip, Composition, CompositionMode, SceneSensitivity, SceneStructure, StructureShot } from "@/lib/edit-plan";
+import { PEOPLE_MODES, type Clip, type Composition, type CompositionMode, type SceneSensitivity, type SceneStructure, type StructureShot } from "@/lib/edit-plan";
 import { perPercent } from "@/lib/async";
 import { autoMontage } from "@/lib/montage/engine";
 import { camOf, modesIn, moveSegmentBoundary, segmentIndexAt, withRangeMode } from "@/lib/montage/geometry";
@@ -84,6 +86,8 @@ export default function MontagePanel({
 }) {
   const { state } = useProject();
   const { state: transcript } = useTranscript();
+  /** Préférences de cadrage de la vidéo : le recalcul les respecte. */
+  const editing = useEditingPreferences();
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [pending, setPending] = useState<Pending>(null);
   /** Plan ouvert (son début) ; null : celui sous la tête de lecture. */
@@ -174,6 +178,7 @@ export default function MontagePanel({
         loudness: done?.loudness,
         fresh: true,
         sensitivity: sens,
+        framing: framingOf(editing),
         signal: ctrl.signal,
         onProgress: perPercent((progress) => setStatus({ kind: "running", progress })),
       });
@@ -223,7 +228,10 @@ export default function MontagePanel({
   const options = useMemo(() => {
     if (!c || !openShot) return [];
     const m = mid(openShot.start, openShot.end);
-    return MODES.map((mode) => ({ mode, segment: segmentAt(withRangeMode(c, openShot.start, openShot.end, mode, info.width, info.height), m) }));
+    // Plusieurs personnes : proposé seulement si le moteur les a repérées dans ce plan.
+    const people = segmentAt(c, m)?.people?.length ?? 0;
+    const extra = (Object.keys(PEOPLE_MODES) as (keyof typeof PEOPLE_MODES)[]).filter((x) => PEOPLE_MODES[x] === people);
+    return [...extra, ...MODES].map((mode) => ({ mode, segment: segmentAt(withRangeMode(c, openShot.start, openShot.end, mode, info.width, info.height), m) }));
   }, [c, openShot?.start, openShot?.end, info.width, info.height]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
@@ -295,7 +303,7 @@ export default function MontagePanel({
           </p>
         </div>
 
-        <div role="radiogroup" aria-label={t.splitter.shotFraming(k + 1)} onKeyDown={onRadioGroupKeyDown} className="mt-1.5 grid grid-cols-4 gap-1">
+        <div role="radiogroup" aria-label={t.splitter.shotFraming(k + 1)} onKeyDown={onRadioGroupKeyDown} className={`mt-1.5 grid gap-1 ${options.length > 4 ? "grid-cols-5" : "grid-cols-4"}`}>
           {options.map(({ mode, segment }, i) => {
             const on = value === mode;
             const off = mode === "split" && !cam;

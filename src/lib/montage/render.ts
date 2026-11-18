@@ -5,13 +5,14 @@
  * - full : cadre 9:16 qui suit le sujet ;
  * - square : carré net au centre, sur le même plan agrandi et flouté ;
  * - fit : image entière à pleine largeur, sur fond flouté ;
- * - split : webcam en haut, écran en bas, séparés par un fin trait.
+ * - split : webcam en haut, écran en bas, séparés par un fin trait ;
+ * - duo, trio, quad : une case par personne (geometry.ts › PEOPLE_CELLS), séparées par des traits fins.
  * Changement de composition : NET, pile au changement de plan (transitions annulées le 14/11/2026,
  * demande du porteur). Le glissement d'une disposition à l'autre reste écrit (GLIDING) : les zones
  * glissaient vers leur nouvelle place (0,25 s, ou toute la durée d'une transition de la source).
  */
-import type { Composition, CompositionSegment } from "../edit-plan";
-import { fadesIn, fitAspect, GLIDING, mainRectAt, segmentIndexAt, TRANSITION_SECONDS, type PixelRect } from "./geometry";
+import type { Composition, CompositionSegment, Rect } from "../edit-plan";
+import { fadesIn, fitAspect, GLIDING, mainRectAt, PEOPLE_CELLS, segmentIndexAt, TRANSITION_SECONDS, type PixelRect } from "./geometry";
 
 export { GLIDING };
 
@@ -87,6 +88,8 @@ interface Layout {
   blurred: boolean;
   /** Écran partagé : hauteur du trait entre la webcam et l'écran. */
   line?: number;
+  /** Plusieurs personnes : traits fins entre les cases (pixels de l'image finale). */
+  dividers?: { x: number; y: number; w: number; h: number }[];
 }
 
 /** Disposition d'un segment à l'instant t sur toute l'image W × H. */
@@ -116,6 +119,28 @@ function layoutOf(seg: CompositionSegment, t: number, W: number, H: number, srcW
         ],
       };
     }
+    case "duo":
+    case "trio":
+    case "quad": {
+      // Une case par personne (geometry.ts › PEOPLE_CELLS), chacune remplie par sa zone de la source.
+      const cells = PEOPLE_CELLS[seg.mode];
+      const people = seg.people ?? [];
+      const px = (c: Rect) => ({ x: Math.round(c.x * W), y: Math.round(c.y * H), w: Math.round(c.w * W), h: Math.round(c.h * H) });
+      const thin = Math.max(2, Math.round(H * 0.002));
+      return {
+        blurred: false,
+        panels: cells.map((cell, i) => {
+          const p = px(cell);
+          return { role: "main" as const, ...p, src: fitAspect(people[i] ?? main, p.w / p.h, srcW, srcH) };
+        }),
+        // Traits entre les cases : un horizontal au milieu, un vertical dans les rangées à deux cases.
+        dividers: [
+          { x: 0, y: Math.round(H / 2) - thin / 2, w: W, h: thin },
+          ...(seg.mode === "trio" ? [{ x: Math.round(W / 2) - thin / 2, y: Math.round(H / 2), w: thin, h: H - Math.round(H / 2) }] : []),
+          ...(seg.mode === "quad" ? [{ x: Math.round(W / 2) - thin / 2, y: 0, w: thin, h: H }] : []),
+        ],
+      };
+    }
   }
 }
 
@@ -127,6 +152,12 @@ function drawLayout(ctx: Ctx, W: number, H: number, draw: SourceDraw, srcW: numb
     ctx.restore();
   }
   for (const p of l.panels) if (p.w >= 1 && p.h >= 1) put(ctx, draw, p.src, p.x, p.y, p.w, p.h);
+  if (l.dividers?.length) {
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 0, 0, 0.85)";
+    for (const d of l.dividers) ctx.fillRect(d.x, d.y, d.w, d.h);
+    ctx.restore();
+  }
   if (l.line !== undefined && lineAlpha > 0) {
     ctx.save();
     ctx.globalAlpha = lineAlpha;

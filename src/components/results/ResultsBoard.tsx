@@ -68,6 +68,8 @@ import { performanceHref } from "@/lib/performance";
 import { useAuth } from "@/state/auth";
 import { downloadSubtitles } from "@/state/useClipExport";
 import { useMomentClips } from "@/state/useMomentClips";
+import { useEditingPreferences } from "@/state/useEditingPreferences";
+import { framingOf } from "@/lib/preferences";
 import { useProject, type ExportState } from "@/state/project";
 import { useTranscript } from "@/state/transcript";
 import { usePresence } from "@/state/usePresence";
@@ -139,6 +141,9 @@ export default function ResultsBoard() {
   const [montages, setMontages] = useState<Record<string, MontageState>>({});
   const montageJobs = useRef(new Map<string, Promise<Composition | null>>());
   const done = transcript.state.status === "done" ? transcript.state.transcript : null;
+  /** Préférences de cadrage de la vidéo (générales + réglages propres) : le montage les respecte. */
+  const editing = useEditingPreferences();
+  const framing = useMemo(() => framingOf(editing), [editing]);
   const montageOf = useCallback(
     (m: Moment): Promise<Composition | null> => {
       const key = momentKey(m);
@@ -146,7 +151,7 @@ export default function ResultsBoard() {
       if (known) return known;
       if (!source) return Promise.resolve(null);
       setMontages((s) => ({ ...s, [key]: { status: "running" } }));
-      const job = autoMontage(source.file, m.start, m.end, { loudness: done?.loudness })
+      const job = autoMontage(source.file, m.start, m.end, { loudness: done?.loudness, framing })
         .then((r) => {
           setMontages((s) => ({ ...s, [key]: { status: "done", composition: r.composition, plans: r.composition.segments.length } }));
           return r.composition;
