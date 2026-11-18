@@ -13,13 +13,15 @@ import { brollAllowed, karaokeAllowed } from "@/lib/offer";
 import { useAuth } from "./auth";
 import { useProject } from "./project";
 import { useTranscript } from "./transcript";
-import { usePreferences } from "./preferences";
+import { hookSeconds } from "@/lib/preferences";
+import { useEditingPreferences } from "./useEditingPreferences";
 
 export function useMomentClips() {
   const { state, addClip, select } = useProject();
   const { state: transcript } = useTranscript();
   const { offer } = useAuth();
-  const { preferences } = usePreferences();
+  /** Préférences de montage de la vidéo ouverte (générales + réglages propres à cette vidéo). */
+  const preferences = useEditingPreferences();
   /**
    * Sous-titres des nouveaux clips : style choisi dans les Paramètres ; karaoké et viral pour
    * toutes les offres, avec un compte (sinon classiques). Couleur du karaoké : la dernière choisie.
@@ -31,6 +33,11 @@ export function useMomentClips() {
   const normalizeAudio = preferences.normalizeAudio;
   /** Réglages de départ des silences et hésitations (Paramètres › Montage : intensité). */
   const tightenSettings = useMemo(() => ({ mode: preferences.tightenMode }), [preferences.tightenMode]);
+  /** Accroche des nouveaux clips : affichée ou non, et sa durée. */
+  const hookPrefs = useMemo(
+    () => ({ enabled: preferences.hookEnabled, duration: hookSeconds(preferences.hookDuration) }),
+    [preferences.hookEnabled, preferences.hookDuration],
+  );
   /** B-Roll automatiques demandés pour les nouveaux clips (option choisie, offre Pro ou Ultra). */
   const broll = preferences.brollAuto && brollAllowed(offer);
   const aspect = state.defaultAspect;
@@ -53,9 +60,9 @@ export function useMomentClips() {
     (m: Moment): Clip => {
       const action = momentAction(m, state.clips);
       if (action.kind !== "create") return state.clips.find((c) => c.id === action.clipId)!;
-      return clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio);
+      return clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs);
     },
-    [state.clips, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio],
+    [state.clips, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs],
   );
 
   /**
@@ -69,7 +76,7 @@ export function useMomentClips() {
         if (options.select) select(action.clipId);
         return action.clipId;
       }
-      const clip = clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio);
+      const clip = clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs);
       if (options.composition) clip.composition = options.composition;
       // Silences et hésitations déjà calculés (page Résultats) : repris tels quels.
       if (options.tighten && clip.tighten) clip.tighten = { ...options.tighten, enabled: clip.tighten.enabled };
@@ -80,7 +87,7 @@ export function useMomentClips() {
       addClip(clip, { select: options.select });
       return clip.id;
     },
-    [state.clips, state.source, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, broll, addClip, select],
+    [state.clips, state.source, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs, broll, addClip, select],
   );
 
   /**

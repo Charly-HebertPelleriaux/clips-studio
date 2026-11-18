@@ -10,6 +10,7 @@
  * ne lisent ni n'écrivent rien : elles sont testées dans tests/project-history.test.ts.
  */
 import { PRODUCT } from "../config/product";
+import type { EditingOverride } from "./preferences";
 import { t } from "../i18n";
 import type { AspectRatio, Clip, Resolution } from "./edit-plan";
 import type { LanguageChoice } from "./languages";
@@ -30,6 +31,8 @@ export interface ProjectRecord {
   clips: Clip[];
   /** Nombre de clips exportés au total pour ce projet. */
   exportedCount: number;
+  /** Réglages de montage propres à cette vidéo (lib/video-preferences.ts) ; absent : préférences générales. */
+  preferences?: EditingOverride;
   createdAt: number;
   updatedAt: number;
 }

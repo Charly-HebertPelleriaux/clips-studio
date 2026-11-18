@@ -1,4 +1,5 @@
 /** Conversion projet ⇄ ligne de la table « projects » (sans réseau : testée dans tests/project-history.test.ts). */
+import { cleanEditing } from "@/lib/preferences";
 import type { ProjectRecord } from "@/lib/project-history";
 
 /** Une ligne de la table, telle que la base la stocke. */
@@ -14,6 +15,8 @@ export interface ProjectRow {
     resolution?: ProjectRecord["resolution"];
     clips?: ProjectRecord["clips"];
     exportedCount?: number;
+    /** Réglages de montage propres à cette vidéo. */
+    preferences?: ProjectRecord["preferences"];
   };
   created_at: string;
   updated_at: string;
@@ -32,6 +35,7 @@ export function toRow(p: ProjectRecord): ProjectRow {
       resolution: p.resolution,
       clips: p.clips,
       exportedCount: p.exportedCount,
+      ...(p.preferences ? { preferences: p.preferences } : {}),
     },
     created_at: new Date(p.createdAt).toISOString(),
     updated_at: new Date(p.updatedAt).toISOString(),
@@ -51,6 +55,9 @@ export function fromRow(r: ProjectRow): ProjectRecord {
     resolution: d.resolution ?? "1080p",
     clips: Array.isArray(d.clips) ? d.clips : [],
     exportedCount: d.exportedCount ?? 0,
+    ...(d.preferences && Object.keys(cleanEditing(d.preferences, { overrideOnly: true })).length
+      ? { preferences: cleanEditing(d.preferences, { overrideOnly: true }) }
+      : {}),
     createdAt: Date.parse(r.created_at),
     updatedAt: Date.parse(r.updated_at),
   };

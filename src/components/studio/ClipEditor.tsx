@@ -102,14 +102,15 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
           )}
           {hook.text.trim() && (
             <div className="mt-2.5 space-y-2">
-              <Segmented<"full" | "start">
+              <Segmented<"full" | "3" | "5">
                 label={t.studio.hookDuration}
                 options={[
                   { value: "full", label: t.studio.wholeClip },
-                  { value: "start", label: "3 s" },
+                  { value: "3", label: "3 s" },
+                  { value: "5", label: "5 s" },
                 ]}
-                value={hook.duration === null ? "full" : "start"}
-                onChange={(v) => setHook({ duration: v === "full" ? null : 3 })}
+                value={hook.duration === null ? "full" : hook.duration >= 5 ? "5" : "3"}
+                onChange={(v) => setHook({ duration: v === "full" ? null : Number(v) })}
               />
               {hook.place && (
                 <button

@@ -6,6 +6,7 @@ import LanguageBoundary from "@/components/layout/LanguageBoundary";
 import { AuthProvider } from "@/state/auth";
 import { PREFERENCES_BOOT_SCRIPT } from "@/lib/preferences";
 import { PreferencesProvider } from "@/state/preferences";
+import { PreferencesSync } from "@/state/preferences-sync";
 import { ProjectProvider } from "@/state/project";
 import { TranscriptProvider } from "@/state/transcript";
 import "./globals.css";
@@ -57,6 +58,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             on change de page ou de langue. */}
         <PreferencesProvider>
           <AuthProvider>
+            {/* Préférences de montage gardées dans le compte. */}
+            <PreferencesSync />
             <ProjectProvider>
               <TranscriptProvider>
                 <LanguageBoundary>{children}</LanguageBoundary>

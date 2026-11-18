@@ -15,6 +15,7 @@ import {
   IconPlus,
   IconSpinner,
 } from "@/components/ui/icons";
+import PreferencesButton from "@/components/preferences/PreferencesDialog";
 import { section, t } from "@/i18n";
 import { FOCUS_MAX_LENGTH, setAnalysisFocus } from "@/lib/ai/focus";
 import {
@@ -732,6 +733,7 @@ export default function Composer() {
         </p>
 
         <div className="flex items-center justify-between gap-2 px-3 pb-3 pt-1">
+          <div className="flex min-w-0 items-center gap-2">
           <div ref={menuRef} className="relative">
             <button
               ref={plusButton}
@@ -762,6 +764,10 @@ export default function Composer() {
                 {MENU_PROVIDERS.length > 0 && driveItem}
               </div>
             )}
+          </div>
+
+          {/* Préférences de montage (générales, ou pour les vidéos ajoutées) : à côté de l'import. */}
+          <PreferencesButton files={files} />
           </div>
 
           <div className="flex min-w-0 items-center gap-3">

@@ -7,8 +7,8 @@ Destinée aux podcasts, interviews audio, narrations et commentaires sans montag
 seulement** : Pexels ne délivre plus de clé API (constat du porteur, 17/11).
 
 ## Parcours
-1. L'utilisateur active « B-Roll automatiques » avant d'importer (accueil, sous le cadre de saisie,
-   ou Paramètres › Montage › Analyse). L'option reste ensuite activée pour les imports suivants.
+1. L'utilisateur active « B-Roll automatiques » avant d'importer (bouton **Préférences** à côté de
+   « + Importer », onglet Contenu ; depuis le 18/11, plus d'interrupteur sous le cadre). Réglable aussi pour une seule vidéo. L'option reste ensuite activée pour les imports suivants.
 2. Chaque clip créé à partir d'un moment (`useMomentClips`) reçoit `broll = { status: "pending" }`.
    Sans l'option, ou en Gratuit, rien n'est ajouté (les anciens clips ne sont jamais touchés).
 3. `useAutoBroll` (cadre des pages de travail) envoie ensemble les textes des clips en attente

@@ -143,14 +143,23 @@ export function clipFromMoment(
   removeSilences = true,
   /** Réglages par défaut (Paramètres › Montage : intensité). */
   tightenSettings?: Partial<TightenSettings> | null,
-  /** Volume harmonisé (Paramètres › Montage) ; mesuré ensuite d'après le son du clip. */
+  /** Volume harmonisé (Préférences › Audio) ; mesuré ensuite d'après le son du clip. */
   normalizeAudio = NORMALIZE_DEFAULT,
+  /**
+   * Accroche (Préférences › Contenu) : affichée ou non, et sa durée (null = tout le clip). Désactivée,
+   * les idées de l'IA restent proposées dans le studio, sans texte affiché.
+   */
+  hookPrefs: { enabled: boolean; duration: number | null } = { enabled: true, duration: null },
 ): Clip {
   const clip = createClip(m.start, m.end, aspect);
   // Accroche : celle de l'IA qui tient le mieux à l'écran dans ce format ; les autres restent
   // proposées dans l'éditeur.
   const ideas = [...new Set((m.hooks?.length ? m.hooks : [m.hook]).map((h) => h.trim().slice(0, HOOK_MAX_LENGTH)).filter(Boolean))];
-  if (ideas.length) clip.hook = { text: pickHook(ideas, aspect), duration: null, ...(ideas.length > 1 ? { ideas } : {}) };
+  if (ideas.length) {
+    clip.hook = hookPrefs.enabled
+      ? { text: pickHook(ideas, aspect), duration: hookPrefs.duration, ...(ideas.length > 1 ? { ideas } : {}) }
+      : { text: "", duration: hookPrefs.duration, ideas };
+  }
   // Karaoké et viral : avec un compte (vérifié par l'appelant) ; sinon sous-titres classiques.
   if (cues) {
     const look = typeof subtitleLook === "object" ? subtitleLook : { style: subtitleLook === true ? "karaoke" : subtitleLook === false ? "classic" : subtitleLook };

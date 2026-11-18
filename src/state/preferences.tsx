@@ -16,7 +16,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { browserLanguage, getUiLanguage, setUiLanguage, type UiLanguage } from "@/i18n";
-import { DEFAULT_PREFERENCES, PREFERENCES_KEY, readPreferences, type Preferences } from "@/lib/preferences";
+import { cleanEditing, DEFAULT_PREFERENCES, PREFERENCES_KEY, readPreferences, type EditingOverride, type Preferences } from "@/lib/preferences";
 
 export type { Preferences };
 
@@ -25,6 +25,8 @@ interface PreferencesContextValue {
   setPreference: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
   /** Toutes les préférences reviennent à leurs valeurs d'origine (Paramètres › Données). */
   resetPreferences: () => void;
+  /** Préférences de montage relues dans le compte (state/preferences-sync.tsx) : elles remplacent celles du navigateur. */
+  applyEditing: (remote: EditingOverride) => void;
   /** Le système demande un contraste renforcé (le réglage est alors appliqué d'office). */
   systemContrast: boolean;
   /** Langue réellement affichée. */
@@ -105,6 +107,18 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const applyEditing = useCallback((remote: EditingOverride) => {
+    setPreferences((prev) => {
+      const next = { ...prev, ...cleanEditing(remote) };
+      try {
+        localStorage.setItem(PREFERENCES_KEY, JSON.stringify(next));
+      } catch {
+        /* stockage indisponible : valeurs du compte pour cette visite */
+      }
+      return next;
+    });
+  }, []);
+
   const resetPreferences = useCallback(() => {
     setPreferences({ ...DEFAULT_PREFERENCES });
     try {
@@ -115,8 +129,8 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ preferences, setPreference, resetPreferences, systemContrast, language, theme, languageLocked, setLanguageLocked }),
-    [preferences, setPreference, resetPreferences, systemContrast, language, theme, languageLocked],
+    () => ({ preferences, setPreference, resetPreferences, applyEditing, systemContrast, language, theme, languageLocked, setLanguageLocked }),
+    [preferences, setPreference, resetPreferences, applyEditing, systemContrast, language, theme, languageLocked],
   );
 
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;

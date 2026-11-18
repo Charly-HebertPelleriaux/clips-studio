@@ -37,6 +37,8 @@ import {
 import type { LanguageChoice } from "@/lib/languages";
 import type { VideoInfo } from "@/lib/video/probe";
 import { perPercent } from "@/lib/async";
+import type { EditingOverride } from "@/lib/preferences";
+import { fileOverride } from "@/lib/video-preferences";
 import { keepScreenAwake } from "@/lib/video/capabilities";
 // Moteurs d'export et de montage : chargés au premier usage (pas au démarrage de chaque page).
 import { ExportError } from "@/lib/video/export-error";
@@ -135,6 +137,8 @@ export interface ProjectState {
   /** Clip ouvert dans le studio (null : aucun). */
   activeId: string | null;
   exports: Record<string, ExportState>;
+  /** Réglages de montage propres à cette vidéo (lib/video-preferences.ts) ; null : préférences générales. */
+  prefsOverride: EditingOverride | null;
 }
 
 const initialState: ProjectState = {
@@ -144,6 +148,7 @@ const initialState: ProjectState = {
   pendingResumeReason: null,
   language: "auto",
   defaultAspect: "9:16",
+  prefsOverride: null,
   clips: [],
   activeId: null,
   exports: {},
@@ -156,7 +161,7 @@ function newProjectId(): string {
 }
 
 type Action =
-  | { type: "open"; source: Source; restore: ProjectRecord | null }
+  | { type: "open"; source: Source; restore: ProjectRecord | null; override: EditingOverride | null }
   | { type: "close" }
   | { type: "setPendingResume"; id: string | null; reason?: string | null }
   | { type: "updateActive"; patch: Partial<Clip> }
@@ -168,6 +173,8 @@ type Action =
   | { type: "setLevelMeasure"; id: string; measure: LevelMeasure }
   /** B-Roll automatiques calculés (useAutoBroll) ou modifiés (studio). */
   | { type: "setBroll"; id: string; broll: Clip["broll"] }
+  /** Réglages de montage propres à la vidéo ouverte (fenêtre Préférences, « Cette vidéo »). */
+  | { type: "setPrefsOverride"; override: EditingOverride | null }
   /** Offre sans karaoké : les sous-titres karaoké passent en style classique. */
   | { type: "withoutKaraoke" }
   | { type: "select"; id: string | null }
@@ -201,6 +208,8 @@ function reducer(state: ProjectState, action: Action): ProjectState {
         clips,
         activeId: null,
         exports: {},
+        // Réglages choisis avant l'analyse pour ce fichier, sinon ceux gardés avec le projet.
+        prefsOverride: action.override ?? r?.preferences ?? null,
       };
     }
     case "close":
@@ -211,6 +220,7 @@ function reducer(state: ProjectState, action: Action): ProjectState {
         clips: [],
         activeId: null,
         exports: {},
+        prefsOverride: null,
       };
     case "setPendingResume":
       return { ...state, pendingResumeId: action.id, pendingResumeReason: action.id ? (action.reason ?? null) : null };
@@ -283,6 +293,8 @@ function reducer(state: ProjectState, action: Action): ProjectState {
         exports: state.exports[action.id]?.status === "running" ? state.exports : withoutKey(state.exports, action.id),
       };
     }
+    case "setPrefsOverride":
+      return { ...state, prefsOverride: action.override };
     case "select":
       return { ...state, activeId: action.id };
     case "setExport":
@@ -313,6 +325,8 @@ interface ProjectContextValue {
   setTighten: (id: string, tighten: Clip["tighten"]) => void;
   /** B-Roll automatiques d'un extrait de la liste (calculés, ou modifiés dans le studio). */
   setBroll: (id: string, broll: Clip["broll"]) => void;
+  /** Réglages de montage propres à la vidéo ouverte (null : préférences générales). */
+  setPrefsOverride: (override: EditingOverride | null) => void;
   /** Volume du clip mesuré (lib/audio/level.ts). */
   setLevelMeasure: (id: string, measure: LevelMeasure) => void;
   /**
@@ -436,7 +450,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const importsRef = useRef<ImportedVideo[]>([]);
   useEffect(() => {
     pendingSave.current = null;
-    const { source, projectId, clips, language, defaultAspect } = state;
+    const { source, projectId, clips, language, defaultAspect, prefsOverride } = state;
     if (!source || !projectId) return;
     const importTitle = importsRef.current.find((v) => v.file === source.file)?.title;
     if (!userId) {
@@ -454,6 +468,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         resolution: EXPORT_RESOLUTION,
         clips,
         exportedCount: doneCount,
+        ...(prefsOverride ? { preferences: prefsOverride } : {}),
         createdAt: now,
         updatedAt: now,
       });
@@ -477,6 +492,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         resolution: EXPORT_RESOLUTION,
         clips,
         exportedCount: Math.max(existing?.exportedCount ?? 0, doneCount),
+        ...(prefsOverride ? { preferences: prefsOverride } : {}),
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
@@ -498,6 +514,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     state.source,
     state.projectId,
     state.clips,
+    state.prefsOverride,
     state.language,
     state.defaultAspect,
     doneCount,
@@ -601,6 +618,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         restore:
           findMatching(historyRef.current, source.file, source.info.duration) ??
           findMatching(sessionProjects.current, source.file, source.info.duration),
+        override: fileOverride(source.file),
       });
     },
     [releaseAll],
@@ -833,6 +851,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       setComposition: (id, composition) => dispatch({ type: "setComposition", id, composition }),
       setTighten: (id, tighten) => dispatch({ type: "setTighten", id, tighten }),
       setBroll: (id, broll) => dispatch({ type: "setBroll", id, broll }),
+      setPrefsOverride: (override) => dispatch({ type: "setPrefsOverride", override }),
       setLevelMeasure: (id, measure) => dispatch({ type: "setLevelMeasure", id, measure }),
       registerTightenPreparer,
       select: (id) => dispatch({ type: "select", id }),

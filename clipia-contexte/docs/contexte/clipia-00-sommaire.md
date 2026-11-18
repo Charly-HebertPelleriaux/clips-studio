@@ -31,6 +31,7 @@ un seul endroit ; les autres docs y renvoient.
 - `clipia-24-amelioration-qualite.md` — upscale (netteté HD, Real-ESRGAN sur WebGPU).
 - `clipia-25-partage-telephone.md` — partage du clip depuis un téléphone (Web Share).
 - `clipia-26-clavier-et-interactions.md` — architecture du clavier, focus, actions involontaires.
+- `clipia-28-preferences-montage.md` — fenêtre Préférences de montage (compte, réglages par vidéo), étapes suivantes (cadrage, audio, analyse IA) et Brand Kit.
 - `clipia-27-broll.md` — B-Roll automatiques (Pixabay ; Pro et Ultra) : option, choix des passages, aperçu, licences, étapes restantes.
 
 **Comptes et offres**

@@ -31,18 +31,20 @@ import {
   IconSearch,
   IconSettings,
   IconShield,
+  IconSliders,
   IconSpinner,
   IconSun,
   IconUser,
 } from "@/components/ui/icons";
-import KaraokeColorPicker from "@/components/ui/KaraokeColorPicker";
+import { PreferencesDialog } from "@/components/preferences/PreferencesDialog";
+import { Group, Note, Row } from "@/components/ui/SettingRow";
+import { usePresence } from "@/state/usePresence";
 import Segmented from "@/components/ui/Segmented";
 import Switch from "@/components/ui/Switch";
 import { onRadioGroupKeyDown, radioTabIndex } from "@/components/ui/radio-group";
 import { browserLanguage, t, UI_LANGUAGES, uiLocale } from "@/i18n";
-import { KARAOKE_DEFAULT_COLOR, validHexColor } from "@/lib/edit-plan";
 import { notificationsSupported } from "@/lib/notify";
-import { brollAllowed, formatMinutes, isTopPlan, karaokeAllowed, PLAN_ORDER, planRank, usedMinutes, visualAllowed } from "@/lib/offer";
+import { formatMinutes, isTopPlan, PLAN_ORDER, planRank, usedMinutes } from "@/lib/offer";
 import type { LanguagePreference, ThemePreference } from "@/lib/preferences";
 import { clearValues, countValues } from "@/lib/storage/transcripts";
 import { useAuth } from "@/state/auth";
@@ -109,24 +111,30 @@ function useItems(): Item[] {
     { id: "contrast", section: "general", group: "accessibility", text: words(s.general.contrast, s.general.contrastHint), node: <ContrastSetting /> },
     { id: "notify", section: "general", group: "notifications", text: words(s.editing.notify, s.editing.notifyHint), node: <NotifySetting /> },
 
-    // Montage
+    // Montage : un seul endroit, la fenêtre Préférences (ouverte d'ici).
     {
-      id: "silences",
+      id: "editing-link",
       section: "editing",
-      group: "sound",
-      text: words(s.editing.silences, s.editing.silencesHint, s.editing.silencesMode, ...modes),
-      node: <SilencesSetting />,
+      group: "preferences",
+      text: words(
+        s.editing.link,
+        s.editing.linkHint,
+        s.editing.silences,
+        s.editing.silencesMode,
+        ...modes,
+        s.editing.level,
+        s.editing.subtitles,
+        t.subtitles.classic,
+        t.subtitles.karaoke,
+        t.subtitles.viral,
+        s.editing.color,
+        t.prefs.hook,
+        s.editing.broll,
+        "b-roll broll illustration pixabay",
+        s.editing.visual,
+      ),
+      node: <EditingLinkRow />,
     },
-    { id: "level", section: "editing", group: "sound", text: words(s.editing.level, s.editing.levelHint), node: <LevelSetting /> },
-    {
-      id: "subtitles",
-      section: "editing",
-      group: "subtitles",
-      text: words(s.editing.subtitles, s.editing.subtitlesHint, t.subtitles.classic, t.subtitles.karaoke, t.subtitles.viral, s.editing.color),
-      node: <SubtitleSetting />,
-    },
-    { id: "visual", section: "editing", group: "analysis", text: words(s.editing.visual, s.editing.visualHint), node: <VisualSetting /> },
-    { id: "broll", section: "editing", group: "analysis", text: words(s.editing.broll, s.editing.brollHint, "b-roll broll illustration pixabay"), node: <BrollSetting /> },
 
     // Compte
     status === "signed-out" && {
@@ -417,7 +425,7 @@ export default function Settings() {
                   </p>
                 ) : (
                   byGroup(sectionItems).map((g) => (
-                    <Group key={g.group} id={`group-${g.group}`} title={sectionItems.length === 1 && g.group === "identity" ? undefined : t.settings.groups[g.group]}>
+                    <Group key={g.group} id={`group-${g.group}`} title={sectionItems.length === 1 ? undefined : t.settings.groups[g.group]}>
                       {g.items.map((x) => (
                         <Fragment key={x.id}>{x.node}</Fragment>
                       ))}
@@ -434,88 +442,6 @@ export default function Settings() {
 }
 
 // ---------- Mise en page ----------
-
-/** Un groupe de réglages : titre, puis les lignes séparées par un filet. */
-function Group({ id, title, children }: { id: string; title?: string; children: ReactNode }) {
-  return (
-    <section aria-labelledby={title ? id : undefined} className="mt-9">
-      {title && (
-        <h3 id={id} className="mb-1 text-[13px] font-semibold text-subtle">
-          {title}
-        </h3>
-      )}
-      <div className="divide-y divide-line border-t border-line">{children}</div>
-    </section>
-  );
-}
-
-/**
- * Une ligne de réglage : nom et explication à gauche, commande à droite (dessous sur téléphone).
- * `below` : réglage qui dépend de celui-ci (intensité, couleur), affiché en retrait dessous.
- */
-function Row({
-  label,
-  hint,
-  children,
-  stack = false,
-  wide = false,
-  compact = false,
-  below,
-  id,
-}: {
-  label: string;
-  hint?: ReactNode;
-  children?: ReactNode;
-  /** Commande sous le texte, sur toute la largeur (choix du thème…). */
-  stack?: boolean;
-  /** Commande large (choix entre plusieurs options) : à droite seulement si la colonne est assez large. */
-  wide?: boolean;
-  /** Petite commande (interrupteur) : toujours à droite, même sur téléphone. */
-  compact?: boolean;
-  below?: ReactNode;
-  id?: string;
-}) {
-  return (
-    <div className="py-4">
-      <div className={stack ? "" : compact ? "flex items-start justify-between gap-5 @lg:items-center @lg:gap-8" : `flex flex-col gap-3 ${wide ? "@2xl:flex-row @2xl:items-center @2xl:justify-between @2xl:gap-8" : "@lg:flex-row @lg:items-center @lg:justify-between @lg:gap-8"}`}>
-        <div className="min-w-0">
-          <h4 id={id} className="text-sm font-medium text-fg">
-            {label}
-          </h4>
-          {hint && <div className="mt-1 max-w-xl text-[13px] leading-relaxed text-muted">{hint}</div>}
-        </div>
-        {children && <div className={stack ? "mt-3.5" : compact ? "shrink-0 pt-0.5 @lg:pt-0" : "shrink-0"}>{children}</div>}
-      </div>
-      {below}
-    </div>
-  );
-}
-
-/** Réglage dépendant, en retrait sous le réglage principal. */
-function SubRow({ label, hint, id, children }: { label: string; hint?: string; id?: string; children: ReactNode }) {
-  return (
-    <div className="mt-4 flex animate-fade-in flex-col gap-3 rounded-xl bg-raised/50 px-4 py-3.5 @2xl:flex-row @2xl:items-center @2xl:justify-between @2xl:gap-6">
-      <div className="min-w-0">
-        <p id={id} className="text-[13px] font-medium text-fg">
-          {label}
-        </p>
-        {hint && <p className="mt-0.5 text-[12.5px] leading-relaxed text-subtle">{hint}</p>}
-      </div>
-      <div className="shrink-0">{children}</div>
-    </div>
-  );
-}
-
-/** Ligne d'état sous l'explication (confirmation, erreur, avertissement). */
-function Note({ tone, children }: { tone: "warning" | "success" | "danger" | "subtle"; children: ReactNode }) {
-  const color = { warning: "text-warning", success: "text-success", danger: "text-danger", subtle: "text-subtle" }[tone];
-  return (
-    <span role={tone === "danger" ? "alert" : tone === "success" ? "status" : undefined} className={`mt-1 flex items-center gap-1 ${color}`}>
-      {tone === "success" && <IconCheck className="h-3.5 w-3.5" />}
-      {children}
-    </span>
-  );
-}
 
 /**
  * Action à confirmer (effacer, réinitialiser) : « Confirmer » apparaît à la place exacte du bouton
@@ -756,134 +682,18 @@ function NotifySetting() {
 
 // ---------- Montage ----------
 
-function SilencesSetting() {
-  const { preferences, setPreference } = usePreferences();
+/** Préférences de montage : elles se règlent dans la fenêtre Préférences (aussi sur l'accueil). */
+function EditingLinkRow() {
+  const [open, setOpen] = useState(false);
+  const presence = usePresence(open);
   const e = t.settings.editing;
   return (
-    <Row
-      compact
-      label={e.silences}
-      hint={e.silencesHint}
-      below={
-        preferences.removeSilences && (
-          <SubRow label={e.silencesMode} id="setting-silences-mode">
-            <div className="w-full max-w-sm @2xl:w-72">
-              <Segmented
-                label={e.silencesMode}
-                options={(["light", "balanced", "strong"] as const).map((v) => ({ value: v, label: t.studio.tightenModes[v].label }))}
-                value={preferences.tightenMode}
-                onChange={(v) => setPreference("tightenMode", v)}
-              />
-            </div>
-          </SubRow>
-        )
-      }
-    >
-      <Switch label={e.silences} checked={preferences.removeSilences} onChange={(on) => setPreference("removeSilences", on)} />
-    </Row>
-  );
-}
-
-function LevelSetting() {
-  const { preferences, setPreference } = usePreferences();
-  const e = t.settings.editing;
-  return (
-    <Row compact label={e.level} hint={e.levelHint}>
-      <Switch label={e.level} checked={preferences.normalizeAudio} onChange={(on) => setPreference("normalizeAudio", on)} />
-    </Row>
-  );
-}
-
-function SubtitleSetting() {
-  const { preferences, setPreference } = usePreferences();
-  const { offer } = useAuth();
-  const e = t.settings.editing;
-  const allowed = karaokeAllowed(offer);
-  const style = allowed ? preferences.subtitleStyle : "classic";
-  const color = validHexColor(preferences.karaokeColor) ?? KARAOKE_DEFAULT_COLOR;
-  return (
-    <Row
-      label={e.subtitles}
-      wide
-      hint={
-        <>
-          {e.subtitlesHint}
-          {!allowed && <Note tone="subtle">{e.karaokeLocked}</Note>}
-        </>
-      }
-      below={
-        style === "karaoke" && (
-          <SubRow label={e.color} hint={e.colorHint} id="setting-karaoke-color">
-            <KaraokeColorPicker
-              value={color}
-              labelledBy="setting-karaoke-color"
-              offset="ring-offset-canvas"
-              onChange={(value) => {
-                const valid = validHexColor(value);
-                if (valid) setPreference("karaokeColor", valid);
-              }}
-            />
-          </SubRow>
-        )
-      }
-    >
-      <div className="w-full max-w-sm @2xl:w-72">
-        <Segmented
-          label={e.subtitles}
-          options={(["classic", "karaoke", "viral"] as const).map((v) => ({ value: v, label: t.subtitles[v] }))}
-          value={style}
-          disabled={!allowed}
-          onChange={(v) => setPreference("subtitleStyle", v)}
-        />
-      </div>
-    </Row>
-  );
-}
-
-function VisualSetting() {
-  const { preferences, setPreference } = usePreferences();
-  const { offer } = useAuth();
-  const e = t.settings.editing;
-  const allowed = visualAllowed(offer);
-  return (
-    <Row
-      compact
-      label={e.visual}
-      hint={
-        <>
-          {e.visualHint}{" "}
-          <Link href="/aide#analyse-visuelle" className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
-            {t.composer.visualConsentMore}
-          </Link>
-          {!allowed && <Note tone="subtle">{e.visualLocked}</Note>}
-        </>
-      }
-    >
-      {/* Accord explicite : « on » seulement quand l'utilisateur l'active (jamais par défaut). */}
-      <Switch
-        label={e.visual}
-        checked={allowed && preferences.visualAnalysis === "on"}
-        disabled={!allowed}
-        onChange={(on) => setPreference("visualAnalysis", on ? "on" : "off")}
-      />
-    </Row>
-  );
-}
-
-/** B-Roll automatiques (Pro, Ultra) : jamais activés par défaut. */
-function BrollSetting() {
-  const { preferences, setPreference } = usePreferences();
-  const { offer } = useAuth();
-  const e = t.settings.editing;
-  const allowed = brollAllowed(offer);
-  return (
-    <Row compact label={e.broll} hint={<>{e.brollHint}{!allowed && <Note tone="subtle">{e.brollLocked}</Note>}</>}>
-      <Switch
-        label={e.broll}
-        checked={allowed && preferences.brollAuto}
-        disabled={!allowed}
-        onChange={(on) => setPreference("brollAuto", on)}
-      />
+    <Row label={e.link} hint={e.linkHint}>
+      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className={button("secondary", "sm")}>
+        <IconSliders className="h-3.5 w-3.5" />
+        {e.open}
+      </button>
+      {presence.mounted && <PreferencesDialog leaving={presence.leaving} onClose={() => setOpen(false)} />}
     </Row>
   );
 }

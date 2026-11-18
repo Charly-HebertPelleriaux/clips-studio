@@ -398,3 +398,14 @@ export function IconArrowUp({ className = "h-4 w-4" }: IconProps) {
     </svg>
   );
 }
+
+/** Préférences de montage : des curseurs de réglage. */
+export function IconSliders({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
+    </svg>
+  );
+}

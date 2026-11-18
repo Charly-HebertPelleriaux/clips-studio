@@ -2,6 +2,13 @@
  * Préférences de l'utilisateur : forme, valeurs par défaut et lecture dans le navigateur.
  * (Fichier sans React : app/layout.tsx, rendu à l'avance, y prend le script de démarrage.)
  * L'état partagé et l'application des choix sont dans state/preferences.tsx.
+ *
+ * Deux familles :
+ * - l'affichage (langue, thème, animations, contraste, notification) : propre à chaque appareil ;
+ * - le MONTAGE (EDITING_KEYS : silences, volume, sous-titres, accroche, B-Roll, analyse visuelle) :
+ *   gardé aussi dans le compte (state/preferences-sync.tsx, table editing_preferences), et
+ *   modifiable pour une seule vidéo sans toucher aux préférences générales (EditingOverride, gardé
+ *   avec le projet).
  */
 import { PRODUCT } from "@/config/product";
 import { isUiLanguage, type UiLanguage } from "@/i18n";
@@ -19,6 +26,8 @@ export type ContrastPreference = "system" | "more";
  * sur l'accueil) ; tant que l'utilisateur n'a pas dit oui, aucune image n'est envoyée.
  */
 export type VisualPreference = "ask" | "on" | "off";
+/** Durée d'affichage de l'accroche des nouveaux clips : tout le clip, 3 s ou 5 s. */
+export type HookDurationPreference = "full" | "3" | "5";
 
 export interface Preferences {
   language: LanguagePreference;
@@ -48,6 +57,10 @@ export interface Preferences {
    * activé par défaut : seulement si l'utilisateur le choisit (accueil ou Paramètres › Montage).
    */
   brollAuto: boolean;
+  /** Nouveaux clips : accroche affichée (sinon proposée dans le studio, sans être affichée). */
+  hookEnabled: boolean;
+  /** Nouveaux clips : durée d'affichage de l'accroche. */
+  hookDuration: HookDurationPreference;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -63,7 +76,91 @@ export const DEFAULT_PREFERENCES: Preferences = {
   notifyExport: false,
   visualAnalysis: "ask",
   brollAuto: false,
+  hookEnabled: true,
+  hookDuration: "full",
 };
+
+/** Préférences de MONTAGE : gardées dans le compte et modifiables pour une seule vidéo. */
+export const EDITING_KEYS = [
+  "removeSilences",
+  "tightenMode",
+  "normalizeAudio",
+  "subtitleStyle",
+  "karaokeColor",
+  "visualAnalysis",
+  "brollAuto",
+  "hookEnabled",
+  "hookDuration",
+] as const satisfies readonly (keyof Preferences)[];
+export type EditingKey = (typeof EDITING_KEYS)[number];
+export type EditingPreferences = Pick<Preferences, EditingKey>;
+/** Réglages propres à une vidéo (seulement ceux qui diffèrent des préférences générales). */
+export type EditingOverride = Partial<EditingPreferences>;
+/**
+ * Réglages qu'une vidéo ne peut pas changer seule : l'accord pour l'analyse visuelle (envoi
+ * d'images à Google) se donne une fois pour le compte.
+ */
+export const ACCOUNT_ONLY_KEYS: readonly EditingKey[] = ["visualAnalysis"];
+
+/** Valeur d'un réglage de montage lue sans confiance (navigateur, compte, projet) ; undefined si invalide. */
+function editingValue<K extends EditingKey>(key: K, v: unknown): EditingPreferences[K] | undefined {
+  const ok = ((): boolean => {
+    switch (key) {
+      case "removeSilences":
+      case "normalizeAudio":
+      case "brollAuto":
+      case "hookEnabled":
+        return typeof v === "boolean";
+      case "tightenMode":
+        return v === "light" || v === "balanced" || v === "strong";
+      case "subtitleStyle":
+        return v === "classic" || v === "karaoke" || v === "viral";
+      case "karaokeColor":
+        return validHexColor(v) !== null;
+      case "visualAnalysis":
+        return v === "ask" || v === "on" || v === "off";
+      case "hookDuration":
+        return v === "full" || v === "3" || v === "5";
+    }
+    return false;
+  })();
+  if (!ok) return undefined;
+  return (key === "karaokeColor" ? validHexColor(v) : v) as EditingPreferences[K];
+}
+
+/** Réglages de montage valides d'un objet quelconque (les autres clés et valeurs sont ignorées). */
+export function cleanEditing(raw: unknown, options: { overrideOnly?: boolean } = {}): EditingOverride {
+  const out: EditingOverride = {};
+  if (!raw || typeof raw !== "object") return out;
+  const r = raw as Record<string, unknown>;
+  for (const key of EDITING_KEYS) {
+    if (options.overrideOnly && ACCOUNT_ONLY_KEYS.includes(key)) continue;
+    const v = editingValue(key, r[key]);
+    if (v !== undefined) (out as Record<string, unknown>)[key] = v;
+  }
+  return out;
+}
+
+/** Les préférences de montage seules (envoyées au compte). */
+export function editingOf(p: Preferences): EditingPreferences {
+  return Object.fromEntries(EDITING_KEYS.map((k) => [k, p[k]])) as EditingPreferences;
+}
+
+/** Préférences effectives d'une vidéo : générales, puis ses propres réglages par-dessus. */
+export function withOverride(p: Preferences, override: EditingOverride | null | undefined): Preferences {
+  return override ? { ...p, ...cleanEditing(override, { overrideOnly: true }) } : p;
+}
+
+/**
+ * À la connexion : appliquer les préférences du compte (le compte fait foi, d'un appareil à
+ * l'autre), ou y envoyer celles du navigateur si le compte n'en a pas encore.
+ */
+export function syncOnSignIn(remote: EditingOverride | null): "apply" | "upload" {
+  return remote && Object.keys(remote).length > 0 ? "apply" : "upload";
+}
+
+/** Durée d'accroche du plan de montage (null = tout le clip). */
+export const hookSeconds = (d: HookDurationPreference): number | null => (d === "full" ? null : Number(d));
 
 export const PREFERENCES_KEY = `${PRODUCT.fileSlug}:preferences`;
 
@@ -73,24 +170,16 @@ export function readPreferences(): Preferences {
     const raw = localStorage.getItem(PREFERENCES_KEY);
     if (!raw) return { ...DEFAULT_PREFERENCES };
     const s = JSON.parse(raw) as Partial<Preferences> & { karaoke?: unknown };
+    const editing = { ...DEFAULT_PREFERENCES, ...cleanEditing(s) };
     return {
+      ...editing,
       language: s.language === "auto" || isUiLanguage(s.language) ? s.language : DEFAULT_PREFERENCES.language,
       theme: s.theme === "dark" || s.theme === "light" || s.theme === "system" ? s.theme : DEFAULT_PREFERENCES.theme,
       motion: s.motion === "reduce" ? "reduce" : "system",
       contrast: s.contrast === "more" ? "more" : "system",
-      removeSilences: typeof s.removeSilences === "boolean" ? s.removeSilences : DEFAULT_PREFERENCES.removeSilences,
-      tightenMode: s.tightenMode === "light" || s.tightenMode === "strong" || s.tightenMode === "balanced" ? s.tightenMode : DEFAULT_PREFERENCES.tightenMode,
-      normalizeAudio: typeof s.normalizeAudio === "boolean" ? s.normalizeAudio : DEFAULT_PREFERENCES.normalizeAudio,
-      subtitleStyle:
-        s.subtitleStyle === "classic" || s.subtitleStyle === "karaoke" || s.subtitleStyle === "viral"
-          ? s.subtitleStyle
-          : s.karaoke === false
-            ? "classic"
-            : DEFAULT_PREFERENCES.subtitleStyle,
-      karaokeColor: validHexColor(s.karaokeColor) ?? DEFAULT_PREFERENCES.karaokeColor,
+      // Ancien réglage « karaoke » oui/non (relu une fois).
+      subtitleStyle: editingValue("subtitleStyle", s.subtitleStyle) ?? (s.karaoke === false ? "classic" : DEFAULT_PREFERENCES.subtitleStyle),
       notifyExport: typeof s.notifyExport === "boolean" ? s.notifyExport : DEFAULT_PREFERENCES.notifyExport,
-      visualAnalysis: s.visualAnalysis === "on" || s.visualAnalysis === "off" ? s.visualAnalysis : "ask",
-      brollAuto: s.brollAuto === true,
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };
