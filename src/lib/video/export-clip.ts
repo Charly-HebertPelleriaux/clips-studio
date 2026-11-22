@@ -22,6 +22,12 @@
  * garde l'instant exact de son premier échantillon : image et son restent synchrones. Désactivé :
  * le son passe exactement comme avant.
  *
+ * Améliorer la voix (lib/audio/denoise.ts, facultatif) : le son du clip est débruité une fois,
+ * avant l'encodage (lib/audio/voice-audio.ts, gardé en mémoire), puis chaque morceau du son exporté
+ * est REMPLACÉ par sa version traitée, au sample près, avant le gain : jamais traité deux fois,
+ * image et son toujours synchrones. Le volume harmonisé se règle alors sur le son débruité
+ * (bruit de fond plus bas : lib/audio/voice.ts). Échec du débruitage : son d'origine, prévenu.
+ *
  * Amélioration de la qualité (lib/enhance, facultative) : les zones de la source agrandies par la
  * composition passent par la carte graphique (nettoyage temporel, agrandissement Lanczos ou IA,
  * netteté) avant l'accroche et les sous-titres, dans le même encodage (aucun ré-encodage en plus).
@@ -45,7 +51,9 @@ import { hasBroll } from "../broll/export";
 import type { EnhancePlan } from "../enhance/analyze";
 import { drawEnhancedFrame } from "../enhance/frame";
 import type { Enhancer } from "../enhance/gpu";
-import { activeLevel, levelGainAt, type GainPlan, type LevelMeasure } from "../audio/level";
+import { activeLevel, levelGainAt, planGain, type GainPlan, type LevelMeasure } from "../audio/level";
+import { levelAfterVoice, voiceEnabled, voiceStrength, type DenoiseReport } from "../audio/voice";
+import { fillProcessed, processedClipAudio, type VoiceAudio } from "../audio/voice-audio";
 import { applyGain, createTimedLimiter } from "../audio/limiter";
 import { createCutStream } from "../speech/cut-stream";
 import { activeCuts, displayClip, removedBefore } from "../tighten";
@@ -69,6 +77,8 @@ export interface ExportResult {
   enhanced: EnhancePlan["method"];
   /** Durée de l'export, en secondes. */
   seconds: number;
+  /** Voix améliorée : compte rendu du débruitage (null : désactivé ou impossible). */
+  voice: DenoiseReport | null;
 }
 
 export interface ExportOptions {
@@ -211,16 +221,35 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
           forceTranscode: true,
         };
 
-    // Volume harmonisé : mesure à jour et activée (sinon le son passe tel quel).
-    const level = activeLevel(clip);
+    // Améliorer la voix : son du clip débruité une fois (gardé en mémoire si déjà calculé dans le
+    // studio). Impossible : son d'origine, prévenu.
+    let voice: VoiceAudio | null = null;
+    if (voiceEnabled(clip) && audioTrack) {
+      try {
+        voice = await processedClipAudio(file, clip.start, clip.end, voiceStrength(clip), signal);
+      } catch (e) {
+        if (signal?.aborted) throw new ExportError(t.errors.exportCancelled);
+        console.error(e);
+      }
+      if (!voice) warnings.push(t.voice.unavailable);
+    }
+
+    // Volume harmonisé : mesure à jour et activée (sinon le son passe tel quel). Voix débruitée :
+    // gain calculé pour le son APRÈS débruitage (bruit de fond plus bas).
+    let level = activeLevel(clip);
+    if (level && voice) {
+      const measure = levelAfterVoice(level.measure, voice.report);
+      const plan = planGain(measure);
+      level = plan.limitedBy === "quiet" ? null : { measure, plan };
+    }
     const conversion = await m.Conversion.init({
       input,
       output,
       trim: { start: clip.start, end: clip.end },
       video,
       audio:
-        cuts.length || level
-          ? { codec: "aac", bitrate: m.QUALITY_HIGH, forceTranscode: true, process: cutAudio(m, clip.start, clip.end, cuts, level) }
+        cuts.length || level || voice
+          ? { codec: "aac", bitrate: m.QUALITY_HIGH, forceTranscode: true, process: cutAudio(m, clip.start, clip.end, cuts, level, voice) }
           : { codec: "aac", bitrate: m.QUALITY_HIGH },
     });
 
@@ -262,6 +291,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
       mode: composite ? "composited" : "fast",
       enhanced: warnings.includes(t.enhance.failedMidway) ? "none" : enhancedWith,
       seconds: (performance.now() - startedAt) / 1000,
+      voice: voice?.report ?? null,
     };
   } finally {
     // Libère le lecteur et ses décodeurs (le fichier produit est déjà en mémoire).
@@ -366,10 +396,19 @@ function withCuts(
 /**
  * Son : les passages retirés sont écartés et la suite avancée d'autant, avec un fondu enchaîné à
  * chaque raccord (lib/speech/cut-stream.ts). Les morceaux loin de toute coupe passent tels quels.
- * Volume harmonisé (`level`) : gain avant les coupes (instants de la source), limiteur après (le
- * son monté) ; les derniers échantillons retenus par le limiteur sont rendus avec le dernier morceau.
+ * Voix améliorée (`voice`) : chaque morceau est d'abord remplacé par sa version débruitée (mêmes
+ * instants), une seule fois. Volume harmonisé (`level`) : gain avant les coupes (instants de la
+ * source), limiteur après (le son monté) ; les derniers échantillons retenus par le limiteur sont
+ * rendus avec le dernier morceau.
  */
-function cutAudio(m: Mediabunny, clipStart: number, clipEnd: number, cuts: Cuts, level: { measure: LevelMeasure; plan: GainPlan } | null) {
+function cutAudio(
+  m: Mediabunny,
+  clipStart: number,
+  clipEnd: number,
+  cuts: Cuts,
+  level: { measure: LevelMeasure; plan: GainPlan } | null,
+  voice: VoiceAudio | null,
+) {
   const origin = originOf(clipStart);
   let stream: ReturnType<typeof createCutStream> | null = null;
   let limiter: ReturnType<typeof createTimedLimiter> | null = null;
@@ -386,6 +425,7 @@ function cutAudio(m: Mediabunny, clipStart: number, clipEnd: number, cuts: Cuts,
       return data;
     });
     const at = sample.timestamp + offset;
+    if (voice) fillProcessed(voice, planes, at);
     if (level) {
       const db = (t: number) => 10 ** (levelGainAt(level.measure, level.plan, t) / 20);
       applyGain(planes, db(at), db(at + frames / rate));
@@ -400,7 +440,8 @@ function cutAudio(m: Mediabunny, clipStart: number, clipEnd: number, cuts: Cuts,
     };
     if (!level) {
       if (!out) return null;
-      if (out.untouched) {
+      // Morceau intact… sauf si sa voix a été débruitée : on rend alors les échantillons traités.
+      if (out.untouched && !voice) {
         const copy = sample.clone();
         copy.setTimestamp(clipStart + out.time - offset);
         return copy;

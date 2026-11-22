@@ -1,251 +1,460 @@
-# clips-studio (nom de code provisoire)
 
-Transformer de longues vidéos en clips courts pour TikTok, Reels et Shorts, directement dans le navigateur.
+# Clips Studio
 
-- Nom affiché dans l'application : « Clips Studio », défini uniquement dans `src/config/product.ts`.
-  Le nom définitif sera choisi après une recherche d'antériorité à l'INPI.
-- Documentation détaillée (fonctionnement, décisions, coûts, tâches en attente) : docs du projet
-  Claude « ClipIA », à commencer par `clipia-00-sommaire.md`. Ce README ne décrit que le code et son
-  installation.
+Transformez vos longues vidéos en clips courts pour TikTok, Instagram Reels et YouTube Shorts, directement depuis votre navigateur.
 
-## Ce que fait le site (état au 17 novembre 2026)
+Clips Studio analyse le contenu d'une vidéo pour identifier les moments les plus intéressants, puis permet de les modifier et de les exporter au format vertical.
 
-Site statique (Next.js, dossier `out/`) qui transforme une vidéo longue en clips verticaux 9:16 de
-15 à 45 s, exportés en MP4 1080 × 1920 **dans le navigateur**. La vidéo ne quitte jamais l'ordinateur :
-seuls le son (transcription, Groq Whisper), le texte transcrit (analyse et recherche IA, Gemini) et,
-avec l'accord de l'utilisateur Pro/Ultra, quelques images choisies (analyse visuelle, Gemini)
-partent vers les fonctions serveur Supabase.
+> **État du projet :** version de test en développement. Les informations techniques ci-dessous reprennent l'état décrit dans le README du 17 novembre 2026. Elles restent à confronter au code source actuel.
 
-1. **Import** (accueil) : fichiers, dossier, glisser-déposer, Ctrl+V, ou drive (Google Drive, Dropbox,
-   MEGA : `src/lib/cloud/`). Consigne facultative avant l'analyse (« Que souhaitez-vous retrouver… »).
-2. **Résultats** (`/resultats`) : avec un compte, transcription puis détection des moments forts
-   (note /100 expliquée, accroche, sous-titres, textes de publication, montage automatique, silences
-   retirés). Exporter, partager (téléphone), modifier, sous-titres `.srt`, rechercher dans la vidéo.
-3. **Studio** (`/studio`) : un clip à la fois — montage intelligent (plans, scènes, cadrage),
-   silences, hésitations et prises ratées, volume harmonisé, accroche, sous-titres (classique,
-   karaoké, viral), amélioration de la qualité, export.
+## Sommaire
 
-Signaux mesurés dans le navigateur, sans coût : sons reconnus (YAMNet, `src/lib/audio/sound-events.ts`),
-réactions visibles (Face Landmarker, `src/lib/ai/reactions.ts`), mesures de la parole
-(`src/lib/ai/editorial.ts`). Bancs de mesure : page `/diagnostic`.
+- [Présentation](#présentation)
+- [Fonctionnalités](#fonctionnalités)
+- [Fonctionnement](#fonctionnement)
+- [Technologies](#technologies)
+- [Architecture](#architecture)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Base de données et services](#base-de-données-et-services)
+- [Données et confidentialité](#données-et-confidentialité)
+- [Compatibilité](#compatibilité)
+- [Déploiement](#déploiement)
+- [Tests et commandes](#tests-et-commandes)
+- [Limites et état du projet](#limites-et-état-du-projet)
+- [Licence](#licence)
 
-## Pages
+## Présentation
 
-| Adresse | Rôle | Accès |
-| --- | --- | --- |
-| `/` | Accueil et import | tous |
-| `/resultats` | Clips détectés | tous (actions : compte) |
-| `/studio` | Montage d'un clip | compte |
-| `/performances` | Résultats réels des clips publiés, saisis à la main | compte |
-| `/profil` | Profil, statistiques, distinctions, suppression du compte | compte |
-| `/offres` | Gratuit, Pro, Ultra (aucun paiement réel) | tous |
-| `/parametres` | Général, Montage, Compte, Offre et utilisation, Données et confidentialité (avec recherche) | tous |
-| `/aide` | Manuel FR/EN (`src/content/help.ts`) | tous |
-| `/transparence` | Fonctionnement réel du service (`src/content/transparency.ts`) | tous |
-| `/connexion` | Retour du lien e-mail | tous |
-| `/diagnostic` | Outil de développement : encodeurs, bancs (montage, sons, réactions, qualité, analyse visuelle) | non lié |
-| `/clips` | Ancienne adresse, redirige vers `/resultats` | — |
+Clips Studio est une application web conçue pour simplifier la transformation de vidéos longues en formats courts adaptés aux plateformes sociales.
 
-## Offres (table `plans` de Supabase ; valeurs de secours dans `src/lib/offer.ts`)
+Son fonctionnement repose sur trois étapes :
 
-| | Gratuit | Pro | Ultra |
-| --- | --- | --- | --- |
-| Prix affiché (aucun paiement branché) | 0 € | 12 €/mois, 120 €/an | 29 €/mois, 290 €/an |
-| Minutes d'IA par mois | 210 | 600 | 2 400 |
-| Vidéos analysées par mois | 15 | 60 | 120 |
-| Durée max d'une vidéo | 20 min | 3 h | 3 h 30 |
-| Clips par vidéo | 3 | 10 | 10 |
-| Recherches IA par mois | 20 | 150 | 300 |
-| Analyses visuelles par mois | 0 | 60 | 120 |
-| Amélioration de la qualité | netteté HD | + IA | + IA |
-| Transcription / analyse | standard | standard | haute précision / approfondie |
+1. **Analyser :** importer une vidéo et laisser le système examiner son contenu pour identifier les moments forts.
+2. **Sélectionner :** consulter les extraits proposés, leur accroche, leur justification et leurs sous-titres.
+3. **Modifier et exporter :** personnaliser chaque extrait dans un studio de montage avant de produire une vidéo finale.
 
-Garde-fous serveur : 30 analyses par compte sur 24 h ; réservations sous verrou avant chaque appel d'IA,
-remboursées en cas d'échec. Compte développeur (`supabase/acces-developpeur.sql`) = droits Ultra.
+L'application privilégie un traitement local de la vidéo. Les traitements nécessitant des services externes portent principalement sur le son, le texte transcrit et, lorsque l'utilisateur l'autorise, certaines images sélectionnées.
 
-## Lancer le projet (Git Bash)
+## Fonctionnalités
+
+### Importation
+
+Plusieurs méthodes permettent d'ajouter une vidéo :
+
+- Importation de fichiers depuis l'ordinateur.
+- Sélection de dossiers.
+- Glisser-déposer et collage avec `Ctrl + V`.
+- Importation depuis Google Drive, Dropbox et MEGA.
+- Consigne facultative pour orienter l'analyse.
+
+Les imports depuis les services cloud utilisent leurs sélecteurs officiels. Le téléchargement du fichier est effectué par le navigateur.
+
+### Analyse intelligente
+
+L'analyse combine transcription, traitement du langage et différents signaux mesurés localement.
+
+Elle permet notamment de :
+
+- Identifier les moments forts d'une vidéo.
+- Attribuer une note sur 100 et expliquer cette évaluation.
+- Générer des accroches et des sous-titres.
+- Préparer des textes de publication.
+- Détecter certains silences, hésitations et prises ratées.
+- Rechercher des passages dans la transcription.
+- Effectuer une analyse visuelle sur les offres qui l'autorisent.
+
+### Montage et personnalisation
+
+Chaque extrait peut être repris individuellement dans le Studio.
+
+Les outils décrits dans le projet comprennent :
+
+- Montage intelligent et organisation des plans.
+- Détection des changements de scène.
+- Ajustement du cadrage.
+- Suppression des silences, hésitations et prises ratées.
+- Harmonisation du volume sonore.
+- Modification des accroches.
+- Personnalisation et déplacement des sous-titres.
+- Sous-titres classiques, karaoké et viraux.
+- Amélioration de la qualité de l'image.
+
+### Exportation
+
+Les clips sont exportés directement dans le navigateur.
+
+Le format de sortie décrit est le MP4 vertical :
+
+- Ratio : 9:16.
+- Résolution : 1080 × 1920.
+- Durée : 15 à 45 secondes.
+
+L'encodage utilise WebCodecs et les capacités du navigateur.
+
+### Autres fonctionnalités
+
+L'application comprend également :
+
+- Un système de compte et de profil.
+- Des statistiques sur les clips publiés, saisies manuellement.
+- Des préférences de montage.
+- Un système de quotas et d'offres.
+- Une page de transparence.
+- Une documentation d'aide en français et en anglais.
+- Un outil de diagnostic destiné au développement.
+
+## Fonctionnement
+
+Le traitement est réparti entre le navigateur et les services serveur.
+
+### 1. Importation et préparation
+
+La vidéo est chargée dans le navigateur. Le système prépare les données nécessaires à son analyse, notamment l'extraction du son et la lecture des images.
+
+La vidéo source n'est pas envoyée intégralement aux fonctions serveur selon l'architecture décrite.
+
+### 2. Transcription
+
+Le son est transmis à Groq Whisper afin d'obtenir une transcription exploitable.
+
+Deux niveaux de transcription sont décrits :
+
+- Standard.
+- Haute précision pour l'offre Ultra.
+
+### 3. Analyse éditoriale
+
+Le texte transcrit est transmis à Gemini pour identifier les passages intéressants et préparer les éléments éditoriaux des clips.
+
+L'analyse peut produire une note, une accroche, des sous-titres et des propositions de publication.
+
+### 4. Analyse complémentaire
+
+Des signaux supplémentaires sont mesurés directement dans le navigateur :
+
+- Sons reconnus avec YAMNet.
+- Réactions visibles avec Face Landmarker.
+- Mesures de la parole et critères éditoriaux.
+
+L'analyse visuelle complémentaire utilise Gemini et certaines images sélectionnées, avec l'accord de l'utilisateur lorsque son offre le permet.
+
+### 5. Montage et exportation
+
+Les propositions sont ensuite transformées en projets de montage exploitables dans le navigateur.
+
+Le rendu final est réalisé localement, notamment avec Mediabunny et WebCodecs.
+
+## Technologies
+
+Les technologies identifiées dans la documentation actuelle sont les suivantes.
+
+| Technologie | Utilisation |
+|---|---|
+| Next.js | Application web et génération statique |
+| TypeScript | Développement et typage |
+| Supabase | Base de données, authentification et fonctions serveur |
+| Groq Whisper | Transcription audio |
+| Google Gemini | Analyse éditoriale et visuelle |
+| MediaPipe | Analyse locale des visages et réactions |
+| YAMNet | Reconnaissance de sons |
+| Mediabunny | Traitement et export vidéo |
+| WebCodecs | Encodage vidéo dans le navigateur |
+| IndexedDB | Stockage local des données de projet |
+| WebGPU | Accélération de l'amélioration de la qualité |
+| Cloudflare Pages | Hébergement de la version de test |
+
+## Architecture
+
+Le projet sépare l'interface, la logique métier, les traitements locaux et les fonctions serveur.
+
+### Organisation générale
+
+```text
+clips-studio/
+├── src/
+│   ├── app/                 # Pages de l'application
+│   ├── components/          # Composants de l'interface
+│   ├── config/              # Configuration du produit
+│   ├── content/             # Aide et transparence
+│   ├── i18n/                # Traductions FR / EN
+│   ├── state/               # États partagés
+│   └── lib/
+│       ├── ai/              # Analyse et intelligence artificielle
+│       ├── audio/           # Traitement audio
+│       ├── cloud/           # Imports depuis les services cloud
+│       ├── enhance/         # Amélioration de la qualité
+│       ├── montage/         # Logique de montage
+│       ├── speech/          # Silences et hésitations
+│       ├── storage/         # Stockage local
+│       └── video/           # Lecture et export vidéo
+├── supabase/
+│   ├── migrations/          # Évolutions de la base
+│   └── functions/           # Fonctions serveur
+├── tests/                   # Tests automatisés
+├── scripts/                 # Scripts de maintenance
+├── bench/                   # Bancs de mesure
+├── public/                  # Ressources statiques
+├── docs/                    # Documentation complémentaire
+├── .env.example             # Modèle de configuration
+└── README.md
+```
+
+Cette arborescence est indicative et doit être vérifiée avec le dépôt actuel.
+
+### Pages principales
+
+| Route | Fonction |
+|---|---|
+| `/` | Accueil et importation |
+| `/resultats` | Résultats de l'analyse |
+| `/studio` | Modification d'un clip |
+| `/performances` | Suivi des performances publiées |
+| `/profil` | Profil et statistiques |
+| `/offres` | Présentation des offres |
+| `/parametres` | Préférences et gestion du compte |
+| `/aide` | Documentation utilisateur |
+| `/transparence` | Explication du fonctionnement |
+| `/diagnostic` | Outils de développement |
+
+## Installation
+
+### Prérequis
+
+- Node.js 22.23.4, selon le fichier `.node-version` documenté.
+- npm.
+- Git.
+- Un compte Supabase.
+- Des clés API Groq et Google Gemini pour les traitements IA.
+
+Git Bash est utilisé dans les procédures de développement décrites.
+
+### Récupération du projet
 
 ```bash
-cd ~/Desktop/PROJET/clips-studio
-npm install      # une seule fois, ou après un changement de package.json
-npm run dev      # puis ouvrir http://localhost:3000
+git clone URL_DU_REPOSITORY
+cd clips-studio
 ```
 
-Sur un nouveau PC : `npm install`, puis copier `.env.example` en `.env.local` et le remplir
-(valeurs PUBLIQUES de Supabase et des drives). Les modèles MediaPipe et Real-ESRGAN sont versionnés
-dans `public/` ; les vidéos de mesure (`public/samples/test-*`) ne le sont pas.
+### Installation des dépendances
 
-| Commande | Rôle |
-| --- | --- |
-| `npm test` | Tests de la logique (`tests/*.test.ts`, node:test lancé par tsx) |
-| `npm run typecheck` | Vérifie les types TypeScript |
-| `npm run build` | Construit le site statique dans `out/` (vidéos de mesure et modèle IA retirés ensuite) |
-| `bash scripts/sauvegarder.sh "titre"` | Types + tests + construction, puis commit et envoi sur GitHub (→ mise en ligne) |
-| `bash scripts/deployer-fonctions.sh` | Envoie les fonctions serveur (`supabase/functions`) sur Supabase |
-| `bash scripts/tester-protection.sh` | Vérifie que les 4 fonctions refusent un site inconnu (403) |
-| `bash scripts/verif-environnement.sh` | Relevé de l'environnement du PC (lecture seule) |
-
-Chaque script écrit son compte rendu dans `logs/` (non envoyé sur GitHub).
-
-## Organisation du dossier
-
-```
-src/                   code du site (détail ci-dessous)
-tests/                 tests unitaires
-supabase/
-  migrations/          tables, règles RLS, offres : à coller dans Supabase › SQL Editor, dans l'ordre
-  functions/           transcribe (Groq), analyze, search, vision (Gemini), broll (Gemini + Pixabay), _shared (comptes, CORS, limites)
-  verifier-rls.sql     contrôle des règles d'accès (lecture seule, tout doit être « OK »)
-  acces-developpeur.sql  donner les droits développeur à un compte
-  couts-vision.sql     coût réel de l'analyse visuelle (lecture seule)
-scripts/               scripts Git Bash et Node (voir le tableau ci-dessus)
-bench/                 bancs d'essai hors site (ffmpeg, Python) : découpage en scènes (racine),
-                       volume harmonisé (audio-level/), amélioration de la qualité (upscale/)
-public/                fichiers servis tels quels : modèles MediaPipe et Real-ESRGAN, en-têtes,
-                       robots.txt, samples/demo.mp4 (vidéo de test, gardée pour rouvrir d'anciens projets)
-en-attente/            travail livré mais pas encore intégré (voir son LISEZMOI)
-logs/                  comptes rendus des scripts (ignoré par Git)
-archives/              archives locales : points de restauration, anciennes livraisons (ignoré par Git)
+```bash
+npm install
 ```
 
-Avant de modifier des fichiers à la main ou avec Claude, la copie des versions d'avant va dans
-`archives/avant-<sujet>-<date>/` (ignoré par Git et par TypeScript), à supprimer une fois le travail
-enregistré par `sauvegarder.sh`.
+### Configuration initiale
 
-## Organisation du code
+Copier le fichier d'exemple :
 
-```
-src/
-  app/                 pages (voir le tableau « Pages »)
-  components/          interface : composer (import), results, studio, performance, profile,
-                       transparency, layout, auth, home, ui
-  config/              nom du produit, navigation
-  content/             textes longs : aide, transparence (FR/EN)
-  i18n/                textes de l'interface, français et anglais (même forme, imposée par TypeScript)
-  state/               état partagé : projet, transcription, compte, préférences, profil, clavier, crochets
-  lib/
-    edit-plan.ts       contrat central : clips, bornes, accroche, sous-titres, composition, réglages
-    journey.ts         parcours et règles d'accès ; offer.ts : offres, quotas et droits
-    ai/                transcription, moments forts (editorial, moments, explain, hooks, publish),
-                       consigne (focus), réactions visibles, analyse visuelle, recherche IA
-    montage/           montage intelligent : plans, scènes, structure, cadrage, rendu
-    speech/            silences, hésitations et prises ratées (d'après le son et le texte)
-    audio/             volume harmonisé (BS.1770, limiteur, aperçu) ; sons reconnus (YAMNet)
-    video/             lecture, extraction du son, export (Mediabunny / WebCodecs), dessins,
-                       sous-titres viraux, visages et expressions, images pour l'analyse visuelle
-    enhance/           amélioration de la qualité (WebGPU, Real-ESRGAN compact)
-    storage/           cache du navigateur (IndexedDB) et accès aux fichiers
-    cloud/             import depuis Google Drive, Dropbox et MEGA
-    performance*.ts    résultats des clips publiés : comparaisons, statistiques, pondérations (étude)
-    profile.ts         règles du profil ; cloud-*.ts : échanges avec Supabase
-    srt.ts, share.ts, transcript-search.ts, shortcuts.ts, tighten.ts …
+```bash
+cp .env.example .env.local
 ```
 
-Conventions : tous les textes passent par `t` (`import { t } from "@/i18n"`) ; la page Transparence
-(`src/content/transparency.ts`) est **à mettre à jour à chaque changement de service, de modèle, de
-limite ou de donnée gardée** ; les critères de la note sont lus dans `src/lib/ai/editorial.ts`.
+Compléter les variables nécessaires à la connexion aux services utilisés.
 
-## Supabase
+Ne jamais publier de véritables clés secrètes dans le dépôt Git.
 
-Projet « clips-studio » (plan gratuit). Migrations à lancer dans l'ordre, une seule fois chacune
-(toutes relançables sans danger) :
+### Lancement local
 
-1. `20261109090000_comptes.sql` — profils, projets, consommation (règles RLS)
-2. `20261109150000_offres.sql` — table `plans` et crédits (offres d'origine Gratuit / Premium)
-3. `20261110070000_clips_karaoke_developpeur.sql` — plafond de clips, droit karaoké, accès développeur
-4. `20261110120000_durcissement.sql` — droits d'écriture retirés (défense en profondeur)
-5. `20261115120000_offres_gratuit_pro_ultra.sql` — offres Gratuit / Pro / Ultra, réservations sous verrou, dossier `modeles`
-6. `20261117090000_performances.sql` — table `clip_performances`
-7. `20261117150000_recherche_ia.sql` — quotas de recherche IA (exige la n° 5)
-8. `20261117180000_analyse_visuelle.sql` — quotas d'analyse visuelle
-9. `20261117200000_profil.sql` — profil, statistiques, distinctions, suppression du compte, dossier `avatars` (exige 5 à 8)
+```bash
+npm run dev
+```
 
-Storage : dossiers privés `modeles` (migration 5 ; y déposer à la main
-`public/models/realesr-general-x4v3.f16.bin`, réservé Pro/Ultra) et `avatars` (migration 9). Après chaque migration :
-`supabase/verifier-rls.sql` → tout « OK ».
+L'application est ensuite accessible à l'adresse :
 
-### Secrets des fonctions serveur
+```text
+http://localhost:3000
+```
 
-Edge Functions › Secrets (jamais dans le site, `.env.local`, GitHub ou une conversation) :
+## Configuration
 
-| Secret | Rôle (valeur par défaut) |
-| --- | --- |
-| `GROQ_API_KEY`, `GEMINI_API_KEY` | Clés des services d'IA (obligatoires) |
-| `ALLOWED_ORIGINS` | Adresses autorisées : `http://localhost:3000,https://clips-studio-e8a.pages.dev` |
-| `GROQ_MODEL`, `GROQ_HQ_MODEL` | Transcription (`whisper-large-v3-turbo`) et haute précision Ultra (`whisper-large-v3`) |
-| `GEMINI_MODEL` | Analyse (`gemini-3.5-flash-lite`) ; sert aussi de défaut à la recherche et à la vision |
-| `GEMINI_FALLBACK_MODEL` | Secours si saturé (`gemini-3.1-flash-lite` ; `none` pour s'en passer) |
-| `GEMINI_THINKING` | Niveau de réflexion imposé (`minimal`, `low`, `medium`, `high`) ; sans lui, celui du modèle |
-| `GEMINI_DEEP_MODEL`, `GEMINI_DEEP_THINKING` | Analyse approfondie Ultra (`gemini-3.5-flash`, `low`) |
-| `GEMINI_SEARCH_MODEL`, `GEMINI_SEARCH_THINKING` | Recherche IA (défaut : `GEMINI_MODEL`, `GEMINI_THINKING`) |
-| `GEMINI_VISION_MODEL`, `GEMINI_VISION_DEEP_MODEL`, `GEMINI_VISION_THINKING` | Analyse visuelle Pro / Ultra |
-| `VISION_BUDGET_PRO_USD`, `VISION_BUDGET_ULTRA_USD` | Budget par analyse visuelle (0,012 et 0,025 $) |
-| `VISION_MEDIA_RESOLUTION` | Résolution des images envoyées (`low`) |
-| `PIXABAY_API_KEY` | Banque de vidéos des B-Roll automatiques (Pro, Ultra) ; sans elle, la fonction `broll` répond « pas encore configurée » |
-| `GEMINI_BROLL_MODEL` | Choix des passages à illustrer (défaut : `GEMINI_MODEL`) |
+La configuration repose sur deux catégories de variables.
 
-## Données gardées dans le navigateur
+### Variables publiques
 
-- **IndexedDB `clips-studio`** : transcriptions, moments forts, montages, recherches IA, pistes
-  visuelles (jamais la vidéo). Chaque valeur est datée ; une fois par visite, le site retire les
-  montages d'une ancienne version du moteur, les montages inutilisés depuis 30 jours, les recherches
-  IA après 60 jours, les transcriptions inutilisées depuis 120 jours, et les plus anciennes au-delà
-  de 600 entrées. Paramètres › Compte permet de tout effacer.
-- **IndexedDB `clips-studio-files`** : accès aux fichiers (Chrome, Edge) pour rouvrir un projet.
-- **localStorage** : préférences, barre latérale, petit historique de visites (phrase d'accueil).
+Elles sont utilisées par le navigateur pour accéder aux services autorisés.
 
-## Navigateurs
+Les variables documentées comprennent notamment :
 
-L'export utilise WebCodecs : Chrome et Edge récents recommandés. Firefox ne sait pas encoder le H.264
-(export bloqué avec un message) ; Safari reste à tester. L'amélioration par IA demande WebGPU.
+| Variable | Utilisation |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Adresse du projet Supabase |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clé publique Supabase |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Authentification Google |
+| `NEXT_PUBLIC_GOOGLE_API_KEY` | Google Picker |
+| `NEXT_PUBLIC_GOOGLE_APP_ID` | Identifiant du projet Google |
+| `NEXT_PUBLIC_DROPBOX_APP_KEY` | Connexion Dropbox |
 
-## Mise en ligne de test (Cloudflare Pages, gratuit)
+Les variables Google et Dropbox sont facultatives si les imports correspondants ne sont pas configurés.
 
-Le site est statique : Cloudflare Pages le construit à chaque envoi sur GitHub (branche `main`),
-adresse https://clips-studio-e8a.pages.dev.
+### Secrets serveur
 
-| Réglage Cloudflare Pages | Valeur |
-| --- | --- |
-| Commande de construction | `npm run build` |
+Les clés suivantes doivent être configurées dans les secrets des Edge Functions Supabase, jamais dans le code client :
+
+- `GROQ_API_KEY`
+- `GEMINI_API_KEY`
+- `PIXABAY_API_KEY` (pour les B-Roll)
+- `ALLOWED_ORIGINS`
+
+D'autres paramètres permettent de choisir les modèles IA, les niveaux de réflexion, les budgets d'analyse visuelle et les paramètres de transcription.
+
+Le détail des variables et leurs valeurs par défaut doit être vérifié dans le code des fonctions serveur avant toute nouvelle installation.
+
+## Base de données et services
+
+Supabase assure la gestion des comptes, des données persistantes, des quotas et des fonctions serveur.
+
+### Migrations
+
+Les migrations doivent être exécutées dans l'ordre :
+
+1. `20261109090000_comptes.sql`
+2. `20261109150000_offres.sql`
+3. `20261110070000_clips_karaoke_developpeur.sql`
+4. `20261110120000_durcissement.sql`
+5. `20261115120000_offres_gratuit_pro_ultra.sql`
+6. `20261117090000_performances.sql`
+7. `20261117150000_recherche_ia.sql`
+8. `20261117180000_analyse_visuelle.sql`
+9. `20261117200000_profil.sql`
+
+Certaines migrations dépendent explicitement de migrations précédentes.
+
+Après leur exécution, le script SQL suivant permet de contrôler les règles d'accès :
+
+```text
+supabase/verifier-rls.sql
+```
+
+Les fonctions serveur documentées comprennent :
+
+- `transcribe` : transcription audio.
+- `analyze` : analyse éditoriale.
+- `search` : recherche dans le contenu.
+- `vision` : analyse visuelle.
+- `broll` : recherche et sélection de vidéos d'illustration.
+
+Les fonctions partagent des mécanismes de gestion des comptes, de contrôle des origines et de quotas.
+
+### Offres
+
+Les offres décrites dans la dernière documentation sont les suivantes :
+
+| Limite | Gratuit | Pro | Ultra |
+|---|---:|---:|---:|
+| Minutes IA / mois | 210 | 600 | 2 400 |
+| Vidéos analysées / mois | 15 | 60 | 120 |
+| Durée maximale | 20 min | 3 h | 3 h 30 |
+| Clips par vidéo | 3 | 10 | 10 |
+| Recherches IA / mois | 20 | 150 | 300 |
+| Analyses visuelles / mois | 0 | 60 | 120 |
+
+Les prix affichés dans la documentation sont de 0 €, 12 €/mois et 29 €/mois, respectivement.
+
+**Ces prix ne correspondent pas à un système de paiement opérationnel.** La documentation fournie indique qu'aucun paiement réel n'est encore branché.
+
+Les quotas sont contrôlés côté serveur. Des réservations sont effectuées avant les appels IA et peuvent être remboursées en cas d'échec.
+
+## Données et confidentialité
+
+Clips Studio privilégie le traitement local des vidéos.
+
+Selon le fonctionnement documenté :
+
+- La vidéo source reste sur l'appareil.
+- Le son peut être transmis à Groq pour transcription.
+- Le texte transcrit peut être transmis à Gemini pour analyse.
+- Certaines images peuvent être transmises à Gemini pour l'analyse visuelle, avec l'accord de l'utilisateur concerné.
+- Les montages et transcriptions sont conservés localement dans IndexedDB.
+
+### Stockage local
+
+Deux bases IndexedDB sont décrites :
+
+| Stockage | Contenu |
+|---|---|
+| `clips-studio` | Transcriptions, moments forts, montages et recherches |
+| `clips-studio-files` | Accès aux fichiers permettant de rouvrir certains projets |
+
+Le `localStorage` conserve notamment les préférences et certains éléments d'interface.
+
+Des mécanismes de nettoyage automatique sont prévus pour limiter l'accumulation de données.
+
+La page Transparence de l'application constitue le point de référence à maintenir lors de toute modification des traitements, des modèles ou des données conservées.
+
+## Compatibilité
+
+L'export vidéo dépend des capacités du navigateur.
+
+- Chrome et Edge récents sont recommandés.
+- Firefox ne prend pas en charge l'encodage H.264 nécessaire au fonctionnement décrit.
+- Safari reste à tester.
+- L'amélioration de qualité par IA nécessite WebGPU.
+
+Les compatibilités doivent être réévaluées à mesure que les navigateurs évoluent.
+
+## Déploiement
+
+La version de test est hébergée sur Cloudflare Pages.
+
+Adresse actuelle documentée :
+
+https://clips-studio-e8a.pages.dev
+
+Le déploiement repose sur une construction statique de Next.js.
+
+| Paramètre | Valeur |
+|---|---|
+| Commande | `npm run build` |
 | Dossier de sortie | `out` |
-| Version de Node | fichier `.node-version` (22.23.4) |
-| Variables (valeurs PUBLIQUES de `.env.local`) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, et celles des drives configurés |
+| Version Node.js | 22.23.4 |
+| Hébergement | Cloudflare Pages |
+| Branche | `main` |
 
-Côté Supabase, la même adresse est ajoutée : Authentication › URL Configuration › Redirect URLs
-(`https://<adresse>.pages.dev/**`) et le secret `ALLOWED_ORIGINS`.
+Les variables publiques nécessaires doivent également être configurées dans Cloudflare Pages.
 
-Version de test, non indexée (`public/robots.txt` et `X-Robots-Tag` dans `public/_headers`) :
-à retirer à l'ouverture au public, qui demande d'abord la structure juridique, Gemini payant,
-un service d'envoi d'e-mails et les mentions légales.
+Les fonctions serveur sont déployées séparément sur Supabase.
 
-## Import depuis un drive
+Le script documenté pour cette opération est :
 
-Menu **+** › **Depuis un drive** : Google Drive, Dropbox et MEGA. Chaque service ouvre son sélecteur
-officiel ; la vidéo est téléchargée **par le navigateur** (rien ne passe par nos serveurs), 4 Go maximum.
-Sans identifiant, un service apparaît « À configurer » avec `npm run dev` et est masqué sur le site publié.
-OneDrive a été retiré le 13 novembre (compte Azure avec carte bancaire exigé).
+```bash
+bash scripts/deployer-fonctions.sh
+```
 
-- **MEGA** : rien à configurer. Lien de fichier (`mega.nz/file/…#clé`) collé dans le champ ou sur
-  l'accueil (Ctrl+V) ; déchiffré par le navigateur. Liens de dossier non pris en charge.
-- **Google Drive** et **Dropbox** : identifiants gratuits, dans `.env.local` **et** dans les variables
-  de Cloudflare Pages, puis redéployer.
+La version actuellement décrite est une version de test et ne doit pas être considérée comme une mise en production commerciale.
 
-### Google Drive (gratuit, sans carte bancaire)
+## Tests et commandes
 
-Console Google Cloud, projet `clips-studio` (client OAuth existant : `NEXT_PUBLIC_GOOGLE_CLIENT_ID`).
+Les commandes documentées dans le projet sont les suivantes :
 
-1. API et services › Bibliothèque : activer **Google Picker API** et **Google Drive API**.
-2. Identifiants › Créer des identifiants › **Clé API**. Restreindre la clé : sites web
-   `http://localhost:3000/*`, `https://clips-studio-e8a.pages.dev/*` et `https://docs.google.com/*`
-   (indispensable, sinon « API developer key is invalid ») ; API : Google Picker API.
-   → `NEXT_PUBLIC_GOOGLE_API_KEY`.
-3. IAM et administration › Paramètres : **Numéro du projet** → `NEXT_PUBLIC_GOOGLE_APP_ID`.
-4. Client OAuth : origines JavaScript `http://localhost:3000` et `https://clips-studio-e8a.pages.dev`.
-5. Écran de consentement OAuth › Accès aux données : `…/auth/drive.file` (fichiers choisis seulement).
-   En mode Test, ajouter les adresses de l'équipe comme utilisateurs test.
+| Commande | Fonction |
+|---|---|
+| `npm test` | Exécute les tests automatisés |
+| `npm run typecheck` | Vérifie les types TypeScript |
+| `npm run build` | Construit l'application |
+| `bash scripts/sauvegarder.sh "titre"` | Vérifications, construction, commit et envoi Git |
+| `bash scripts/deployer-fonctions.sh` | Déploie les fonctions Supabase |
+| `bash scripts/tester-protection.sh` | Vérifie les restrictions d'origine |
+| `bash scripts/verif-environnement.sh` | Contrôle l'environnement local |
 
-### Dropbox (gratuit, sans carte bancaire)
+Les scripts de maintenance génèrent des comptes rendus dans `logs/`, dossier qui n'est pas versionné.
 
-1. https://www.dropbox.com/developers/apps › Create app › Scoped access › App folder.
-2. Settings › **Chooser / Saver / Embedder domains** : `localhost` et `clips-studio-e8a.pages.dev`.
-3. **App key** → `NEXT_PUBLIC_DROPBOX_APP_KEY` (jamais l'« App secret »).
+## Limites et état du projet
+
+Plusieurs éléments doivent être pris en compte avant d'utiliser ou de déployer Clips Studio :
+
+- Le système de paiement n'est pas encore opérationnel.
+- Certaines intégrations cloud nécessitent une configuration externe.
+- L'importation OneDrive a été retirée.
+- Safari n'a pas encore été validé.
+- L'encodage vidéo dépend des capacités du navigateur.
+- Certaines fonctions avancées dépendent des quotas et des modèles IA externes.
+- La version hébergée est une version de test.
+
+Les fonctionnalités, quotas et limites peuvent évoluer. La documentation doit être actualisée à chaque modification importante du fonctionnement du service.
+
+## Licence
+
+La licence du projet reste à confirmer.
+
+Aucune licence ne doit être présumée tant qu'un fichier `LICENSE` officiel n'a pas été ajouté au dépôt.

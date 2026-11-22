@@ -7,7 +7,7 @@ un seul endroit ; les autres docs y renvoient.
 ## Où en est le projet (17/11, soir)
 - Tout le code est enregistré dans Git **et envoyé sur GitHub** (dernier commit « Pages Profil et
   Transparence », 17/11, 18 h 12 ; `origin/main` à jour). Le site de test se reconstruit seul.
-- Seul travail livré mais **pas intégré** : « Améliorer la voix » (`clipia-23-ameliorer-la-voix.md`).
+- « Améliorer la voix » est intégré depuis le 22/11 (`clipia-23-ameliorer-la-voix.md`) : plus aucun travail livré en attente.
 - Actions du porteur en attente (migrations Supabase, déploiement des fonctions, essais) :
   `clipia-03-a-faire.md`.
 
@@ -27,7 +27,7 @@ un seul endroit ; les autres docs y renvoient.
 - `clipia-20-studio-montage-export.md` — studio, montage intelligent (cadrage), accroche, sous-titres, export SRT, export MP4.
 - `clipia-21-diviseur-scenes.md` — découpage en plans et scènes (moteurs 13-15), panneau Montage intelligent, mesures.
 - `clipia-22-son-silences-volume.md` — silences et hésitations, prises ratées, volume harmonisé.
-- `clipia-23-ameliorer-la-voix.md` — débruitage (en attente d'intégration).
+- `clipia-23-ameliorer-la-voix.md` — débruitage (intégré le 22/11, préférence « Réduire les bruits parasites »).
 - `clipia-24-amelioration-qualite.md` — upscale (netteté HD, Real-ESRGAN sur WebGPU).
 - `clipia-25-partage-telephone.md` — partage du clip depuis un téléphone (Web Share).
 - `clipia-26-clavier-et-interactions.md` — architecture du clavier, focus, actions involontaires.

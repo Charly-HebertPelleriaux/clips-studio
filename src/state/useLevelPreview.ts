@@ -9,13 +9,15 @@
  * l'utilisateur) d'un clip normalisé. Coût : une mise à jour du gain par image affichée.
  */
 import { useEffect, useRef, type RefObject } from "react";
-import { activeLevel, levelGainAt } from "@/lib/audio/level";
+import { levelGainAt } from "@/lib/audio/level";
+import { effectiveLevel } from "@/lib/audio/voice";
 import type { Clip } from "@/lib/edit-plan";
 
 type Preview = typeof import("@/lib/audio/preview");
 
 export function useLevelPreview(videoRef: RefObject<HTMLVideoElement | null>, clip: Clip | null, playing: boolean, elementKey: string) {
-  const level = clip ? activeLevel(clip) : null;
+  // Même gain qu'à l'export (réglé sur la voix débruitée si « Améliorer la voix » est actif).
+  const level = clip ? effectiveLevel(clip) : null;
   const levelRef = useRef(level);
   levelRef.current = level;
 

@@ -21,7 +21,7 @@ import Switch from "@/components/ui/Switch";
 import { t } from "@/i18n";
 import { KARAOKE_DEFAULT_COLOR, validHexColor } from "@/lib/edit-plan";
 import { brollAllowed, karaokeAllowed, visualAllowed } from "@/lib/offer";
-import type { EditingKey, HookDurationPreference } from "@/lib/preferences";
+import type { EditingKey, HookDurationPreference, VoiceCleanupPreference } from "@/lib/preferences";
 import { useAuth } from "@/state/auth";
 import FramingSettings from "./FramingSettings";
 import { useEditingScope } from "./scope";
@@ -63,6 +63,7 @@ export default function EditingSettings({ section }: { section: PrefsSection }) 
   return section === "audio" ? (
     <>
       <Group id="prefs-voice" title={t.prefs.groups.voice}>
+        <NoiseSetting />
         <SilencesSetting />
       </Group>
       <Group id="prefs-volume" title={t.prefs.groups.volume}>
@@ -84,6 +85,25 @@ export default function EditingSettings({ section }: { section: PrefsSection }) 
         <VisualSetting />
       </Group>
     </>
+  );
+}
+
+/** Bruits parasites (« Améliorer la voix ») : non par défaut, légère ou normale. */
+function NoiseSetting() {
+  const s = useEditingScope();
+  const p = t.prefs;
+  const value = s.get("voiceCleanup");
+  return (
+    <Row label={p.noise} wide hint={hint(p.noiseHint, ["voiceCleanup"], value !== "off" && <Note tone="subtle">{p.noiseLight}</Note>)}>
+      <div className="w-full max-w-sm @2xl:w-72">
+        <Segmented<VoiceCleanupPreference>
+          label={p.noise}
+          options={(["off", "light", "normal"] as const).map((v) => ({ value: v, label: p.noiseOptions[v] }))}
+          value={value}
+          onChange={(v) => s.set("voiceCleanup", v)}
+        />
+      </div>
+    </Row>
   );
 }
 

@@ -48,6 +48,9 @@ est dans Git.
 - Volume harmonisé (activé par défaut). Partage depuis un téléphone.
 - Sons reconnus (YAMNet) et réactions visibles (Face Landmarker).
 
+## 22 novembre
+- **Préférences de montage, étape 3 : audio** : « Améliorer la voix » enfin intégré (fusion du paquet de `en-attente/`), préférence « Réduire les bruits parasites » ; export réel vérifié dans le navigateur (voix intacte, bruit baissé).
+
 ## 17 novembre — prises ratées, performances, IA, profil
 - Prises ratées (moteur des silences 3). Suivi des performances réelles des clips.
 - « Améliorer la voix » (débruitage) : livré sous forme de paquet, PC déconnecté ; enregistré tel quel dans Git à 12 h 17, **pas intégré** (voir `clipia-23-ameliorer-la-voix.md`).

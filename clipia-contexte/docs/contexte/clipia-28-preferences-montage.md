@@ -78,9 +78,14 @@ préférences gardées dans le compte et modifiables pour une seule vidéo ; pui
   visages peut être prise pour un live avec webcam par l'analyse (comportement d'avant), et alors
   sans duo / trio / quad. Les personnes qui parlent bougent assez pour l'éviter dans les essais.
 
+## Étape 3 (faite le 22/11) : audio
+- « Améliorer la voix » intégré (détail : `clipia-23-ameliorer-la-voix.md`) ; préférence
+  `voiceCleanup` (Non / Légère / Normale, défaut Non) dans Préférences › Audio, appliquée aux
+  nouveaux clips (`clipFromMoment`), modifiable par vidéo, studio (onglet Exportation) pour un clip.
+- Priorité à la voix d'origine : assurée par le moteur et l'option Légère (pas de réglage en double).
+- Musique de fond et effets sonores : toujours reportés (décision du 18/11).
+
 ## Étapes suivantes (non faites)
-3. **Audio** : réduction des bruits parasites (intégrer « Améliorer la voix », `clipia-23`),
-   priorité à la voix. Musique et effets : reportés.
 4. **Analyse IA** : préférences transmises à l'analyse des moments forts (rythme posé / dynamique,
    ton de l'accroche…) comme indications, distinctes des exclusions obligatoires.
 5. **Brand Kit** : plusieurs identités (logo PNG/WebP dans le compte, couleurs, police choisie dans

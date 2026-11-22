@@ -150,6 +150,8 @@ export function clipFromMoment(
    * les idées de l'IA restent proposées dans le studio, sans texte affiché.
    */
   hookPrefs: { enabled: boolean; duration: number | null } = { enabled: true, duration: null },
+  /** Bruits parasites réduits (Préférences › Audio) : non, ou intensité du débruitage. */
+  voiceCleanup: "off" | "light" | "normal" = "off",
 ): Clip {
   const clip = createClip(m.start, m.end, aspect);
   // Accroche : celle de l'IA qui tient le mieux à l'écran dans ce format ; les autres restent
@@ -170,6 +172,7 @@ export function clipFromMoment(
   }
   if (speech?.words.length) clip.tighten = pendingTighten(removeSilences, tightenSettings);
   clip.level = { enabled: normalizeAudio };
+  if (voiceCleanup !== "off") clip.voice = { enabled: true, strength: voiceCleanup };
   return clip;
 }
 

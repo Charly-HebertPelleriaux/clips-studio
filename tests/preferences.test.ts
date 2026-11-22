@@ -116,3 +116,14 @@ test("projet dans le compte : ses réglages propres sont gardés, contrôlés à
   row.data.preferences = { subtitleStyle: "flashy", visualAnalysis: "on" } as never;
   assert.equal(fromRow(row).preferences, undefined);
 });
+
+test("bruits parasites : désactivés par défaut ; activés, les nouveaux clips sont débruités à l'intensité choisie", () => {
+  assert.equal(DEFAULT_PREFERENCES.voiceCleanup, "off");
+  assert.deepEqual(cleanEditing({ voiceCleanup: "light" }), { voiceCleanup: "light" });
+  assert.deepEqual(cleanEditing({ voiceCleanup: "max" }), {});
+  const m = { start: 10, end: 40, hook: "" };
+  assert.equal(clipFromMoment(m, "9:16", null).voice, undefined);
+  assert.equal(clipFromMoment(m, "9:16", null, false, null, true, null, true, undefined, "off").voice, undefined);
+  assert.deepEqual(clipFromMoment(m, "9:16", null, false, null, true, null, true, undefined, "light").voice, { enabled: true, strength: "light" });
+  assert.deepEqual(clipFromMoment(m, "9:16", null, false, null, true, null, true, undefined, "normal").voice, { enabled: true, strength: "normal" });
+});

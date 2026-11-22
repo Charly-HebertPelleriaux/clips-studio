@@ -415,6 +415,28 @@ const fr: HelpContent = {
           ],
         },
         {
+          id: "voix",
+          title: "Améliorer la voix",
+          blocks: [
+            {
+              p: "Dans l'onglet **Exportation**, sous « Améliorer la qualité », l'interrupteur **Améliorer la voix** (désactivé par défaut ; à activer pour toutes vos nouvelles vidéos dans **Préférences › Audio › Réduire les bruits parasites**) baisse les bruits autour de la voix : ventilation, souffle du micro, vent, ronflement électrique, fond constant, petits parasites. Tout se fait dans votre navigateur : la vidéo n'est envoyée nulle part, et rien n'est à installer ni à payer.",
+            },
+            {
+              list: [
+                "Le son du clip est d'abord **analysé** : le panneau dit ce qu'il a entendu et de combien le bruit baisse entre les mots.",
+                "Le traitement est **volontairement prudent** : le bruit est baissé de 8 dB (Légère) ou 13 dB (Normale) au plus, jamais effacé. Il reste un fond naturel : pas de « vide » entre les mots, pas de voix métallique.",
+                "La **voix** passe telle quelle : consonnes (s, f, t…), fins de phrases, respirations et intonation sont préservées. Une voix déjà propre n'est presque pas touchée.",
+                "**Vent** et souffle dans le micro : seuls les graves sont baissés, et seulement pendant la bouffée.",
+                "**Réglages › Écouter avant / après** : les deux sons sont joués ensemble, passez de l'un à l'autre pendant la lecture (la voix est au même volume dans les deux). Le lecteur du studio, lui, joue le son d'origine.",
+                "Avec le **volume harmonisé**, le volume est réglé sur le son débruité : le bruit ayant baissé, un clip bruyant peut être un peu plus fort sans devenir gênant.",
+              ],
+            },
+            {
+              tip: "Le traitement est calculé une seule fois puis réutilisé (écoute et export) : il n'est jamais appliqué deux fois. S'il échoue, le clip est exporté avec le son d'origine.",
+            },
+          ],
+        },
+        {
           id: "partager",
           title: "Partager depuis un téléphone",
           blocks: [
@@ -563,7 +585,7 @@ const fr: HelpContent = {
                 "**Thème** : sombre, clair ou celui du système.",
                 "**Accessibilité** : réduire les animations, renforcer le contraste.",
                 "**Notification** à la fin d'un export.",
-                "**Montage** : ouvre les **Préférences de montage** (aussi accessibles par le bouton **Préférences** de l'accueil) : styles de cadrage (préféré, exclus), silences et hésitations et leur intensité, volume harmonisé, style des sous-titres et couleur du karaoké, accroche affichée et sa durée, B-Roll, analyse visuelle. Connecté, elles sont gardées dans votre compte. L'onglet **Cette vidéo** change un réglage pour une seule vidéo, sans toucher aux préférences générales.",
+                "**Montage** : ouvre les **Préférences de montage** (aussi accessibles par le bouton **Préférences** de l'accueil) : styles de cadrage (préféré, exclus), bruits parasites, silences et hésitations et leur intensité, volume harmonisé, style des sous-titres et couleur du karaoké, accroche affichée et sa durée, B-Roll, analyse visuelle. Connecté, elles sont gardées dans votre compte. L'onglet **Cette vidéo** change un réglage pour une seule vidéo, sans toucher aux préférences générales.",
                 "**Offre et utilisation** : votre offre, vos compteurs du mois et ce qu'elle comprend.",
                 "**Données et confidentialité** : effacer les transcriptions et analyses gardées ici, réinitialiser les préférences.",
                 "Le champ **Rechercher** trouve n'importe quel réglage et permet de le changer sur place.",
@@ -982,6 +1004,28 @@ const en: HelpContent = {
           ],
         },
         {
+          id: "voix",
+          title: "Enhancing the voice",
+          blocks: [
+            {
+              p: "In the **Export** tab, under “Enhance quality”, the **Enhance voice** switch (off by default; turn it on for all your new videos in **Preferences › Audio › Reduce background noise**) lowers the noise around the voice: fans, mic hiss, wind, electrical hum, constant background, small clicks. Everything happens in your browser: the video is never uploaded, and there is nothing to install or pay for.",
+            },
+            {
+              list: [
+                "The clip's audio is **analysed** first: the panel says what it heard and how much the noise drops between words.",
+                "Processing is **deliberately gentle**: the noise is lowered by 8 dB (Light) or 13 dB (Normal) at most, never wiped out. A natural background remains: no “dead air” between words, no metallic voice.",
+                "The **voice** goes through untouched: consonants (s, f, t…), sentence endings, breaths and intonation are preserved. An already clean voice is barely touched.",
+                "**Wind** and breath on the mic: only the low frequencies are lowered, and only during the gust.",
+                "**Settings › Listen before / after**: both sounds play together; switch between them while playing (the voice is at the same level in both). The studio player itself plays the original sound.",
+                "With **volume levelling**, the volume is set on the denoised sound: with less noise, a noisy clip can be a little louder without the noise becoming distracting.",
+              ],
+            },
+            {
+              tip: "Processing is computed once and reused (listening and export): it is never applied twice. If it fails, the clip is exported with its original sound.",
+            },
+          ],
+        },
+        {
           id: "partager",
           title: "Sharing from a phone",
           blocks: [
@@ -1130,7 +1174,7 @@ const en: HelpContent = {
                 "**Theme**: dark, light or your system's.",
                 "**Accessibility**: reduce motion, increase contrast.",
                 "**Notification** when an export finishes.",
-                "**Editing**: opens the **Editing preferences** (also from the **Preferences** button on the home page): framing styles (preferred, excluded), silences and filler words and how strongly, even volume, caption style and karaoke color, hook shown and its length, B-roll, visual analysis. Signed in, they are kept in your account. The **This video** tab changes a setting for one video only, without touching your general preferences.",
+                "**Editing**: opens the **Editing preferences** (also from the **Preferences** button on the home page): framing styles (preferred, excluded), background noise, silences and filler words and how strongly, even volume, caption style and karaoke color, hook shown and its length, B-roll, visual analysis. Signed in, they are kept in your account. The **This video** tab changes a setting for one video only, without touching your general preferences.",
                 "**Plan and usage**: your plan, this month's counters and what it includes.",
                 "**Data and privacy**: clear the transcripts and analyses kept here, reset preferences.",
                 "The **Search** field finds any setting and lets you change it in place.",

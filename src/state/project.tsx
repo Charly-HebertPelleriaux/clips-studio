@@ -45,6 +45,7 @@ import { keepScreenAwake } from "@/lib/video/capabilities";
 import { ExportError } from "@/lib/video/export-error";
 import { needsTightening, withUserChoices } from "@/lib/tighten";
 import { levelEnabled, needsLevel, type LevelMeasure } from "@/lib/audio/level";
+import { voiceMeasureCurrent, voiceStrength, VOICE_ENGINE, type VoiceMeasure } from "@/lib/audio/voice";
 import { aiEnhanceAllowed, allowedSubtitles, karaokeAllowed } from "@/lib/offer";
 import { recordClipExported } from "@/lib/visit-history";
 import { useAuth } from "@/state/auth";
@@ -113,7 +114,9 @@ const BROLL_WAIT_MS = 60_000;
 function exportSignature(file: File, clip: Clip, aiAllowed: boolean): string {
   const { id: _id, ...rest } = clip;
   void _id;
-  return JSON.stringify([file.name, file.size, file.lastModified, rest, rest.enhance?.enabled ? aiAllowed : null]);
+  // Le diagnostic de la voix ne change pas le son exporté (seuls le réglage et l'intensité comptent).
+  const voice = rest.voice ? { enabled: rest.voice.enabled, strength: rest.voice.strength } : undefined;
+  return JSON.stringify([file.name, file.size, file.lastModified, { ...rest, voice }, rest.enhance?.enabled ? aiAllowed : null]);
 }
 
 function rememberExport(cache: Map<string, CachedExport>, key: string, value: CachedExport) {
@@ -172,6 +175,8 @@ type Action =
   | { type: "setTighten"; id: string; tighten: Clip["tighten"] }
   /** Volume du clip mesuré (useAutoTighten, export) : le réglage du clip est gardé. */
   | { type: "setLevelMeasure"; id: string; measure: LevelMeasure }
+  /** Diagnostic de la voix (studio, export) : le réglage du clip est gardé. */
+  | { type: "setVoiceMeasure"; id: string; measure: VoiceMeasure }
   /** B-Roll automatiques calculés (useAutoBroll) ou modifiés (studio). */
   | { type: "setBroll"; id: string; broll: Clip["broll"] }
   /** Réglages de montage propres à la vidéo ouverte (fenêtre Préférences, « Cette vidéo »). */
@@ -285,6 +290,15 @@ function reducer(state: ProjectState, action: Action): ProjectState {
         exports: state.exports[action.id]?.status === "running" ? state.exports : withoutKey(state.exports, action.id),
       };
     }
+    case "setVoiceMeasure": {
+      const target = state.clips.find((c) => c.id === action.id);
+      if (!target?.voice?.enabled) return state;
+      const voice = { ...target.voice, measure: action.measure };
+      // Diagnostic d'autres bornes ou d'une autre intensité (le clip a changé entre-temps) : ignoré.
+      if (!voiceMeasureCurrent({ start: target.start, end: target.end, voice })) return state;
+      // Même son exporté : l'export déjà fait reste valable.
+      return { ...state, clips: state.clips.map((c) => (c.id === action.id ? { ...c, voice } : c)) };
+    }
     case "setBroll": {
       if (!state.clips.some((c) => c.id === action.id)) return state;
       return {
@@ -330,6 +344,8 @@ interface ProjectContextValue {
   setPrefsOverride: (override: EditingOverride | null) => void;
   /** Volume du clip mesuré (lib/audio/level.ts). */
   setLevelMeasure: (id: string, measure: LevelMeasure) => void;
+  /** Diagnostic de la voix du clip (lib/audio/voice.ts). */
+  setVoiceMeasure: (id: string, measure: VoiceMeasure) => void;
   /**
    * Calcul des silences et hésitations d'un clip (fourni par useAutoTighten, qui a la transcription) :
    * l'export d'un clip pas encore prêt l'attend. Renvoie de quoi le retirer.
@@ -776,6 +792,13 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       notifyExportDone(r.fileName);
       const warnings = [...brollWarnings, ...enhanceWarnings, ...r.warnings.filter((w) => !enhanceWarnings.includes(w))];
       if (r.enhanced !== "none") warnings.unshift(r.enhanced === "ai" ? t.enhance.doneAi : t.enhance.doneClassic);
+      if (r.voice) {
+        warnings.unshift(r.voice.reduction >= 1 ? t.voice.done(r.voice.reduction.toFixed(0)) : t.voice.doneClean);
+        // Diagnostic fait pendant l'export : gardé avec le clip (affiché dans le studio).
+        if (clip.voice?.enabled) {
+          dispatch({ type: "setVoiceMeasure", id, measure: { engine: VOICE_ENGINE, range: [clip.start, clip.end], strength: voiceStrength(clip), report: r.voice } });
+        }
+      }
       result = {
         status: "done",
         url: URL.createObjectURL(r.blob),
@@ -859,6 +882,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       setBroll: (id, broll) => dispatch({ type: "setBroll", id, broll }),
       setPrefsOverride: (override) => dispatch({ type: "setPrefsOverride", override }),
       setLevelMeasure: (id, measure) => dispatch({ type: "setLevelMeasure", id, measure }),
+      setVoiceMeasure: (id, measure) => dispatch({ type: "setVoiceMeasure", id, measure }),
       registerTightenPreparer,
       select: (id) => dispatch({ type: "select", id }),
       exportOne,

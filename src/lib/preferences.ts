@@ -27,6 +27,8 @@ export type ContrastPreference = "system" | "more";
  * sur l'accueil) ; tant que l'utilisateur n'a pas dit oui, aucune image n'est envoyée.
  */
 export type VisualPreference = "ask" | "on" | "off";
+/** Réduction des bruits parasites des nouveaux clips (lib/audio/denoise.ts) : non, légère, normale. */
+export type VoiceCleanupPreference = "off" | "light" | "normal";
 /** Durée d'affichage de l'accroche des nouveaux clips : tout le clip, 3 s ou 5 s. */
 export type HookDurationPreference = "full" | "3" | "5";
 
@@ -42,6 +44,11 @@ export interface Preferences {
   tightenMode: TightenMode;
   /** Nouveaux clips : volume harmonisé (lib/audio/level.ts). */
   normalizeAudio: boolean;
+  /**
+   * Nouveaux clips : bruits parasites réduits (« Améliorer la voix », lib/audio/voice.ts). Désactivé par
+   * défaut : à activer après écoute. « Légère » garde plus d'ambiance (la voix d'origine d'abord).
+   */
+  voiceCleanup: VoiceCleanupPreference;
   /**
    * Nouveaux clips : style des sous-titres. Karaoké et viral : avec un compte (sinon classiques).
    * (Remplace l'ancien réglage « karaoke » oui/non, relu une fois.)
@@ -76,6 +83,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   removeSilences: true,
   tightenMode: "balanced",
   normalizeAudio: NORMALIZE_DEFAULT,
+  voiceCleanup: "off",
   subtitleStyle: "karaoke",
   karaokeColor: KARAOKE_DEFAULT_COLOR,
   notifyExport: false,
@@ -92,6 +100,7 @@ export const EDITING_KEYS = [
   "removeSilences",
   "tightenMode",
   "normalizeAudio",
+  "voiceCleanup",
   "subtitleStyle",
   "karaokeColor",
   "visualAnalysis",
@@ -122,6 +131,8 @@ function editingValue<K extends EditingKey>(key: K, v: unknown): EditingPreferen
         return typeof v === "boolean";
       case "tightenMode":
         return v === "light" || v === "balanced" || v === "strong";
+      case "voiceCleanup":
+        return v === "off" || v === "light" || v === "normal";
       case "subtitleStyle":
         return v === "classic" || v === "karaoke" || v === "viral";
       case "karaokeColor":

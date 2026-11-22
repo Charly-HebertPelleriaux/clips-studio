@@ -1,6 +1,6 @@
 # Clips Studio (ClipIA) — Améliorer la voix (débruitage)
 
-Écrit le 17 novembre 2026. **État : code prêt, PAS intégré au site.** L'ordinateur était déconnecté
+Écrit le 17 novembre 2026. **Intégré au site le 22/11** (étape 3 des préférences de montage, `clipia-28-preferences-montage.md`) : fusion faite par Claude, sans recopier les anciens fichiers. Historique ci-dessous gardé pour mémoire. Ancien état : code prêt, pas intégré. L'ordinateur était déconnecté
 de Claude pendant le travail : les fichiers ont été livrés dans un paquet (24 fichiers, arborescence
 du projet), enregistré tel quel dans Git (commit « Améliorer la voix », 17/11, 12 h 17) puis rangé le
 17/11 au soir dans `en-attente/ameliorer-la-voix/ameliorer-la-voix-2026-11-17.zip` (avec un `LISEZMOI.md`).
@@ -36,6 +36,13 @@ Moyenne des 96 cas bruités, intensité Normale : bruit -9,2 dB (Légère -7,0),
 ## Vérifié / pas vérifié
 - Vérifié dans l'espace de Claude : `tests/voice.test.ts` 13/13 (FFT, son propre rendu à l'identique, limite de réduction, consonnes, pas de trou, pas de retard, stéréo, clics, vent vs voix grave, annulation, règles, volume, remplacement idempotent) ; types des modules audio.
 - Pas vérifié : types et tests complets sur le PC après fusion, construction Next, export réel dans Chrome, écoute à l'oreille, Safari.
+
+## Intégration du 22/11 (faite)
+- Nouveaux fichiers copiés tels quels : `denoise.ts`, `voice.ts`, `voice-audio.ts`, `VoicePanel.tsx`, `tests/voice.test.ts`, banc `bench/voice` (nom de vidéo corrigé en `test-parole.mp4`).
+- Fusion des changements du paquet dans le code actuel (calculés contre la version d'origine, commit « Réactions visibles ») : `edit-plan.ts` (`Clip.voice`), `export-clip.ts` (à côté des B-Roll), `project.tsx`, `useLevelPreview.ts`, `LevelPanel.tsx`, `ExportPanel.tsx`, textes FR/EN (section `voice`), articles d'aide « Améliorer la voix ». README et `.gitignore` du paquet non repris (périmés).
+- **Préférence** « Réduire les bruits parasites » (Préférences › Audio) : Non (défaut) / Légère / Normale ; les nouveaux clips reçoivent `voice = { enabled, strength }`. La « priorité à la voix d'origine » demandée par le porteur est portée par le moteur (voix intacte) et par l'option Légère (plus d'ambiance gardée), sans réglage en double.
+- **Vérifié dans Chrome (navigateur de l'app Claude), 22/11** : export réel de 15 s de `test-parole.mp4`. Voix au même niveau (−14,4 dBFS) dans les trois exports ; fond calme −40,4 → −43,8 (Légère) / −44,9 dBFS (Normale) ; rapport du moteur : bruit baissé de 10,1 / 12,9 dB entre les mots (vent, fond constant, 6 clics) ; durée identique ; calcul 13 s au lieu de 5 s. 13/13 tests. **Pas écouté** (à faire par le porteur).
+- Activé par défaut ? Toujours non (décision après écoute).
 
 ## Questions ouvertes
 - Intégrer maintenant ? Activer par défaut après écoute ? Réservé ou non à Pro/Ultra (proposé : pour tous, coût nul) ?

@@ -9,6 +9,7 @@ import { memo } from "react";
 import { fieldLabel } from "@/components/ui/button";
 import Switch from "@/components/ui/Switch";
 import { levelEnabled, needsLevel, planGain, TARGET_LUFS } from "@/lib/audio/level";
+import { activeVoice, levelAfterVoice } from "@/lib/audio/voice";
 import type { Clip } from "@/lib/edit-plan";
 import { t } from "@/i18n";
 
@@ -17,7 +18,10 @@ const decibels = (db: number) => `${db > 0 ? "+" : db < 0 ? "−" : "±"}${Math.
 function LevelPanel({ clip, onChange }: { clip: Clip; onChange: (patch: Partial<Clip>) => void }) {
   const enabled = levelEnabled(clip);
   const pending = enabled && needsLevel(clip);
-  const measure = enabled && !pending ? clip.level?.measure : undefined;
+  const raw = enabled && !pending ? clip.level?.measure : undefined;
+  // Voix améliorée : le gain se règle sur le son débruité (le même calcul qu'à l'export).
+  const voice = activeVoice(clip);
+  const measure = raw && voice ? levelAfterVoice(raw, voice.report) : raw;
   const plan = measure ? planGain(measure) : null;
 
   const toggle = (on: boolean) => onChange({ level: { ...clip.level, enabled: on } });

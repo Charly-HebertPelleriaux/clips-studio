@@ -1,5 +1,6 @@
 import type { ClipEnhance } from "./enhance/analyze";
 import type { ClipLevel } from "./audio/level";
+import type { ClipVoice } from "./audio/voice";
 import { section, t } from "../i18n";
 /**
  * Le « plan de montage » : le contrat entre la décision et l'exécution.
@@ -301,6 +302,11 @@ export interface Clip {
    * clips) : réglage par défaut (NORMALIZE_DEFAULT), mesure faite automatiquement.
    */
   level?: ClipLevel;
+  /**
+   * Améliorer la voix (lib/audio/voice.ts) : débruitage prudent du son à l'export. Absent :
+   * désactivé (Préférences › Audio, « Réduire les bruits parasites », désactivé par défaut).
+   */
+  voice?: ClipVoice;
   /**
    * B-Roll automatiques (offres Pro et Ultra, lib/broll) : vidéos d'illustration Pixabay posées sur
    * quelques passages du clip. Absent : non demandés (option désactivée à la création du clip).

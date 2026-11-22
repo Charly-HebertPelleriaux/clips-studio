@@ -24,6 +24,11 @@ manquait). Toutes les migrations se relancent sans danger : en cas de doute, les
 2. Les montages automatiques déjà faits sont recalculés une fois (moteur 16) à l'ouverture du projet.
 3. `bash scripts/sauvegarder.sh "Préférences de montage : étape 2 (cadrage)"`.
 
+## 0 quinquies. Préférences de montage, étape 3 : audio (22/11) — pas encore enregistrée
+1. **Écouter** : studio › onglet Exportation › Améliorer la voix › Réglages › Écouter avant / après, sur une vidéo bruyante (ventilation, vent). Puis décider : le garder désactivé par défaut, ou l'activer par défaut (Légère) ?
+2. `bash scripts/sauvegarder.sh "Préférences de montage : étape 3 (audio)"`.
+3. Ensuite, le dossier `en-attente/ameliorer-la-voix/` peut être supprimé (tout est intégré et dans Git).
+
 ## 0 bis. B-Roll automatiques, étape 4 (18/11) — pas encore enregistrée
 1. Si ce n'est pas déjà fait depuis l'étape 3 : SQL Editor → relancer `supabase/migrations/20261117230000_broll.sql` (dernière ligne : `colonne_clips = true`), vérifier le secret `PIXABAY_API_KEY`, puis `bash scripts/deployer-fonctions.sh`.
 2. Essai complet, connecté (Pro, Ultra ou développeur) : option activée, vidéo de podcast ou de narration, B-Roll visibles dans l'aperçu du studio, puis **exporter** un clip et vérifier les B-Roll dans le fichier.

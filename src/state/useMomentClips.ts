@@ -31,6 +31,8 @@ export function useMomentClips() {
   const subtitleLook = useMemo(() => ({ style, highlight: preferences.karaokeColor }), [style, preferences.karaokeColor]);
   const removeSilences = preferences.removeSilences;
   const normalizeAudio = preferences.normalizeAudio;
+  /** Bruits parasites réduits (Préférences › Audio). */
+  const voiceCleanup = preferences.voiceCleanup;
   /** Réglages de départ des silences et hésitations (Paramètres › Montage : intensité). */
   const tightenSettings = useMemo(() => ({ mode: preferences.tightenMode }), [preferences.tightenMode]);
   /** Accroche des nouveaux clips : affichée ou non, et sa durée. */
@@ -60,9 +62,9 @@ export function useMomentClips() {
     (m: Moment): Clip => {
       const action = momentAction(m, state.clips);
       if (action.kind !== "create") return state.clips.find((c) => c.id === action.clipId)!;
-      return clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs);
+      return clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs, voiceCleanup);
     },
-    [state.clips, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs],
+    [state.clips, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs, voiceCleanup],
   );
 
   /**
@@ -76,7 +78,7 @@ export function useMomentClips() {
         if (options.select) select(action.clipId);
         return action.clipId;
       }
-      const clip = clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs);
+      const clip = clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs, voiceCleanup);
       if (options.composition) clip.composition = options.composition;
       // Silences et hésitations déjà calculés (page Résultats) : repris tels quels.
       if (options.tighten && clip.tighten) clip.tighten = { ...options.tighten, enabled: clip.tighten.enabled };
@@ -87,7 +89,7 @@ export function useMomentClips() {
       addClip(clip, { select: options.select });
       return clip.id;
     },
-    [state.clips, state.source, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs, broll, addClip, select],
+    [state.clips, state.source, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs, voiceCleanup, broll, addClip, select],
   );
 
   /**

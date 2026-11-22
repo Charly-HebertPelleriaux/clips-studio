@@ -4,7 +4,8 @@
  * Onglet « Exportation » du studio (remplace la liste des extraits et l'ancienne page Exporter) :
  * le clip ouvert s'exporte en un clic, en MP4 1080 × 1920, et se télécharge tout seul.
  * L'export continue si l'on change de page (il vit dans l'état partagé du projet).
- * Avant le bouton : « Améliorer la qualité » (EnhancePanel), désactivé par défaut.
+ * Avant le bouton : « Améliorer la qualité » (EnhancePanel) et « Améliorer la voix » (VoicePanel),
+ * désactivés par défaut.
  * Une fois exporté, sur un appareil qui sait partager des vidéos (téléphone surtout) : « Partager
  * la vidéo » ouvre le menu de partage (TikTok, Instagram, YouTube, messageries ; lib/share.ts).
  * En bas, discret : « Sous-titres (.srt) », les sous-titres seuls, minutés comme la vidéo montée
@@ -27,6 +28,7 @@ import { useIsMac, useShortcuts } from "@/state/useShortcuts";
 import { ShareVideoButton } from "@/components/results/SharePanel";
 import { downloadSubtitles, useClipExport } from "@/state/useClipExport";
 import EnhancePanel from "./EnhancePanel";
+import VoicePanel from "./VoicePanel";
 
 function ExportPanel({ clip }: { clip: Clip }) {
   const { state, busy, cancelExport } = useProject();
@@ -103,6 +105,7 @@ function ExportPanel({ clip }: { clip: Clip }) {
       ) : (
         <div className="mt-3">
           <EnhancePanel clip={clip} disabled={blocked} />
+          <VoicePanel clip={clip} disabled={blocked} />
           {ex?.status === "error" && (
             <p role="alert" className="mb-3 flex items-start gap-2 text-[13px] text-danger">
               <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
