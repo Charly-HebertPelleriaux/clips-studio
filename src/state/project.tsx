@@ -38,7 +38,8 @@ import type { LanguageChoice } from "@/lib/languages";
 import type { VideoInfo } from "@/lib/video/probe";
 import { perPercent } from "@/lib/async";
 import { framingOf, withOverride, type EditingOverride } from "@/lib/preferences";
-import { brandMarkOf } from "@/lib/brand/logo";
+import { brandFontOf } from "@/lib/brand/kit";
+import { brandMarkOf, brandOverlayOf } from "@/lib/brand/logo";
 import { fileOverride } from "@/lib/video-preferences";
 import { brandKitById } from "./brand";
 import { usePreferences } from "./preferences";
@@ -755,7 +756,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       // Brand Kit choisi pour cette vidéo : son logo est posé sur chaque image (comme dans l'aperçu).
       const kit = await brandKitById(withOverride(preferencesRef.current, stateRef.current.prefsOverride).brandKit);
       // Même clip, mêmes réglages, déjà exporté pendant la visite : on réutilise le fichier.
-      const signature = exportSignature(source.file, clip, aiEnhanceAllowed(currentOffer), kit?.logo ? [kit.id, kit.updatedAt] : null);
+      const signature = exportSignature(source.file, clip, aiEnhanceAllowed(currentOffer), kit ? [kit.id, kit.updatedAt] : null);
       const cached = exportCache.current.get(signature);
       if (cached) {
         result = { status: "done", url: URL.createObjectURL(cached.blob), blob: cached.blob, fileName: cached.fileName, bytes: cached.blob.size, width: cached.width, height: cached.height, warnings: cached.warnings };
@@ -779,10 +780,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           enhanceWarnings.push(t.enhance.unavailable);
         }
       }
-      const brand = await brandMarkOf(kit);
+      const brand = brandOverlayOf(kit, await brandMarkOf(kit));
       const { exportClip } = await import("@/lib/video/export-clip");
       const r = await exportClip({
         brand,
+        font: kit ? brandFontOf(kit.font) : null,
         enhance,
         file: source.file,
         clip,

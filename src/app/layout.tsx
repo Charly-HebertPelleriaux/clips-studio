@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, TikTok_Sans } from "next/font/google";
+import { Anton, Archivo_Black, Bebas_Neue, Inter, Luckiest_Guy, Montserrat, Plus_Jakarta_Sans, Poppins, TikTok_Sans } from "next/font/google";
 import { PRODUCT } from "@/config/product";
 import GlobalInteractions from "@/components/layout/GlobalInteractions";
 import LanguageBoundary from "@/components/layout/LanguageBoundary";
@@ -36,6 +36,21 @@ const captions = TikTok_Sans({
   fallback: ["system-ui", "sans-serif"],
 });
 
+/**
+ * Polices du Brand Kit (lib/brand/kit.ts › BRAND_FONTS), libres (OFL, Apache pour Luckiest Guy) et
+ * servies par le site : elles marchent toujours à l'export. Rien n'est téléchargé tant qu'une
+ * identité ne les utilise pas (`preload: false`). Une seule graisse chacune : celle dessinée.
+ */
+// (Options écrites en entier pour chaque police : Next.js les lit avant l'exécution du code.)
+const montserrat = Montserrat({ subsets: ["latin"], weight: "800", variable: "--font-brand-montserrat", display: "swap", preload: false, adjustFontFallback: false, fallback: ["system-ui", "sans-serif"] });
+const poppins = Poppins({ subsets: ["latin"], weight: "800", variable: "--font-brand-poppins", display: "swap", preload: false, adjustFontFallback: false, fallback: ["system-ui", "sans-serif"] });
+const inter = Inter({ subsets: ["latin"], weight: "800", variable: "--font-brand-inter", display: "swap", preload: false, adjustFontFallback: false, fallback: ["system-ui", "sans-serif"] });
+const bebas = Bebas_Neue({ subsets: ["latin"], weight: "400", variable: "--font-brand-bebas", display: "swap", preload: false, adjustFontFallback: false, fallback: ["system-ui", "sans-serif"] });
+const anton = Anton({ subsets: ["latin"], weight: "400", variable: "--font-brand-anton", display: "swap", preload: false, adjustFontFallback: false, fallback: ["system-ui", "sans-serif"] });
+const archivo = Archivo_Black({ subsets: ["latin"], weight: "400", variable: "--font-brand-archivo", display: "swap", preload: false, adjustFontFallback: false, fallback: ["system-ui", "sans-serif"] });
+const luckiest = Luckiest_Guy({ subsets: ["latin"], weight: "400", variable: "--font-brand-luckiest", display: "swap", preload: false, adjustFontFallback: false, fallback: ["system-ui", "sans-serif"] });
+const brandFonts = [montserrat, poppins, inter, bebas, anton, archivo, luckiest].map((f) => f.variable).join(" ");
+
 export const metadata: Metadata = {
   title: `${PRODUCT.name} — ${PRODUCT.tagline}`,
   description: PRODUCT.description,
@@ -48,7 +63,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     // Le script de <head> pose le thème, les animations et la langue avant le premier affichage :
     // les attributs de <html> peuvent donc différer de la page préparée (suppressHydrationWarning).
-    <html lang="fr" data-theme="dark" className={`${jakarta.variable} ${captions.variable}`} suppressHydrationWarning>
+    <html lang="fr" data-theme="dark" className={`${jakarta.variable} ${captions.variable} ${brandFonts}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: PREFERENCES_BOOT_SCRIPT }} />
       </head>

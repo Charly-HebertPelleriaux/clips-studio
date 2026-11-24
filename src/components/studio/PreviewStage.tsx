@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ASPECT_RATIOS, clamp, type Clip } from "@/lib/edit-plan";
 import { computeCrop, cropFractions } from "@/lib/video/crop";
-import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
-import { useBrandMark } from "@/state/useBrandMark";
+import { drawOverlays } from "@/lib/video/overlays";
+import { useActiveOverlayFace, useBrandOverlay } from "@/state/useBrandMark";
 import type { VideoInfo } from "@/lib/video/probe";
 import OverlayHandle, { withPlaces, type OverlayTarget, type Place, type PlacePreview } from "./OverlayHandle";
 import { t as ui } from "@/i18n";
@@ -165,13 +165,9 @@ function exportSize(aspect: Clip["aspect"]): { w: number; h: number } {
 /** Calque de l'aperçu : accroche et sous-titres, dessinés par la même fonction que l'export. */
 function OverlayCanvas({ clip, time }: { clip: Clip; time: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const brand = useBrandMark();
-  const [family, setFamily] = useState<string | null>(null);
+  const brand = useBrandOverlay();
+  const family = useActiveOverlayFace();
   const [size, setSize] = useState({ w: 0, h: 0 });
-
-  useEffect(() => {
-    loadOverlayFont().then(setFamily);
-  }, []);
 
   useEffect(() => {
     const el = ref.current;

@@ -15,8 +15,8 @@ import type { BrollSlot, Clip } from "@/lib/edit-plan";
 import { segmentIndexAt } from "@/lib/montage/geometry";
 import { MODE_LABELS } from "@/lib/montage/labels";
 import { createScratch, drawComposition, videoDraw, type Scratch } from "@/lib/montage/render";
-import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
-import { useBrandMark } from "@/state/useBrandMark";
+import { drawOverlays } from "@/lib/video/overlays";
+import { useActiveOverlayFace, useBrandOverlay } from "@/state/useBrandMark";
 import type { VideoInfo } from "@/lib/video/probe";
 import OverlayHandle, { withPlaces, type OverlayTarget, type Place, type PlacePreview } from "./OverlayHandle";
 import { t as ui } from "@/i18n";
@@ -71,10 +71,9 @@ export default function CompositionStage({
   /** Vidéos d'illustration du clip (une par passage illustré), par identifiant de passage. */
   const brollMedia = useRef(new Map<string, HTMLVideoElement>());
   const brollSlots = shown.broll?.status === "ready" ? shown.broll.slots.filter((x): x is BrollSlot & { choice: NonNullable<BrollSlot["choice"]> } => Boolean(x.choice)) : [];
-  const [family, setFamily] = useState<string | null>(null);
-  const brand = useBrandMark();
+  const family = useActiveOverlayFace();
+  const brand = useBrandOverlay();
   useEffect(() => {
-    loadOverlayFont().then(setFamily);
     scratch.current = createScratch(W, H);
   }, []);
 

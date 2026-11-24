@@ -98,3 +98,25 @@ export function drawBrandMark(ctx: Ctx, W: number, H: number, mark: BrandMark): 
   ctx.drawImage(mark.image, r.x, r.y, r.w, r.h);
   ctx.restore();
 }
+
+/**
+ * Tout ce que l'identité change sur l'image (étape 5b) : logo, couleur du bandeau de l'accroche (son
+ * texte est noir ou blanc, le plus lisible), pastille du karaoké (si le clip n'a pas sa propre
+ * couleur), filigrane. La police, elle, est donnée à part (`loadOverlayFont`), comme d'habitude.
+ */
+export interface BrandOverlay {
+  mark: BrandMark | null;
+  hookBox: string;
+  accent: string;
+  watermark: string | null;
+}
+
+export function brandOverlayOf(kit: BrandKit | null | undefined, mark: BrandMark | null): BrandOverlay | null {
+  if (!kit) return null;
+  return {
+    mark,
+    hookBox: kit.colors.primary,
+    accent: kit.colors.primary,
+    watermark: kit.watermark.enabled && kit.watermark.text ? kit.watermark.text : null,
+  };
+}

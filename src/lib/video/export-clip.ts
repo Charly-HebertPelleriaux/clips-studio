@@ -58,7 +58,8 @@ import { applyGain, createTimedLimiter } from "../audio/limiter";
 import { createCutStream } from "../speech/cut-stream";
 import { activeCuts, displayClip, removedBefore } from "../tighten";
 import { computeCrop, outputSize } from "./crop";
-import type { BrandMark } from "../brand/logo";
+import type { BrandFont } from "../brand/kit";
+import type { BrandOverlay } from "../brand/logo";
 import { drawOverlays, loadOverlayFont } from "./overlays";
 import { t } from "../../i18n";
 import { ExportError } from "./export-error";
@@ -93,8 +94,10 @@ export interface ExportOptions {
   forceComposite?: boolean;
   /** Amélioration de la qualité choisie par l'analyse (lib/enhance) ; absente : aucune. */
   enhance?: EnhancePlan | null;
-  /** Logo du Brand Kit posé sur chaque image (lib/brand/logo.ts) ; absent : aucun. */
-  brand?: BrandMark | null;
+  /** Brand Kit : logo, couleurs et filigrane posés sur chaque image (lib/brand/logo.ts) ; absent : aucun. */
+  brand?: BrandOverlay | null;
+  /** Brand Kit : police des sous-titres et de l'accroche ; absente : TikTok Sans. */
+  font?: BrandFont | null;
 }
 
 let aacSetup: Promise<void> | null = null;
@@ -211,7 +214,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
               enhancer?.dispose();
               enhancer = null;
               warnings.push(t.enhance.failedMidway);
-            }, options.brand ?? null),
+            }, options.brand ?? null, options.font ?? null),
           ),
         }
       : {
@@ -322,9 +325,10 @@ async function createFrameRenderer(
   enhancer: Enhancer | null,
   broll: BrollExport | null,
   onEnhanceError: () => void,
-  brand: BrandMark | null = null,
+  brand: BrandOverlay | null = null,
+  font: BrandFont | null = null,
 ) {
-  const family = await loadOverlayFont();
+  const family = await loadOverlayFont(font);
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;

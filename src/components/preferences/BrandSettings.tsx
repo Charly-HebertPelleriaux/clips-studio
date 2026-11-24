@@ -6,7 +6,8 @@
  * - Identité utilisée : préférence de montage `brandKit`, générale ou propre à une vidéo (portée en
  *   cours, scope.tsx). Son logo est posé sur les clips (aperçus et export, lib/brand/logo.ts).
  * - Mes identités (préférences générales seulement) : créer, renommer, logo, place / taille / opacité
- *   du logo, couleurs (appliquées à l'étape 5b), supprimer ; aperçu immédiat sur un clip 9:16.
+ *   du logo, police, couleurs, filigrane, supprimer ; aperçu immédiat sur un clip 9:16, dessiné par
+ *   la même fonction que l'export (drawOverlays).
  * Les identités sont gardées par state/brand.ts (navigateur et compte).
  */
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
@@ -16,10 +17,13 @@ import { onRadioGroupKeyDown, radioTabIndex } from "@/components/ui/radio-group"
 import Segmented from "@/components/ui/Segmented";
 import { Group, Note, Row } from "@/components/ui/SettingRow";
 import { t } from "@/i18n";
-import { BRAND_CORNERS, BRAND_KITS_MAX, BRAND_OPACITY_MIN, BRAND_SIZES, type BrandKit, type BrandSize } from "@/lib/brand/kit";
-import { drawBrandMark, LOGO_ACCEPT, prepareLogo, type LogoError } from "@/lib/brand/logo";
+import Switch from "@/components/ui/Switch";
+import { BRAND_CORNERS, BRAND_FONTS, BRAND_KITS_MAX, BRAND_OPACITY_MIN, BRAND_SIZES, BRAND_WATERMARK_MAX, type BrandKit, type BrandSize } from "@/lib/brand/kit";
+import { LOGO_ACCEPT, prepareLogo, type LogoError } from "@/lib/brand/logo";
+import type { Clip } from "@/lib/edit-plan";
+import { drawOverlays } from "@/lib/video/overlays";
 import { createBrandKit, removeBrandKit, updateBrandKit, useBrandKits } from "@/state/brand";
-import { useKitMark } from "@/state/useBrandMark";
+import { useKitOverlay, useOverlayFace } from "@/state/useBrandMark";
 import { Scoped } from "./EditingSettings";
 import { useEditingScope } from "./scope";
 
@@ -225,6 +229,53 @@ function KitEditor({ kit, onRemove }: { kit: BrandKit; onRemove: () => void }) {
           </div>
         </Row>
 
+        <Row label={b.font} stack hint={b.fontHint}>
+          <div role="radiogroup" aria-label={b.font} onKeyDown={onRadioGroupKeyDown} className="grid grid-cols-2 gap-1.5 @md:grid-cols-4">
+            {BRAND_FONTS.map((font, i) => {
+              const on = kit.font === font.id;
+              return (
+                <button
+                  key={font.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  tabIndex={radioTabIndex(on, i, true)}
+                  onClick={() => set({ font: font.id })}
+                  className={`flex h-14 flex-col items-center justify-center gap-0.5 rounded-lg border px-2 transition-colors ${
+                    on ? "border-accent bg-accent/[0.08]" : "border-line-strong hover:border-fg/30"
+                  }`}
+                >
+                  <span aria-hidden="true" className="text-[17px] leading-none text-fg" style={{ fontFamily: `var(${font.cssVar})`, fontWeight: font.weight }}>
+                    Abc 123
+                  </span>
+                  <span className={`text-[11px] ${on ? "text-fg" : "text-subtle"}`}>{font.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Row>
+
+        <Row
+          label={b.watermark}
+          wide
+          hint={b.watermarkHint}
+          below={
+            kit.watermark.enabled ? (
+              <input
+                type="text"
+                value={kit.watermark.text}
+                maxLength={BRAND_WATERMARK_MAX}
+                aria-label={b.watermarkText}
+                placeholder={b.watermarkPlaceholder}
+                onChange={(e) => set({ watermark: { ...kit.watermark, text: e.target.value } })}
+                className="mt-3 h-9 w-full rounded-lg border border-line-strong bg-transparent px-3 text-sm text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent @2xl:w-56"
+              />
+            ) : undefined
+          }
+        >
+          <Switch label={b.watermark} checked={kit.watermark.enabled} onChange={(enabled) => set({ watermark: { ...kit.watermark, enabled } })} />
+        </Row>
+
         <Row label={b.colors} wide hint={b.colorsHint}>
           <div className="flex items-center gap-4">
             {(["primary", "secondary"] as const).map((k) => (
@@ -280,33 +331,47 @@ function CornerPicker({ value, onChange }: { value: BrandKit["logoCorner"]; onCh
   );
 }
 
-/** Aperçu immédiat : un clip 9:16 schématique (accroche, sous-titres) avec le logo, dessiné comme à l'export. */
+/** Clip d'essai de l'aperçu : une accroche et une ligne de sous-titres en karaoké (2e mot prononcé). */
+function previewClip(hook: string, caption: string): Clip {
+  const words = caption.split(" ").map((text, i) => ({ start: i * 2, end: i * 2 + 2, text }));
+  return {
+    id: "brand-preview",
+    start: 0,
+    end: 10,
+    aspect: "9:16",
+    framing: { mode: "manual", x: 0.5, y: 0.5 },
+    hook: { text: hook, duration: null },
+    subtitles: { style: "karaoke", cues: [{ start: 0, end: 10, text: caption, words }] },
+  };
+}
+
+/**
+ * Aperçu immédiat : un clip 9:16 schématique (une personne), avec le logo, l'accroche, les
+ * sous-titres et le filigrane dessinés par la même fonction que l'export, dans la police choisie.
+ */
 function BrandPreview({ kit }: { kit: BrandKit }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const mark = useKitMark(kit);
-  const W = 216;
-  const H = 384;
+  const overlay = useKitOverlay(kit);
+  const face = useOverlayFace(kit);
+  const b = t.prefs.brand;
+  const W = 432;
+  const H = 768;
   useEffect(() => {
     const ctx = ref.current?.getContext("2d");
-    if (!ctx) return;
+    if (!ctx || !face) return;
     const g = ctx.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, "#3a3f4b");
     g.addColorStop(1, "#16181d");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
-    // Personne schématique, accroche et sous-titres (pour juger la place du logo).
     ctx.fillStyle = "rgba(255,255,255,0.10)";
     ctx.beginPath();
-    ctx.arc(W / 2, H * 0.47, W * 0.17, 0, Math.PI * 2);
+    ctx.arc(W / 2, H * 0.45, W * 0.17, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillRect(W * 0.22, H * 0.6, W * 0.56, H * 0.3);
-    ctx.fillStyle = "rgba(255,255,255,0.92)";
-    ctx.fillRect(W * 0.14, H * 0.17, W * 0.72, H * 0.06);
-    ctx.fillStyle = kit.colors.primary;
-    ctx.fillRect(W * 0.2, H * 0.74, W * 0.28, H * 0.035);
-    ctx.fillStyle = "rgba(255,255,255,0.92)";
-    ctx.fillRect(W * 0.5, H * 0.74, W * 0.3, H * 0.035);
-    if (mark) drawBrandMark(ctx, W, H, mark);
-  }, [mark, kit.colors.primary]);
+    ctx.beginPath();
+    ctx.ellipse(W / 2, H * 0.86, W * 0.34, H * 0.2, 0, Math.PI, 0);
+    ctx.fill();
+    drawOverlays(ctx, W, H, previewClip(b.previewHook, b.previewCaption), 3, face, overlay);
+  }, [overlay, face, b.previewHook, b.previewCaption]);
   return <canvas ref={ref} width={W} height={H} aria-hidden="true" className="h-56 w-[7.875rem] rounded-xl border border-line shadow-sm" />;
 }

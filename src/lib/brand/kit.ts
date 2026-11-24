@@ -7,7 +7,8 @@
  * - L'identité utilisée est une préférence de montage (`brandKit`) : générale, ou propre à une vidéo.
  * - Le logo est une petite image (BRAND_LOGO_MAX px au plus) en « data URL » PNG ou WebP, préparée par
  *   lib/brand/logo.ts ; aucune autre forme (SVG, lien vers un autre site) n'est acceptée.
- * - Couleurs : gardées dès maintenant ; appliquées aux sous-titres et à l'accroche à l'étape 5b.
+ * - Étape 5b : police (liste fournie avec le site, BRAND_FONTS), couleur principale sur le bandeau de
+ *   l'accroche et la pastille du karaoké, filigrane (texte discret en bas, au centre).
  */
 import { validHexColor } from "@/lib/edit-plan";
 
@@ -15,6 +16,25 @@ export const BRAND_CORNERS = ["tl", "tr", "bl", "br"] as const;
 export type BrandCorner = (typeof BRAND_CORNERS)[number];
 export const BRAND_SIZES = ["small", "medium", "large"] as const;
 export type BrandSize = (typeof BRAND_SIZES)[number];
+
+/**
+ * Polices proposées (toutes libres, servies par le site : elles marchent toujours à l'export).
+ * `cssVar` : variable posée par app/layout.tsx ; `weight` : graisse dessinée (les polices d'affichage
+ * n'ont qu'une graisse). « tiktok » : la police habituelle des sous-titres.
+ */
+export const BRAND_FONTS = [
+  { id: "tiktok", label: "TikTok Sans", cssVar: "--font-captions", weight: 800 },
+  { id: "montserrat", label: "Montserrat", cssVar: "--font-brand-montserrat", weight: 800 },
+  { id: "poppins", label: "Poppins", cssVar: "--font-brand-poppins", weight: 800 },
+  { id: "inter", label: "Inter", cssVar: "--font-brand-inter", weight: 800 },
+  { id: "bebas", label: "Bebas Neue", cssVar: "--font-brand-bebas", weight: 400 },
+  { id: "anton", label: "Anton", cssVar: "--font-brand-anton", weight: 400 },
+  { id: "archivo", label: "Archivo Black", cssVar: "--font-brand-archivo", weight: 400 },
+  { id: "luckiest", label: "Luckiest Guy", cssVar: "--font-brand-luckiest", weight: 400 },
+] as const;
+export type BrandFontId = (typeof BRAND_FONTS)[number]["id"];
+export type BrandFont = (typeof BRAND_FONTS)[number];
+export const brandFontOf = (id: unknown): BrandFont => BRAND_FONTS.find((f) => f.id === id) ?? BRAND_FONTS[0];
 
 /** Nombre d'identités au plus par compte (même limite dans la table brand_kits). */
 export const BRAND_KITS_MAX = 10;
@@ -24,6 +44,7 @@ export const BRAND_LOGO_MAX = 512;
 /** Taille du logo gardé (caractères de la data URL), bien sous la limite de la table (400 Ko). */
 export const BRAND_LOGO_CHARS = 300_000;
 export const BRAND_OPACITY_MIN = 0.3;
+export const BRAND_WATERMARK_MAX = 30;
 
 export interface BrandKit {
   id: string;
@@ -35,6 +56,10 @@ export interface BrandKit {
   logoSize: BrandSize;
   /** Opacité du logo, de BRAND_OPACITY_MIN à 1. */
   logoOpacity: number;
+  /** Police des sous-titres et de l'accroche (BRAND_FONTS). */
+  font: BrandFontId;
+  /** Filigrane : texte discret (souvent « @pseudo »), en bas au centre de chaque image. */
+  watermark: { enabled: boolean; text: string };
   /** Dernière modification (ms) : la plus récente gagne d'un appareil à l'autre. */
   updatedAt: number;
 }
@@ -44,6 +69,7 @@ export const BRAND_DEFAULTS = {
   logoCorner: "tr" as BrandCorner,
   logoSize: "small" as BrandSize,
   logoOpacity: 0.9,
+  font: "tiktok" as BrandFontId,
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -52,14 +78,15 @@ const LOGO = /^data:image\/(png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 export const isBrandLogo = (v: unknown): v is string => typeof v === "string" && v.length <= BRAND_LOGO_CHARS && LOGO.test(v);
 
 export function newBrandKit(id: string, name: string): BrandKit {
-  return { id, name: cleanName(name), logo: null, colors: { ...BRAND_DEFAULTS.colors }, logoCorner: BRAND_DEFAULTS.logoCorner, logoSize: BRAND_DEFAULTS.logoSize, logoOpacity: BRAND_DEFAULTS.logoOpacity, updatedAt: Date.now() };
+  return { id, name: cleanName(name), logo: null, colors: { ...BRAND_DEFAULTS.colors }, logoCorner: BRAND_DEFAULTS.logoCorner, logoSize: BRAND_DEFAULTS.logoSize, logoOpacity: BRAND_DEFAULTS.logoOpacity, font: BRAND_DEFAULTS.font, watermark: { enabled: false, text: "" }, updatedAt: Date.now() };
 }
 
-function cleanName(v: unknown): string {
-  // Caractères de contrôle retirés, espaces resserrés.
+/** Texte court (nom, filigrane) : caractères de contrôle retirés, espaces resserrés. */
+export function cleanText(v: unknown, max: number): string {
   // eslint-disable-next-line no-control-regex
-  return typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, BRAND_NAME_MAX) : "";
+  return typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, max) : "";
 }
+const cleanName = (v: unknown) => cleanText(v, BRAND_NAME_MAX);
 
 /** Identité lue sans confiance (navigateur, compte) ; null si elle est inutilisable. */
 export function cleanBrandKit(raw: unknown, id?: unknown): BrandKit | null {
@@ -68,6 +95,7 @@ export function cleanBrandKit(raw: unknown, id?: unknown): BrandKit | null {
   const kitId = id ?? r.id;
   if (!isBrandKitId(kitId)) return null;
   const colors = (r.colors && typeof r.colors === "object" ? r.colors : {}) as Record<string, unknown>;
+  const watermark = (r.watermark && typeof r.watermark === "object" ? r.watermark : {}) as Record<string, unknown>;
   const opacity = typeof r.logoOpacity === "number" && Number.isFinite(r.logoOpacity) ? r.logoOpacity : BRAND_DEFAULTS.logoOpacity;
   return {
     id: kitId,
@@ -80,6 +108,8 @@ export function cleanBrandKit(raw: unknown, id?: unknown): BrandKit | null {
     logoCorner: (BRAND_CORNERS as readonly unknown[]).includes(r.logoCorner) ? (r.logoCorner as BrandCorner) : BRAND_DEFAULTS.logoCorner,
     logoSize: (BRAND_SIZES as readonly unknown[]).includes(r.logoSize) ? (r.logoSize as BrandSize) : BRAND_DEFAULTS.logoSize,
     logoOpacity: Math.min(1, Math.max(BRAND_OPACITY_MIN, Math.round(opacity * 100) / 100)),
+    font: brandFontOf(r.font).id,
+    watermark: { enabled: watermark.enabled === true, text: cleanText(watermark.text, BRAND_WATERMARK_MAX) },
     updatedAt: typeof r.updatedAt === "number" && Number.isFinite(r.updatedAt) ? r.updatedAt : 0,
   };
 }

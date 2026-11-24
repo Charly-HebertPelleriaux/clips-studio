@@ -3,8 +3,11 @@
  * PNG / WebP, place du logo sur l'image, fusion navigateur ⇄ compte, préférence « brandKit ».
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { BRAND_KITS_MAX, cleanBrandKit, cleanBrandKits, isBrandLogo, logoRect, mergeOnSignIn, newBrandKit, type BrandKit } from "../src/lib/brand/kit";
+import { brandOverlayOf } from "../src/lib/brand/logo";
+import { highlightColor } from "../src/lib/video/overlays";
+import { BRAND_FONTS, brandFontOf, BRAND_KITS_MAX, cleanBrandKit, cleanBrandKits, isBrandLogo, logoRect, mergeOnSignIn, newBrandKit, type BrandKit } from "../src/lib/brand/kit";
 import { cleanEditing, DEFAULT_PREFERENCES, EDITING_KEYS } from "../src/lib/preferences";
 
 const ID = "0b9f6f3e-5b1a-4c55-9d0e-2a6f4c1e8b77";
@@ -20,6 +23,8 @@ test("Brand Kit : identité relue sans confiance", () => {
     logoCorner: "bl",
     logoSize: "huge",
     logoOpacity: 0.05,
+    font: "comic-sans",
+    watermark: { enabled: true, text: "  @ma\nchaîne  ".padEnd(60, "x") },
     updatedAt: 12,
     extra: "ignoré",
   });
@@ -31,6 +36,8 @@ test("Brand Kit : identité relue sans confiance", () => {
     logoCorner: "bl",
     logoSize: "small",
     logoOpacity: 0.3,
+    font: "tiktok",
+    watermark: { enabled: true, text: "@machaîne xxxxxxxxxxxxxxxxxxxxx".slice(0, 30) },
     updatedAt: 12,
   });
   assert.equal(cleanBrandKit({ id: "pas-un-uuid" }), null);
@@ -97,4 +104,32 @@ test("préférence brandKit : une identité (ou aucune), réglable pour une seul
   assert.deepEqual(cleanEditing({ brandKit: ID }), { brandKit: ID });
   assert.deepEqual(cleanEditing({ brandKit: "" }, { overrideOnly: true }), { brandKit: "" });
   assert.deepEqual(cleanEditing({ brandKit: "../../etc" }), {});
+});
+
+test("Brand Kit 5b : polices fournies, couleur principale sur l'accroche et le karaoké, filigrane", () => {
+  assert.equal(BRAND_FONTS.length, 8);
+  assert.equal(brandFontOf("bebas").weight, 400);
+  assert.equal(brandFontOf("inconnue").id, "tiktok");
+  const kit = { ...newBrandKit(ID, "Marque"), colors: { primary: "#00ff88", secondary: "#ffffff" } };
+  const overlay = brandOverlayOf(kit, null)!;
+  assert.equal(overlay.hookBox, "#00ff88");
+  assert.equal(overlay.accent, "#00ff88");
+  // Filigrane : seulement activé ET avec un texte.
+  assert.equal(overlay.watermark, null);
+  assert.equal(brandOverlayOf({ ...kit, watermark: { enabled: true, text: "" } }, null)!.watermark, null);
+  assert.equal(brandOverlayOf({ ...kit, watermark: { enabled: true, text: "@moi" } }, null)!.watermark, "@moi");
+  assert.equal(brandOverlayOf(null, null), null);
+  // Karaoké : la couleur choisie pour le clip d'abord, puis celle de l'identité, puis l'orange habituel.
+  assert.equal(highlightColor({ highlight: "#123456" }, "#00ff88"), "#123456");
+  assert.equal(highlightColor({}, "#00ff88"), "#00ff88");
+  assert.equal(highlightColor({}, null), "#ff5a36");
+});
+
+test("Brand Kit 5b : chaque police de la liste est bien servie par le site (app/layout.tsx)", () => {
+  const layout = readFileSync(new URL("../src/app/layout.tsx", import.meta.url), "utf8");
+  for (const font of BRAND_FONTS) {
+    if (font.id === "tiktok") continue;
+    assert.ok(layout.includes(`variable: "${font.cssVar}"`), font.cssVar);
+    assert.ok(new RegExp(`variable: "${font.cssVar}"[^}]*preload: false`).test(layout) || layout.includes(`weight: "${font.weight}", variable: "${font.cssVar}"`), font.id);
+  }
 });

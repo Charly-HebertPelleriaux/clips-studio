@@ -2,12 +2,14 @@
 
 /**
  * Brand Kit : identité choisie pour la vidéo ouverte (préférence générale « brandKit », ou réglage
- * propre à la vidéo) et son logo prêt à dessiner (aperçus du studio et de Résultats ; l'export le
- * prépare lui-même, state/project.tsx).
+ * propre à la vidéo), et ce qu'elle change sur les clips, prêt à dessiner : logo, couleurs, filigrane
+ * (useBrandOverlay) et police (useOverlayFace). Aperçus du studio et de Résultats ; l'export prépare
+ * les mêmes choses lui-même (state/project.tsx).
  */
 import { useEffect, useMemo, useState } from "react";
-import type { BrandKit } from "@/lib/brand/kit";
-import { brandMarkOf, type BrandMark } from "@/lib/brand/logo";
+import { brandFontOf, type BrandKit } from "@/lib/brand/kit";
+import { brandMarkOf, brandOverlayOf, type BrandMark, type BrandOverlay } from "@/lib/brand/logo";
+import { loadOverlayFont } from "@/lib/video/overlays";
 import { useBrandKits } from "./brand";
 import { useEditingPreferences } from "./useEditingPreferences";
 
@@ -44,7 +46,43 @@ export function useKitMark(kit: BrandKit | null): BrandMark | null {
   );
 }
 
-/** Logo à dessiner sur les clips de la vidéo ouverte. */
-export function useBrandMark(): BrandMark | null {
-  return useKitMark(useActiveBrandKit());
+/** Logo, couleurs et filigrane d'une identité (null : aucune identité). */
+export function useKitOverlay(kit: BrandKit | null): BrandOverlay | null {
+  const mark = useKitMark(kit);
+  const primary = kit?.colors.primary;
+  const watermark = kit?.watermark.enabled ? kit.watermark.text : "";
+  const present = Boolean(kit);
+  return useMemo(
+    () => (present ? brandOverlayOf({ colors: { primary }, watermark: { enabled: Boolean(watermark), text: watermark } } as BrandKit, mark) : null),
+    [present, primary, watermark, mark],
+  );
+}
+
+/**
+ * Police à dessiner pour une identité (celle des sous-titres sinon), une fois chargée. Pendant le
+ * chargement d'une nouvelle police, la précédente reste utilisée (rien ne disparaît de l'aperçu).
+ */
+export function useOverlayFace(kit: BrandKit | null): string | null {
+  const font = brandFontOf(kit?.font);
+  const [face, setFace] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadOverlayFont(font).then((f) => {
+      if (alive) setFace(f);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [font]);
+  return face;
+}
+
+/** Logo, couleurs et filigrane à dessiner sur les clips de la vidéo ouverte. */
+export function useBrandOverlay(): BrandOverlay | null {
+  return useKitOverlay(useActiveBrandKit());
+}
+
+/** Police des sous-titres et de l'accroche des clips de la vidéo ouverte. */
+export function useActiveOverlayFace(): string | null {
+  return useOverlayFace(useActiveBrandKit());
 }

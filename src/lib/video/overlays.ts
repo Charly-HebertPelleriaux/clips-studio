@@ -17,7 +17,8 @@
  * Les mots mal découpés par la transcription (« l' homme », « peut -être », ponctuation isolée…)
  * sont recollés à l'affichage, sans modifier la transcription enregistrée.
  */
-import { drawBrandMark, type BrandMark } from "../brand/logo";
+import type { BrandFont } from "../brand/kit";
+import { drawBrandMark, type BrandOverlay } from "../brand/logo";
 import { isPeopleMode, validHexColor, type Clip, type Hook, type SubtitleCue, type Subtitles, type SubtitleStyle } from "../edit-plan";
 import { emojiOnly } from "../emoji";
 import { CAM_FACE_BOTTOM_DEFAULT, fadesIn, GLIDING, SPLIT_SHARE, segmentIndexAt, TRANSITION_SECONDS } from "../montage/geometry";
@@ -492,14 +493,14 @@ export function layoutHook(ctx: Ctx, W: number, H: number, hook: Hook, family: s
   let size = unit * HOOK_TEXT_SIZE;
   let lines: string[][] = [];
   for (let attempt = 0; attempt < 6; attempt++) {
-    ctx.font = `800 ${size}px ${family}`;
+    ctx.font = fontOf(size, family);
     const measure = (s: string) => ctx.measureText(s).width;
     lines = balancedLines(words, maxW, measure);
     const widest = Math.max(...words.map(measure));
     if (lines.length <= 4 && widest <= maxW) break;
     size *= 0.9;
   }
-  ctx.font = `800 ${size}px ${family}`;
+  ctx.font = fontOf(size, family);
 
   const space = ctx.measureText(" ").width;
   const boxH = size * 1.4;
@@ -515,7 +516,7 @@ export function layoutHook(ctx: Ctx, W: number, H: number, hook: Hook, family: s
 }
 
 /** Accroche : bandeau blanc arrondi (une ligne par bandeau, lignes jointes), texte noir. */
-function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, family: string, split: SplitHookLayout | null) {
+function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, family: string, split: SplitHookLayout | null, box: string = STYLE.hookBox) {
   const layout = layoutHook(ctx, W, H, hook, family, split);
   if (!layout) return;
   const { size, lines, widths, boxH, space, cx, rect } = layout;
@@ -534,7 +535,7 @@ function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, fam
   ctx.shadowColor = "rgba(0, 0, 0, 0.28)";
   ctx.shadowBlur = size * 0.5;
   ctx.shadowOffsetY = size * 0.1;
-  ctx.fillStyle = STYLE.hookBox;
+  ctx.fillStyle = box;
   ctx.fill();
   ctx.shadowColor = "transparent";
 
@@ -543,7 +544,7 @@ function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, fam
   lines.forEach((line, i) => {
     const y = top + i * boxH + boxH / 2 + size * 0.03;
     let x = cx - widths[i] / 2;
-    ctx.fillStyle = STYLE.hookText;
+    ctx.fillStyle = box === STYLE.hookBox ? STYLE.hookText : textOn(box);
     for (const word of line) {
       ctx.fillText(word, x, y);
       x += ctx.measureText(word).width + space;
@@ -709,7 +710,7 @@ function layoutCaption(
   let size = unit * CAPTION_SIZE[style];
   let lines: number[][] = [];
   for (let attempt = 0; attempt < 6; attempt++) {
-    ctx.font = `800 ${size}px ${family}`;
+    ctx.font = fontOf(size, family);
     const measure = (s: string) => ctx.measureText(s).width;
     let k = 0;
     lines = balancedLines(texts, maxW, measure).map((l) => l.map(() => k++));
@@ -717,7 +718,7 @@ function layoutCaption(
     if (lines.length <= 2 && widest <= maxW) break;
     size *= 0.9;
   }
-  ctx.font = `800 ${size}px ${family}`;
+  ctx.font = fontOf(size, family);
 
   const space = ctx.measureText(" ").width * (style === "karaoke" ? 1.2 : style === "viral" ? 1.15 : 1);
   const lineH = size * 1.22;
@@ -757,15 +758,19 @@ export function textOn(hex: string): string {
   return luminance > 0.5 ? STYLE.hookText : STYLE.text;
 }
 
-/** Karaoké : couleur de la pastille du mot prononcé (choisie, sinon l'orange de la marque). */
-export const highlightColor = (subtitles: Pick<Subtitles, "highlight">) => validHexColor(subtitles.highlight) ?? STYLE.accent;
+/**
+ * Karaoké : couleur de la pastille du mot prononcé : celle choisie pour le clip, sinon celle du Brand
+ * Kit (`fallback`), sinon l'orange de la marque.
+ */
+export const highlightColor = (subtitles: Pick<Subtitles, "highlight">, fallback?: string | null) =>
+  validHexColor(subtitles.highlight) ?? validHexColor(fallback) ?? STYLE.accent;
 
 /** Sous-titres : texte blanc très gras cerné de noir, mot prononcé en pastille (karaoké). */
-function drawCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, subtitles: Subtitles, t: number, family: string) {
+function drawCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, subtitles: Subtitles, t: number, family: string, brandAccent?: string | null) {
   if (subtitles.style === "viral") return drawViralCaption(ctx, W, H, frame, subtitles, t, family);
   const { page } = frame;
   const { style } = subtitles;
-  const accent = highlightColor(subtitles);
+  const accent = highlightColor(subtitles, brandAccent);
   const texts = page.words.map((w) => w.text);
   const { size, lines, lineH, space, cx, cy: centerY } = layoutCaption(ctx, W, H, texts, subtitles, family);
   const top = centerY - ((lines.length - 1) * lineH) / 2;
@@ -867,7 +872,7 @@ function drawViralCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, s
   ctx.translate(cx, cy - (1 - frame.exit) * size * 0.12);
   ctx.scale(exitScale, exitScale);
   ctx.translate(-cx, -cy);
-  ctx.font = `800 ${size}px ${family}`;
+  ctx.font = fontOf(size, family);
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.lineJoin = "round";
@@ -942,7 +947,7 @@ function drawViralCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, s
     ctx.rotate(rot);
     ctx.scale(easeOutBack(pop), easeOutBack(pop));
     // Polices d'émojis en premier : sinon une police de texte peut dessiner l'émoji en gris.
-    ctx.font = `${esize}px ${EMOJI_FONTS}, ${family}`;
+    ctx.font = `${esize}px ${EMOJI_FONTS}, ${familyOf(family)}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     // Couleur pleine : Chrome applique la transparence de la couleur de remplissage aux émojis.
@@ -960,16 +965,58 @@ function drawViralCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, s
  * Dessine le logo du Brand Kit (s'il y en a un), puis l'accroche et les sous-titres du clip à l'instant
  * `t`, sur une image de W × H pixels. Même fonction pour l'aperçu et l'export.
  */
-export function drawOverlays(ctx: Ctx, W: number, H: number, clip: Clip, t: number, family: string, brand?: BrandMark | null) {
-  if (brand) drawBrandMark(ctx, W, H, brand);
+export function drawOverlays(ctx: Ctx, W: number, H: number, clip: Clip, t: number, family: string, brand?: BrandOverlay | null) {
+  if (brand?.mark) drawBrandMark(ctx, W, H, brand.mark);
+  if (brand?.watermark) drawWatermark(ctx, W, H, brand.watermark, family);
   const alpha = hookOpacity(clip.hook, clip.start, clip.end, t);
-  if (alpha > 0 && clip.hook) drawHook(ctx, W, H, clip.hook, alpha, family, hookSplitLayout(clip));
+  if (alpha > 0 && clip.hook) drawHook(ctx, W, H, clip.hook, alpha, family, hookSplitLayout(clip), validHexColor(brand?.hookBox) ?? STYLE.hookBox);
   const frame = clip.subtitles ? captionFrame(clip.subtitles, t) : null;
-  if (frame && clip.subtitles && frame.alpha > 0) drawCaption(ctx, W, H, frame, clip.subtitles, t, family);
+  if (frame && clip.subtitles && frame.alpha > 0) drawCaption(ctx, W, H, frame, clip.subtitles, t, family, brand?.accent);
 }
 
-/** Police des sous-titres et de l'accroche (TikTok Sans), chargée avant de dessiner. */
-export async function loadOverlayFont(): Promise<string> {
+/** Taille du filigrane, en part du petit côté de l'image ; distance au bas de l'image. */
+const WATERMARK_SIZE = 0.034;
+const WATERMARK_BOTTOM = 0.06;
+
+/** Filigrane (Brand Kit) : texte discret, semi-transparent, en bas au centre, toujours au même endroit. */
+export function drawWatermark(ctx: Ctx, W: number, H: number, text: string, family: string) {
+  const unit = Math.min(W, H);
+  let size = unit * WATERMARK_SIZE;
+  ctx.save();
+  ctx.font = fontOf(size, family);
+  // Jamais plus large que 80 % de l'image.
+  const width = ctx.measureText(text).width;
+  if (width > W * 0.8) {
+    size *= (W * 0.8) / width;
+    ctx.font = fontOf(size, family);
+  }
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.globalAlpha = 0.55;
+  ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+  ctx.shadowBlur = size * 0.35;
+  ctx.shadowOffsetY = size * 0.06;
+  ctx.fillStyle = STYLE.text;
+  ctx.fillText(text, W / 2, H - unit * WATERMARK_BOTTOM);
+  ctx.restore();
+}
+
+/**
+ * Police à dessiner (« face ») : une liste de polices CSS, avec sa graisse quand ce n'est pas 800
+ * (polices d'affichage du Brand Kit, à une seule graisse). Préparée par loadOverlayFont.
+ */
+const FACE_SEP = "\u0001";
+function fontOf(size: number, face: string): string {
+  const i = face.indexOf(FACE_SEP);
+  return i < 0 ? `800 ${size}px ${face}` : `${face.slice(0, i)} ${size}px ${face.slice(i + 1)}`;
+}
+const familyOf = (face: string) => face.slice(face.indexOf(FACE_SEP) + 1);
+
+/**
+ * Police des sous-titres et de l'accroche, chargée avant de dessiner : TikTok Sans, ou celle du Brand
+ * Kit (`brandFont`, devant les autres : un caractère qui lui manque est pris dans les suivantes).
+ */
+export async function loadOverlayFont(brandFont?: BrandFont | null): Promise<string> {
   const css = getComputedStyle(document.documentElement);
   const captions = css.getPropertyValue("--font-captions").trim();
   const app = css.getPropertyValue("--font-jakarta").trim();
@@ -977,10 +1024,13 @@ export async function loadOverlayFont(): Promise<string> {
   const family = [captions, app, "system-ui", "sans-serif", '"Apple Color Emoji"', '"Segoe UI Emoji"', '"Noto Color Emoji"']
     .filter(Boolean)
     .join(", ");
+  const brand = brandFont && brandFont.id !== "tiktok" ? css.getPropertyValue(brandFont.cssVar).trim() : "";
+  const chosen = brand ? `${brand}, ${family}` : family;
+  const weight = brand ? brandFont!.weight : 800;
   try {
-    await document.fonts.load(`800 40px ${family}`);
+    await document.fonts.load(`${weight} 40px ${chosen}`);
   } catch {
     /* police indisponible : le navigateur utilisera la police de secours */
   }
-  return family;
+  return weight === 800 ? chosen : `${weight}${FACE_SEP}${chosen}`;
 }

@@ -21,11 +21,11 @@ import {
   captionRectAt,
   hookGuides,
   hookRectAt,
-  loadOverlayFont,
   snapHook,
   subtitleGuides,
   type HookGuide,
 } from "@/lib/video/overlays";
+import { useActiveOverlayFace } from "@/state/useBrandMark";
 import { t as ui } from "@/i18n";
 
 export type OverlayTarget = "hook" | "subtitles";
@@ -89,14 +89,14 @@ export default function OverlayHandle({
   onCommit: (place: Place) => void;
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
-  const [family, setFamily] = useState<string | null>(null);
+  // Même police que le dessin (celle du Brand Kit s'il y en a une) : le cadre colle au texte.
+  const family = useActiveOverlayFace();
   const [scale, setScale] = useState(0);
   const measure = useRef<CanvasRenderingContext2D | null>(null);
   const drag = useRef<{ id: number; x: number; y: number; box: Box; moved: boolean } | null>(null);
   const [live, setLive] = useState<{ box: Box; x: HookGuide | null; y: HookGuide | null } | null>(null);
 
   useEffect(() => {
-    loadOverlayFont().then(setFamily);
     measure.current = document.createElement("canvas").getContext("2d");
   }, []);
 

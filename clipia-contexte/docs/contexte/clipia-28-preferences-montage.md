@@ -210,8 +210,40 @@ préférences ; la **police** est choisie à l'étape 5b (inutile avant).
 - **À valider** : tailles et marges du logo ; un logo en haut peut toucher une accroche très large,
   un logo en bas peut toucher les sous-titres ou l'interface de TikTok.
 
+## Étape 5b (faite le 24/11) : Brand Kit, police, couleurs et filigrane
+**Décisions du porteur (24/11)** : 8 polices ; accroche sur un **bandeau de la couleur principale**
+(texte noir ou blanc, le plus lisible) ; karaoké : **pastille de la couleur principale**, texte blanc
+inchangé, une couleur choisie à la main dans le studio pour un clip reste prioritaire ; filigrane :
+**texte fixe**, en bas au centre, désactivé par défaut.
+- **Polices** (`BRAND_FONTS`, `lib/brand/kit.ts`) : TikTok Sans (celle d'avant, par défaut),
+  Montserrat, Poppins, Inter (graisse 800), Bebas Neue, Anton, Archivo Black, Luckiest Guy (une seule
+  graisse, 400). Toutes libres (OFL ; Apache pour Luckiest Guy), déclarées dans `app/layout.tsx`
+  avec `next/font` : servies par le site (l'export est identique à l'aperçu), rien n'est téléchargé
+  tant qu'une identité ne les utilise pas. La police de l'identité passe devant TikTok Sans (un
+  caractère qui lui manque, un émoji par exemple, est pris dans les suivantes). Elle sert aux
+  sous-titres (tous les styles), à l'accroche et au filigrane. Les sous-titres viraux gardent leurs
+  couleurs selon le sens.
+- **Couleurs** (`brandOverlayOf`, `lib/brand/logo.ts`) : principale = bandeau de l'accroche (texte
+  `textOn`) et pastille du karaoké (`highlightColor` : couleur du clip, sinon celle de l'identité,
+  sinon l'orange habituel). Secondaire : gardée, pas encore utilisée.
+- **Filigrane** (`drawWatermark`, `lib/video/overlays.ts`) : texte de 30 caractères au plus (souvent
+  « @pseudo »), blanc à 55 %, ombre douce, 3,4 % du petit côté de l'image, à 6 % du bas, centré ;
+  jamais plus large que 80 % de l'image.
+- **Partout pareil** : `drawOverlays` reçoit tout ce que l'identité change (`BrandOverlay`) et la
+  police (`useActiveOverlayFace`, ou `font` pour l'export) : aperçus du studio et de Résultats,
+  cadres de déplacement de l'accroche et des sous-titres (`OverlayHandle`, même police : le cadre
+  colle au texte), export.
+- **Onglet Brand Kit** : choix de la police (8 vignettes « Abc 123 » dans leur police), filigrane
+  (interrupteur et texte), explication des couleurs ; l'aperçu 9:16 est maintenant dessiné par
+  `drawOverlays` (vraie accroche, vrais sous-titres en karaoké, logo, filigrane).
+- Tests : `tests/brand-kit.test.ts` (8 au total) ; 564 tests passent. Vérifié dans le navigateur
+  (sans compte) : aperçu (Bebas Neue, bandeau et pastille violets, logo), puis **export réel
+  1080 × 1920** d'un extrait de `test-parole.mp4` : accroche, karaoké, logo et filigrane « @clipsstudio »
+  en Bebas Neue, comme l'aperçu. **Pas vérifié** : un vrai projet dans le studio (compte), les
+  autres polices à l'export (même chemin que Bebas Neue).
+- **À valider** : la liste des polices, la place et l'opacité du filigrane (en bas, il peut toucher
+  l'interface de TikTok).
+
 ## Étapes suivantes (non faites)
-5b. **Brand Kit, couleurs et police** : couleurs de l'identité sur les sous-titres et l'accroche,
-   police choisie dans une liste fournie avec le site (pour garantir l'export), styles, filigrane.
 5c. **Cartons d'introduction et de conclusion** générés (logo + texte sur la couleur, 1 à 2 s).
 Ensuite : modification ponctuelle d'un clip sans toucher au modèle.

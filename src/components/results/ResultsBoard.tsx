@@ -62,8 +62,8 @@ import { srtStatus } from "@/lib/srt";
 import { formatTime } from "@/lib/time";
 import { displayClip, needsTightening, outputDuration, outputToSource, skipTarget, sourceToOutput } from "@/lib/tighten";
 import { computeCrop } from "@/lib/video/crop";
-import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
-import { useBrandMark } from "@/state/useBrandMark";
+import { drawOverlays } from "@/lib/video/overlays";
+import { useActiveOverlayFace, useBrandOverlay } from "@/state/useBrandMark";
 import type { VideoInfo } from "@/lib/video/probe";
 import { performanceHref } from "@/lib/performance";
 import { useAuth } from "@/state/auth";
@@ -757,8 +757,8 @@ function ClipCard({
   }, [panel]);
   const { state: transcriptState } = useTranscript();
   const transcript = transcriptState.status === "done" ? transcriptState.transcript : null;
-  const [family, setFamily] = useState<string | null>(null);
-  const brand = useBrandMark();
+  const family = useActiveOverlayFace();
+  const brand = useBrandOverlay();
   // Durée du clip monté (hésitations et silences retirés).
   const length = outputDuration(clip);
   // Sous-titres seuls (.srt) : lien discret à côté de « Pourquoi cette note ? » (avec un compte).
@@ -766,9 +766,6 @@ function ClipCard({
   const format = m.editorial?.formats[0];
   const [rw, rh] = RATIO[clip.aspect];
 
-  useEffect(() => {
-    loadOverlayFont().then(setFamily);
-  }, []);
 
   // Image affichée : la vidéo recadrée, puis accroche et sous-titres, par les fonctions de l'export.
   const clipRef = useRef(clip);
