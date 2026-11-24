@@ -35,7 +35,7 @@ import type { FaceBox } from "../ai/faces";
 import { cellsIn, type LiveScene, type Moment, type Traits } from "./analyze";
 import { DEFAULT_FRAMING, modeAllowed, modePreferred, type FramingPrefs } from "./framing";
 import { CAM_FACE_BOTTOM_DEFAULT, camShareOf, clampRect, insideAspect, largestWindow, PEOPLE_CELLS, personRect, rectAround, seatPeople, splitScreenRect } from "./geometry";
-import { planPerson, trackPersons } from "./people";
+import { activeSpeaker, planPerson, trackPersons } from "./people";
 import { t } from "../../i18n";
 
 /** Sortie 9:16 (pixels de l'export). */
@@ -126,8 +126,12 @@ export function peopleOf(m: Moment): FaceBox[] {
 
 export { personRect };
 
-/** Ce qu'il faut garder à l'image : les visages importants, sinon la zone d'action. */
-export function subjectOf(m: Moment, kind: Traits["kind"]): { rect: Rect; face: FaceBox | null } {
+/**
+ * Ce qu'il faut garder à l'image : la personne qui parle (`focus`, plusieurs personnes à l'image),
+ * sinon les visages importants, sinon la zone d'action.
+ */
+export function subjectOf(m: Moment, kind: Traits["kind"], focus?: FaceBox | null): { rect: Rect; face: FaceBox | null } {
+  if (focus) return { rect: faceRect(focus), face: focus };
   if (kind === "podcast") {
     const big = Math.max(0, ...m.faces.map((f) => f.h));
     const main = m.faces.filter((f) => f.h >= big * 0.6);
@@ -144,11 +148,11 @@ export function subjectOf(m: Moment, kind: Traits["kind"]): { rect: Rect; face: 
  * personnes suivies sur le plan (people.ts), avec leur visage à cet instant, de la plus importante à
  * la moins importante ; sans elles, les visages de cette seule image.
  */
-export function viewsAt(m: Moment, t: Traits, tracked?: FaceBox[]): Record<CompositionMode, View | null> {
+export function viewsAt(m: Moment, t: Traits, tracked?: FaceBox[], focus?: FaceBox | null): Record<CompositionMode, View | null> {
   const { srcW, srcH, kind } = t;
   // Live : la webcam de la scène de cet instant (elle peut changer de place, ou être absente).
   const cam = m.cam !== undefined ? m.cam : t.cam;
-  const subject = subjectOf(m, kind);
+  const subject = subjectOf(m, kind, focus);
   const sx = subject.rect.x + subject.rect.w / 2;
   const sy = subject.rect.y + subject.rect.h / 2;
   const face = subject.face;
@@ -249,9 +253,9 @@ export function readability(contentScale: number, pixelScale = contentScale): nu
 }
 
 /** Mesures objectives d'une composition à un instant, et sa note pondérée. */
-export function measureView(mode: CompositionMode, view: View, m: Moment, t: Traits, time: number, start: number): ModeMetrics {
+export function measureView(mode: CompositionMode, view: View, m: Moment, t: Traits, time: number, start: number, focus?: FaceBox | null): ModeMetrics {
   const w = MONTAGE.weights;
-  const subject = subjectOf(m, t.kind);
+  const subject = subjectOf(m, t.kind, focus);
   const shown = view.parts;
 
   // visible : en live, le visage doit être dans la webcam montrée ET l'action dans l'écran montré.
@@ -411,8 +415,9 @@ export function trackPoints(
   return pts;
 }
 
-const REASONS: Record<CompositionMode, (ctx: { reaction: boolean; kind: Traits["kind"] }) => string> = {
-  full: ({ reaction, kind }) => (reaction ? t.montageReasons.reaction : kind === "vertical" ? t.montageReasons.vertical : t.montageReasons.full),
+const REASONS: Record<CompositionMode, (ctx: { reaction: boolean; kind: Traits["kind"]; speaker: boolean }) => string> = {
+  full: ({ reaction, kind, speaker }) =>
+    speaker ? t.montageReasons.speaker : reaction ? t.montageReasons.reaction : kind === "vertical" ? t.montageReasons.vertical : t.montageReasons.full,
   square: ({ kind }) => (kind === "podcast" ? t.montageReasons.podcast : t.montageReasons.square),
   fit: () => t.montageReasons.fit,
   split: () => t.montageReasons.split,
@@ -475,7 +480,17 @@ export function decide(traits: Traits, start: number, end: number, framing: Fram
 
     // Personnes du plan, suivies d'une image à l'autre (people.ts) ; pas en live (webcam et jeu).
     const own = moments.filter((m) => (m.sceneIndex === undefined || m.sceneIndex === scene.index) && m.t >= scene.start - step / 2 && m.t < scene.end + step / 2);
-    const persons = live ? [] : trackPersons(own.map((m) => m.faces), traits.srcW / traits.srcH);
+    const persons = live ? [] : trackPersons(own.map((m) => m.faces), traits.srcW / traits.srcH, own.map((m) => m.voice));
+    // Personne qui parle (bouches lues, plusieurs personnes) : suivie en plein écran et en carré.
+    const speaker = persons.length >= 2 && persons.some((p) => p.talking.some(Boolean)) ? activeSpeaker(persons, own.length) : null;
+    const speakerAt = (m: Moment): number => {
+      const k = own.indexOf(m);
+      return speaker && k >= 0 ? speaker[k] : -1;
+    };
+    const focusAt = (m: Moment): FaceBox | null => {
+      const s = speakerAt(m);
+      return s >= 0 ? persons[s].faces[own.indexOf(m)] : null;
+    };
     /** Visage de chaque personne suivie à l'instant du moment m (position médiane hors du plan). */
     const trackedAt = (m: Moment): FaceBox[] | undefined => {
       if (live) return undefined;
@@ -484,16 +499,17 @@ export function decide(traits: Traits, start: number, end: number, framing: Fram
     };
     const viewsFor = (time: number) => {
       const m = momentAt(time, scene.index);
-      return viewsAt(m, traits, trackedAt(m));
+      return viewsAt(m, traits, trackedAt(m), focusAt(m));
     };
 
     const inScene: DecisionStep[] = times.map((time) => {
       const m = momentAt(time, scene.index);
-      const views = viewsAt(m, traits, trackedAt(m));
+      const focus = focusAt(m);
+      const views = viewsAt(m, traits, trackedAt(m), focus);
       const scores: DecisionStep["scores"] = {};
       for (const mode of MODES) {
         const v = views[mode];
-        if (v) scores[mode] = measureView(mode, v, m, traits, time, start);
+        if (v) scores[mode] = measureView(mode, v, m, traits, time, start, focus);
       }
       return { t: time, scores, chosen: "full" };
     });
@@ -527,7 +543,8 @@ export function decide(traits: Traits, start: number, end: number, framing: Fram
     const views = raw.map((v) => (last = v ?? last));
     const reaction = mode === "full" && inScene.some((s) => momentAt(s.t, scene.index).reaction >= MONTAGE.reactionThreshold);
     const first = views[0].parts;
-    const reasonText = live ? liveReason(kind, mode) : REASONS[mode]({ reaction, kind: traits.kind });
+    const followsSpeaker = Boolean(speaker) && new Set(inScene.map((s) => speakerAt(momentAt(s.t, scene.index)))).size > 1;
+    const reasonText = live ? liveReason(kind, mode) : REASONS[mode]({ reaction, kind: traits.kind, speaker: followsSpeaker });
     const seg: CompositionSegment = {
       start: scene.start,
       end: scene.end,
@@ -552,7 +569,10 @@ export function decide(traits: Traits, start: number, end: number, framing: Fram
     if (mode === "full" || mode === "square") {
       const centers = inScene.map((s, i) => {
         const r = views[i].parts[0].rect;
-        return { t: s.t, x: r.x + r.w / 2, y: r.y + r.h / 2, cut: momentAt(s.t, scene.index).cut };
+        const m = momentAt(s.t, scene.index);
+        // Une autre personne prend la parole : coupe nette sur elle (pas de glissement d'un visage à l'autre).
+        const handover = i > 0 && speakerAt(m) !== speakerAt(momentAt(inScene[i - 1].t, scene.index));
+        return { t: s.t, x: r.x + r.w / 2, y: r.y + r.h / 2, cut: m.cut || handover };
       });
       const track = trackPoints(centers);
       if (track.length > 1) seg.track = track;

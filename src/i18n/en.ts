@@ -891,6 +891,7 @@ export const en: UiTexts = {
     reaction: "Close-up on the face: strong reaction",
     vertical: "Video already vertical",
     full: "Full screen on the subject",
+    speaker: "Full screen on whoever is speaking",
     sceneScreen: "Webcam removed: screen only, in a blurred square",
     podcast: "Square: the speakers stay in frame together",
     square: "Square centered on the action, blurred background",

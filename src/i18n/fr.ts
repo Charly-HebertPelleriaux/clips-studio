@@ -896,6 +896,7 @@ export const fr = {
     reaction: "Gros plan sur le visage : réaction forte",
     vertical: "Vidéo déjà verticale",
     full: "Plein écran sur le sujet",
+    speaker: "Plein écran sur la personne qui parle",
     sceneScreen: "Webcam retirée : l'écran seul, en carré flouté",
     podcast: "Carré : les intervenants restent ensemble à l'image",
     square: "Carré centré sur l'action, fond flouté",

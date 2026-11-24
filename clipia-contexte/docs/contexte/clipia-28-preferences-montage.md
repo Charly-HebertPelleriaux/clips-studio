@@ -116,10 +116,32 @@ sans webcam repérée, Screen Share et Gameplay **indisponibles** ; Screen Share
   (9 cartes), rendu des huit cadrages sur le live d'essai (page `/diagnostic`). Plusieurs personnes :
   aucune vidéo d'essai réelle, vérifié par les tests seulement.
 
-## Étapes suivantes (non faites)
-- **Personne qui parle** (accord du 24/11) : mouvement des lèvres repéré dans le navigateur
-  (MediaPipe), sans coût ; elle passe devant dans l'importance (`trackPersons(…, speaking)` est
-  prêt), le plein écran la suit, elle prend la case du haut en Three.
+## Personne qui parle (fait le 24/11, moteur 18)
+- **Lecture des bouches** (`lib/montage/observe.ts`) : quand au moins deux visages nets (6 % de la
+  hauteur, confiance 0,6) sont à l'image, l'ouverture de la bouche de chacun (quatre au plus) est lue
+  par MediaPipe Face Landmarker, le modèle déjà servi pour les réactions (`face_landmarker.task`,
+  rien à télécharger) : `FaceBox.mouth` = 0,6 × mâchoire + 0,4 × lèvre inférieure. Un seul visage :
+  rien n'est lu (aucun temps perdu). Modèle absent : montage sans (comme avant).
+- **Voix** (`analyze.ts`, `voiceAt`) : `Moment.voice` vrai quand le volume est au plus à 14 dB sous le
+  niveau habituel de la parole (volume déjà mesuré pour les silences).
+- **Qui parle** (`lib/montage/people.ts`, `talkingOf`) : sur environ une seconde, la personne dont
+  la bouche bouge le plus, au-dessus d'un plancher (`talkMotion` 0,004) ET 1,8 fois plus que la
+  suivante (`talkLead`), pendant que la voix est entendue. La comparaison entre personnes est le vrai
+  critère. **Seuils mesurés le 24/11** sur les vidéos d'essai (visages de webcam) : visage immobile
+  ≈ 0,001, bouche qui remue ≈ 0,006 (MediaPipe lit des valeurs faibles sur ces petits visages ; le
+  premier seuil prévu, 0,05, n'aurait jamais rien repéré).
+- **Personne suivie** (`activeSpeaker`) : change seulement quand une autre parle 2 images d'affilée
+  (0,7 s), et dès sa première image ; avant toute parole, la première qui parle.
+- **Effets** : importance (case du haut en Three, gardée en priorité en Split et Three/Four quand il y
+  a plus de personnes que de cases, `PlanPerson.speaking`) ; plein écran et carré centrés sur elle,
+  **coupe nette** à chaque prise de parole ; raison « Plein écran sur la personne qui parle ».
+  Le choix du cadrage reste celui des mesures (un podcast à deux reste souvent en Split ; Fill
+  préféré → le plein écran suit qui parle).
+- Tests : `tests/people.test.ts` (12), dont un podcast simulé et les valeurs réelles mesurées ; 550
+  tests passent. Vérifié dans le navigateur : lecture des bouches sur les vraies vidéos d'essai
+  (page d'essai temporaire, supprimée), montage du live sans erreur.
+- **Limite** : aucune vidéo d'essai à plusieurs personnes ; les seuils sont à confirmer sur un vrai
+  podcast (gros visages : valeurs probablement plus fortes, la comparaison entre personnes tient).
 4. **Analyse IA** : préférences transmises à l'analyse des moments forts (rythme posé / dynamique,
    ton de l'accroche…) comme indications, distinctes des exclusions obligatoires.
 5. **Brand Kit** : plusieurs identités (logo PNG/WebP dans le compte, couleurs, police choisie dans

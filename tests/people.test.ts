@@ -11,7 +11,7 @@ import { analyze, GRID_COLS, GRID_ROWS, type Observation } from "../src/lib/mont
 import { decide } from "../src/lib/montage/decide";
 import { cleanFraming, MODE_OF_STYLE, FRAMING_STYLES } from "../src/lib/montage/framing";
 import { camBand, retarget, seatPeople, SCREEN_CAM_SHARE, SPLIT_SHARE } from "../src/lib/montage/geometry";
-import { trackPersons } from "../src/lib/montage/people";
+import { activeSpeaker, talkingOf, trackPersons } from "../src/lib/montage/people";
 
 const face = (cx: number, cy: number, h: number): FaceBox => ({ cx, cy, h, w: (h * 1080) / 1920, score: 0.9 });
 const ASPECT = 1920 / 1080;
@@ -38,12 +38,44 @@ test("suivi : petit visage du décor (affiche) et passant furtif écartés", () 
   assert.equal(people.length, 2);
 });
 
-test("suivi : la personne qui parle passe devant (importance)", () => {
-  const frames = Array.from({ length: 10 }, () => [face(0.3, 0.4, 0.22), face(0.7, 0.4, 0.2)]);
-  const speaking = frames.map(() => [false, true]);
-  const people = trackPersons(frames, ASPECT, speaking);
+/** Bouche qui parle : l'ouverture varie d'une image à l'autre ; qui écoute : presque fermée, immobile. */
+const talks = (k: number) => [0.08, 0.35, 0.15, 0.4, 0.05, 0.3][k % 6];
+const listens = (k: number) => 0.03 + 0.01 * (k % 2);
+const withMouth = (f: FaceBox, mouth: number): FaceBox => ({ ...f, mouth });
+
+test("suivi : la personne qui parle passe devant (importance), même plus petite", () => {
+  const frames = Array.from({ length: 12 }, (_, k) => [withMouth(face(0.3, 0.4, 0.22), listens(k)), withMouth(face(0.7, 0.4, 0.2), talks(k))]);
+  const people = trackPersons(frames, ASPECT);
   assert.equal(people[0].cx, 0.7);
-  assert.equal(people[0].speaking, 1);
+  assert.ok(people[0].speaking! > 0.9, String(people[0].speaking));
+  assert.equal(people[1].speaking, 0);
+});
+
+test("qui parle : comparaison entre personnes, voix nécessaire quand elle est mesurée", () => {
+  const n = 12;
+  const a = Array.from({ length: n }, (_, k) => talks(k));
+  const b = Array.from({ length: n }, (_, k) => listens(k));
+  const [ta, tb] = talkingOf([a, b]);
+  assert.ok(ta.every(Boolean) && !tb.some(Boolean));
+  // Silence (aucune voix) : personne ne parle, même si une bouche bouge (rire muet, mastication).
+  const silent = talkingOf([a, b], new Array(n).fill(false));
+  assert.ok(!silent.flat().some(Boolean));
+  // Deux bouches qui bougent autant : on ne tranche pas.
+  const both = talkingOf([a, a]);
+  assert.ok(!both.flat().some(Boolean));
+  // Bouches non lues (une seule personne à l'image) : rien.
+  assert.ok(!talkingOf([new Array(n).fill(undefined)]).flat().some(Boolean));
+});
+
+test("personne suivie : un « hm » d'une image ne fait pas changer ; une vraie prise de parole, oui, dès son début", () => {
+  const T = true;
+  const F = false;
+  const p0 = { talking: [T, T, T, F, T, T, F, F, F, F] };
+  const p1 = { talking: [F, F, F, T, F, F, T, T, T, T] };
+  assert.deepEqual(activeSpeaker([p0, p1], 10), [0, 0, 0, 0, 0, 0, 1, 1, 1, 1]);
+  // Avant la première parole : la première personne qui parle.
+  assert.deepEqual(activeSpeaker([{ talking: [F, F, T, T] }, { talking: [F, F, F, F] }], 4), [0, 0, 0, 0]);
+  assert.deepEqual(activeSpeaker([{ talking: [F, F] }, { talking: [F, F] }], 2), [-1, -1]);
 });
 
 test("places : trio = la plus importante en haut ; duo et quad de gauche à droite ; pas assez → null", () => {
@@ -110,4 +142,53 @@ test("deux dispositions : Gameplay = webcam en haut (un tiers) ; Screen Share = 
   assert.deepEqual(camBand(screen), { top: 1 - SCREEN_CAM_SHARE, height: SCREEN_CAM_SHARE });
   // L'écran montré ne remontre jamais la webcam.
   for (const s of [game, screen]) assert.ok(s.main.x + s.main.w <= cam.x + 1e-9 || s.main.y >= cam.y + cam.h - 1e-9, JSON.stringify(s.main));
+});
+
+test("moteur 18 : Fill préféré sur un podcast à deux → le plein écran suit qui parle, coupe nette à chaque prise de parole", () => {
+  // 20 s : la personne de gauche parle 10 s, puis celle de droite.
+  const obs: Observation[] = [];
+  for (let i = 0, t = 0; t < 20; i++, t = i / 3) {
+    const leftTalks = t < 10;
+    const faces = [withMouth(face(0.3, 0.42, 0.22), leftTalks ? talks(i) : listens(i)), withMouth(face(0.7, 0.43, 0.22), leftTalks ? listens(i) : talks(i))];
+    const motion: number[] = [];
+    for (let r = 0; r < GRID_ROWS; r++)
+      for (let c = 0; c < GRID_COLS; c++) {
+        const cx = (c + 0.5) / GRID_COLS;
+        const cy = (r + 0.5) / GRID_ROWS;
+        motion.push(faces.some((f) => Math.abs(cx - f.cx) < f.w * 1.2 && cy > f.cy - f.h && cy < f.cy + f.h * 2.5) ? 0.03 : 0.002);
+      }
+    obs.push({ t, faces, motion, diff: 0.02 });
+  }
+  const c = decide(analyze(obs, 1920, 1080), 0, 20, cleanFraming({ preferred: "fill" })).composition;
+  const full = c.segments.filter((s) => s.mode === "full");
+  assert.ok(full.length > 0, c.segments.map((s) => s.mode).join());
+  const seg = full[0];
+  assert.equal(seg.reason.startsWith("Plein écran sur la personne qui parle"), true, seg.reason);
+  const xAt = (t: number) => {
+    const pts = seg.track!;
+    let p = pts[0];
+    for (const q of pts) if (q.t <= t) p = q;
+    return p.x;
+  };
+  assert.ok(xAt(5) < 0.45, `à 5 s, cadre à gauche : ${xAt(5)}`);
+  assert.ok(xAt(15) > 0.55, `à 15 s, cadre à droite : ${xAt(15)}`);
+  // Coupe nette : le cadre passe d'un côté à l'autre en moins de 0,1 s, autour de 10 s.
+  const jump = seg.track!.findIndex((q, i) => i > 0 && Math.abs(q.x - seg.track![i - 1].x) > 0.2);
+  assert.ok(jump > 0, "un saut");
+  const [a, b] = [seg.track![jump - 1], seg.track![jump]];
+  assert.ok(b.t - a.t < 0.1 && Math.abs(b.t - 10) < 1, `coupe à ${b.t} (${b.t - a.t} s)`);
+  assert.ok(seg.persons!.every((p) => p.speaking! > 0.3));
+});
+
+test("qui parle, à l'échelle mesurée sur de vrais petits visages (24/11) : mouvement ≈ 0,006 contre ≈ 0,001", () => {
+  const n = 12;
+  // Ouvertures relevées sur la vidéo d'essai « webcam en haut à droite » (bouche qui remue).
+  const real = [0.023, 0.006, 0.006, 0.012, 0.012, 0.022, 0.023, 0.025, 0.017, 0.026, 0.015, 0.016];
+  // Visage immobile (vidéo d'essai « live webcam », passages calmes).
+  const still = [0.002, 0.003, 0.002, 0.002, 0.003, 0.002, 0.002, 0.001, 0.002, 0.002, 0.003, 0.002];
+  const [a, b] = talkingOf([real, still]);
+  assert.ok(a.filter(Boolean).length >= n * 0.75, a.join());
+  assert.ok(!b.some(Boolean));
+  // Deux visages immobiles : personne ne parle (bruit de mesure sous le seuil).
+  assert.ok(!talkingOf([still, still.map((v) => v + 0.001)]).flat().some(Boolean));
 });

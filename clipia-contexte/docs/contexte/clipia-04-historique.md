@@ -49,6 +49,7 @@ est dans Git.
 - Sons reconnus (YAMNet) et réactions visibles (Face Landmarker).
 
 ## 24 novembre
+- **Personne qui parle** (moteur 18) : bouches lues par MediaPipe quand plusieurs personnes sont à l'image, comparées pendant que la voix est entendue ; la personne qui parle passe devant (case du haut en Three), le plein écran la suit avec une coupe nette. Seuils mesurés sur les vraies vidéos d'essai (le premier seuil prévu n'aurait rien repéré). Podcast à plusieurs : vérifié par tests seulement.
 - **Cadrage : huit styles** (moteur 17) : Square séparé de Fit dans les Préférences ; Screen Share (écran en haut, personne en bas) distinct du Gameplay (webcam en haut sur un tiers, au lieu de 42 %) ; personnes suivies d'une image à l'autre dans chaque plan (une détection ratée ne fait plus disparaître une personne) ; studio : les huit cadrages toujours affichés, grisés avec la raison quand ils sont impossibles (« 2 personnes repérées dans ce plan (il en faut 4) », « Aucune webcam repérée ») ; webcam rognée dans l'incrustation (ne déborde plus sur le jeu). Vérifié dans le navigateur (Préférences ; rendu des huit cadrages sur le live d'essai, page de diagnostic) ; plusieurs personnes : tests seulement (pas de vidéo d'essai réelle).
 
 ## 22 novembre

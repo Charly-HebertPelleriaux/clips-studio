@@ -625,8 +625,11 @@ export function removeKeyframe(framing: Framing, t: number): Framing {
  * 17 (24 novembre 2026) : huit styles (Carré séparé de Fit ; Screen Share, écran en haut, distinct
  *   du Gameplay, webcam en haut sur un tiers) ; personnes SUIVIES d'une image à l'autre dans chaque
  *   plan (une détection ratée ne fait plus disparaître une personne), gardées dans le plan.
+ * 18 (24 novembre 2026) : personne qui parle (bouches lues par MediaPipe quand plusieurs personnes
+ *   sont à l'image, comparées pendant que la voix est entendue) : elle passe devant (case du haut
+ *   en Three, gardée en Split), le plein écran la suit avec une coupe nette à chaque prise de parole.
  */
-export const MONTAGE_ENGINE = 17;
+export const MONTAGE_ENGINE = 18;
 
 export function needsAutoMontage(clip: Clip): boolean {
   const c = clip.composition;

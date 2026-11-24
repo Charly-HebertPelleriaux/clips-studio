@@ -29,13 +29,13 @@ manquait). Toutes les migrations se relancent sans danger : en cas de doute, les
 2. `bash scripts/sauvegarder.sh "Préférences de montage : étape 3 (audio)"`.
 3. Ensuite, le dossier `en-attente/ameliorer-la-voix/` peut être supprimé (tout est intégré et dans Git).
 
-## 0 sexies. Cadrage : huit styles, moteur 17 (24/11) — pas encore enregistré
+## 0 sexies. Cadrage : huit styles et personne qui parle, moteurs 17 et 18 (24/11) — pas encore enregistré
 1. Essai connecté, dans le studio : sur un live avec webcam, choisir Screen Share puis Gameplay pour un plan (aperçu et export) ; sur un podcast à 2 ou 3 personnes, vérifier que Split / Three sont proposés et que Four est grisé avec sa raison.
 2. **Une vraie vidéo à plusieurs personnes** à ajouter aux vidéos d'essai (`public/samples/`) : aucune n'en montre, Deux / Trois / Quatre ne sont vérifiés que par les tests.
 3. Valider les proportions : Gameplay 35 % webcam / 65 % jeu ; Screen Share 55 % écran / 45 % personne (`SPLIT_SHARE`, `SCREEN_CAM_SHARE` dans `src/lib/montage/geometry.ts`), et le nom « Square ».
-4. Les montages automatiques déjà faits sont recalculés une fois (moteur 17) à l'ouverture du projet.
-5. `bash scripts/sauvegarder.sh "Cadrage : huit styles (moteur 17)"`.
-6. Étape suivante prévue : repérage de la personne qui parle (accord du porteur le 24/11).
+4. Les montages automatiques déjà faits sont recalculés une fois (moteur 18) à l'ouverture du projet.
+5. **Personne qui parle** (moteur 18, fait le 24/11) : sur un vrai podcast à deux, Préférences › Cadrage › Fill préféré, puis vérifier que le plein écran passe sur celle qui parle (coupe nette) et ne saute pas sur un « hm ». Si le repérage se trompe : seuils `talkMotion` et `talkLead` dans `src/lib/montage/people.ts`.
+6. `bash scripts/sauvegarder.sh "Cadrage : huit styles et personne qui parle (moteur 18)"`.
 
 ## 0 bis. B-Roll automatiques, étape 4 (18/11) — pas encore enregistrée
 1. Si ce n'est pas déjà fait depuis l'étape 3 : SQL Editor → relancer `supabase/migrations/20261117230000_broll.sql` (dernière ligne : `colonne_clips = true`), vérifier le secret `PIXABAY_API_KEY`, puis `bash scripts/deployer-fonctions.sh`.

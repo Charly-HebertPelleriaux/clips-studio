@@ -35,10 +35,19 @@ export const PEOPLE = {
   minRatio: 0.6,
   /** Au plus quatre personnes gardées (la composition la plus large a quatre cases). */
   max: 4,
-  /** Mouvement moyen de la bouche (ouverture, 0 à 1, d'une image à l'autre) au-delà duquel on parle. */
-  talkMotion: 0.05,
-  /** … et au moins ce multiple de celui de la personne suivante (on compare les personnes entre elles). */
-  talkLead: 1.4,
+  /**
+   * Mouvement moyen de la bouche (ouverture, 0 à 1, d'une image à l'autre) au-delà duquel on parle.
+   * Mesuré le 24/11 sur les vidéos d'essai (visages de webcam, 13 à 16 % de la hauteur) : visage
+   * immobile, médiane 0,001 (au plus 0,002 sur les passages calmes) ; bouche qui remue, médiane
+   * 0,006 (0,004 à 0,019). MediaPipe lit des valeurs faibles sur ces petits visages. À revoir sur un
+   * vrai podcast à plusieurs.
+   */
+  talkMotion: 0.004,
+  /**
+   * … et au moins ce multiple de celui de la personne suivante : la comparaison entre personnes est
+   * le vrai critère (le seuil absolu, bas, écarte seulement les visages immobiles).
+   */
+  talkLead: 1.8,
   /** Images consécutives où une autre personne parle avant de passer à elle (à 3 images/s : 0,7 s). */
   switchFrames: 2,
 };
