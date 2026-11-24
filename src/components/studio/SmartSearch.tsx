@@ -39,6 +39,8 @@ import { loadValue, saveValue, transcriptKey } from "@/lib/storage/transcripts";
 import { clipRangeForHit, locateHit } from "@/lib/transcript-search";
 import { useAuth } from "@/state/auth";
 import { useProject } from "@/state/project";
+import { clipSecondsOf } from "@/lib/preferences";
+import { useEditingPreferences } from "@/state/useEditingPreferences";
 import { HitRow, Note, useHitNavigation } from "./SearchHitRow";
 import type { TranscriptSearchProps } from "./TranscriptSearch";
 
@@ -77,6 +79,8 @@ export default function SmartSearch({
   transcript,
 }: TranscriptSearchProps & { transcript: Transcript }) {
   const { state: project } = useProject();
+  /** Durée des clips créés depuis un résultat : celle des Préférences › IA. */
+  const length = clipSecondsOf(useEditingPreferences());
   const { clips, source } = project;
   const { status: authStatus, offer, requireAccount, refreshOffer } = useAuth();
   const words = transcript.words;
@@ -369,7 +373,7 @@ export default function SmartSearch({
               }
               place={locateHit(hit.start, clips)}
               currentClipId={currentClipId}
-              room={clipRangeForHit(hit, words, duration, clips)}
+              room={clipRangeForHit(hit, words, duration, clips, length)}
               url={source?.url ?? null}
               onGo={go}
               onOpenClip={onOpenClip}

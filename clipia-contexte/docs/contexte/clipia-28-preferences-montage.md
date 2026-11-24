@@ -142,8 +142,38 @@ sans webcam repérée, Screen Share et Gameplay **indisponibles** ; Screen Share
   (page d'essai temporaire, supprimée), montage du live sans erreur.
 - **Limite** : aucune vidéo d'essai à plusieurs personnes ; les seuils sont à confirmer sur un vrai
   podcast (gros visages : valeurs probablement plus fortes, la comparaison entre personnes tient).
-4. **Analyse IA** : préférences transmises à l'analyse des moments forts (rythme posé / dynamique,
-   ton de l'accroche…) comme indications, distinctes des exclusions obligatoires.
+
+## Étape 4 (faite le 24/11) : préférences de l'analyse IA
+**Décisions du porteur (24/11)** : rythme, ton de l'accroche, émojis, formats favoris ; durée des
+clips **obligatoire** (Automatique 15–45 s, Courts 15–30, Longs 30–45, Très longs 45–90) ; une
+préférence changée après l'analyse s'applique aux **prochaines analyses** (rien n'est relancé seul),
+avec un bouton « Relancer avec mes préférences » sur Résultats.
+- **Onglet IA** (2e onglet de la fenêtre Préférences, `EditingSettings.tsx` › `AiSettings`) :
+  Moments forts (durée, rythme Automatique / Posé / Dynamique, formats favoris parmi les 9 de la
+  bibliothèque) et Accroche (ton Automatique / Curiosité / Information / Humour / Émotion /
+  Percutant, émojis oui / non). Dans le compte et par vidéo, comme les autres (`EDITING_KEYS` :
+  `clipLength`, `clipPace`, `favoriteFormats`, `hookTone`, `hookEmojis`).
+- **Durée** (`CLIP_LENGTHS`, `clipSecondsOf`) : bornes envoyées à l'IA (min/maxSeconds, déjà prévues
+  par le serveur, jusqu'à 600 s) et imposées par `fitMoments` ; aussi pour une analyse gardée
+  (ramenée aux nouvelles bornes sans nouvel appel) et pour les clips créés depuis la recherche.
+- **Indications** (`aiHintsOf`) : envoyées dans le MÊME appel Gemini (champ `hints`), seulement si
+  elles diffèrent de l'automatique (sinon demande identique à avant). Serveur (`cleanHints`,
+  `hintRules`) : valeurs connues seulement, consignes rédigées par le serveur (jamais recopiées) ;
+  indications, jamais prioritaires sur l'authenticité ni la qualité ; les notes ne sont pas
+  augmentées pour correspondre. Ton : la variante 1 de l'accroche, si c'est fidèle au passage.
+  Statistique : noms des préférences utilisées dans `usage_events.details.hints`.
+- **Émojis refusés** : retirés par le site à la création des clips (`clipFromMoment`, `stripEmojis`),
+  même d'une analyse plus ancienne ; aucune nouvelle analyse nécessaire.
+- **Relancer** : l'analyse garde la signature de ses indications (`hints`, `aiHintsKey` : rythme,
+  formats, ton) ; si elle diffère des préférences actuelles, Résultats affiche « Vos préférences IA
+  ont changé » et « Relancer avec mes préférences » (nouvelle analyse sans retranscrire, comptée).
+- Coût : aucun appel en plus, quelques lignes de consignes ; pas de nouveau quota.
+- Tests : `tests/ai-preferences.test.ts` (6) ; 556 tests passent. Vérifié dans le navigateur :
+  onglet IA, enregistrement, réglage propre à une vidéo. **Pas vérifié** : une vraie analyse avec
+  préférences (compte et fonction serveur redéployée nécessaires) ; code serveur contrôlé en syntaxe
+  seulement (Deno absent du PC).
+
+## Étapes suivantes (non faites)
 5. **Brand Kit** : plusieurs identités (logo PNG/WebP dans le compte, couleurs, police choisie dans
    une liste fournie avec le site pour garantir l'export, styles de sous-titres et d'accroche,
    position du logo, filigrane, cartons d'introduction et de conclusion), aperçu immédiat, choix

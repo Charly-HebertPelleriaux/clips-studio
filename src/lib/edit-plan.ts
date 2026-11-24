@@ -42,6 +42,18 @@ export const MIN_CLIP_SECONDS = 1;
  */
 export const CLIP_SECONDS = { min: 15, max: 45 } as const;
 
+/**
+ * Durée des clips choisie dans les Préférences › IA (obligatoire : les passages sont ramenés à ces
+ * bornes par fitMoments) : automatique (15–45 s, comme avant), courts, longs, très longs.
+ */
+export const CLIP_LENGTHS = {
+  auto: CLIP_SECONDS,
+  short: { min: 15, max: 30 },
+  long: { min: 30, max: 45 },
+  xlong: { min: 45, max: 90 },
+} as const satisfies Record<string, { min: number; max: number }>;
+export type ClipLength = keyof typeof CLIP_LENGTHS;
+
 /*
  * Convention : tous les instants du plan (extraits, points de cadrage, sous-titres)
  * sont en secondes depuis le début de la vidéo source. Ainsi la transcription et le suivi

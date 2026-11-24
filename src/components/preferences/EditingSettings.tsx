@@ -10,7 +10,9 @@
  * - sous-titres et couleur du karaoké : clipFromMoment (style limité à l'offre) ;
  * - accroche affichée et durée : clipFromMoment (`hookPrefs`) ;
  * - B-Roll : clip marqué « à illustrer », puis useAutoBroll (Pro, Ultra) ;
- * - analyse visuelle : accord du compte, lu par l'analyse (state/transcript.tsx).
+ * - analyse visuelle : accord du compte, lu par l'analyse (state/transcript.tsx) ;
+ * - onglet IA (durée, rythme, formats favoris, ton et émojis de l'accroche) : lus par l'analyse des
+ *   moments forts (state/transcript.tsx) ; la durée y est imposée, le reste est une indication.
  */
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -21,12 +23,21 @@ import Switch from "@/components/ui/Switch";
 import { t } from "@/i18n";
 import { KARAOKE_DEFAULT_COLOR, validHexColor } from "@/lib/edit-plan";
 import { brollAllowed, karaokeAllowed, visualAllowed } from "@/lib/offer";
-import type { EditingKey, HookDurationPreference, VoiceCleanupPreference } from "@/lib/preferences";
+import {
+  AI_FORMATS,
+  HOOK_TONES,
+  type ClipPacePreference,
+  type EditingKey,
+  type HookDurationPreference,
+  type HookTonePreference,
+  type VoiceCleanupPreference,
+} from "@/lib/preferences";
+import type { ClipLength } from "@/lib/edit-plan";
 import { useAuth } from "@/state/auth";
 import FramingSettings from "./FramingSettings";
 import { useEditingScope } from "./scope";
 
-export type PrefsSection = "framing" | "audio" | "content";
+export type PrefsSection = "framing" | "ai" | "audio" | "content";
 
 /** « Propre à cette vidéo · Rétablir » sous un réglage changé pour une seule vidéo. */
 function Scoped({ keys }: { keys: EditingKey[] }) {
@@ -60,6 +71,7 @@ const hint = (text: ReactNode, keys: EditingKey[], extra?: ReactNode) => (
 
 export default function EditingSettings({ section }: { section: PrefsSection }) {
   if (section === "framing") return <FramingSettings />;
+  if (section === "ai") return <AiSettings />;
   return section === "audio" ? (
     <>
       <Group id="prefs-voice" title={t.prefs.groups.voice}>
@@ -272,5 +284,86 @@ function VisualSetting() {
         onChange={(on) => s.set("visualAnalysis", on ? "on" : "off")}
       />
     </Row>
+  );
+}
+
+/**
+ * Onglet IA : ce que l'analyse des moments forts doit privilégier. Durée : obligatoire (les passages
+ * sont ramenés à ces bornes). Rythme, formats favoris, ton de l'accroche : indications envoyées dans
+ * le même appel à l'IA (aucun appel en plus). Émojis : retirés par le site si désactivés.
+ */
+function AiSettings() {
+  const s = useEditingScope();
+  const a = t.prefs.ai;
+  const favorites = s.get("favoriteFormats");
+  const pace = s.get("clipPace");
+  const toggleFormat = (id: (typeof AI_FORMATS)[number]) =>
+    s.set("favoriteFormats", favorites.includes(id) ? favorites.filter((f) => f !== id) : AI_FORMATS.filter((f) => f === id || favorites.includes(f)));
+  return (
+    <>
+      <p className="mt-5 max-w-xl text-[13px] leading-relaxed text-muted">{a.intro}</p>
+      <Group id="prefs-ai-moments" title={a.moments}>
+        <Row label={a.length} wide hint={hint(a.lengthHint, ["clipLength"])}>
+          <div className="w-full max-w-md">
+            <Segmented<ClipLength>
+              label={a.length}
+              columns={4}
+              options={(["auto", "short", "long", "xlong"] as const).map((v) => ({ value: v, label: a.lengths[v].label, hint: a.lengths[v].hint }))}
+              value={s.get("clipLength")}
+              onChange={(v) => s.set("clipLength", v)}
+            />
+          </div>
+        </Row>
+        <Row label={a.pace} wide hint={hint(<>{a.paceHint} <span className="text-fg/80">{a.paceHints[pace]}</span></>, ["clipPace"])}>
+          <div className="w-full max-w-sm @2xl:w-72">
+            <Segmented<ClipPacePreference>
+              label={a.pace}
+              options={(["auto", "calm", "dynamic"] as const).map((v) => ({ value: v, label: a.paces[v] }))}
+              value={pace}
+              onChange={(v) => s.set("clipPace", v)}
+            />
+          </div>
+        </Row>
+        <Row label={a.formats} wide hint={hint(<>{a.formatsHint} <span className="text-fg/80">{a.formatsCount(favorites.length)}.</span></>, ["favoriteFormats"])}>
+          <div role="group" aria-label={a.formats} className="flex w-full max-w-md flex-wrap gap-1.5">
+            {AI_FORMATS.map((id) => {
+              const on = favorites.includes(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={on}
+                  title={t.formats[id].hint}
+                  onClick={() => toggleFormat(id)}
+                  className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[12.5px] font-medium transition-colors ${
+                    on ? "border-accent bg-accent/[0.12] text-accent" : "border-line-strong text-muted hover:border-fg/30 hover:text-fg"
+                  }`}
+                >
+                  {on && <span aria-hidden="true">✓</span>}
+                  {t.formats[id].label}
+                </button>
+              );
+            })}
+          </div>
+        </Row>
+      </Group>
+      <Group id="prefs-ai-hook" title={a.hook}>
+        <Row label={a.tone} wide hint={hint(a.toneHint, ["hookTone"])}>
+          <div className="w-full max-w-md">
+            <Segmented<HookTonePreference>
+              label={a.tone}
+              columns={3}
+              options={HOOK_TONES.map((v) => ({ value: v, label: a.tones[v] }))}
+              value={s.get("hookTone")}
+              onChange={(v) => s.set("hookTone", v)}
+            />
+          </div>
+        </Row>
+        <Row compact label={a.emojis} hint={hint(a.emojisHint, ["hookEmojis"])}>
+          <Switch label={a.emojis} checked={s.get("hookEmojis")} onChange={(on) => s.set("hookEmojis", on)} />
+        </Row>
+      </Group>
+      <Note tone="subtle">{a.nextAnalyses}</Note>
+    </>
   );
 }

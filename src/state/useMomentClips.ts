@@ -35,10 +35,10 @@ export function useMomentClips() {
   const voiceCleanup = preferences.voiceCleanup;
   /** Réglages de départ des silences et hésitations (Paramètres › Montage : intensité). */
   const tightenSettings = useMemo(() => ({ mode: preferences.tightenMode }), [preferences.tightenMode]);
-  /** Accroche des nouveaux clips : affichée ou non, et sa durée. */
+  /** Accroche des nouveaux clips : affichée ou non, sa durée, et les émojis (Préférences › IA). */
   const hookPrefs = useMemo(
-    () => ({ enabled: preferences.hookEnabled, duration: hookSeconds(preferences.hookDuration) }),
-    [preferences.hookEnabled, preferences.hookDuration],
+    () => ({ enabled: preferences.hookEnabled, duration: hookSeconds(preferences.hookDuration), emojis: preferences.hookEmojis }),
+    [preferences.hookEnabled, preferences.hookDuration, preferences.hookEmojis],
   );
   /** B-Roll automatiques demandés pour les nouveaux clips (option choisie, offre Pro ou Ultra). */
   const broll = preferences.brollAuto && brollAllowed(offer);

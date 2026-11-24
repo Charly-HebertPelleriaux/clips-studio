@@ -29,6 +29,11 @@ manquait). Toutes les migrations se relancent sans danger : en cas de doute, les
 2. `bash scripts/sauvegarder.sh "Préférences de montage : étape 3 (audio)"`.
 3. Ensuite, le dossier `en-attente/ameliorer-la-voix/` peut être supprimé (tout est intégré et dans Git).
 
+## 0 septies. Préférences de montage, étape 4 : analyse IA (24/11) — pas encore enregistrée
+1. `bash scripts/deployer-fonctions.sh` : la fonction `analyze` reçoit maintenant les préférences IA. Sans redéploiement, le site marche comme avant (l'ancienne fonction ignore le champ `hints`), mais seules la durée et le retrait des émojis s'appliquent.
+2. Essai connecté : Préférences › IA, choisir Courts + Dynamique + un format + un ton + sans émoji ; analyser une vidéo parlée : clips de 15 à 30 s, accroches sans émoji, ton visible dans la première accroche. Puis changer le rythme : Résultats propose « Relancer avec mes préférences ».
+3. Essayer « Très longs (45–90 s) » jusqu'à l'export (première fois que des clips dépassent 45 s).
+
 ## 0 sexies. Cadrage : huit styles et personne qui parle, moteurs 17 et 18 (24/11) — pas encore enregistré
 1. Essai connecté, dans le studio : sur un live avec webcam, choisir Screen Share puis Gameplay pour un plan (aperçu et export) ; sur un podcast à 2 ou 3 personnes, vérifier que Split / Three sont proposés et que Four est grisé avec sa raison.
 2. **Une vraie vidéo à plusieurs personnes** à ajouter aux vidéos d'essai (`public/samples/`) : aucune n'en montre, Deux / Trois / Quatre ne sont vérifiés que par les tests.

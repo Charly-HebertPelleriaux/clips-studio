@@ -112,7 +112,7 @@ export default function ResultsBoard() {
   const { state, exportOne, cancelExport, busy, setComposition, select } = useProject();
   const { status: account, requireAccount } = useAuth();
   const transcript = useTranscript();
-  const { analysis, ready, hasAudio, available, findBestMoments, cancelAnalysis } = transcript;
+  const { analysis, ready, hasAudio, available, findBestMoments, cancelAnalysis, hintsChanged } = transcript;
   const { actionFor, clipFor, ensureClip } = useMomentClips();
   const source = state.source;
   const signedIn = account === "signed-in";
@@ -539,6 +539,18 @@ export default function ResultsBoard() {
       </div>
 
       {status && <div className="shrink-0">{status}</div>}
+      {/* Préférences IA changées depuis l'analyse : jamais relancée seule (quota), proposé ici. */}
+      {signedIn && hintsChanged && analysis.status === "done" && (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-muted">
+          <span className="flex items-center gap-2">
+            <IconSparkle className="h-4 w-4 shrink-0 text-muted" />
+            {t.results.prefsChanged}
+          </span>
+          <button type="button" onClick={() => findBestMoments()} title={t.results.rerunHint} className={button("secondary", "sm")}>
+            {t.results.rerunWithPrefs}
+          </button>
+        </div>
+      )}
       {analysis.status === "done" && (analysis.visual === "failed" || analysis.visual === "quota") && moments.length > 0 && (
         // Analyse visuelle demandée mais impossible : on le dit, les clips restent ceux du moteur habituel.
         <div className="shrink-0">

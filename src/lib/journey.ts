@@ -15,6 +15,7 @@
  * Toutes les fonctions ici sont « pures » (tests/journey.test.ts).
  */
 import { pickHook } from "./ai/hooks";
+import { stripEmojis } from "./emoji";
 import type { TranscriptWord } from "./ai/transcript";
 import { pendingTighten } from "./tighten";
 import { NORMALIZE_DEFAULT } from "./audio/level";
@@ -149,14 +150,16 @@ export function clipFromMoment(
    * Accroche (Préférences › Contenu) : affichée ou non, et sa durée (null = tout le clip). Désactivée,
    * les idées de l'IA restent proposées dans le studio, sans texte affiché.
    */
-  hookPrefs: { enabled: boolean; duration: number | null } = { enabled: true, duration: null },
+  hookPrefs: { enabled: boolean; duration: number | null; emojis?: boolean } = { enabled: true, duration: null },
   /** Bruits parasites réduits (Préférences › Audio) : non, ou intensité du débruitage. */
   voiceCleanup: "off" | "light" | "normal" = "off",
 ): Clip {
   const clip = createClip(m.start, m.end, aspect);
   // Accroche : celle de l'IA qui tient le mieux à l'écran dans ce format ; les autres restent
   // proposées dans l'éditeur.
-  const ideas = [...new Set((m.hooks?.length ? m.hooks : [m.hook]).map((h) => h.trim().slice(0, HOOK_MAX_LENGTH)).filter(Boolean))];
+  // Émojis refusés (Préférences › IA) : retirés ici, à coup sûr, même d'une analyse plus ancienne.
+  const tidy = (h: string) => (hookPrefs.emojis === false ? stripEmojis(h) : h).trim().slice(0, HOOK_MAX_LENGTH);
+  const ideas = [...new Set((m.hooks?.length ? m.hooks : [m.hook]).map(tidy).filter(Boolean))];
   if (ideas.length) {
     clip.hook = hookPrefs.enabled
       ? { text: pickHook(ideas, aspect), duration: hookPrefs.duration, ...(ideas.length > 1 ? { ideas } : {}) }

@@ -18,7 +18,9 @@ import { measureAudio, measureLoudness, transcribeFile, type TranscriptionProgre
 import { soundFilesPresent } from "@/lib/audio/sound-classifier";
 import { detectReactions, reactionFilesPresent } from "@/lib/video/reaction-detection";
 import { buildCues, dropHallucinatedWords, hasSpeech, type Transcript } from "@/lib/ai/transcript";
-import { CLIP_SECONDS, type SubtitleCue } from "@/lib/edit-plan";
+import type { SubtitleCue } from "@/lib/edit-plan";
+import { aiHintsKey, aiHintsOf, clipSecondsOf } from "@/lib/preferences";
+import { useEditingPreferences } from "./useEditingPreferences";
 import { loadTranscript, loadValue, pruneCache, saveTranscript, saveValue, transcriptKey } from "@/lib/storage/transcripts";
 import { fitMoments } from "@/lib/journey";
 import { analysisBlocker, OfferLimitError, remainingVisual, transcriptionBlocker, visualAllowed, visualTier, type Offer } from "@/lib/offer";
@@ -50,6 +52,8 @@ export type AnalysisState =
       focusApplied?: string | null;
       /** Analyse visuelle (Pro, Ultra, avec l'accord de l'utilisateur) ; absente : pas demandée. */
       visual?: VisualStatus;
+      /** Indications des Préférences › IA utilisées (aiHintsKey ; absente : aucune). */
+      hints?: string;
     }
   | { status: "error"; message: string; offer: boolean };
 
@@ -69,6 +73,8 @@ interface SavedMoments {
   focusApplied?: string | null;
   /** Analyse visuelle : utilisée, impossible, ou quota du mois atteint (absent : pas demandée). */
   visual?: VisualStatus;
+  /** Indications des Préférences › IA envoyées (aiHintsKey ; absente : aucune, analyse comme avant). */
+  hints?: string;
 }
 
 /**
@@ -84,8 +90,8 @@ function visualWanted(offer: Offer | null): "yes" | "no" | "quota" {
  * Moments sans l'IA du texte : d'après l'intensité du son et les sons reconnus (vidéo sans parole,
  * ou aucun passage retenu dans le texte). Gratuit et local.
  */
-function localMoments(transcript: Transcript, duration: number): Moment[] {
-  return soundMoments(transcript.loudness, duration, fitLength(CLIP_SECONDS, duration), momentCount(duration), transcript.sounds);
+function localMoments(transcript: Transcript, duration: number, length: { min: number; max: number }): Moment[] {
+  return soundMoments(transcript.loudness, duration, fitLength(length, duration), momentCount(duration), transcript.sounds);
 }
 
 interface TranscriptContextValue {
@@ -99,8 +105,13 @@ interface TranscriptContextValue {
   ready: boolean;
   start: () => void;
   cancel: () => void;
-  /** Détection des meilleurs moments (clips de 15 à 45 s). */
+  /** Détection des meilleurs moments (durée des clips : Préférences › IA, 15 à 45 s par défaut). */
   findBestMoments: () => void;
+  /**
+   * Les Préférences › IA (rythme, formats, ton) ont changé depuis l'analyse de cette vidéo : elle
+   * n'est jamais relancée seule (une analyse compte dans le quota) ; Résultats propose de la relancer.
+   */
+  hintsChanged: boolean;
   cancelAnalysis: () => void;
 }
 
@@ -138,6 +149,13 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
   /** Vidéo dont les résultats enregistrés ont été cherchés. */
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const hasAudio = Boolean(source?.info.hasAudio);
+  /**
+   * Préférences de la vidéo (générales, puis ses propres réglages) : durée des clips (obligatoire,
+   * Préférences › IA). Lues au moment de l'analyse (référence : pas de nouvelle analyse au changement).
+   */
+  const editing = useEditingPreferences();
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
 
   // Nouvelle vidéo : on arrête le travail en cours et on cherche ce qui a déjà été fait.
   useEffect(() => {
@@ -166,11 +184,12 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
       if (saved?.moments.length) {
         // Analyses enregistrées (y compris avec une autre durée de clip) : passages ramenés à
         // 15–45 s et séparés, sans nouvel appel à l'IA.
-        setAnalysis({ status: "done", ...saved, moments: fitMoments(saved.moments, duration, t?.words, CLIP_SECONDS, focusPriority) });
+        setAnalysis({ status: "done", ...saved, moments: fitMoments(saved.moments, duration, t?.words, clipSecondsOf(editingRef.current), focusPriority) });
       } else if (saved && t) {
         // Ancienne analyse sans aucun passage (vidéo sans parole, ou trop courte) : passages
         // choisis au son, sans nouvel appel à l'IA ; sinon l'analyse pourra être relancée.
-        const moments = fitMoments(localMoments(t, duration), duration, t.words);
+        const length = clipSecondsOf(editingRef.current);
+        const moments = fitMoments(localMoments(t, duration, length), duration, t.words, length);
         if (moments.length) {
           const fixed: SavedMoments = { moments, createdAt: Date.now(), video: null, basis: "sound" };
           void saveValue(`${key}|moments`, fixed);
@@ -300,8 +319,10 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
           }
         }
         const duration = source.info.duration;
-        // Vidéo plus courte que la durée demandée : clips aussi longs que la vidéo le permet.
-        const fitted = fitLength(CLIP_SECONDS, duration);
+        // Durée des clips choisie (Préférences › IA, obligatoire ; 15–45 s par défaut). Vidéo plus
+        // courte que la durée demandée : clips aussi longs que la vidéo le permet.
+        const length = clipSecondsOf(editingRef.current);
+        const fitted = fitLength(length, duration);
         // Réactions visibles (sourire, rire, surprise…) sur les passages candidats seulement :
         // une seule fois par vidéo (gardées avec la transcription), dans le navigateur, gratuit.
         // Une piste abîmée est refaite ; en cas d'échec ou sans les fichiers, l'analyse continue comme avant.
@@ -328,6 +349,9 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         let focusApplied: string | null = null;
         // Consigne lue au moment de l'analyse (elle accompagne le fichier importé).
         const focus = analysisFocus(source.file);
+        // Indications des Préférences › IA (même appel ; vides : demande identique à avant).
+        const hints = aiHintsOf(editingRef.current);
+        const hintsKey = aiHintsKey(hints);
 
         // Analyse visuelle (Pro, Ultra, avec l'accord de l'utilisateur) : quelques images des
         // meilleurs passages candidats, une seule fois par analyse. Les passages déjà vus pour
@@ -384,6 +408,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
             reactions: transcript.reactions,
             signal: ctrl.signal,
             focus,
+            ...(Object.keys(hints).length ? { hints } : {}),
             ...(visual ? { visual } : {}),
           }));
           if (ctrl.signal.aborted) return;
@@ -398,20 +423,20 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
             await saveTranscript(key, measured);
             setState(done(measured));
           }
-          moments = localMoments(measured, duration);
+          moments = localMoments(measured, duration, length);
           basis = "sound";
           // Vidéo sans parole (jeu sans commentaire, sport, live muet) : l'analyse visuelle examine
           // deux fois plus de passages choisis au son, puis garde les meilleurs (le son reste la base).
           if (wanted === "yes" && !visualStatus) {
             const count = momentCount(duration);
-            const wider = soundMoments(measured.loudness, duration, fitLength(CLIP_SECONDS, duration), count * 2, measured.sounds);
+            const wider = soundMoments(measured.loudness, duration, fitted, count * 2, measured.sounds);
             await seeCandidates(soundCandidates(wider));
             if (ctrl.signal.aborted) return;
             if (visual && wider.length) moments = rankWithVisual(wider, visual, count);
           }
         }
-        // Durée imposée : chaque passage est ramené entre 15 et 45 s (fin de phrase si possible).
-        moments = fitMoments(moments, duration, transcript.words, CLIP_SECONDS, focusPriority);
+        // Durée imposée : chaque passage est ramené à la durée choisie (fin de phrase si possible).
+        moments = fitMoments(moments, duration, transcript.words, length, focusPriority);
         const saved: SavedMoments = {
           moments,
           createdAt: Date.now(),
@@ -420,6 +445,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
           // Sans consigne, rien de plus n'est enregistré (comme avant).
           ...(focus ? { focus, focusApplied } : {}),
           ...(visualStatus ? { visual: visualStatus } : {}),
+          ...(basis === "speech" && hintsKey ? { hints: hintsKey } : {}),
         };
         await saveValue(`${key}|moments`, saved);
         setAnalysis({ status: "done", ...saved });
@@ -464,9 +490,11 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const ready = key !== null && loadedKey === key;
+  const currentHints = aiHintsKey(aiHintsOf(editing));
+  const hintsChanged = analysis.status === "done" && analysis.basis !== "sound" && (analysis.hints ?? "") !== currentHints;
   const value = useMemo(
-    () => ({ state, analysis, available: aiConfigured, hasAudio, ready, start, cancel, findBestMoments, cancelAnalysis }),
-    [state, analysis, hasAudio, ready, start, cancel, findBestMoments, cancelAnalysis],
+    () => ({ state, analysis, available: aiConfigured, hasAudio, ready, start, cancel, findBestMoments, cancelAnalysis, hintsChanged }),
+    [state, analysis, hasAudio, ready, start, cancel, findBestMoments, cancelAnalysis, hintsChanged],
   );
   return <TranscriptContext.Provider value={value}>{children}</TranscriptContext.Provider>;
 }

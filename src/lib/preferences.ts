@@ -13,7 +13,7 @@
 import { PRODUCT } from "@/config/product";
 import { isUiLanguage, type UiLanguage } from "@/i18n";
 import { NORMALIZE_DEFAULT } from "@/lib/audio/level";
-import { KARAOKE_DEFAULT_COLOR, validHexColor, type SubtitleStyle, type TightenMode } from "@/lib/edit-plan";
+import { CLIP_LENGTHS, KARAOKE_DEFAULT_COLOR, validHexColor, type ClipLength, type SubtitleStyle, type TightenMode } from "@/lib/edit-plan";
 import { cleanExcluded, cleanFraming, isFramingStyle, type FramingDefault, type FramingPrefs, type FramingStyle } from "@/lib/montage/framing";
 
 export type LanguagePreference = "auto" | UiLanguage;
@@ -31,6 +31,18 @@ export type VisualPreference = "ask" | "on" | "off";
 export type VoiceCleanupPreference = "off" | "light" | "normal";
 /** Durée d'affichage de l'accroche des nouveaux clips : tout le clip, 3 s ou 5 s. */
 export type HookDurationPreference = "full" | "3" | "5";
+/** Analyse IA : rythme des passages favorisés (indication). */
+export type ClipPacePreference = "auto" | "calm" | "dynamic";
+/** Analyse IA : ton de l'accroche écrit en premier (indication, toujours fidèle au passage). */
+export type HookTonePreference = "auto" | "curiosity" | "information" | "humor" | "emotion" | "punchy";
+export const HOOK_TONES: readonly HookTonePreference[] = ["auto", "curiosity", "information", "humor", "emotion", "punchy"];
+/**
+ * Formats éditoriaux que l'IA connaît (mêmes identifiants que lib/ai/editorial.ts › FORMAT_IDS et la
+ * fonction serveur analyze ; vérifié par tests/ai-preferences.test.ts).
+ */
+export const AI_FORMATS = ["storytelling", "debate", "reveal", "humor", "emotion", "analysis", "question", "testimony", "reaction"] as const;
+export type AiFormat = (typeof AI_FORMATS)[number];
+const isAiFormat = (v: unknown): v is AiFormat => (AI_FORMATS as readonly unknown[]).includes(v);
 
 export interface Preferences {
   language: LanguagePreference;
@@ -73,6 +85,16 @@ export interface Preferences {
   framingPreferred: FramingDefault;
   /** Cadrage : styles jamais utilisés par le montage intelligent. Obligatoire. */
   framingExcluded: FramingStyle[];
+  /** Analyse IA : durée des clips (obligatoire, CLIP_LENGTHS). */
+  clipLength: ClipLength;
+  /** Analyse IA : rythme favorisé (indication). */
+  clipPace: ClipPacePreference;
+  /** Analyse IA : formats favoris (indication ; vide = aucun en particulier). */
+  favoriteFormats: AiFormat[];
+  /** Analyse IA : ton de l'accroche (indication). */
+  hookTone: HookTonePreference;
+  /** Émojis dans l'accroche (non : retirés par le site, à coup sûr). */
+  hookEmojis: boolean;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -93,6 +115,11 @@ export const DEFAULT_PREFERENCES: Preferences = {
   hookDuration: "full",
   framingPreferred: "auto",
   framingExcluded: [],
+  clipLength: "auto",
+  clipPace: "auto",
+  favoriteFormats: [],
+  hookTone: "auto",
+  hookEmojis: true,
 };
 
 /** Préférences de MONTAGE : gardées dans le compte et modifiables pour une seule vidéo. */
@@ -109,6 +136,11 @@ export const EDITING_KEYS = [
   "hookDuration",
   "framingPreferred",
   "framingExcluded",
+  "clipLength",
+  "clipPace",
+  "favoriteFormats",
+  "hookTone",
+  "hookEmojis",
 ] as const satisfies readonly (keyof Preferences)[];
 export type EditingKey = (typeof EDITING_KEYS)[number];
 export type EditingPreferences = Pick<Preferences, EditingKey>;
@@ -128,7 +160,16 @@ function editingValue<K extends EditingKey>(key: K, v: unknown): EditingPreferen
       case "normalizeAudio":
       case "brollAuto":
       case "hookEnabled":
+      case "hookEmojis":
         return typeof v === "boolean";
+      case "clipLength":
+        return typeof v === "string" && Object.hasOwn(CLIP_LENGTHS, v);
+      case "clipPace":
+        return v === "auto" || v === "calm" || v === "dynamic";
+      case "hookTone":
+        return (HOOK_TONES as readonly unknown[]).includes(v);
+      case "favoriteFormats":
+        return Array.isArray(v);
       case "tightenMode":
         return v === "light" || v === "balanced" || v === "strong";
       case "voiceCleanup":
@@ -150,6 +191,8 @@ function editingValue<K extends EditingKey>(key: K, v: unknown): EditingPreferen
   })();
   if (!ok) return undefined;
   if (key === "framingExcluded") return cleanExcluded(v) as EditingPreferences[K];
+  // Formats connus, sans doublon, dans l'ordre de la bibliothèque.
+  if (key === "favoriteFormats") return AI_FORMATS.filter((f) => (v as unknown[]).some((x) => x === f && isAiFormat(x))) as EditingPreferences[K];
   return (key === "karaokeColor" ? validHexColor(v) : v) as EditingPreferences[K];
 }
 
@@ -187,6 +230,37 @@ export function syncOnSignIn(remote: EditingOverride | null): "apply" | "upload"
 /** Préférences de cadrage du montage intelligent (lib/montage/framing.ts), cohérentes. */
 export const framingOf = (p: Pick<Preferences, "framingPreferred" | "framingExcluded">): FramingPrefs =>
   cleanFraming({ preferred: p.framingPreferred, excluded: p.framingExcluded });
+
+/** Bornes de durée des clips (obligatoires) choisies dans les préférences. */
+export const clipSecondsOf = (p: Pick<Preferences, "clipLength">): { min: number; max: number } => CLIP_LENGTHS[p.clipLength] ?? CLIP_LENGTHS.auto;
+
+/** Indications données à l'analyse IA (envoyées seulement si elles diffèrent du réglage automatique). */
+export interface AiHints {
+  pace?: Exclude<ClipPacePreference, "auto">;
+  formats?: AiFormat[];
+  tone?: Exclude<HookTonePreference, "auto">;
+  /** false : aucune émoji dans les accroches. */
+  emojis?: false;
+}
+
+/** Indications IA des préférences (objet vide = analyse exactement comme avant). */
+export function aiHintsOf(p: Pick<Preferences, "clipPace" | "favoriteFormats" | "hookTone" | "hookEmojis">): AiHints {
+  const out: AiHints = {};
+  if (p.clipPace !== "auto") out.pace = p.clipPace;
+  if (p.favoriteFormats.length) out.formats = [...p.favoriteFormats];
+  if (p.hookTone !== "auto") out.tone = p.hookTone;
+  if (!p.hookEmojis) out.emojis = false;
+  return out;
+}
+
+/**
+ * Signature des indications qui changent le CHOIX de l'IA (rythme, formats, ton), gardée avec
+ * l'analyse : si elle diffère des préférences actuelles, Résultats propose de relancer l'analyse.
+ * Les émojis n'y figurent pas : ils sont retirés par le site sans nouvelle analyse.
+ */
+export function aiHintsKey(h: AiHints): string {
+  return [h.pace, h.formats?.join("+"), h.tone].filter(Boolean).join("|");
+}
 
 /** Durée d'accroche du plan de montage (null = tout le clip). */
 export const hookSeconds = (d: HookDurationPreference): number | null => (d === "full" ? null : Number(d));

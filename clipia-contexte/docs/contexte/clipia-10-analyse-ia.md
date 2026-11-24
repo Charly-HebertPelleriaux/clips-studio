@@ -36,6 +36,12 @@ Contenu/format 25, public 20, accroche 15, cohérence narrative 15, originalité
 - Contrôles (`lib/ai/publish.ts`, mêmes règles que les accroches via `factCheck` / `isCliche`) : chiffre absent du passage ou nom absent de la vidéo → titre écarté, phrase retirée ou hashtag retiré ; formules creuses refusées. En cas de rejet, texte d'un autre réseau déjà contrôlé, ou l'accroche contrôlée. Un hashtag n'est jamais inventé.
 - Interface : « Textes de publication » sous chaque carte de Résultats et dans Moments forts du studio ; choix du réseau, copie du titre, de la description, des hashtags ou de tout (`lib/clipboard.ts`). Repris par le partage depuis un téléphone. Analyses d'avant le 16/11 : pas de textes (rien n'est relancé, cela coûterait une analyse). Tests : `tests/publish.test.ts`.
 
+## Préférences › IA (24/11)
+Durée des clips (obligatoire : 15–45, 15–30, 30–45 ou 45–90 s), rythme, formats favoris, ton et
+émojis de l'accroche, choisis dans la fenêtre Préférences (compte ou une seule vidéo). Envoyés dans
+le même appel (`hints`, valeurs connues seulement, consignes rédigées par le serveur), seulement
+s'ils diffèrent de l'automatique. Détail : `clipia-28-preferences-montage.md`, « Étape 4 ».
+
 ## Consigne personnalisée avant l'analyse (16/11)
 - **Interface** : sur l'accueil, une fois une vidéo ajoutée, champ facultatif sous « Analyser » : « Que souhaitez-vous retrouver dans cette vidéo ? » (« ces vidéos » s'il y en a plusieurs). Exemples affichés pendant la saisie ; 200 caractères max ; Entrée lance l'analyse ; × pour effacer.
 - **Transport** : retenue pour chaque fichier pendant la visite (`lib/ai/focus.ts`, rien d'enregistré), envoyée avec la transcription (`findMoments`, champ `focus`). Vide → rien n'est envoyé.

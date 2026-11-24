@@ -44,6 +44,7 @@ import {
   type Penalty,
 } from "./editorial";
 import { focusPriority, normalizeFocus } from "./focus";
+import type { AiHints } from "../preferences";
 import { parseHookPlan, pickHook, type HookAngle } from "./hooks";
 import { parsePublish, type PublishTexts } from "./publish";
 import { stripEmojis } from "../emoji";
@@ -472,6 +473,8 @@ export async function findMoments(
     focus?: string;
     /** Analyse visuelle des passages candidats (Pro, Ultra) ; absente : analyse comme avant. */
     visual?: VisualTrack;
+    /** Indications des Préférences › IA (rythme, formats, ton, émojis) ; absentes : analyse comme avant. */
+    hints?: AiHints;
   },
 ): Promise<{
   moments: Moment[];
@@ -504,6 +507,7 @@ export async function findMoments(
         count,
         candidates,
         ...(focus ? { focus } : {}),
+        ...(options.hints && Object.keys(options.hints).length ? { hints: options.hints } : {}),
       }),
       signal: options.signal,
     });

@@ -2,7 +2,7 @@
 
 /**
  * Fenêtre « Préférences de montage » (bouton à côté de « + Importer » sur l'accueil, et
- * Paramètres › Montage). Catégories (Audio, Contenu) en onglets ; en haut, la portée :
+ * Paramètres › Montage). Catégories (Cadrage, IA, Audio, Contenu) en onglets ; en haut, la portée :
  * « Toutes mes vidéos » (préférences générales, gardées dans le compte) ou « Cette vidéo »
  * (vidéos ajoutées et pas encore analysées, ou projet ouvert) : réglages propres, sans toucher aux
  * préférences générales. Tout est appliqué dès le changement (aucun bouton Enregistrer).
@@ -26,7 +26,7 @@ import EditingSettings, { type PrefsSection } from "./EditingSettings";
 import { ScopeProvider, useGeneralScope, useVideoScope } from "./scope";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
-const SECTIONS: PrefsSection[] = ["framing", "audio", "content"];
+const SECTIONS: PrefsSection[] = ["framing", "ai", "audio", "content"];
 
 export function PreferencesDialog({
   leaving,

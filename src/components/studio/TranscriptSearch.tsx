@@ -32,6 +32,8 @@ import {
   searchTranscript,
 } from "@/lib/transcript-search";
 import { useProject } from "@/state/project";
+import { clipSecondsOf } from "@/lib/preferences";
+import { useEditingPreferences } from "@/state/useEditingPreferences";
 import { useTranscript } from "@/state/transcript";
 import { HitRow, Note, useHitNavigation } from "./SearchHitRow";
 import SmartSearch from "./SmartSearch";
@@ -110,6 +112,8 @@ function KeywordSearch({
   words,
 }: TranscriptSearchProps & { words: TranscriptWord[] }) {
   const { state: project } = useProject();
+  /** Durée des clips créés depuis un résultat : celle des Préférences › IA. */
+  const length = clipSecondsOf(useEditingPreferences());
   const { clips, source } = project;
   // Préparée une fois par transcription (quelques millisecondes, même pour plusieurs heures).
   const index = useMemo(() => buildSearchIndex(words), [words]);
@@ -214,7 +218,7 @@ function KeywordSearch({
                 }
                 place={locateHit(hit.start, clips)}
                 currentClipId={currentClipId}
-                room={clipRangeForHit(hit, words, duration, clips)}
+                room={clipRangeForHit(hit, words, duration, clips, length)}
                 url={source?.url ?? null}
                 onGo={go}
                 onOpenClip={onOpenClip}
