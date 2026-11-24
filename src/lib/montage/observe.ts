@@ -9,6 +9,9 @@
  * Visages en deux passes : l'image entière, puis des vues agrandies des bords de l'image, là où
  * se trouvent les webcams (MediaPipe réduit chaque image à 192 × 192 pixels : sur l'image entière,
  * le visage d'une petite webcam n'y mesure que 4 à 8 pixels et passe inaperçu).
+ * Personne qui parle (moteur 18) : quand au moins deux visages nets sont à l'image, l'ouverture de
+ * la bouche de chacun (quatre au plus) est lue par MediaPipe Face Landmarker (FaceBox.mouth) ; le
+ * montage compare ensuite qui remue les lèvres pendant que la voix est entendue (people.ts).
  * Rien n'est envoyé : la vidéo ne quitte pas l'ordinateur.
  */
 import type { FaceBox } from "../ai/faces";
@@ -45,6 +48,8 @@ const ZOOM_SKIP_FACE = { h: 0.08, score: 0.8 };
 const CELL = 8;
 const MOTION_W = GRID_COLS * CELL;
 const MOTION_H = GRID_ROWS * CELL;
+/** Bouches lues : visages d'au moins cette hauteur (fraction de l'image) et assez sûrs, quatre au plus. */
+const MOUTH_FACE = { h: 0.06, score: 0.6, max: 4 };
 /** Largeur de l'image des contours stables (bords de webcam : précision d'environ 0,6 %). */
 const EDGE_W = 160;
 
@@ -163,7 +168,12 @@ export async function observeClip(
   const stop = () => {
     if (signal?.aborted) throw new DOMException("Analyse annulée", "AbortError");
   };
-  const [detector, m] = await Promise.all([loadDetector(), import("mediabunny")]);
+  const [detector, m, mouth] = await Promise.all([
+    loadDetector(),
+    import("mediabunny"),
+    // Lecteur des bouches : facultatif (sans lui, le montage se fait sans repérer qui parle).
+    import("../video/reaction-detection").then((r) => r.loadMouthReader()).catch(() => null),
+  ]);
   stop();
 
   const input = new m.Input({ formats: m.ALL_FORMATS, source: new m.BlobSource(file) });
@@ -240,6 +250,18 @@ export async function observeClip(
           extra.push(...found);
         }
         faces = mergeFaces(faces, extra);
+      }
+      // Plusieurs personnes à l'image : ouverture de la bouche de chacune (qui parle ?).
+      if (mouth) {
+        const big = faces
+          .filter((f) => f.h >= MOUTH_FACE.h && f.score >= MOUTH_FACE.score)
+          .sort((a, b) => b.h - a.h)
+          .slice(0, MOUTH_FACE.max);
+        if (big.length >= 2)
+          for (const f of big) {
+            const v = mouth(canvas, f);
+            if (v !== null) f.mouth = v;
+          }
       }
       sctx.drawImage(canvas, 0, 0, MOTION_W, MOTION_H);
       const lum = luminance(sctx.getImageData(0, 0, MOTION_W, MOTION_H).data);

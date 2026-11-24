@@ -115,6 +115,45 @@ function loadLandmarker(): Promise<Landmarker> {
 
 const round = (v: number, d = 3) => Math.round(v * 10 ** d) / 10 ** d;
 
+/** Lit l'ouverture de la bouche d'un visage d'une image (0 à 1), ou null si le modèle ne le lit pas. */
+export type MouthReader = (image: HTMLCanvasElement | OffscreenCanvas, face: FaceBox) => number | null;
+
+/**
+ * Lecteur de l'ouverture de la bouche (montage : personne qui parle), avec le même modèle que les
+ * réactions. null si les fichiers du modèle ne sont pas servis ou s'il ne se charge pas : le montage
+ * se fait alors sans (comme avant). Seuls deux coefficients sont lus (mâchoire, lèvre inférieure) :
+ * rien qui permette de reconnaître quelqu'un.
+ */
+export async function loadMouthReader(): Promise<MouthReader | null> {
+  if (!(await reactionFilesPresent())) return null;
+  let marks: Landmarker;
+  try {
+    marks = await loadLandmarker();
+  } catch {
+    return null;
+  }
+  const crop = document.createElement("canvas");
+  crop.width = CROP;
+  crop.height = CROP;
+  const cctx = crop.getContext("2d");
+  if (!cctx) return null;
+  cctx.imageSmoothingQuality = "high";
+  return (image, f) => {
+    const cw = image.width;
+    const ch = image.height;
+    const side = Math.min(cw, ch, Math.max(f.w * cw, f.h * ch) * CROP_MARGIN);
+    const sx = Math.min(Math.max(0, f.cx * cw - side / 2), cw - side);
+    const sy = Math.min(Math.max(0, f.cy * ch - side / 2), ch - side);
+    cctx.clearRect(0, 0, CROP, CROP);
+    cctx.drawImage(image as CanvasImageSource, sx, sy, side, side, 0, 0, CROP, CROP);
+    const shapes = marks.detect(crop).faceBlendshapes?.[0]?.categories;
+    if (!shapes?.length) return null;
+    const score = (name: string) => shapes.find((c) => c.categoryName === name)?.score ?? 0;
+    const lower = (score("mouthLowerDownLeft") + score("mouthLowerDownRight")) / 2;
+    return round(Math.min(1, 0.6 * score("jawOpen") + 0.4 * lower));
+  };
+}
+
 /** Luminance moyenne de chaque pixel (0 à 1). */
 function luma(px: Uint8ClampedArray): Float32Array {
   const out = new Float32Array(px.length / 4);

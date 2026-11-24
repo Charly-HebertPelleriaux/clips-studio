@@ -65,7 +65,7 @@ En-tête des pages de travail : étapes **Résultats › Monter** (`src/config/n
 ## Technique
 - Next.js 16.4 (export statique `out/`), React 19.3, Tailwind 4, TypeScript. Mediabunny 1.55 (+ encodeur AAC de secours), MediaPipe tasks-vision et tasks-audio 1.2.2 (visages, expressions, sons ; fichiers copiés dans `public/mediapipe` avant `dev`/`build`, modèles versionnés), @supabase/supabase-js 2.118.
 - Organisation du code : voir le README du dossier.
-- `src/lib/edit-plan.ts` = contrat central : clips (bornes en secondes de la vidéo source, accroche, sous-titres, composition et structure plans/scènes, coupes, `enhance`, `level`), `CLIP_SECONDS` 15–45, `EXPORT_RESOLUTION` 1080p. Versions des moteurs : montage `MONTAGE_ENGINE` 15, silences `TIGHTEN_ENGINE` 3, volume `LEVEL_ENGINE` 1.
+- `src/lib/edit-plan.ts` = contrat central : clips (bornes en secondes de la vidéo source, accroche, sous-titres, composition et structure plans/scènes, coupes, `enhance`, `level`), `CLIP_SECONDS` 15–45, `EXPORT_RESOLUTION` 1080p. Versions des moteurs : montage `MONTAGE_ENGINE` 17, silences `TIGHTEN_ENGINE` 3, volume `LEVEL_ENGINE` 1.
 - Tests : `npm test` (≈ 490 tests au 17/11 ; 436 au dernier compte rendu complet du PC, le 16/11). `sauvegarder.sh` relance types, tests et construction avant chaque envoi : l'envoi du 17/11 à 18 h 12 est donc passé au vert. Dans l'espace de Claude, les 2 tests de `transcribe.test.ts` échouent toujours (pas d'accès réseau) : ce n'est pas un défaut du code.
 
 ## Hébergement de test

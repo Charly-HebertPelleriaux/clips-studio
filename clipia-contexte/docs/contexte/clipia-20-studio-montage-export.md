@@ -17,7 +17,7 @@ Docs liés : découpage en plans/scènes et panneau Montage intelligent → `cli
 - **Exportation** (`ExportPanel`) : Améliorer la qualité (interrupteur), « Exporter le clip » (Ctrl/⌘+Entrée), progression, annulation, téléchargement automatique, « Télécharger à nouveau », « Partager la vidéo » (si le navigateur sait partager un fichier) ; en bas, bouton discret « Sous-titres (.srt) ».
 - Studio allégé le 14/11 : phrases d'explication retirées ; restent les statuts, erreurs et actions.
 
-## Montage intelligent — cadrage (`src/lib/montage`, moteur 16 : plusieurs personnes et préférences de cadrage, voir `clipia-28-preferences-montage.md`)
+## Montage intelligent — cadrage (`src/lib/montage`, moteur 17 : huit styles, personnes suivies, voir `clipia-28-preferences-montage.md`)
 Calcul **dans le navigateur**, gratuit, ouvert à tous les comptes, lancé automatiquement pour chaque clip (`state/useAutoMontage.ts`) ; les montages automatiques d'un moteur plus ancien sont recalculés une fois.
 1. **Découpage à deux niveaux** (plans puis scènes) : voir `clipia-21-diviseur-scenes.md`. Incrustations (webcam retirée/remise) signalées à part et utilisées par le cadrage. Observations pour le cadrage à 3 images/s : visages MediaPipe en deux passes, mouvement par zone, contours stables (`analyze.ts`).
 2. **Un cadrage optimal par plan** (`analyze.ts` avec `exactShots`, `decide.ts`) :

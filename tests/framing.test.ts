@@ -43,15 +43,15 @@ const two = [face(0.3, 0.42, 0.22), face(0.7, 0.43, 0.22)];
 const three = [face(0.2, 0.42, 0.18), face(0.5, 0.4, 0.2), face(0.8, 0.43, 0.18)];
 const four = [face(0.14, 0.42, 0.15), face(0.38, 0.42, 0.15), face(0.62, 0.42, 0.15), face(0.86, 0.42, 0.15)];
 
-test("styles ↔ compositions : Gameplay et Screen Share selon la nature de la vidéo", () => {
-  assert.equal(styleOfMode("full", "podcast"), "fill");
-  assert.equal(styleOfMode("square", "classic"), "fit");
-  assert.equal(styleOfMode("fit", "classic"), "fit");
-  assert.equal(styleOfMode("duo", "podcast"), "split");
-  assert.equal(styleOfMode("trio", "podcast"), "three");
-  assert.equal(styleOfMode("quad", "podcast"), "four");
-  assert.equal(styleOfMode("split", "live-webcam"), "gameplay");
-  assert.equal(styleOfMode("split", "screen"), "screen");
+test("styles ↔ compositions : un style = une composition (moteur 17)", () => {
+  assert.equal(styleOfMode("full"), "fill");
+  assert.equal(styleOfMode("square"), "square");
+  assert.equal(styleOfMode("fit"), "fit");
+  assert.equal(styleOfMode("duo"), "split");
+  assert.equal(styleOfMode("trio"), "three");
+  assert.equal(styleOfMode("quad"), "four");
+  assert.equal(styleOfMode("split"), "gameplay");
+  assert.equal(styleOfMode("screen"), "screen");
 });
 
 test("préférences nettoyées : jamais Fill et Fit exclus ensemble, préféré exclu → automatique", () => {
@@ -106,7 +106,7 @@ test("style exclu : jamais choisi (obligatoire), même quand il serait le meille
   const { composition: c } = decide(traits, 0, 20, prefs({ excluded: ["split"] }));
   assert.ok(!modes(c).includes("duo"));
   const strict = decide(traits, 0, 20, prefs({ excluded: ["split", "fill"] })).composition;
-  assert.ok(modes(strict).every((m) => styleOfMode(m, traits.kind) === "fit"), modes(strict).join());
+  assert.ok(modes(strict).every((m) => ["fit", "square"].includes(styleOfMode(m))), modes(strict).join());
 });
 
 test("style impossible pour la vidéo : jamais forcé (Four préféré avec deux personnes)", () => {

@@ -68,7 +68,7 @@ test("live webcam + jeu, une seule scène : webcam repérée, écran partagé du
   assert.deepEqual(c.segments.map((s) => s.mode), ["split"]);
   const split = c.segments[0];
   assert.equal(split.scene, "overlay");
-  assert.equal(split.reason, "Webcam visible : webcam en haut, écran en bas");
+  assert.equal(split.reason, "Webcam visible : webcam en haut, jeu en bas");
   assert.ok(split.cam && split.camShare, "zone webcam et proportion");
   assert.ok(split.main.x >= c0.x + c0.w - 1e-9, "le cadre du jeu évite l'incrustation (pas de streamer en double)");
 });
@@ -203,8 +203,11 @@ test("changer la composition d'un plan à la main : même centre, bon format", a
   const cam = { x: 0, y: 0.7, w: 0.25, h: 0.3 };
   const split = retarget(seg, "split", 1920, 1080, cam);
   assert.equal(split.mode, "split");
-  assert.deepEqual(split.cam, cam);
-  assert.equal(camOf({ version: 1, kind: "live-webcam", auto: false, segments: [seg, split] }), cam);
+  // Moteur 17 : la webcam montrée est rognée DANS la webcam, au format de sa case (jamais élargie).
+  const c = split.cam!;
+  assert.ok(c.x >= cam.x - 1e-9 && c.y >= cam.y - 1e-9 && c.x + c.w <= cam.x + cam.w + 1e-9 && c.y + c.h <= cam.y + cam.h + 1e-9, JSON.stringify(c));
+  assert.ok(Math.abs((c.w * 1920) / (c.h * 1080) - 1080 / (1920 * split.camShare!)) < 1e-6, "format de la case");
+  assert.equal(camOf({ version: 1, kind: "live-webcam", auto: false, segments: [seg, split] }), split.cam);
 });
 
 test("écran avec textes fixes et petit objet qui bouge : pas de plein écran qui coupe les textes", () => {
@@ -610,7 +613,7 @@ test("vues agrandies : position remise à l'échelle de l'image, visage vu deux 
   const view = { x: 0.75, y: 0.55, w: 0.25, h: 0.45 };
   const f = fromView({ cx: 0.5, cy: 0.5, w: 0.2, h: 0.2, score: 0.7 }, view);
   for (const [k, v] of Object.entries({ cx: 0.875, cy: 0.775, w: 0.05, h: 0.09, score: 0.7 }))
-    assert.ok(Math.abs(f[k as keyof typeof f] - v) < 1e-9, `${k} : ${f[k as keyof typeof f]}`);
+    assert.ok(Math.abs((f[k as keyof typeof f] ?? NaN) - v) < 1e-9, `${k} : ${f[k as keyof typeof f]}`);
   const whole = [{ ...f, cx: 0.876, score: 0.55 }];
   const merged = mergeFaces(whole, [f, { cx: 0.1, cy: 0.1, w: 0.02, h: 0.04, score: 0.6 }]);
   assert.equal(merged.length, 2, "même visage fusionné, l'autre ajouté");

@@ -29,6 +29,14 @@ manquait). Toutes les migrations se relancent sans danger : en cas de doute, les
 2. `bash scripts/sauvegarder.sh "Préférences de montage : étape 3 (audio)"`.
 3. Ensuite, le dossier `en-attente/ameliorer-la-voix/` peut être supprimé (tout est intégré et dans Git).
 
+## 0 sexies. Cadrage : huit styles, moteur 17 (24/11) — pas encore enregistré
+1. Essai connecté, dans le studio : sur un live avec webcam, choisir Screen Share puis Gameplay pour un plan (aperçu et export) ; sur un podcast à 2 ou 3 personnes, vérifier que Split / Three sont proposés et que Four est grisé avec sa raison.
+2. **Une vraie vidéo à plusieurs personnes** à ajouter aux vidéos d'essai (`public/samples/`) : aucune n'en montre, Deux / Trois / Quatre ne sont vérifiés que par les tests.
+3. Valider les proportions : Gameplay 35 % webcam / 65 % jeu ; Screen Share 55 % écran / 45 % personne (`SPLIT_SHARE`, `SCREEN_CAM_SHARE` dans `src/lib/montage/geometry.ts`), et le nom « Square ».
+4. Les montages automatiques déjà faits sont recalculés une fois (moteur 17) à l'ouverture du projet.
+5. `bash scripts/sauvegarder.sh "Cadrage : huit styles (moteur 17)"`.
+6. Étape suivante prévue : repérage de la personne qui parle (accord du porteur le 24/11).
+
 ## 0 bis. B-Roll automatiques, étape 4 (18/11) — pas encore enregistrée
 1. Si ce n'est pas déjà fait depuis l'étape 3 : SQL Editor → relancer `supabase/migrations/20261117230000_broll.sql` (dernière ligne : `colonne_clips = true`), vérifier le secret `PIXABAY_API_KEY`, puis `bash scripts/deployer-fonctions.sh`.
 2. Essai complet, connecté (Pro, Ultra ou développeur) : option activée, vidéo de podcast ou de narration, B-Roll visibles dans l'aperçu du studio, puis **exporter** un clip et vérifier les B-Roll dans le fichier.

@@ -85,7 +85,41 @@ préférences gardées dans le compte et modifiables pour une seule vidéo ; pui
 - Priorité à la voix d'origine : assurée par le moteur et l'option Légère (pas de réglage en double).
 - Musique de fond et effets sonores : toujours reportés (décision du 18/11).
 
+## Cadrage : huit styles (fait le 24/11, moteur 17)
+Demande du porteur : ajouter le carré aux Préférences ; les huit propositions disponibles et
+réalisables dans le montage ; un repérage intelligent excellent. **Décisions du porteur (24/11)** :
+Deux / Trois / Quatre **grisés** quand le plan a moins de personnes que de cases (avec la raison) ;
+sans webcam repérée, Screen Share et Gameplay **indisponibles** ; Screen Share et Gameplay ont
+**deux dispositions différentes** ; repérage de la personne qui parle : **oui** (étape suivante).
+- **Un style = une composition** (`STYLE_OF_MODE`, `MODE_OF_STYLE` dans `lib/montage/framing.ts`) :
+  Fill = `full`, Fit = `fit`, **Square = `square`** (nouvelle carte), Split = `duo`, Three = `trio`,
+  Four = `quad`, **Screen Share = `screen`** (nouvelle composition : écran en haut, 55 %, personne
+  de la webcam en bas, 45 %), **Gameplay = `split`** (webcam en haut, 35 % au lieu de 42 %).
+  Préférences enregistrées avant : « Fit » exclu n'exclut plus le carré.
+- **Personnes suivies** (`lib/montage/people.ts`, `trackPersons`) : chaque visage est rattaché à la
+  personne la plus proche de l'image précédente (distance en tailles de visage) ; image ratée entre
+  deux images vues = présente ; gardées si présentes au moins 40 % du plan et assez grandes (60 % de
+  la plus grande) ; classées par importance (présence, taille, et parole quand elle sera mesurée).
+  Le moteur choisit Split / Three / Four quand le plan montre 2 / 3 / 4 personnes suivies (plus
+  besoin du bon nombre de visages sur chaque image). Les personnes sont gardées dans le plan
+  (`CompositionSegment.persons`, au plus 4).
+- **Studio** (panneau Montage) : les huit cadrages toujours affichés, dans l'ordre des Préférences.
+  Impossible dans ce plan : grisé, et la raison au survol et sous la grille. Plus de personnes que de
+  cases : les plus importantes sont gardées (Split possible avec trois personnes).
+- **Webcam** : la zone montrée est rognée DANS l'incrustation, au format de sa case (`insideAspect`) ;
+  l'écran évite l'incrustation entière ; la webcam entière est gardée (`Composition.webcam`).
+- **Live** : le moteur garde Gameplay ; Screen Share seulement s'il est le style préféré ou choisi
+  à la main. Essayé : « écran calme = Screen Share » faisait passer à tort les jeux calmes et les
+  discussions (tests du moteur) ; retiré.
+- Accroche : placée sur la jonction en Gameplay (comme avant) ; en haut de l'image en Screen Share.
+- Tests : `tests/people.test.ts` (8) ; 546 tests passent. Vérifié dans le navigateur : Préférences
+  (9 cartes), rendu des huit cadrages sur le live d'essai (page `/diagnostic`). Plusieurs personnes :
+  aucune vidéo d'essai réelle, vérifié par les tests seulement.
+
 ## Étapes suivantes (non faites)
+- **Personne qui parle** (accord du 24/11) : mouvement des lèvres repéré dans le navigateur
+  (MediaPipe), sans coût ; elle passe devant dans l'importance (`trackPersons(…, speaking)` est
+  prêt), le plein écran la suit, elle prend la case du haut en Three.
 4. **Analyse IA** : préférences transmises à l'analyse des moments forts (rythme posé / dynamique,
    ton de l'accroche…) comme indications, distinctes des exclusions obligatoires.
 5. **Brand Kit** : plusieurs identités (logo PNG/WebP dans le compte, couleurs, police choisie dans

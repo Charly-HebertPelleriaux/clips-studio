@@ -48,7 +48,7 @@ export default function FramingSettings() {
           aria-label={f.title}
           onKeyDown={onRadioGroupKeyDown}
           onMouseLeave={() => setShown(null)}
-          className="mt-4 grid grid-cols-4 gap-2 @xl:grid-cols-8"
+          className="mt-4 grid grid-cols-5 gap-2 @2xl:grid-cols-9"
         >
           {options.map((option, i) => {
             const style = option === "auto" ? null : option;
@@ -182,6 +182,15 @@ function StyleThumb({ style }: { style: FramingStyle | null }) {
         </>
       );
       break;
+    case "square":
+      body = (
+        <>
+          {cell(0, 0, 45, 72, "color-mix(in srgb, var(--fg) 6%, var(--raised))")}
+          {cell(0, 13.5, 45, 45, "color-mix(in srgb, var(--color-accent) 16%, var(--surface))")}
+          {person(22.5, 30, 1.25, A)}
+        </>
+      );
+      break;
     case "split":
       body = (
         <>
@@ -223,28 +232,30 @@ function StyleThumb({ style }: { style: FramingStyle | null }) {
     case "screen":
       body = (
         <>
-          {cell(0, 0, 45, 26, "color-mix(in srgb, var(--color-accent) 16%, var(--raised))")}
-          {person(22.5, 11, 0.75, A)}
-          {cell(0, 26, 45, 46, "var(--surface)")}
-          <rect x="5" y="32" width="35" height="34" rx="2" fill="var(--raised)" stroke="var(--line-strong)" />
-          <rect x="5" y="32" width="35" height="5" rx="2" fill="color-mix(in srgb, var(--fg) 14%, var(--raised))" />
-          <rect x="9" y="41" width="16" height="2.5" rx="1" fill={C} />
-          <rect x="9" y="46" width="22" height="2.5" rx="1" fill={C} opacity="0.7" />
-          <rect x="9" y="51" width="12" height="9" rx="1.5" fill={A} opacity="0.55" />
-          {line(0, 26, 45, 26)}
+          {/* L'écran montré en haut, en grand ; la personne (webcam) en bas. */}
+          {cell(0, 0, 45, 40, "var(--surface)")}
+          <rect x="4" y="5" width="37" height="30" rx="2" fill="var(--raised)" stroke="var(--line-strong)" />
+          <rect x="4" y="5" width="37" height="5" rx="2" fill="color-mix(in srgb, var(--fg) 14%, var(--raised))" />
+          <rect x="8" y="14" width="16" height="2.5" rx="1" fill={C} />
+          <rect x="8" y="19" width="24" height="2.5" rx="1" fill={C} opacity="0.7" />
+          <rect x="8" y="24" width="13" height="8" rx="1.5" fill={A} opacity="0.55" />
+          {cell(0, 40, 45, 32, "color-mix(in srgb, var(--color-accent) 16%, var(--raised))")}
+          {person(22.5, 50, 1.05, A)}
+          {line(0, 40, 45, 40)}
         </>
       );
       break;
     case "gameplay":
       body = (
         <>
-          {cell(0, 0, 45, 30, "color-mix(in srgb, var(--color-accent) 16%, var(--raised))")}
-          {person(22.5, 12, 0.8, A)}
-          {cell(0, 30, 45, 42, "color-mix(in srgb, #3ee07f 22%, var(--raised))")}
-          <path d="M0 62 L10 50 L18 57 L28 44 L45 60 L45 72 L0 72 Z" fill="color-mix(in srgb, #3ee07f 45%, var(--raised))" />
-          <rect x="17" y="49" width="7" height="9" rx="1" fill={B} opacity="0.8" />
-          <circle cx="36" cy="38" r="3" fill="#ffd43b" opacity="0.8" />
-          {line(0, 30, 45, 30)}
+          {/* Webcam en haut (un tiers), le jeu en grand en bas. */}
+          {cell(0, 0, 45, 25, "color-mix(in srgb, var(--color-accent) 16%, var(--raised))")}
+          {person(22.5, 9.5, 0.75, A)}
+          {cell(0, 25, 45, 47, "color-mix(in srgb, #3ee07f 22%, var(--raised))")}
+          <path d="M0 62 L10 48 L18 56 L28 42 L45 58 L45 72 L0 72 Z" fill="color-mix(in srgb, #3ee07f 45%, var(--raised))" />
+          <rect x="17" y="48" width="7" height="9" rx="1" fill={B} opacity="0.8" />
+          <circle cx="36" cy="34" r="3" fill="#ffd43b" opacity="0.8" />
+          {line(0, 25, 45, 25)}
         </>
       );
       break;

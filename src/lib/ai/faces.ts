@@ -21,6 +21,11 @@ export interface FaceBox {
   w: number;
   h: number;
   score: number;
+  /**
+   * Ouverture de la bouche (0 à 1), mesurée par MediaPipe Face Landmarker quand plusieurs personnes
+   * sont à l'image (montage : repérage de la personne qui parle). Absente sinon.
+   */
+  mouth?: number;
 }
 
 /** Les visages repérés à un instant (secondes depuis le début de la vidéo source). */

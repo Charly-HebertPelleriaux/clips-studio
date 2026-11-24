@@ -144,6 +144,11 @@ export interface Moment {
   cut: boolean;
   /** Intensité de réaction estimée (0 à 1) : voix qui monte, visage qui bouge. */
   reaction: number;
+  /**
+   * Une voix est entendue à cet instant (volume proche du niveau habituel de la parole) ; absent
+   * quand le volume n'a pas été mesuré. Sert à repérer la personne qui parle (people.ts).
+   */
+  voice?: boolean;
   motion: number[];
   detail?: number[];
 }
@@ -451,6 +456,17 @@ function webcamFromEdges(
 export function camZone(cam: Rect): Rect {
   const grow = 0.15;
   return clampRect({ x: cam.x - cam.w * grow, y: cam.y - cam.h * grow, w: cam.w * (1 + 2 * grow), h: cam.h * (1 + 2 * grow) });
+}
+
+/**
+ * Voix entendue à l'instant t : volume au plus à 14 dB sous le niveau habituel de la parole (et
+ * au-dessus de -50 dB). undefined sans mesure du volume.
+ */
+export function voiceAt(loudness: Loudness | undefined, t: number, typical: number): boolean | undefined {
+  if (!loudness?.db.length) return undefined;
+  const i = Math.floor(t / loudness.step);
+  const db = Math.max(loudness.db[i] ?? -100, loudness.db[i + 1] ?? -100);
+  return db >= Math.max(-50, typical - 14);
 }
 
 /** Intensité de la voix à l'instant t par rapport à son niveau habituel (0 à 1). */
@@ -943,6 +959,7 @@ export function analyze(
       activity: activityOf(o.motion, scene === "overlay" && cam ? cellsIn(camZone(cam)) : undefined),
       cut: cutAt.has(i),
       reaction,
+      ...(loudness ? { voice: voiceAt(loudness, o.t, typical) } : {}),
       motion: o.motion,
       detail: o.detail,
     };

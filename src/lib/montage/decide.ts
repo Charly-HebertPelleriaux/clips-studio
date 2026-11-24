@@ -30,18 +30,19 @@
  *
  * Calcul pur (tests/montage.test.ts).
  */
-import { isPeopleMode, MONTAGE_ENGINE, PEOPLE_MODES, type Composition, type CompositionMode, type CompositionSegment, type Rect } from "../edit-plan";
+import { isCamMode, isPeopleMode, MONTAGE_ENGINE, PEOPLE_MODES, type Composition, type CompositionMode, type CompositionSegment, type Rect } from "../edit-plan";
 import type { FaceBox } from "../ai/faces";
 import { cellsIn, type LiveScene, type Moment, type Traits } from "./analyze";
 import { DEFAULT_FRAMING, modeAllowed, modePreferred, type FramingPrefs } from "./framing";
-import { CAM_FACE_BOTTOM_DEFAULT, clampRect, fitAspect, largestWindow, PEOPLE_CELLS, rectAround, splitScreenRect } from "./geometry";
+import { CAM_FACE_BOTTOM_DEFAULT, camShareOf, clampRect, insideAspect, largestWindow, PEOPLE_CELLS, personRect, rectAround, seatPeople, splitScreenRect } from "./geometry";
+import { planPerson, trackPersons } from "./people";
 import { t } from "../../i18n";
 
 /** Sortie 9:16 (pixels de l'export). */
 const OUT_W = 1080;
 const OUT_H = 1920;
 
-export const MODES: CompositionMode[] = ["full", "square", "fit", "split", "duo", "trio", "quad"];
+export const MODES: CompositionMode[] = ["full", "square", "fit", "split", "screen", "duo", "trio", "quad"];
 
 /**
  * Live avec webcam : cadrage de chaque scène, par ordre de préférence (le premier possible est
@@ -50,7 +51,9 @@ export const MODES: CompositionMode[] = ["full", "square", "fit", "split", "duo"
  * d'image entière (d'un extrême à l'autre avec l'écran partagé).
  */
 export const LIVE_MODES: Record<LiveScene, CompositionMode[]> = {
-  overlay: ["split", "full"],
+  // Gameplay d'abord. Screen Share seulement s'il est le style préféré (ou choisi à la main) : un
+  // écran calme ne suffit pas à le distinguer d'un jeu calme ou d'une discussion.
+  overlay: ["split", "screen", "full"],
   screen: ["square"],
   camera: ["full"],
 };
@@ -68,14 +71,10 @@ export const MONTAGE = {
   openingSeconds: 2,
   /** Durée minimale d'un plan (= d'une scène, SCENES.minSeconds), en secondes. */
   minSegment: 2,
-  /** Écran partagé : part de la hauteur pour la webcam. */
-  splitShare: 0.42,
   /** Taille de visage visée à l'écran (part de la hauteur) pour lire une expression. */
   targetFace: 0.18,
   /** Personnes à l'image : visages au moins aussi grands que cette part du plus grand (décor écarté). */
   peopleMinRatio: 0.6,
-  /** Case d'une personne : hauteur de la source montrée (tête et épaules), en hauteurs de visage. */
-  personHeight: 3.2,
   /** Plusieurs personnes : adéquation au moment quand tout le monde est à l'image (hypothèse éditoriale). */
   peopleMoment: 0.9,
   /** Style préféré de l'utilisateur : bonus à chaque pas (indication, pas une obligation). */
@@ -96,6 +95,8 @@ export interface ModeMetrics {
 interface View {
   /** Zones montrées, avec la largeur et la hauteur qu'elles occupent à l'écran (pixels). */
   parts: { rect: Rect; outW: number; outH: number; role: "subject" | "screen" | "cam" | "person" }[];
+  /** Plusieurs personnes : le visage de chaque personne montrée, dans l'ordre des cases. */
+  people?: FaceBox[];
 }
 
 const area = (r: Rect) => r.w * r.h;
@@ -123,16 +124,7 @@ export function peopleOf(m: Moment): FaceBox[] {
   return m.faces.filter((f) => f.h >= big * MONTAGE.peopleMinRatio).sort((a, b) => a.cx - b.cx);
 }
 
-/** Zone de la source montrée pour une personne, au format de sa case : tête et épaules, visage en haut. */
-export function personRect(f: FaceBox, aspect: number, srcW: number, srcH: number): Rect {
-  let h = Math.min(1, f.h * MONTAGE.personHeight);
-  let w = (h * aspect * srcH) / srcW;
-  if (w > 1) {
-    w = 1;
-    h = (w * srcW) / (aspect * srcH);
-  }
-  return rectAround(f.cx, f.cy + h * 0.12, w, h);
-}
+export { personRect };
 
 /** Ce qu'il faut garder à l'image : les visages importants, sinon la zone d'action. */
 export function subjectOf(m: Moment, kind: Traits["kind"]): { rect: Rect; face: FaceBox | null } {
@@ -147,8 +139,12 @@ export function subjectOf(m: Moment, kind: Traits["kind"]): { rect: Rect; face: 
   return { rect: clampRect({ x: a.x - half, y: a.y - 0.25, w: half * 2, h: 0.5 }), face: null };
 }
 
-/** Cadres de chaque composition à cet instant (null = composition impossible). */
-export function viewsAt(m: Moment, t: Traits): Record<CompositionMode, View | null> {
+/**
+ * Cadres de chaque composition à cet instant (null = composition impossible). `tracked` : les
+ * personnes suivies sur le plan (people.ts), avec leur visage à cet instant, de la plus importante à
+ * la moins importante ; sans elles, les visages de cette seule image.
+ */
+export function viewsAt(m: Moment, t: Traits, tracked?: FaceBox[]): Record<CompositionMode, View | null> {
   const { srcW, srcH, kind } = t;
   // Live : la webcam de la scène de cet instant (elle peut changer de place, ou être absente).
   const cam = m.cam !== undefined ? m.cam : t.cam;
@@ -191,6 +187,7 @@ export function viewsAt(m: Moment, t: Traits): Record<CompositionMode, View | nu
     square: kind === "vertical" ? null : { parts: [{ rect: square, outW: OUT_W, outH: OUT_W, role: "subject" }] },
     fit: kind === "vertical" ? null : { parts: [{ rect: fit, outW: OUT_W, outH: (OUT_W * srcH) / srcW, role: "subject" }] },
     split: null,
+    screen: null,
     duo: null,
     trio: null,
     quad: null,
@@ -198,43 +195,45 @@ export function viewsAt(m: Moment, t: Traits): Record<CompositionMode, View | nu
 
   // Plusieurs personnes : une case chacune, si le plan montre exactement 2, 3 ou 4 personnes
   // (jamais en live : la webcam et le jeu ont leur propre composition). Trio : la personne la plus
-  // grande en haut, les deux autres en bas, de gauche à droite.
+  // importante en haut, les deux autres en bas, de gauche à droite (geometry.ts › seatPeople).
   if (kind !== "live-webcam") {
-    const people = peopleOf(m);
+    const people = tracked ?? [...peopleOf(m)].sort((a, b) => b.h - a.h);
     const mode = (Object.keys(PEOPLE_MODES) as (keyof typeof PEOPLE_MODES)[]).find((x) => PEOPLE_MODES[x] === people.length);
-    if (mode) {
-      const ordered =
-        mode === "trio"
-          ? (() => {
-              const top = people.reduce((a, b) => (b.h > a.h ? b : a));
-              return [top, ...people.filter((p) => p !== top)];
-            })()
-          : people;
+    const seated = mode && seatPeople(mode, people);
+    if (mode && seated) {
       views[mode] = {
+        people: seated,
         parts: PEOPLE_CELLS[mode].map((cell, i) => {
           const outW = cell.w * OUT_W;
           const outH = cell.h * OUT_H;
-          return { rect: personRect(ordered[i], outW / outH, srcW, srcH), outW, outH, role: "person" as const };
+          return { rect: personRect(seated[i], outW / outH, srcW, srcH), outW, outH, role: "person" as const };
         }),
       };
     }
   }
 
-  // Écran partagé : webcam en haut, écran (jeu, logiciel) en bas. Le bas montre le centre de
-  // l'écran sans jamais remontrer la webcam (voir splitScreenRect).
-  const topH = Math.round(OUT_H * MONTAGE.splitShare);
-  const camView = cam && toFraction(fitAspect(cam, OUT_W / topH, srcW, srcH), srcW, srcH);
-  const bottom = camView && splitScreenRect(camView, srcW, srcH, MONTAGE.splitShare);
-  if (camView && bottom) {
-    views.split = {
-      parts: [
-        { rect: camView, outW: OUT_W, outH: topH, role: "cam" },
-        { rect: bottom, outW: OUT_W, outH: OUT_H - topH, role: "screen" },
-      ],
-    };
+  // Écran partagé, deux dispositions : Gameplay (`split` : webcam en haut, jeu en bas) et Screen
+  // Share (`screen` : écran en haut, en grand, personne en bas). L'écran montre le centre de
+  // l'image sans jamais remontrer la webcam (voir splitScreenRect).
+  for (const mode of ["split", "screen"] as const) {
+    const share = camShareOf(mode);
+    const camH = Math.round(OUT_H * share);
+    // La webcam montrée est rognée à l'intérieur de l'incrustation (jamais élargie sur le jeu) ;
+    // l'écran évite l'incrustation entière.
+    const camView = cam && insideAspect(cam, OUT_W / camH, srcW, srcH);
+    const screen = cam && splitScreenRect(cam, srcW, srcH, share);
+    if (camView && screen) {
+      views[mode] = {
+        parts: [
+          { rect: camView, outW: OUT_W, outH: camH, role: "cam" },
+          { rect: screen, outW: OUT_W, outH: OUT_H - camH, role: "screen" },
+        ],
+      };
+    }
   }
   return views;
 }
+
 
 /**
  * Lisibilité : deux risques mesurés séparément.
@@ -259,7 +258,7 @@ export function measureView(mode: CompositionMode, view: View, m: Moment, t: Tra
   const visibleIn = (target: Rect, parts: typeof shown) =>
     area(target) <= 0 ? 1 : Math.max(0, ...parts.map((p) => overlap(target, p.rect) / area(target)));
   let visible: number;
-  const people = isPeopleMode(mode) ? peopleOf(m) : null;
+  const people = isPeopleMode(mode) ? (view.people ?? peopleOf(m)) : null;
   if (people) {
     // Chaque personne doit être dans une case (moyenne sur toutes les personnes).
     visible = people.reduce((sum, f) => sum + visibleIn(faceRect(f), shown), 0) / Math.max(1, people.length);
@@ -341,7 +340,7 @@ export function measureView(mode: CompositionMode, view: View, m: Moment, t: Tra
       ? subject.face
         ? Math.max(0.6, reaction)
         : 0.3
-      : mode === "split"
+      : isCamMode(mode)
         ? 1 - 0.5 * reaction
         : mode === "fit"
           ? Math.min(1, m.activity.spread / 0.25)
@@ -417,6 +416,7 @@ const REASONS: Record<CompositionMode, (ctx: { reaction: boolean; kind: Traits["
   square: ({ kind }) => (kind === "podcast" ? t.montageReasons.podcast : t.montageReasons.square),
   fit: () => t.montageReasons.fit,
   split: () => t.montageReasons.split,
+  screen: () => t.montageReasons.screen,
   duo: () => t.montageReasons.duo,
   trio: () => t.montageReasons.trio,
   quad: () => t.montageReasons.quad,
@@ -428,7 +428,9 @@ const liveReason = (scene: LiveScene, mode: CompositionMode) =>
     ? t.montageReasons.sceneCamera
     : scene === "screen"
       ? t.montageReasons.sceneScreen
-      : mode === "split"
+      : mode === "screen"
+        ? t.montageReasons.sceneOverlayScreen
+        : mode === "split"
         ? t.montageReasons.sceneOverlay
         : t.montageReasons.sceneOverlayClose;
 
@@ -443,8 +445,8 @@ const liveReason = (scene: LiveScene, mode: CompositionMode) =>
  */
 export function decide(traits: Traits, start: number, end: number, framing: FramingPrefs = DEFAULT_FRAMING): Decision {
   // Préférences de l'utilisateur : styles exclus (jamais choisis), style préféré (bonus).
-  const allowed = (x: CompositionMode) => modeAllowed(x, traits.kind, framing);
-  const preferred = (x: CompositionMode) => modePreferred(x, traits.kind, framing);
+  const allowed = (x: CompositionMode) => modeAllowed(x, framing);
+  const preferred = (x: CompositionMode) => modePreferred(x, framing);
   const step = MONTAGE.step;
   const moments = traits.moments.length
     ? traits.moments
@@ -470,9 +472,24 @@ export function decide(traits: Traits, start: number, end: number, framing: Fram
     const times: number[] = [];
     for (let i = Math.ceil((scene.start - start) / step - 1e-6); start + i * step < scene.end - 1e-6; i++) times.push(start + i * step);
     if (!times.length) times.push(scene.start);
+
+    // Personnes du plan, suivies d'une image à l'autre (people.ts) ; pas en live (webcam et jeu).
+    const own = moments.filter((m) => (m.sceneIndex === undefined || m.sceneIndex === scene.index) && m.t >= scene.start - step / 2 && m.t < scene.end + step / 2);
+    const persons = live ? [] : trackPersons(own.map((m) => m.faces), traits.srcW / traits.srcH);
+    /** Visage de chaque personne suivie à l'instant du moment m (position médiane hors du plan). */
+    const trackedAt = (m: Moment): FaceBox[] | undefined => {
+      if (live) return undefined;
+      const k = own.indexOf(m);
+      return persons.map((p) => (k >= 0 ? p.faces[k] : { cx: p.cx, cy: p.cy, w: p.w, h: p.h, score: 1 }));
+    };
+    const viewsFor = (time: number) => {
+      const m = momentAt(time, scene.index);
+      return viewsAt(m, traits, trackedAt(m));
+    };
+
     const inScene: DecisionStep[] = times.map((time) => {
       const m = momentAt(time, scene.index);
-      const views = viewsAt(m, traits);
+      const views = viewsAt(m, traits, trackedAt(m));
       const scores: DecisionStep["scores"] = {};
       for (const mode of MODES) {
         const v = views[mode];
@@ -504,8 +521,8 @@ export function decide(traits: Traits, start: number, end: number, framing: Fram
     steps.push(...inScene);
 
     // Cadres à chaque pas (un pas sans cadre possible garde celui du pas voisin).
-    const raw = inScene.map((s) => viewsAt(momentAt(s.t, scene.index), traits)[mode]);
-    const fallback = raw.find(Boolean) ?? viewsAt(momentAt(scene.start, scene.index), traits).square ?? viewsAt(momentAt(scene.start, scene.index), traits).full!;
+    const raw = inScene.map((s) => viewsFor(s.t)[mode]);
+    const fallback = raw.find(Boolean) ?? viewsFor(scene.start).square ?? viewsFor(scene.start).full!;
     let last = fallback;
     const views = raw.map((v) => (last = v ?? last));
     const reaction = mode === "full" && inScene.some((s) => momentAt(s.t, scene.index).reaction >= MONTAGE.reactionThreshold);
@@ -515,15 +532,18 @@ export function decide(traits: Traits, start: number, end: number, framing: Fram
       start: scene.start,
       end: scene.end,
       mode,
-      main: mode === "split" ? first[1].rect : first[0].rect,
+      main: isCamMode(mode) ? first[1].rect : first[0].rect,
       reason: preferred(mode) ? `${reasonText} (${t.montageReasons.preferred})` : reasonText,
       ...(live ? { scene: kind } : {}),
       // Changement de scène sur une coupure de l'image : le cadrage change net, sans fondu.
       ...(k > 0 && scene.cut ? { cut: true } : {}),
     };
-    if (mode === "split") {
+    // Personnes repérées : gardées dans le plan (le studio s'en sert pour proposer Deux, Trois,
+    // Quatre personnes, même si un autre cadrage a été choisi).
+    if (persons.length) seg.persons = persons.map(planPerson);
+    if (isCamMode(mode)) {
       seg.cam = first[0].rect;
-      seg.camShare = MONTAGE.splitShare;
+      seg.camShare = camShareOf(mode);
       seg.camFaceBottom = faceBottom(first[0].rect, moments.filter((m) => m.t >= scene.start - step && m.t < scene.end + step && (m.sceneIndex ?? scene.index) === scene.index));
     }
     // Plusieurs personnes : un cadre fixe par personne pour tout le plan (médiane de chaque case).
@@ -559,7 +579,7 @@ export function decide(traits: Traits, start: number, end: number, framing: Fram
       segments,
       auto: true,
       engine: MONTAGE_ENGINE,
-      ...(camView ? { cam: camView, camFaceBottom } : {}),
+      ...(camView ? { cam: camView, camFaceBottom, webcam: traits.cam! } : {}),
     },
     steps,
     summary: {

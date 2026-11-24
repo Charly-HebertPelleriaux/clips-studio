@@ -24,10 +24,10 @@ import { framingOf } from "@/lib/preferences";
 import { useEditingPreferences } from "@/state/useEditingPreferences";
 import { button } from "@/components/ui/button";
 import { IconAlert, IconChevronRight, IconSparkle, IconSpinner } from "@/components/ui/icons";
-import { PEOPLE_MODES, type Clip, type Composition, type CompositionMode, type SceneSensitivity, type SceneStructure, type StructureShot } from "@/lib/edit-plan";
+import { isCamMode, isPeopleMode, PEOPLE_MODES, type Clip, type Composition, type CompositionMode, type SceneSensitivity, type SceneStructure, type StructureShot } from "@/lib/edit-plan";
 import { perPercent } from "@/lib/async";
 import { autoMontage } from "@/lib/montage/engine";
-import { camOf, modesIn, moveSegmentBoundary, segmentIndexAt, withRangeMode } from "@/lib/montage/geometry";
+import { modesIn, moveSegmentBoundary, segmentIndexAt, withRangeMode } from "@/lib/montage/geometry";
 import { MODE_LABELS } from "@/lib/montage/labels";
 import {
   editCount,
@@ -55,7 +55,8 @@ type Status = { kind: "idle" } | { kind: "running"; progress: number } | { kind:
 /** Action en attente de confirmation (elle remplacerait des corrections). */
 type Pending = { kind: "reanalyze"; sensitivity: SceneSensitivity } | null;
 
-const MODES: CompositionMode[] = ["split", "full", "square", "fit"];
+/** Les huit cadrages, dans l'ordre des Préférences (Fill, Fit, Square, Split, Three, Four, Screen Share, Gameplay). */
+const MODES: CompositionMode[] = ["full", "fit", "square", "duo", "trio", "quad", "screen", "split"];
 /** Largeur des vignettes des plans et des aperçus de cadrage (pixels ; hauteur = 16/9). */
 const TILE = 34;
 const OPTION = 46;
@@ -213,7 +214,6 @@ export default function MontagePanel({
     if (c) onChange({ composition: withRangeMode(c, start, end, mode, info.width, info.height) });
   };
 
-  const cam = c ? camOf(c) : null;
   const running = status.kind === "running";
   // Pas encore de montage : le montage automatique de l'extrait est en cours (useAutoMontage).
   const waiting = clip.composition === undefined && Boolean(state.source) && !running;
@@ -223,16 +223,24 @@ export default function MontagePanel({
   const seconds = (a: number, b: number) => `${(out(b) - out(a)).toFixed(1).replace(".", t.units.decimal)} s`;
   const here = (a: number, b: number, last: boolean) => time >= a && (time < b || last);
 
-  // Les quatre cadrages du plan ouvert, chacun calculé et dessiné sur l'image de ce plan.
+  // Les huit cadrages du plan ouvert, chacun calculé et dessiné sur l'image de ce plan. Un cadrage
+  // impossible (pas assez de personnes repérées, pas de webcam) reste affiché, grisé, avec la raison.
   const openShot = shots[open] as StructureShot | undefined;
   const options = useMemo(() => {
     if (!c || !openShot) return [];
     const m = mid(openShot.start, openShot.end);
-    // Plusieurs personnes : proposé seulement si le moteur les a repérées dans ce plan.
-    const people = segmentAt(c, m)?.people?.length ?? 0;
-    const extra = (Object.keys(PEOPLE_MODES) as (keyof typeof PEOPLE_MODES)[]).filter((x) => PEOPLE_MODES[x] === people);
-    return [...extra, ...MODES].map((mode) => ({ mode, segment: segmentAt(withRangeMode(c, openShot.start, openShot.end, mode, info.width, info.height), m) }));
+    const here = segmentAt(c, m);
+    const found = here?.persons?.length ?? here?.people?.length ?? 0;
+    return MODES.map((mode) => {
+      const segment = segmentAt(withRangeMode(c, openShot.start, openShot.end, mode, info.width, info.height), m);
+      // Le cadrage n'a pas pu être appliqué au plan : il est impossible ici.
+      const ok = segment?.mode === mode;
+      const why = ok ? null : isPeopleMode(mode) ? t.studio.peopleFound(found, PEOPLE_MODES[mode]) : isCamMode(mode) ? t.studio.noWebcamFound : null;
+      return { mode, segment: ok ? segment : null, why };
+    });
   }, [c, openShot?.start, openShot?.end, info.width, info.height]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Cadrage survolé dans le panneau : sa description (ou pourquoi il est impossible) s'affiche dessous. */
+  const [hovered, setHovered] = useState<CompositionMode | null>(null);
 
 
   /** Petit bouton du panneau : même forme que les boutons du site (pilule, bordure), en plus petit. */
@@ -303,10 +311,17 @@ export default function MontagePanel({
           </p>
         </div>
 
-        <div role="radiogroup" aria-label={t.splitter.shotFraming(k + 1)} onKeyDown={onRadioGroupKeyDown} className={`mt-1.5 grid gap-1 ${options.length > 4 ? "grid-cols-5" : "grid-cols-4"}`}>
-          {options.map(({ mode, segment }, i) => {
+        <div
+          role="radiogroup"
+          aria-label={t.splitter.shotFraming(k + 1)}
+          onKeyDown={onRadioGroupKeyDown}
+          onMouseLeave={() => setHovered(null)}
+          className="mt-1.5 grid grid-cols-4 gap-1"
+        >
+          {options.map(({ mode, segment, why }, i) => {
             const on = value === mode;
-            const off = mode === "split" && !cam;
+            // Impossible ici : reste visible (au survol, la raison), mais ne se choisit pas.
+            const off = why !== null;
             const label = MODE_LABELS[mode].label;
             return (
               <button
@@ -315,26 +330,43 @@ export default function MontagePanel({
                 role="radio"
                 aria-checked={on}
                 tabIndex={radioTabIndex(on, i, options.some((o) => o.mode === value))}
-                disabled={off || running}
-                aria-label={`${label}${off ? t.studio.noWebcam : ""}`}
-                title={`${label} — ${MODE_LABELS[mode].hint}${off ? t.studio.noWebcam : ""}`}
-                onClick={() => !on && setFraming(s.start, s.end, mode)}
-                className={`group flex flex-col items-center gap-1.5 rounded-lg px-0.5 pb-1.5 pt-1 transition-colors disabled:opacity-35 ${on ? "bg-accent/[0.10]" : "enabled:hover:bg-raised"}`}
+                disabled={running}
+                aria-disabled={off || undefined}
+                aria-label={off ? `${label} — ${why}` : label}
+                title={off ? `${label} — ${why}` : `${label} — ${MODE_LABELS[mode].hint}`}
+                onMouseEnter={() => setHovered(mode)}
+                onFocus={() => setHovered(mode)}
+                onBlur={() => setHovered(null)}
+                onClick={() => !on && !off && setFraming(s.start, s.end, mode)}
+                className={`group flex flex-col items-center gap-1.5 rounded-lg px-0.5 pb-1.5 pt-1 transition-colors disabled:opacity-35 ${
+                  off ? "cursor-not-allowed opacity-35" : on ? "bg-accent/[0.10]" : "enabled:hover:bg-raised"
+                }`}
               >
                 <VerticalFrame
-                  url={thumbs.get(at)}
-                  segment={segment}
+                  url={off ? null : thumbs.get(at)}
+                  segment={segment ?? { start: s.start, end: s.end, mode, main: { x: 0, y: 0, w: 1, h: 1 }, reason: "" }}
                   time={at}
                   srcW={info.width}
                   srcH={info.height}
                   width={OPTION}
                   className={`rounded-md ${on ? "ring-2 ring-accent" : "ring-1 ring-line"}`}
                 />
-                <span className={`text-center text-[11px] leading-tight ${on ? "font-semibold text-accent" : "text-muted group-enabled:group-hover:text-fg"}`}>{label}</span>
+                <span className={`text-center text-[11px] leading-tight ${on ? "font-semibold text-accent" : off ? "text-subtle" : "text-muted group-enabled:group-hover:text-fg"}`}>{label}</span>
               </button>
             );
           })}
         </div>
+        {/* Cadrage survolé (sinon celui du plan) : sa description, ou pourquoi il est impossible ici. */}
+        {(() => {
+          const shown = options.find((o) => o.mode === (hovered ?? value));
+          if (!shown) return null;
+          return (
+            <p aria-live="polite" className="mt-1 min-h-[2.5em] text-[11.5px] leading-snug">
+              <span className="font-semibold text-fg">{MODE_LABELS[shown.mode].label}</span>
+              <span className={shown.why ? "text-warning" : "text-muted"}> — {shown.why ?? MODE_LABELS[shown.mode].hint}</span>
+            </p>
+          );
+        })()}
         {spread && value && (
           <button type="button" disabled={running} onClick={() => setFraming(sc.start, sc.end, value)} className={`${chip} mt-1.5 inline-flex items-center gap-1.5`}>
             <FramingIcon mode={value} className="h-3.5 w-[9px] text-accent" />

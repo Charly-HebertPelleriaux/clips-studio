@@ -2,10 +2,10 @@
  * Géométrie des compositions 9:16 : zones de la source, cadres au bon format, suivi du sujet.
  * Tout est en calcul pur (tests/montage.test.ts) et partagé par l'aperçu et l'export.
  */
-import { isPeopleMode, PEOPLE_MODES, type Composition, type CompositionSegment, type Rect } from "../edit-plan";
+import { isCamMode, isPeopleMode, PEOPLE_MODES, type Composition, type CompositionSegment, type Rect } from "../edit-plan";
+import { t } from "../../i18n";
 
 const PEOPLE_COUNT = PEOPLE_MODES;
-import { t } from "../../i18n";
 
 /** Zone en pixels de la source. */
 export interface PixelRect {
@@ -50,6 +50,20 @@ export function fitAspect(rect: Rect, aspect: number, srcW: number, srcH: number
   return { left, top, width, height };
 }
 
+/**
+ * Plus grand cadre au format `aspect` (largeur / hauteur, en pixels) contenu DANS `zone`, centré
+ * sur elle : on rogne, on n'élargit jamais (la webcam montrée ne déborde pas sur le jeu).
+ */
+export function insideAspect(zone: Rect, aspect: number, srcW: number, srcH: number): Rect {
+  let w = zone.w;
+  let h = (w * srcW) / aspect / srcH;
+  if (h > zone.h) {
+    h = zone.h;
+    w = (h * srcH * aspect) / srcW;
+  }
+  return { x: zone.x + (zone.w - w) / 2, y: zone.y + (zone.h - h) / 2, w, h };
+}
+
 /** Plus grand cadre au format `aspect` dans la source, en fractions (sans position). */
 export function largestWindow(aspect: number, srcW: number, srcH: number): { w: number; h: number } {
   const source = srcW / srcH;
@@ -86,7 +100,7 @@ export function trackCenter(seg: CompositionSegment, t: number): { x: number; y:
 export function mainRectAt(seg: CompositionSegment, t: number): Rect {
   // Écran partagé : l'écran du bas reste fixe pendant tout le plan (pas de suivi), même pour un
   // montage enregistré avant ce choix.
-  if (seg.mode === "split" || isPeopleMode(seg.mode)) return seg.main;
+  if (isCamMode(seg.mode) || isPeopleMode(seg.mode)) return seg.main;
   const c = trackCenter(seg, t);
   return rectAround(c.x, c.y, seg.main.w, seg.main.h);
 }
@@ -106,8 +120,65 @@ export const TRANSITION_SECONDS = 0.25;
  */
 export const fadesIn = (c: Composition, i: number) => i > 0 && !c.segments[i]?.cut;
 
-/** Part de la hauteur donnée à la webcam dans l'écran partagé (valeur par défaut). */
-export const SPLIT_SHARE = 0.42;
+/**
+ * Gameplay (composition `split`) : part de la hauteur donnée à la webcam, en haut (un tiers
+ * environ ; 0,42 avant le moteur 17). Le jeu occupe le reste, en bas.
+ */
+export const SPLIT_SHARE = 0.35;
+
+/**
+ * Screen Share (composition `screen`) : part de la hauteur donnée à la personne (webcam), en bas.
+ * L'écran montré occupe le reste, en haut, en grand.
+ */
+export const SCREEN_CAM_SHARE = 0.45;
+
+/** Part de la hauteur donnée à la webcam selon la disposition. */
+export const camShareOf = (mode: "split" | "screen") => (mode === "screen" ? SCREEN_CAM_SHARE : SPLIT_SHARE);
+
+/**
+ * Hauteur de la zone de la webcam à l'écran (fractions de l'image 9:16) : en haut en Gameplay,
+ * en bas en Screen Share.
+ */
+export function camBand(seg: Pick<CompositionSegment, "mode" | "camShare">): { top: number; height: number } {
+  const share = seg.camShare ?? camShareOf(seg.mode === "screen" ? "screen" : "split");
+  return seg.mode === "screen" ? { top: 1 - share, height: share } : { top: 0, height: share };
+}
+
+/** Case d'une personne : hauteur de la source montrée (tête et épaules), en hauteurs de visage. */
+export const PERSON_HEIGHT = 3.2;
+
+/** Zone de la source montrée pour une personne, au format de sa case : tête et épaules, visage en haut. */
+export function personRect(f: { cx: number; cy: number; h: number }, aspect: number, srcW: number, srcH: number): Rect {
+  let h = Math.min(1, f.h * PERSON_HEIGHT);
+  let w = (h * aspect * srcH) / srcW;
+  if (w > 1) {
+    w = 1;
+    h = (w * srcW) / (aspect * srcH);
+  }
+  return rectAround(f.cx, f.cy + h * 0.12, w, h);
+}
+
+/**
+ * Personnes placées dans les cases d'une composition à plusieurs personnes. `persons` est donné de
+ * la plus importante à la moins importante : on garde les N premières (N = nombre de cases), puis :
+ * - trio : la plus importante en haut, les deux autres en bas, de gauche à droite ;
+ * - duo, quad : de gauche à droite (comme on les voit dans la source).
+ * null s'il y a moins de personnes que de cases.
+ */
+export function seatPeople<T extends { cx: number }>(mode: keyof typeof PEOPLE_MODES, persons: readonly T[]): T[] | null {
+  const n = PEOPLE_COUNT[mode];
+  if (persons.length < n) return null;
+  const kept = persons.slice(0, n);
+  const byX = (list: T[]) => [...list].sort((a, b) => a.cx - b.cx);
+  return mode === "trio" ? [kept[0], ...byX(kept.slice(1))] : byX(kept);
+}
+
+/** Zones de la source de chaque case (format des cases à l'export 1080 × 1920). */
+export function peopleRects(mode: keyof typeof PEOPLE_MODES, persons: readonly { cx: number; cy: number; h: number }[], srcW: number, srcH: number): Rect[] | null {
+  const seated = seatPeople(mode, persons);
+  if (!seated) return null;
+  return PEOPLE_CELLS[mode].map((cell, i) => personRect(seated[i], (cell.w * 1080) / (cell.h * 1920), srcW, srcH));
+}
 
 /** Marge autour de la webcam que l'écran du bas ne montre jamais (part de sa taille). */
 export const SPLIT_CAM_MARGIN = 0.15;
@@ -184,19 +255,23 @@ export function retarget(
     ...(seg.cut ? { cut: true } : {}),
     // Personnes repérées dans le plan : gardées, pour pouvoir y revenir.
     ...(seg.people ? { people: seg.people } : {}),
+    ...(seg.persons ? { persons: seg.persons } : {}),
   };
   if (mode === "fit") return { ...base, main: { x: 0, y: 0, w: 1, h: 1 } };
   if (isPeopleMode(mode)) {
-    // Possible seulement si le moteur a repéré le bon nombre de personnes dans ce plan.
-    if (seg.people?.length !== PEOPLE_COUNT[mode]) return seg;
-    return { ...base, main: seg.people[0] };
+    // Possible seulement si le moteur a repéré assez de personnes dans ce plan (les plus
+    // importantes sont gardées s'il y en a plus que de cases).
+    const people = seg.persons ? peopleRects(mode, seg.persons, srcW, srcH) : seg.people?.length === PEOPLE_COUNT[mode] ? seg.people : null;
+    if (!people) return seg;
+    return { ...base, main: people[0], people };
   }
-  if (mode === "split") {
+  if (isCamMode(mode)) {
     // Même cadre que le montage automatique : l'écran, sans la webcam (le plan d'origine peut être
     // un gros plan sur la webcam).
-    const screen = cam && splitScreenRect(cam, srcW, srcH);
+    const camShare = camShareOf(mode);
+    const screen = cam && splitScreenRect(cam, srcW, srcH, camShare);
     if (!cam || !screen) return seg;
-    return { ...base, main: screen, cam, camShare: SPLIT_SHARE };
+    return { ...base, main: screen, cam: insideAspect(cam, 1080 / (1920 * camShare), srcW, srcH), camShare };
   }
   const win = largestWindow(mode === "full" ? 9 / 16 : 1, srcW, srcH);
   return { ...base, main: rectAround(c.x, c.y, win.w, win.h), track: seg.track };
@@ -229,6 +304,12 @@ export const PEOPLE_CELLS: Record<keyof typeof PEOPLE_MODES, Rect[]> = {
 export const camOf = (c: Composition): Rect | null => c.cam ?? c.segments.find((s) => s.cam)?.cam ?? null;
 
 /**
+ * Webcam entière repérée (moteur 17), sinon la zone montrée en haut de l'écran partagé : sert à
+ * passer un plan en Gameplay ou en Screen Share à la main (chaque disposition rogne à son format).
+ */
+export const webcamOf = (c: Composition): Rect | null => c.webcam ?? camOf(c);
+
+/**
  * La composition avec le plan `index` passé à une autre composition (choix à la main, depuis le
  * panneau Montage ou la timeline) : même centre, bon format ; le montage devient « modifié à la
  * main » (jamais remplacé par un recalcul automatique).
@@ -240,7 +321,7 @@ export function withSegmentMode(
   srcW: number,
   srcH: number,
 ): Composition {
-  const cam = camOf(c);
+  const cam = webcamOf(c);
   const segments = c.segments.map((s, k) => (k === index ? retarget(s, mode, srcW, srcH, cam) : s));
   return { ...c, segments, auto: false };
 }
@@ -283,7 +364,7 @@ export function withRangeMode(
   srcW: number,
   srcH: number,
 ): Composition {
-  const cam = camOf(c);
+  const cam = webcamOf(c);
   const pieces: CompositionSegment[] = [];
   for (const s of c.segments) {
     const cuts = [s.start, ...[start, end].filter((x) => x > s.start + 1e-6 && x < s.end - 1e-6), s.end];

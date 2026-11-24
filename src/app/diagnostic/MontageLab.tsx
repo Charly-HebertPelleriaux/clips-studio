@@ -7,7 +7,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { button } from "@/components/ui/button";
-import type { Composition, CompositionMode, CompositionSegment, SceneSensitivity } from "@/lib/edit-plan";
+import { isCamMode, type Composition, type CompositionMode, type CompositionSegment, type SceneSensitivity } from "@/lib/edit-plan";
+import { camShareOf } from "@/lib/montage/geometry";
 import { MODES, viewsAt } from "@/lib/montage/decide";
 import { autoMontage, type MontageResult } from "@/lib/montage/engine";
 import { scenesOf } from "@/lib/montage/structure";
@@ -51,9 +52,9 @@ function single(result: MontageResult, mode: CompositionMode, t: number): Compos
     start: 0,
     end: Number.MAX_SAFE_INTEGER,
     mode,
-    main: mode === "split" ? v.parts[1].rect : v.parts[0].rect,
-    cam: mode === "split" ? v.parts[0].rect : undefined,
-    camShare: mode === "split" ? 0.42 : undefined,
+    main: isCamMode(mode) ? v.parts[1].rect : v.parts[0].rect,
+    cam: isCamMode(mode) ? v.parts[0].rect : undefined,
+    camShare: isCamMode(mode) ? camShareOf(mode) : undefined,
     reason: "",
   };
   return { version: 1, kind: traits.kind, segments: [seg], auto: true, engine: MONTAGE_ENGINE };

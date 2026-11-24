@@ -20,10 +20,18 @@ export function FramingIcon({ mode, className = "h-[18px] w-[11px]" }: { mode: C
       {mode === "full" && <rect x="0.5" y="0.5" width="11" height="19" rx="1.6" fill="currentColor" />}
       {mode === "square" && <rect x="0.5" y="4.5" width="11" height="11" fill="currentColor" />}
       {mode === "fit" && <rect x="0.5" y="6.9" width="11" height="6.2" fill="currentColor" />}
+      {/* Gameplay : webcam en haut (un tiers), jeu en bas. */}
       {mode === "split" && (
         <>
-          <path d="M0.5 2.1a1.6 1.6 0 0 1 1.6-1.6h7.8a1.6 1.6 0 0 1 1.6 1.6V8.2H0.5z" fill="currentColor" />
-          <path d="M0.5 9.2h11v8.7a1.6 1.6 0 0 1-1.6 1.6H2.1a1.6 1.6 0 0 1-1.6-1.6z" fill="currentColor" opacity="0.6" />
+          <path d="M0.5 2.1a1.6 1.6 0 0 1 1.6-1.6h7.8a1.6 1.6 0 0 1 1.6 1.6V6.5H0.5z" fill="currentColor" />
+          <path d="M0.5 7.5h11v10.4a1.6 1.6 0 0 1-1.6 1.6H2.1a1.6 1.6 0 0 1-1.6-1.6z" fill="currentColor" opacity="0.6" />
+        </>
+      )}
+      {/* Screen Share : écran en haut, en grand, personne en bas. */}
+      {mode === "screen" && (
+        <>
+          <path d="M0.5 2.1a1.6 1.6 0 0 1 1.6-1.6h7.8a1.6 1.6 0 0 1 1.6 1.6V10.5H0.5z" fill="currentColor" opacity="0.6" />
+          <path d="M0.5 11.5h11v6.4a1.6 1.6 0 0 1-1.6 1.6H2.1a1.6 1.6 0 0 1-1.6-1.6z" fill="currentColor" />
         </>
       )}
       {/* Plusieurs personnes : une case par personne. */}

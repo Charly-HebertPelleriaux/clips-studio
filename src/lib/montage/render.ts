@@ -5,14 +5,15 @@
  * - full : cadre 9:16 qui suit le sujet ;
  * - square : carré net au centre, sur le même plan agrandi et flouté ;
  * - fit : image entière à pleine largeur, sur fond flouté ;
- * - split : webcam en haut, écran en bas, séparés par un fin trait ;
+ * - split (Gameplay) : webcam en haut, jeu en bas, séparés par un fin trait ;
+ * - screen (Screen Share) : écran montré en haut, personne de la webcam en bas ;
  * - duo, trio, quad : une case par personne (geometry.ts › PEOPLE_CELLS), séparées par des traits fins.
  * Changement de composition : NET, pile au changement de plan (transitions annulées le 14/11/2026,
  * demande du porteur). Le glissement d'une disposition à l'autre reste écrit (GLIDING) : les zones
  * glissaient vers leur nouvelle place (0,25 s, ou toute la durée d'une transition de la source).
  */
 import type { Composition, CompositionSegment, Rect } from "../edit-plan";
-import { fadesIn, fitAspect, GLIDING, mainRectAt, PEOPLE_CELLS, segmentIndexAt, TRANSITION_SECONDS, type PixelRect } from "./geometry";
+import { camBand, fadesIn, fitAspect, GLIDING, mainRectAt, PEOPLE_CELLS, segmentIndexAt, TRANSITION_SECONDS, type PixelRect } from "./geometry";
 
 export { GLIDING };
 
@@ -107,15 +108,21 @@ function layoutOf(seg: CompositionSegment, t: number, W: number, H: number, srcW
       const h = Math.round((W * srcH) / srcW);
       return { blurred: true, panels: [{ role, x: 0, y: Math.round((H - h) / 2), w: W, h, src: { left: 0, top: 0, width: srcW, height: srcH } }] };
     }
-    case "split": {
-      const topH = Math.round(H * (seg.camShare ?? 0.42));
+    case "split":
+    case "screen": {
+      // Gameplay : webcam en haut, jeu en bas. Screen Share : écran en haut, personne en bas.
+      const band = camBand(seg);
+      const camY = Math.round(H * band.top);
+      const camH = Math.round(H * band.height);
+      const screenY = band.top > 0 ? 0 : camH;
+      const screenH = H - camH;
       const cam = seg.cam ?? main;
       return {
         blurred: false,
-        line: topH,
+        line: band.top > 0 ? camY : camH,
         panels: [
-          { role: "cam", x: 0, y: 0, w: W, h: topH, src: fitAspect(cam, W / topH, srcW, srcH) },
-          { role: "screen", x: 0, y: topH, w: W, h: H - topH, src: fitAspect(main, W / (H - topH), srcW, srcH) },
+          { role: "cam", x: 0, y: camY, w: W, h: camH, src: fitAspect(cam, W / camH, srcW, srcH) },
+          { role: "screen", x: 0, y: screenY, w: W, h: screenH, src: fitAspect(main, W / screenH, srcW, srcH) },
         ],
       };
     }

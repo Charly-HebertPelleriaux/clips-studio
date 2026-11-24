@@ -138,12 +138,32 @@ export interface Subtitles {
  * - full : plein écran, cadre 9:16 qui suit le sujet ;
  * - square : zone carrée de la source, centrée, sur un fond flouté tiré de la vidéo ;
  * - fit : image source entière, à pleine largeur, sur fond flouté (tout reste visible) ;
- * - split : webcam en haut, écran (jeu, logiciel) en bas ;
+ * - split : « Gameplay » : webcam en haut (un tiers), jeu en bas (deux tiers) ;
+ * - screen : « Screen Share » : écran montré (présentation, logiciel) en haut, en grand, et la
+ *   personne de la webcam en bas ;
  * - duo : deux personnes, l'une au-dessus de l'autre ;
  * - trio : une personne en haut, deux côte à côte en bas ;
  * - quad : quatre personnes, deux par deux.
  */
-export type CompositionMode = "full" | "square" | "fit" | "split" | "duo" | "trio" | "quad";
+export type CompositionMode = "full" | "square" | "fit" | "split" | "screen" | "duo" | "trio" | "quad";
+
+/** Compositions qui montrent la webcam et l'écran (une webcam repérée est nécessaire). */
+export const isCamMode = (mode: CompositionMode): mode is "split" | "screen" => mode === "split" || mode === "screen";
+
+/**
+ * Personne repérée dans un plan (suivie d'une image à l'autre) : son visage, en fractions de
+ * l'image (position médiane sur le plan), et la part du plan où elle est visible.
+ */
+export interface PlanPerson {
+  cx: number;
+  cy: number;
+  w: number;
+  h: number;
+  /** Part du plan où la personne est repérée (0 à 1). */
+  presence: number;
+  /** Part du plan où elle parle (0 à 1), si la parole a été mesurée. */
+  speaking?: number;
+}
 
 /** Compositions qui montrent plusieurs personnes, une zone chacune (nombre de personnes). */
 export const PEOPLE_MODES = { duo: 2, trio: 3, quad: 4 } as const satisfies Partial<Record<CompositionMode, number>>;
@@ -177,7 +197,12 @@ export interface CompositionSegment {
    * (de gauche à droite dans la source ; en haut puis en bas à l'écran).
    */
   people?: Rect[];
-  /** Écran partagé : part de la hauteur donnée à la webcam (0,3 à 0,5). */
+  /**
+   * Personnes repérées dans ce plan, de la plus importante à la moins importante (au plus 4) :
+   * elles disent quels cadrages à plusieurs personnes sont possibles (studio) et les permettent.
+   */
+  persons?: PlanPerson[];
+  /** Écran partagé (split, screen) : part de la hauteur donnée à la webcam. */
   camShare?: number;
   /** Plein écran ou carré : centre du cadre au fil du temps (suivi du sujet). */
   track?: { t: number; x: number; y: number }[];
@@ -268,6 +293,11 @@ export interface Composition {
    * pendant le clip : l'accroche est placée en dessous.
    */
   camFaceBottom?: number;
+  /**
+   * Webcam entière repérée (moteur 17) : chaque disposition (Gameplay, Screen Share) en montre la
+   * partie à son format, sans jamais déborder sur l'écran.
+   */
+  webcam?: Rect;
 }
 
 export interface Clip {
@@ -592,8 +622,11 @@ export function removeKeyframe(framing: Framing, t: number): Framing {
  *   cadrage change net, pile au changement de plan.
  * 16 (18 novembre 2026) : compositions à plusieurs personnes (duo, trio, quad : une zone par visage)
  *   et préférences de cadrage de l'utilisateur (styles exclus jamais choisis, style préféré favorisé).
+ * 17 (24 novembre 2026) : huit styles (Carré séparé de Fit ; Screen Share, écran en haut, distinct
+ *   du Gameplay, webcam en haut sur un tiers) ; personnes SUIVIES d'une image à l'autre dans chaque
+ *   plan (une détection ratée ne fait plus disparaître une personne), gardées dans le plan.
  */
-export const MONTAGE_ENGINE = 16;
+export const MONTAGE_ENGINE = 17;
 
 export function needsAutoMontage(clip: Clip): boolean {
   const c = clip.composition;
