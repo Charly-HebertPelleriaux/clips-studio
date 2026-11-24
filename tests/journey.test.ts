@@ -28,7 +28,7 @@ test("étapes de l'en-tête : vidéo, puis compte, puis un clip choisi", () => {
   assert.deepEqual(stepLock("results", { ...base, hasVideo: false }), { reason: "Importez d'abord une vidéo", signIn: false });
   assert.equal(stepLock("results", { ...base, status: "signed-out" }), null, "résultats visibles sans compte");
   assert.equal(stepLock("edit", { ...base, status: "signed-out" })?.signIn, true);
-  assert.equal(stepLock("edit", { ...base, clipCount: 0 })?.reason, "Choisissez d'abord un clip dans les Résultats");
+  assert.equal(stepLock("edit", { ...base, clipCount: 0 })?.reason, "Choisissez d'abord un clip");
 });
 
 test("après l'import : résultats, sauf reprise d'un projet (retour au montage)", () => {

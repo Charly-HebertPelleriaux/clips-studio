@@ -12,9 +12,9 @@ test("adresse e-mail : vérification simple avant l'envoi du lien", () => {
 
 test("erreurs de connexion traduites en messages clairs", () => {
   assert.match(authErrorMessage({ status: 429, message: "email rate limit exceeded" }), /Trop de demandes/);
-  assert.match(authErrorMessage({ message: "Email address not authorized" }), /équipe du projet/);
+  assert.match(authErrorMessage({ message: "Email address not authorized" }), /adresses de l.équipe/);
   assert.match(authErrorMessage({ code: "otp_expired", message: "Email link is invalid or has expired" }), /expiré/);
-  assert.match(authErrorMessage({ message: "Failed to fetch" }), /Connexion impossible/);
+  assert.match(authErrorMessage({ message: "Failed to fetch" }), /injoignable/);
   assert.match(authErrorMessage(null), /a échoué/);
 });
 

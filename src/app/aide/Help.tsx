@@ -15,7 +15,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "
 import Logo from "@/components/Logo";
 import SidebarFrame, { MenuButton } from "@/components/layout/SidebarFrame";
 import { iconButton } from "@/components/ui/button";
-import { IconArrowRight, IconClose, IconDownload, IconHelp, IconKeyboard, IconPlay, IconScissors, IconSearch } from "@/components/ui/icons";
+import { IconArrowRight, IconClose, IconDownload, IconKeyboard, IconPlay, IconScissors, IconSearch } from "@/components/ui/icons";
 import { HELP, type HelpArticle, type HelpBlock, type HelpSection } from "@/content/help";
 import { getUiLanguage, t } from "@/i18n";
 import { formatShortcut } from "@/lib/shortcuts";
@@ -137,11 +137,7 @@ export default function Help() {
         <div className="mx-auto w-full max-w-5xl">
           {/* ---------- En-tête et recherche ---------- */}
           <div className="max-w-2xl">
-            <p className="flex items-center gap-2 text-[13px] font-semibold text-accent">
-              <IconHelp className="h-4 w-4" />
-              {t.help.eyebrow}
-            </p>
-            <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{t.help.title}</h1>
+            <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{t.help.title}</h1>
             <p className="mt-2 text-[15px] leading-relaxed text-muted">{t.help.subtitle}</p>
           </div>
 

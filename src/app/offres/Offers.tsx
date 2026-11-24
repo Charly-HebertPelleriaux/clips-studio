@@ -254,10 +254,6 @@ export default function Offers() {
                       <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-on-accent">
                         {t.offers.recommended}
                       </span>
-                    ) : isUltra ? (
-                      <span className="rounded-full bg-fg px-2.5 py-0.5 text-[11px] font-semibold text-canvas">
-                        {t.offers.mostComplete}
-                      </span>
                     ) : null}
                   </div>
                   <p className="mt-1 min-h-10 text-[13px] leading-snug text-muted">{t.offers.taglines[p.id] ?? ""}</p>

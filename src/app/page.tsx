@@ -1,28 +1,55 @@
 "use client";
 
+import Link from "next/link";
 import Composer from "@/components/composer/Composer";
 import ResumeBanner from "@/components/composer/ResumeBanner";
-import Greeting from "@/components/home/Greeting";
 import Logo from "@/components/Logo";
 import SidebarFrame, { MenuButton } from "@/components/layout/SidebarFrame";
-import { IconCheck } from "@/components/ui/icons";
+import { IconArrowRight, IconCheck } from "@/components/ui/icons";
 import { PRODUCT } from "@/config/product";
 import { t } from "@/i18n";
+import { useProject } from "@/state/project";
 
 /**
- * Page d'accueil, sur le modèle des sites d'IA : tout est au centre de l'écran, sur un seul axe.
- * Salutation, titre, puis le cadre de saisie permanent (vidéos, consigne, « + Importer », envoi :
- * voir components/composer/Composer.tsx) et, dessous, les trois avantages. Tout en bas, centrée,
- * la mention du nom. (Composant « client » : ses textes suivent la langue sans recharger la page.)
- *
- * Ordinateur et tablette : tout tient dans la hauteur de l'écran (tailles et marges suivent la
- * hauteur disponible) ; la page ne défile que si son contenu grandit (beaucoup de vidéos
- * ajoutées). Téléphone : défilement normal.
- *
- * La place de la barre de défilement est réservée des deux côtés : quand la barre latérale
- * s'ouvre ou se ferme, tout glisse d'un seul mouvement, sans saut, et reste centré.
+ * Hauteurs fixes des barres de la frise (une vidéo longue vue comme une piste) : calculées une
+ * fois, identiques côté serveur et navigateur. Les trois groupes orange sont les clips extraits.
+ */
+const BARS = Array.from({ length: 56 }, (_, i) => 0.3 + 0.7 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.45)));
+const CLIPS = [
+  [8, 15],
+  [24, 29],
+  [41, 49],
+];
+const clipOf = (i: number) => CLIPS.findIndex(([a, b]) => i >= a && i <= b);
+
+/** Une vidéo longue (la piste) dont trois passages s'allument : ce que fait le site, en une image. */
+function ClipStrip() {
+  return (
+    <div aria-hidden="true" className="mx-auto mb-[clamp(16px,3.2vh,32px)] flex h-8 w-[min(300px,80%)] items-center gap-[3px]">
+      {BARS.map((h, i) => {
+        const clip = clipOf(i);
+        return (
+          <span
+            key={i}
+            style={{ height: `${Math.round(h * 100)}%`, animationDelay: clip >= 0 ? `${250 + clip * 220}ms` : undefined }}
+            className={`flex-1 rounded-full ${clip >= 0 ? "bg-accent animate-[clip-on_420ms_var(--ease-out-soft)_backwards]" : "bg-line-strong"}`}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Page d'accueil : tout est au centre, sur un seul axe. Frise, titre, puis le cadre de saisie
+ * (components/composer/Composer.tsx) et trois garanties courtes. Ordinateur : tout tient dans la
+ * hauteur de l'écran ; téléphone : défilement normal. La place de la barre de défilement est
+ * réservée des deux côtés pour que rien ne saute quand la barre latérale s'ouvre.
  */
 export default function Home() {
+  const { state } = useProject();
+  const open = state.source?.file.name;
+
   // Sur ordinateur, menu et logo sont déjà dans la barre latérale : l'en-tête n'existe que sur mobile.
   const header = (
     <header className="flex h-14 items-center gap-2 px-3 sm:px-5 lg:hidden">
@@ -34,21 +61,29 @@ export default function Home() {
   return (
     <SidebarFrame header={header}>
       <main className="flex flex-1 animate-page-in flex-col [scrollbar-gutter:stable_both-edges] sm:h-[calc(100dvh-3.5rem)] sm:flex-none sm:overflow-y-auto lg:h-dvh">
-        <section className="flex flex-1 flex-col items-center justify-center px-4 py-10 [--decalage-titre:calc(0.081_*_clamp(2rem,min(4.3vw,6vh),3.6rem))] sm:shrink-0 sm:px-8 sm:py-[clamp(16px,4vh,64px)]">
+        <section className="flex flex-1 flex-col items-center justify-center px-4 py-10 sm:shrink-0 sm:px-8 sm:py-[clamp(16px,4vh,64px)]">
           <div className="w-full max-w-[720px] text-center">
-            <Greeting />
-            <h1 className="font-display text-[clamp(2rem,min(4.3vw,6vh),3.6rem)] font-extrabold leading-[1.02] tracking-[-0.04em]">
+            <ClipStrip />
+            <h1 className="text-balance font-display text-[clamp(2rem,min(4.6vw,6.4vh),3.75rem)] font-extrabold leading-[1.02] tracking-[-0.04em]">
               {t.home.titleLine1}
               <br />
-              <span className="text-accent">{t.home.titleAccent}</span>
-              <br />
-              {t.home.titleLine3}
+              <span className="text-muted">{t.home.titleLine2}</span>
             </h1>
 
             <div id="importer" className="mt-[clamp(20px,4.5vh,44px)] scroll-mt-6">
               <div className="text-left">
                 <ResumeBanner />
               </div>
+              {open && (
+                <Link
+                  href="/studio"
+                  className="mb-3 inline-flex max-w-full items-center gap-1.5 rounded-full border border-line-strong px-3.5 py-1.5 text-[13px] font-semibold text-fg transition-colors hover:border-accent/60 hover:text-accent"
+                >
+                  <span className="truncate">{t.home.resume(open)}</span>
+                  {state.clips.length > 0 && <span className="shrink-0 font-normal text-muted">· {t.sidebar.clipCount(state.clips.length)}</span>}
+                  <IconArrowRight className="h-3.5 w-3.5 shrink-0" />
+                </Link>
+              )}
               <Composer />
             </div>
 
@@ -64,7 +99,7 @@ export default function Home() {
         </section>
 
         <footer className="px-5 pb-3 text-center text-[11.5px] text-subtle sm:px-8">
-          © {new Date().getFullYear()} {PRODUCT.name}, {t.home.provisionalName}
+          © {new Date().getFullYear()} {PRODUCT.name}
         </footer>
       </main>
     </SidebarFrame>

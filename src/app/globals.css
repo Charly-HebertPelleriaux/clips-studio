@@ -68,6 +68,12 @@
       transform: translateY(-4px) scale(0.98);
     }
   }
+  /* Accueil : les passages retenus de la frise s'allument l'un après l'autre (app/page.tsx). */
+  @keyframes clip-on {
+    from {
+      background-color: var(--line-strong);
+    }
+  }
   @keyframes slide-in-left {
     from {
       transform: translateX(-100%);

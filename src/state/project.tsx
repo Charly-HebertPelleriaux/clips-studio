@@ -50,7 +50,6 @@ import { needsTightening, withUserChoices } from "@/lib/tighten";
 import { levelEnabled, needsLevel, type LevelMeasure } from "@/lib/audio/level";
 import { voiceMeasureCurrent, voiceStrength, VOICE_ENGINE, type VoiceMeasure } from "@/lib/audio/voice";
 import { aiEnhanceAllowed, allowedSubtitles, karaokeAllowed } from "@/lib/offer";
-import { recordClipExported } from "@/lib/visit-history";
 import { useAuth } from "@/state/auth";
 import { deleteProjects, fetchProjects, saveProjects } from "@/lib/cloud-projects";
 import {
@@ -796,7 +795,6 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           dispatch({ type: "setExport", id, state: { status: "running", progress } }),
         ),
       });
-      recordClipExported();
       notifyExportDone(r.fileName);
       const warnings = [...brollWarnings, ...enhanceWarnings, ...r.warnings.filter((w) => !enhanceWarnings.includes(w))];
       if (r.enhanced !== "none") warnings.unshift(r.enhanced === "ai" ? t.enhance.doneAi : t.enhance.doneClassic);

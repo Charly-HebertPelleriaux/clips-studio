@@ -16,7 +16,7 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import Logo from "@/components/Logo";
 import SidebarFrame, { MenuButton } from "@/components/layout/SidebarFrame";
 import { button } from "@/components/ui/button";
-import { IconArrowRight, IconEye } from "@/components/ui/icons";
+import { IconArrowRight } from "@/components/ui/icons";
 import { TRANSPARENCY, type TBlock, type Where } from "@/content/transparency";
 import { getUiLanguage, t } from "@/i18n";
 import { CRITERIA } from "@/lib/ai/editorial";
@@ -94,11 +94,7 @@ export default function Transparency() {
         <div className="mx-auto w-full max-w-5xl">
           {/* ---------- En-tête ---------- */}
           <div className="max-w-2xl">
-            <p className="flex items-center gap-2 text-[13px] font-semibold text-accent">
-              <IconEye className="h-4 w-4" />
-              {tt.eyebrow}
-            </p>
-            <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{tt.title}</h1>
+            <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{tt.title}</h1>
             <p className="mt-3 text-[15.5px] leading-relaxed text-muted">{content.intro}</p>
           </div>
 

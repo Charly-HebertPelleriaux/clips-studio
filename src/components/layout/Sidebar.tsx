@@ -237,21 +237,16 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
           </section>
         )}
         {account === "signed-out" ? (
-          <div className="mx-1 rounded-xl border border-dashed border-line px-3 py-4">
-            <p className="text-[13px] font-medium text-fg">{t.sidebar.keepProjects}</p>
+          <div className="mx-1 rounded-xl border border-dashed border-line px-3 py-3.5">
+            <p className="text-[13px] text-muted">{t.sidebar.keepProjects}</p>
             {accountsAvailable && (
-              <div className="mt-3 flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => requireAccount()}
-                  className="h-8 rounded-full bg-fg px-3.5 text-xs font-semibold text-canvas transition-opacity hover:opacity-90"
-                >
-                  {t.common.signIn}
-                </button>
-                <Link href="/offres" onClick={onClose} className="text-xs text-muted underline-offset-2 hover:text-fg hover:underline">
-                  {t.common.seeOffers}
-                </Link>
-              </div>
+              <button
+                type="button"
+                onClick={() => requireAccount()}
+                className="mt-2.5 h-8 rounded-full bg-fg px-3.5 text-xs font-semibold text-canvas transition-opacity hover:opacity-90"
+              >
+                {t.common.signIn}
+              </button>
             )}
           </div>
         ) : history.length === 0 && historySync === "loading" ? (
