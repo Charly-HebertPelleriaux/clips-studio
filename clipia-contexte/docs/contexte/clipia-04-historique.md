@@ -49,6 +49,7 @@ est dans Git.
 - Sons reconnus (YAMNet) et réactions visibles (Face Landmarker).
 
 ## 24 novembre
+- **Brand Kit, étape 5c** : cartons d'introduction et de conclusion générés à l'export (logo et texte sur la couleur principale, 1 / 1,5 / 2 s, désactivés par défaut, silence pendant les cartons) ; aperçus dans l'onglet Brand Kit. Export réel vérifié dans le navigateur (durées, silence, son aligné, avec et sans passages retirés).
 - **Brand Kit, étape 5b** : 8 polices fournies avec le site (sous-titres, accroche, filigrane), couleur principale sur le bandeau de l'accroche et la pastille du karaoké (la couleur choisie pour un clip reste prioritaire), filigrane texte fixe en bas au centre ; aperçu de l'onglet dessiné comme l'export. Export réel vérifié dans le navigateur (Bebas Neue, couleurs, logo, filigrane).
 - **Brand Kit, étape 5a** : onglet « Brand Kit » des Préférences ; identités (nom, logo, couleurs, place, taille et opacité du logo), gardées dans le navigateur et dans le compte (table `brand_kits`, migration à lancer) ; identité choisie pour toutes les vidéos ou une seule ; logo posé sur les clips (aperçu et export). Export réel avec logo vérifié dans le navigateur ; compte non essayé.
 - **Préférences de montage, étape 4 : analyse IA** : onglet IA (durée des clips obligatoire jusqu'à 45–90 s, rythme, formats favoris, ton et émojis de l'accroche), envoyé dans le même appel Gemini (aucun coût en plus), bouton « Relancer avec mes préférences » sur Résultats. Fonction `analyze` modifiée : à redéployer. Analyse réelle non essayée (compte nécessaire).

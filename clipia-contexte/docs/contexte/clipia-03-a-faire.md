@@ -39,6 +39,7 @@ manquait). Toutes les migrations se relancent sans danger : en cas de doute, les
 2. Essai connecté : Préférences › Brand Kit, créer une identité avec ton logo ; la retrouver sur un autre navigateur (ou après déconnexion / reconnexion) ; ouvrir un projet : logo dans l'aperçu du studio et de Résultats, puis exporter un clip. Essayer aussi « Cette vidéo » › une autre identité ou « Aucune ».
 3. Valider la place du logo (tailles Petit / Moyen / Grand, marges, coins du bas avec les sous-titres).
 4. **Étape 5b** (police, couleurs, filigrane) : sur un vrai projet, choisir une police et une couleur principale, activer le filigrane avec ton @pseudo ; vérifier l'aperçu du studio (et le déplacement de l'accroche à la souris : le cadre doit coller au texte), puis exporter. Valider la liste des 8 polices et la place du filigrane.
+5. **Étape 5c** (cartons) : activer la conclusion (et, si voulu, l'introduction), exporter un clip et le lire sur ton téléphone puis le publier en brouillon sur TikTok (vidéo un peu plus longue, silence pendant les cartons). Valider l'aspect et la durée par défaut (1,5 s).
 
 ## 0 sexies. Cadrage : huit styles et personne qui parle, moteurs 17 et 18 (24/11) — pas encore enregistré
 1. Essai connecté, dans le studio : sur un live avec webcam, choisir Screen Share puis Gameplay pour un plan (aperçu et export) ; sur un podcast à 2 ou 3 personnes, vérifier que Split / Three sont proposés et que Four est grisé avec sa raison.

@@ -33,6 +33,10 @@
  * netteté) avant l'accroche et les sous-titres, dans le même encodage (aucun ré-encodage en plus).
  * Si la carte échoue, l'export continue sans amélioration (avertissement) : le clip reste exportable.
  *
+ * Cartons du Brand Kit (lib/brand/card.ts, étape 5c) : introduction et conclusion générées (logo et
+ * texte sur la couleur principale), ajoutées avant et après le clip dans le même encodage : tout le
+ * clip (image et son) est décalé de la durée de l'introduction, silence pendant les cartons.
+ *
  * B-Roll automatiques (lib/broll/export.ts, Pro et Ultra) : les vidéos d'illustration sont
  * téléchargées en HD au début de l'export (15 % de la progression), puis posées en plein cadre 9:16
  * pendant leurs passages, avant l'accroche et les sous-titres. Une vidéo impossible à télécharger :
@@ -58,7 +62,7 @@ import { applyGain, createTimedLimiter } from "../audio/limiter";
 import { createCutStream } from "../speech/cut-stream";
 import { activeCuts, displayClip, removedBefore } from "../tighten";
 import { computeCrop, outputSize } from "./crop";
-import type { BrandFont } from "../brand/kit";
+import { cardFrames, type BrandFont, type CardSpec } from "../brand/kit";
 import type { BrandOverlay } from "../brand/logo";
 import { drawOverlays, loadOverlayFont } from "./overlays";
 import { t } from "../../i18n";
@@ -193,6 +197,12 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
       if (!enhancer) warnings.push(t.enhance.unavailable);
     }
 
+    // Cartons du Brand Kit (rendu image par image seulement : c'est toujours le cas avec une identité).
+    const cards = composite ? (options.brand?.cards ?? null) : null;
+    const intro = cards?.intro ? cards.seconds : 0;
+    const outro = cards?.outro ? cards.seconds : 0;
+    const cardPlan = cards && (intro || outro) ? await prepareCards(cards, options.brand?.mark ?? null, options.font ?? null, size.width, size.height) : null;
+
     const output = new m.Output({
       format: new m.Mp4OutputFormat(),
       target: new m.BufferTarget(),
@@ -205,7 +215,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
           forceTranscode: true,
           processedWidth: size.width,
           processedHeight: size.height,
-          process: withCuts(
+          process: withCards(m, clip.start, clip.end, cuts, cardPlan, withCuts(
             m,
             clip.start,
             cuts,
@@ -215,7 +225,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
               enhancer = null;
               warnings.push(t.enhance.failedMidway);
             }, options.brand ?? null, options.font ?? null),
-          ),
+          )),
         }
       : {
           crop,
@@ -254,8 +264,13 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
       trim: { start: clip.start, end: clip.end },
       video,
       audio:
-        cuts.length || level || voice
-          ? { codec: "aac", bitrate: m.QUALITY_HIGH, forceTranscode: true, process: cutAudio(m, clip.start, clip.end, cuts, level, voice) }
+        cuts.length || level || voice || cardPlan
+          ? {
+              codec: "aac",
+              bitrate: m.QUALITY_HIGH,
+              forceTranscode: true,
+              process: withCardSilence(m, clip.start, clip.end, cuts, cardPlan, cuts.length || level || voice ? cutAudio(m, clip.start, clip.end, cuts, level, voice) : null),
+            }
           : { codec: "aac", bitrate: m.QUALITY_HIGH },
     });
 
@@ -380,6 +395,125 @@ type Cuts = ReturnType<typeof activeCuts>;
 function originOf(clipStart: number) {
   let offset: number | null = null;
   return (timestamp: number) => (offset ??= Math.abs(timestamp - clipStart) < Math.abs(timestamp) ? 0 : clipStart);
+}
+
+// ---------- Cartons du Brand Kit ----------
+
+interface CardPlan {
+  intro: number;
+  outro: number;
+  /** Dessine le carton à l'instant `t` (secondes depuis son début) et rend l'image. */
+  draw: (which: "intro" | "outro", t: number) => HTMLCanvasElement;
+}
+
+async function prepareCards(
+  cards: { intro: CardSpec | null; outro: CardSpec | null; seconds: number },
+  mark: { image: CanvasImageSource; aspect: number } | null,
+  font: BrandFont | null,
+  W: number,
+  H: number,
+): Promise<CardPlan> {
+  const { drawCard } = await import("../brand/card");
+  const face = await loadOverlayFont(font);
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d", { alpha: false });
+  if (!ctx) throw new ExportError(t.errors.renderCanvas);
+  return {
+    intro: cards.intro ? cards.seconds : 0,
+    outro: cards.outro ? cards.seconds : 0,
+    draw: (which, at) => {
+      drawCard(ctx, W, H, (which === "intro" ? cards.intro : cards.outro)!, mark, at, face);
+      return canvas;
+    },
+  };
+}
+
+/** Durée du clip monté (passages retirés ôtés), sans les cartons. */
+const montedLength = (clipStart: number, clipEnd: number, cuts: Cuts) => clipEnd - clipStart - removedBefore(cuts, clipEnd);
+
+/**
+ * Images : le carton d'introduction avant la première image du clip, tout le clip décalé d'autant,
+ * puis le carton de conclusion après la dernière (même si celle-ci est dans un passage retiré).
+ * Instants rendus dans la même base que ceux reçus (début de l'extrait, ou de la source).
+ */
+function withCards(
+  m: Mediabunny,
+  clipStart: number,
+  clipEnd: number,
+  cuts: Cuts,
+  plan: CardPlan | null,
+  inner: (sample: import("mediabunny").VideoSample) => Promise<HTMLCanvasElement | import("mediabunny").VideoSample | null>,
+) {
+  if (!plan) return inner;
+  const origin = originOf(clipStart);
+  let started = false;
+  let finished = false;
+  const card = (which: "intro" | "outro", seconds: number, from: number, frame: number) =>
+    cardFrames(seconds, frame).map((f) => new m.VideoSample(plan.draw(which, f.t), { timestamp: from + f.start, duration: f.duration }));
+  return async (sample: import("mediabunny").VideoSample) => {
+    const offset = origin(sample.timestamp);
+    const base = clipStart - offset;
+    const frame = sample.duration > 0 ? sample.duration : 1 / 30;
+    const out: import("mediabunny").VideoSample[] = [];
+    if (!started) {
+      started = true;
+      if (plan.intro) out.push(...card("intro", plan.intro, base, frame));
+    }
+    const isLast = sample.timestamp + offset + sample.duration >= clipEnd - 1e-4;
+    const r = await inner(sample);
+    if (r) {
+      const shifted = r instanceof m.VideoSample ? r : new m.VideoSample(r, { timestamp: sample.timestamp, duration: sample.duration });
+      shifted.setTimestamp(shifted.timestamp + plan.intro);
+      out.push(shifted);
+    }
+    if (isLast && !finished) {
+      finished = true;
+      if (plan.outro) out.push(...card("outro", plan.outro, base + plan.intro + montedLength(clipStart, clipEnd, cuts), frame));
+    }
+    return out.length ? out : null;
+  };
+}
+
+/** Son : silence pendant les cartons, le son du clip (traité ou non) décalé de l'introduction. */
+function withCardSilence(
+  m: Mediabunny,
+  clipStart: number,
+  clipEnd: number,
+  cuts: Cuts,
+  plan: CardPlan | null,
+  inner: ((sample: import("mediabunny").AudioSample) => import("mediabunny").AudioSample | import("mediabunny").AudioSample[] | null) | null,
+) {
+  const pass = inner ?? ((sample: import("mediabunny").AudioSample) => sample.clone());
+  if (!plan) return pass;
+  const origin = originOf(clipStart);
+  let started = false;
+  let finished = false;
+  const silence = (rate: number, channels: number, timestamp: number, seconds: number) =>
+    new m.AudioSample({ data: new Float32Array(Math.round(seconds * rate) * channels), format: "f32-planar", numberOfChannels: channels, sampleRate: rate, timestamp });
+  return (sample: import("mediabunny").AudioSample) => {
+    const offset = origin(sample.timestamp);
+    const base = clipStart - offset;
+    const rate = sample.sampleRate;
+    const channels = sample.numberOfChannels;
+    const out: import("mediabunny").AudioSample[] = [];
+    if (!started) {
+      started = true;
+      if (plan.intro) out.push(silence(rate, channels, base, plan.intro));
+    }
+    const isLast = sample.timestamp + offset + sample.numberOfFrames / rate >= clipEnd - 2 / rate;
+    const r = pass(sample);
+    for (const x of r === null ? [] : Array.isArray(r) ? r : [r]) {
+      x.setTimestamp(x.timestamp + plan.intro);
+      out.push(x);
+    }
+    if (isLast && !finished) {
+      finished = true;
+      if (plan.outro) out.push(silence(rate, channels, base + plan.intro + montedLength(clipStart, clipEnd, cuts), plan.outro));
+    }
+    return out.length ? out : null;
+  };
 }
 
 /** Images : celles des passages retirés sont écartées, les suivantes avancées d'autant. */

@@ -244,6 +244,28 @@ inchangé, une couleur choisie à la main dans le studio pour un clip reste prio
 - **À valider** : la liste des polices, la place et l'opacité du filigrane (en bas, il peut toucher
   l'interface de TikTok).
 
+## Étape 5c (faite le 24/11) : cartons d'introduction et de conclusion
+**Décisions du porteur (24/11)** : les deux cartons, chacun avec son interrupteur, **désactivés par
+défaut** (l'introduction avec un avertissement : elle retarde l'accroche et peut coûter des vues) ;
+durée au choix **1 / 1,5 / 2 s** (1,5 s par défaut, la même pour les deux) ; **fond de la couleur
+principale, texte de la couleur secondaire** (noir ou blanc si le contraste est inférieur à 3).
+- **Carton** (`drawCard`, `lib/brand/card.ts`) : fond plein, logo au centre (55 % de la largeur et
+  22 % de la hauteur au plus), texte dessous (40 caractères, 3 lignes au plus, police de l'identité).
+  Texte vide : logo seul ; sans logo ni texte : le nom de l'identité. Animation de 0,4 s (logo qui
+  rebondit, texte qui glisse), puis image fixe. Silence pendant les cartons.
+- **Export** (`withCards`, `withCardSilence`, `lib/video/export-clip.ts`) : dans le même encodage,
+  le carton d'introduction avant la première image, tout le clip (image et son) décalé d'autant,
+  la conclusion après la dernière image (même si elle tombe dans un passage retiré). Peu d'images en
+  mémoire (`cardFrames` : la cadence de la vidéo, 30 images/s au plus, pendant l'animation, puis une
+  image toutes les 0,5 s). Le son passe toujours par le traitement quand il y a un carton.
+- Les cartons **allongent la vidéo** (jusqu'à 4 s) et n'apparaissent pas dans l'aperçu du studio ni
+  de Résultats (ni dans la durée affichée) ; ils sont montrés dans l'onglet Brand Kit (petits aperçus
+  sous celui du clip). Changer un carton refait l'export (signature de l'identité).
+- Tests : `tests/brand-kit.test.ts` (11 au total) ; 567 tests passent. Vérifié dans le navigateur
+  (sans compte) : **export réel** d'un extrait de 3 s avec les deux cartons de 1,5 s : 6,0 s, image et
+  son de même durée, silence pendant les cartons, son du clip aligné à 0 ms près ; avec deux passages
+  retirés (dont un à la fin) : 4,2 s comme attendu, image et son de même durée.
+  **Pas vérifié** : un vrai projet (compte), la lecture du fichier sur un téléphone et sur TikTok.
+
 ## Étapes suivantes (non faites)
-5c. **Cartons d'introduction et de conclusion** générés (logo + texte sur la couleur, 1 à 2 s).
-Ensuite : modification ponctuelle d'un clip sans toucher au modèle.
+Brand Kit terminé (5a, 5b, 5c). Ensuite : modification ponctuelle d'un clip sans toucher au modèle.

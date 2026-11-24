@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { brandOverlayOf } from "../src/lib/brand/logo";
 import { highlightColor } from "../src/lib/video/overlays";
-import { BRAND_FONTS, brandFontOf, BRAND_KITS_MAX, cleanBrandKit, cleanBrandKits, isBrandLogo, logoRect, mergeOnSignIn, newBrandKit, type BrandKit } from "../src/lib/brand/kit";
+import { brandCardsOf, cardFrames, cardTextColor, CARD_ANIMATION, contrastRatio, BRAND_FONTS, brandFontOf, BRAND_KITS_MAX, cleanBrandKit, cleanBrandKits, isBrandLogo, logoRect, mergeOnSignIn, newBrandKit, type BrandKit } from "../src/lib/brand/kit";
 import { cleanEditing, DEFAULT_PREFERENCES, EDITING_KEYS } from "../src/lib/preferences";
 
 const ID = "0b9f6f3e-5b1a-4c55-9d0e-2a6f4c1e8b77";
@@ -38,6 +38,7 @@ test("Brand Kit : identité relue sans confiance", () => {
     logoOpacity: 0.3,
     font: "tiktok",
     watermark: { enabled: true, text: "@machaîne xxxxxxxxxxxxxxxxxxxxx".slice(0, 30) },
+    cards: { intro: { enabled: false, text: "" }, outro: { enabled: false, text: "" }, seconds: 1.5 },
     updatedAt: 12,
   });
   assert.equal(cleanBrandKit({ id: "pas-un-uuid" }), null);
@@ -131,5 +132,47 @@ test("Brand Kit 5b : chaque police de la liste est bien servie par le site (app/
     if (font.id === "tiktok") continue;
     assert.ok(layout.includes(`variable: "${font.cssVar}"`), font.cssVar);
     assert.ok(new RegExp(`variable: "${font.cssVar}"[^}]*preload: false`).test(layout) || layout.includes(`weight: "${font.weight}", variable: "${font.cssVar}"`), font.id);
+  }
+});
+
+test("Brand Kit 5c : cartons relus sans confiance, désactivés par défaut", () => {
+  assert.deepEqual(newBrandKit(ID, "x").cards, { intro: { enabled: false, text: "" }, outro: { enabled: false, text: "" }, seconds: 1.5 });
+  const kit = cleanBrandKit({ id: ID, cards: { intro: { enabled: true, text: "  Salut  " }, outro: { enabled: "oui", text: 5 }, seconds: 7 } })!;
+  assert.deepEqual(kit.cards, { intro: { enabled: true, text: "Salut" }, outro: { enabled: false, text: "" }, seconds: 1.5 });
+  assert.equal(cleanBrandKit({ id: ID, cards: { seconds: 2 } })!.cards.seconds, 2);
+});
+
+test("Brand Kit 5c : texte des cartons lisible, contenu par défaut", () => {
+  // Couleur secondaire gardée si elle se lit sur la principale, sinon noir ou blanc.
+  assert.equal(cardTextColor("#7c3aed", "#ffffff"), "#ffffff");
+  assert.equal(cardTextColor("#ffd43b", "#ffffff"), "#111113");
+  assert.equal(cardTextColor("#101010", "#151515"), "#ffffff");
+  assert.ok(Math.abs(contrastRatio("#000000", "#ffffff") - 21) < 1e-9);
+  const base = { ...newBrandKit(ID, "Ma chaîne"), colors: { primary: "#7c3aed", secondary: "#ffffff" } };
+  assert.equal(brandCardsOf(base), null);
+  const both = { ...base, cards: { intro: { enabled: true, text: "" }, outro: { enabled: true, text: "Abonne-toi !" }, seconds: 2 as const } };
+  // Sans logo et sans texte : le nom de l'identité ; avec un logo : logo seul.
+  assert.deepEqual(brandCardsOf(both), {
+    intro: { text: "Ma chaîne", background: "#7c3aed", color: "#ffffff" },
+    outro: { text: "Abonne-toi !", background: "#7c3aed", color: "#ffffff" },
+    seconds: 2,
+  });
+  assert.equal(brandCardsOf({ ...both, logo: PNG })!.intro!.text, "");
+  assert.equal(brandOverlayOf(both, null)!.cards!.seconds, 2);
+});
+
+test("Brand Kit 5c : images d'un carton sans trou, peu nombreuses une fois l'animation finie", () => {
+  for (const [seconds, frame] of [[1.5, 1 / 30], [2, 1 / 60], [1, 1 / 24], [1.5, 0]] as const) {
+    const frames = cardFrames(seconds, frame);
+    let at = 0;
+    for (const f of frames) {
+      assert.ok(Math.abs(f.start - at) < 1e-9, JSON.stringify(f));
+      assert.ok(f.duration > 0);
+      at += f.duration;
+    }
+    assert.ok(Math.abs(at - seconds) < 1e-9, `${seconds} s`);
+    // 30 images/s au plus pendant l'animation, puis une toutes les 0,5 s.
+    assert.ok(frames.length <= Math.ceil(CARD_ANIMATION * 30) + Math.ceil(seconds / 0.5) + 1, String(frames.length));
+    assert.ok(frames.at(-1)!.t === CARD_ANIMATION);
   }
 });

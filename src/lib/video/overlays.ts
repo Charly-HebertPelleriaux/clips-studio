@@ -1006,7 +1006,7 @@ export function drawWatermark(ctx: Ctx, W: number, H: number, text: string, fami
  * (polices d'affichage du Brand Kit, à une seule graisse). Préparée par loadOverlayFont.
  */
 const FACE_SEP = "\u0001";
-function fontOf(size: number, face: string): string {
+export function fontOf(size: number, face: string): string {
   const i = face.indexOf(FACE_SEP);
   return i < 0 ? `800 ${size}px ${face}` : `${face.slice(0, i)} ${size}px ${face.slice(i + 1)}`;
 }

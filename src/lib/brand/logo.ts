@@ -2,7 +2,7 @@
  * Brand Kit : logo choisi par l'utilisateur → petite image gardée avec l'identité ; et logo décodé,
  * prêt à être dessiné sur les clips (aperçu et export, par la même fonction drawBrandMark).
  */
-import { BRAND_LOGO_CHARS, BRAND_LOGO_MAX, logoRect, type BrandKit } from "./kit";
+import { BRAND_LOGO_CHARS, BRAND_LOGO_MAX, brandCardsOf, logoRect, type BrandCards, type BrandKit } from "./kit";
 
 /** Types d'image acceptés au choix du fichier (ré-encodés en WebP ou PNG). */
 export const LOGO_ACCEPT = "image/png,image/webp,image/jpeg";
@@ -109,6 +109,8 @@ export interface BrandOverlay {
   hookBox: string;
   accent: string;
   watermark: string | null;
+  /** Cartons d'introduction et de conclusion (export seulement : ils allongent la vidéo). */
+  cards: BrandCards | null;
 }
 
 export function brandOverlayOf(kit: BrandKit | null | undefined, mark: BrandMark | null): BrandOverlay | null {
@@ -118,5 +120,6 @@ export function brandOverlayOf(kit: BrandKit | null | undefined, mark: BrandMark
     hookBox: kit.colors.primary,
     accent: kit.colors.primary,
     watermark: kit.watermark.enabled && kit.watermark.text ? kit.watermark.text : null,
+    cards: kit.cards ? brandCardsOf(kit) : null,
   };
 }

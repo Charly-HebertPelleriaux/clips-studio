@@ -45,6 +45,17 @@ export const BRAND_LOGO_MAX = 512;
 export const BRAND_LOGO_CHARS = 300_000;
 export const BRAND_OPACITY_MIN = 0.3;
 export const BRAND_WATERMARK_MAX = 30;
+export const BRAND_CARD_TEXT_MAX = 40;
+/** Durées possibles d'un carton d'introduction ou de conclusion, en secondes. */
+export const BRAND_CARD_SECONDS = [1, 1.5, 2] as const;
+export type BrandCardSeconds = (typeof BRAND_CARD_SECONDS)[number];
+
+/** Carton d'introduction ou de conclusion (étape 5c) : logo et texte sur la couleur principale. */
+export interface BrandCardSetting {
+  enabled: boolean;
+  /** Texte sous le logo (vide : logo seul ; sans logo : le nom de l'identité). */
+  text: string;
+}
 
 export interface BrandKit {
   id: string;
@@ -60,6 +71,8 @@ export interface BrandKit {
   font: BrandFontId;
   /** Filigrane : texte discret (souvent « @pseudo »), en bas au centre de chaque image. */
   watermark: { enabled: boolean; text: string };
+  /** Cartons générés avant et après le clip (désactivés par défaut), même durée pour les deux. */
+  cards: { intro: BrandCardSetting; outro: BrandCardSetting; seconds: BrandCardSeconds };
   /** Dernière modification (ms) : la plus récente gagne d'un appareil à l'autre. */
   updatedAt: number;
 }
@@ -78,7 +91,93 @@ const LOGO = /^data:image\/(png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 export const isBrandLogo = (v: unknown): v is string => typeof v === "string" && v.length <= BRAND_LOGO_CHARS && LOGO.test(v);
 
 export function newBrandKit(id: string, name: string): BrandKit {
-  return { id, name: cleanName(name), logo: null, colors: { ...BRAND_DEFAULTS.colors }, logoCorner: BRAND_DEFAULTS.logoCorner, logoSize: BRAND_DEFAULTS.logoSize, logoOpacity: BRAND_DEFAULTS.logoOpacity, font: BRAND_DEFAULTS.font, watermark: { enabled: false, text: "" }, updatedAt: Date.now() };
+  return { id, name: cleanName(name), logo: null, colors: { ...BRAND_DEFAULTS.colors }, logoCorner: BRAND_DEFAULTS.logoCorner, logoSize: BRAND_DEFAULTS.logoSize, logoOpacity: BRAND_DEFAULTS.logoOpacity, font: BRAND_DEFAULTS.font, watermark: { enabled: false, text: "" }, cards: defaultCards(), updatedAt: Date.now() };
+}
+
+const defaultCards = (): BrandKit["cards"] => ({ intro: { enabled: false, text: "" }, outro: { enabled: false, text: "" }, seconds: 1.5 });
+
+function cleanCard(v: unknown): BrandCardSetting {
+  const r = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  return { enabled: r.enabled === true, text: cleanText(r.text, BRAND_CARD_TEXT_MAX) };
+}
+
+function cleanCards(v: unknown): BrandKit["cards"] {
+  const r = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const seconds = (BRAND_CARD_SECONDS as readonly unknown[]).includes(r.seconds) ? (r.seconds as BrandCardSeconds) : 1.5;
+  return { intro: cleanCard(r.intro), outro: cleanCard(r.outro), seconds };
+}
+
+// ---------- Couleurs ----------
+
+/** Luminance relative d'une couleur « #rrggbb » (WCAG). */
+function luminance(hex: string): number {
+  const lin = (i: number) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(1) + 0.7152 * lin(3) + 0.0722 * lin(5);
+}
+
+/** Contraste entre deux couleurs (1 : identiques, 21 : noir sur blanc). */
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * Texte des cartons : la couleur secondaire sur la principale, si elle se lit (contraste d'au
+ * moins 3, celui des grands textes) ; sinon noir ou blanc, le plus lisible.
+ */
+export function cardTextColor(primary: string, secondary: string): string {
+  if (contrastRatio(primary, secondary) >= 3) return secondary;
+  return contrastRatio(primary, "#111113") >= contrastRatio(primary, "#ffffff") ? "#111113" : "#ffffff";
+}
+
+/** Ce qu'un carton affiche, prêt à dessiner (lib/brand/card.ts). */
+export interface CardSpec {
+  /** Texte sous le logo (peut être vide : logo seul). */
+  text: string;
+  background: string;
+  color: string;
+}
+
+/** Cartons à ajouter au clip (null : aucun). */
+export interface BrandCards {
+  intro: CardSpec | null;
+  outro: CardSpec | null;
+  seconds: number;
+}
+
+/** Apparition du logo et du texte d'un carton, en secondes ; ensuite l'image ne bouge plus. */
+export const CARD_ANIMATION = 0.4;
+/** Image fixe : répétée toutes les CARD_HOLD secondes (peu d'images en mémoire, lecture partout). */
+const CARD_HOLD = 0.5;
+
+/**
+ * Images d'un carton de `seconds` secondes : à la cadence de la vidéo (30 images/s au plus) pendant
+ * l'animation, puis une image toutes les CARD_HOLD secondes. `t` : instant dessiné dans le carton ;
+ * `start` / `duration` : place de l'image dans le carton. Les images couvrent tout le carton, sans trou.
+ */
+export function cardFrames(seconds: number, frameDuration: number): { t: number; start: number; duration: number }[] {
+  const step = Math.max(1 / 30, Number.isFinite(frameDuration) && frameDuration > 0 ? frameDuration : 1 / 30);
+  const out: { t: number; start: number; duration: number }[] = [];
+  let at = 0;
+  while (at < seconds - 1e-6) {
+    const animating = at < CARD_ANIMATION - 1e-6;
+    const duration = Math.min(animating ? step : CARD_HOLD, seconds - at);
+    out.push({ t: animating ? at : CARD_ANIMATION, start: at, duration });
+    at += duration;
+  }
+  return out;
+}
+
+export function brandCardsOf(kit: Pick<BrandKit, "name" | "logo" | "colors" | "cards">): BrandCards | null {
+  const { intro, outro, seconds } = kit.cards;
+  if (!intro.enabled && !outro.enabled) return null;
+  const color = cardTextColor(kit.colors.primary, kit.colors.secondary);
+  const spec = (c: BrandCardSetting): CardSpec | null =>
+    c.enabled ? { text: c.text || (kit.logo ? "" : kit.name), background: kit.colors.primary, color } : null;
+  return { intro: spec(intro), outro: spec(outro), seconds };
 }
 
 /** Texte court (nom, filigrane) : caractères de contrôle retirés, espaces resserrés. */
@@ -110,6 +209,7 @@ export function cleanBrandKit(raw: unknown, id?: unknown): BrandKit | null {
     logoOpacity: Math.min(1, Math.max(BRAND_OPACITY_MIN, Math.round(opacity * 100) / 100)),
     font: brandFontOf(r.font).id,
     watermark: { enabled: watermark.enabled === true, text: cleanText(watermark.text, BRAND_WATERMARK_MAX) },
+    cards: cleanCards(r.cards),
     updatedAt: typeof r.updatedAt === "number" && Number.isFinite(r.updatedAt) ? r.updatedAt : 0,
   };
 }

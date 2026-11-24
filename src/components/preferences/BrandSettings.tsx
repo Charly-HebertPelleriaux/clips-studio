@@ -6,7 +6,7 @@
  * - Identité utilisée : préférence de montage `brandKit`, générale ou propre à une vidéo (portée en
  *   cours, scope.tsx). Son logo est posé sur les clips (aperçus et export, lib/brand/logo.ts).
  * - Mes identités (préférences générales seulement) : créer, renommer, logo, place / taille / opacité
- *   du logo, police, couleurs, filigrane, supprimer ; aperçu immédiat sur un clip 9:16, dessiné par
+ *   du logo, police, couleurs, filigrane, cartons d'introduction et de conclusion, supprimer ; aperçu immédiat sur un clip 9:16, dessiné par
  *   la même fonction que l'export (drawOverlays).
  * Les identités sont gardées par state/brand.ts (navigateur et compte).
  */
@@ -18,12 +18,27 @@ import Segmented from "@/components/ui/Segmented";
 import { Group, Note, Row } from "@/components/ui/SettingRow";
 import { t } from "@/i18n";
 import Switch from "@/components/ui/Switch";
-import { BRAND_CORNERS, BRAND_FONTS, BRAND_KITS_MAX, BRAND_OPACITY_MIN, BRAND_SIZES, BRAND_WATERMARK_MAX, type BrandKit, type BrandSize } from "@/lib/brand/kit";
+import { drawCard } from "@/lib/brand/card";
+import {
+  BRAND_CARD_SECONDS,
+  BRAND_CARD_TEXT_MAX,
+  BRAND_CORNERS,
+  BRAND_FONTS,
+  BRAND_KITS_MAX,
+  BRAND_OPACITY_MIN,
+  BRAND_SIZES,
+  BRAND_WATERMARK_MAX,
+  brandCardsOf,
+  CARD_ANIMATION,
+  type BrandCardSeconds,
+  type BrandKit,
+  type BrandSize,
+} from "@/lib/brand/kit";
 import { LOGO_ACCEPT, prepareLogo, type LogoError } from "@/lib/brand/logo";
 import type { Clip } from "@/lib/edit-plan";
 import { drawOverlays } from "@/lib/video/overlays";
 import { createBrandKit, removeBrandKit, updateBrandKit, useBrandKits } from "@/state/brand";
-import { useKitOverlay, useOverlayFace } from "@/state/useBrandMark";
+import { useKitMark, useKitOverlay, useOverlayFace } from "@/state/useBrandMark";
 import { Scoped } from "./EditingSettings";
 import { useEditingScope } from "./scope";
 
@@ -158,6 +173,12 @@ function KitEditor({ kit, onRemove }: { kit: BrandKit; onRemove: () => void }) {
       <figure className="shrink-0 @xl:sticky @xl:top-2">
         <BrandPreview kit={kit} />
         <figcaption className="mt-2 text-center text-[11.5px] text-subtle">{b.preview}</figcaption>
+        {(kit.cards.intro.enabled || kit.cards.outro.enabled) && (
+          <div className="mt-3 flex justify-center gap-1.5">
+            {kit.cards.intro.enabled && <CardPreview kit={kit} which="intro" />}
+            {kit.cards.outro.enabled && <CardPreview kit={kit} which="outro" />}
+          </div>
+        )}
       </figure>
 
       <div className="min-w-0 flex-1 divide-y divide-line">
@@ -293,6 +314,26 @@ function KitEditor({ kit, onRemove }: { kit: BrandKit; onRemove: () => void }) {
           </div>
         </Row>
 
+        <Row label={b.cards} stack hint={b.cardsHint}>
+          <div className="flex flex-col gap-4">
+            <CardSettings kit={kit} which="intro" />
+            <CardSettings kit={kit} which="outro" />
+            {(kit.cards.intro.enabled || kit.cards.outro.enabled) && (
+              <div className="flex flex-col gap-2 @2xl:flex-row @2xl:items-center @2xl:justify-between">
+                <span className="text-[13px] font-medium text-fg">{b.cardSeconds}</span>
+                <div className="w-full max-w-xs @2xl:w-64">
+                  <Segmented<string>
+                    label={b.cardSeconds}
+                    options={BRAND_CARD_SECONDS.map((v) => ({ value: String(v), label: b.seconds(v) }))}
+                    value={String(kit.cards.seconds)}
+                    onChange={(v) => set({ cards: { ...kit.cards, seconds: Number(v) as BrandCardSeconds } })}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </Row>
+
         <div className="py-4">
           <button type="button" onClick={() => (confirm ? onRemove() : setConfirm(true))} className={button("danger", "sm", "gap-1.5")}>
             <IconTrash className="h-3.5 w-3.5" />
@@ -374,4 +415,61 @@ function BrandPreview({ kit }: { kit: BrandKit }) {
     drawOverlays(ctx, W, H, previewClip(b.previewHook, b.previewCaption), 3, face, overlay);
   }, [overlay, face, b.previewHook, b.previewCaption]);
   return <canvas ref={ref} width={W} height={H} aria-hidden="true" className="h-56 w-[7.875rem] rounded-xl border border-line shadow-sm" />;
+}
+
+/** Un carton (introduction ou conclusion) : interrupteur, puis son texte. */
+function CardSettings({ kit, which }: { kit: BrandKit; which: "intro" | "outro" }) {
+  const b = t.prefs.brand;
+  const card = kit.cards[which];
+  const label = which === "intro" ? b.introCard : b.outroCard;
+  const set = (change: Partial<BrandKit["cards"]["intro"]>) => updateBrandKit(kit.id, { cards: { ...kit.cards, [which]: { ...card, ...change } } });
+  return (
+    <div className="rounded-xl bg-raised/50 px-4 py-3">
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-[13px] font-medium text-fg">{label}</span>
+        <Switch label={label} checked={card.enabled} onChange={(enabled) => set({ enabled })} />
+      </div>
+      {card.enabled && (
+        <>
+          {which === "intro" && <p className="mt-1.5 text-[12.5px] leading-relaxed text-warning">{b.introWarning}</p>}
+          <input
+            type="text"
+            value={card.text}
+            maxLength={BRAND_CARD_TEXT_MAX}
+            aria-label={`${label} · ${b.cardText}`}
+            placeholder={which === "intro" ? b.introPlaceholder : b.outroPlaceholder}
+            onChange={(e) => set({ text: e.target.value })}
+            className="mt-2.5 h-9 w-full rounded-lg border border-line-strong bg-transparent px-3 text-sm text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent"
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Aperçu d'un carton, tel qu'à l'export une fois l'animation finie. */
+function CardPreview({ kit, which }: { kit: BrandKit; which: "intro" | "outro" }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const mark = useKitMark(kit);
+  const face = useOverlayFace(kit);
+  const b = t.prefs.brand;
+  const card = brandCardsOf(kit)?.[which] ?? null;
+  const W = 432;
+  const H = 768;
+  useEffect(() => {
+    const ctx = ref.current?.getContext("2d");
+    if (!ctx || !face || !card) return;
+    drawCard(ctx, W, H, card, mark, CARD_ANIMATION, face);
+  }, [card?.text, card?.background, card?.color, mark, face]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <canvas
+      ref={ref}
+      width={W}
+      height={H}
+      role="img"
+      aria-label={which === "intro" ? b.introCard : b.outroCard}
+      title={which === "intro" ? b.introCard : b.outroCard}
+      className="h-[6.75rem] w-[3.8rem] rounded-lg border border-line shadow-sm"
+    />
+  );
 }
