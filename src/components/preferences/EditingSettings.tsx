@@ -37,10 +37,10 @@ import { useAuth } from "@/state/auth";
 import FramingSettings from "./FramingSettings";
 import { useEditingScope } from "./scope";
 
-export type PrefsSection = "framing" | "ai" | "audio" | "content";
+export type PrefsSection = "framing" | "ai" | "brand" | "audio" | "content";
 
 /** « Propre à cette vidéo · Rétablir » sous un réglage changé pour une seule vidéo. */
-function Scoped({ keys }: { keys: EditingKey[] }) {
+export function Scoped({ keys }: { keys: EditingKey[] }) {
   const scope = useEditingScope();
   if (!scope.video || !keys.some(scope.changed)) return null;
   return (

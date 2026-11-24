@@ -17,6 +17,7 @@
  * Les mots mal découpés par la transcription (« l' homme », « peut -être », ponctuation isolée…)
  * sont recollés à l'affichage, sans modifier la transcription enregistrée.
  */
+import { drawBrandMark, type BrandMark } from "../brand/logo";
 import { isPeopleMode, validHexColor, type Clip, type Hook, type SubtitleCue, type Subtitles, type SubtitleStyle } from "../edit-plan";
 import { emojiOnly } from "../emoji";
 import { CAM_FACE_BOTTOM_DEFAULT, fadesIn, GLIDING, SPLIT_SHARE, segmentIndexAt, TRANSITION_SECONDS } from "../montage/geometry";
@@ -955,8 +956,12 @@ function drawViralCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, s
   ctx.restore();
 }
 
-/** Dessine accroche et sous-titres du clip à l'instant `t` sur une image de W × H pixels. */
-export function drawOverlays(ctx: Ctx, W: number, H: number, clip: Clip, t: number, family: string) {
+/**
+ * Dessine le logo du Brand Kit (s'il y en a un), puis l'accroche et les sous-titres du clip à l'instant
+ * `t`, sur une image de W × H pixels. Même fonction pour l'aperçu et l'export.
+ */
+export function drawOverlays(ctx: Ctx, W: number, H: number, clip: Clip, t: number, family: string, brand?: BrandMark | null) {
+  if (brand) drawBrandMark(ctx, W, H, brand);
   const alpha = hookOpacity(clip.hook, clip.start, clip.end, t);
   if (alpha > 0 && clip.hook) drawHook(ctx, W, H, clip.hook, alpha, family, hookSplitLayout(clip));
   const frame = clip.subtitles ? captionFrame(clip.subtitles, t) : null;

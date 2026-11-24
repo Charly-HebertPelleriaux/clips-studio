@@ -58,6 +58,7 @@ import { applyGain, createTimedLimiter } from "../audio/limiter";
 import { createCutStream } from "../speech/cut-stream";
 import { activeCuts, displayClip, removedBefore } from "../tighten";
 import { computeCrop, outputSize } from "./crop";
+import type { BrandMark } from "../brand/logo";
 import { drawOverlays, loadOverlayFont } from "./overlays";
 import { t } from "../../i18n";
 import { ExportError } from "./export-error";
@@ -92,6 +93,8 @@ export interface ExportOptions {
   forceComposite?: boolean;
   /** Amélioration de la qualité choisie par l'analyse (lib/enhance) ; absente : aucune. */
   enhance?: EnhancePlan | null;
+  /** Logo du Brand Kit posé sur chaque image (lib/brand/logo.ts) ; absent : aucun. */
+  brand?: BrandMark | null;
 }
 
 let aacSetup: Promise<void> | null = null;
@@ -147,7 +150,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
     const size = outputSize(aspect, resolution);
     const wantsEnhance = Boolean(options.enhance && options.enhance.method !== "none");
     const withBroll = hasBroll(clip);
-    const composite = options.forceComposite || needsCompositing(clip) || wantsEnhance || withBroll;
+    const composite = options.forceComposite || needsCompositing(clip) || wantsEnhance || withBroll || Boolean(options.brand);
 
     if (!(await m.canEncodeVideo("avc", { width: size.width, height: size.height }))) {
       throw new ExportError(
@@ -208,7 +211,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
               enhancer?.dispose();
               enhancer = null;
               warnings.push(t.enhance.failedMidway);
-            }),
+            }, options.brand ?? null),
           ),
         }
       : {
@@ -319,6 +322,7 @@ async function createFrameRenderer(
   enhancer: Enhancer | null,
   broll: BrollExport | null,
   onEnhanceError: () => void,
+  brand: BrandMark | null = null,
 ) {
   const family = await loadOverlayFont();
   const canvas = document.createElement("canvas");
@@ -355,7 +359,7 @@ async function createFrameRenderer(
     }
     // B-Roll : la vidéo d'illustration de cet instant remplit l'image, sous l'accroche et les sous-titres.
     if (broll) await broll.draw(ctx, t);
-    drawOverlays(ctx, W, H, clip, t, family);
+    drawOverlays(ctx, W, H, clip, t, family, brand);
     return canvas;
   };
 }

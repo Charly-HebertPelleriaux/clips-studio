@@ -38,7 +38,9 @@ import type { LanguageChoice } from "@/lib/languages";
 import type { VideoInfo } from "@/lib/video/probe";
 import { perPercent } from "@/lib/async";
 import { framingOf, withOverride, type EditingOverride } from "@/lib/preferences";
+import { brandMarkOf } from "@/lib/brand/logo";
 import { fileOverride } from "@/lib/video-preferences";
+import { brandKitById } from "./brand";
 import { usePreferences } from "./preferences";
 import { keepScreenAwake } from "@/lib/video/capabilities";
 // Moteurs d'export et de montage : chargés au premier usage (pas au démarrage de chaque page).
@@ -111,12 +113,12 @@ const EXPORT_CACHE_SIZE = 3;
 /** Attente maximale des B-Roll en cours de recherche avant un export. */
 const BROLL_WAIT_MS = 60_000;
 
-function exportSignature(file: File, clip: Clip, aiAllowed: boolean): string {
+function exportSignature(file: File, clip: Clip, aiAllowed: boolean, brand: unknown = null): string {
   const { id: _id, ...rest } = clip;
   void _id;
   // Le diagnostic de la voix ne change pas le son exporté (seuls le réglage et l'intensité comptent).
   const voice = rest.voice ? { enabled: rest.voice.enabled, strength: rest.voice.strength } : undefined;
-  return JSON.stringify([file.name, file.size, file.lastModified, { ...rest, voice }, rest.enhance?.enabled ? aiAllowed : null]);
+  return JSON.stringify([file.name, file.size, file.lastModified, { ...rest, voice }, rest.enhance?.enabled ? aiAllowed : null, brand]);
 }
 
 function rememberExport(cache: Map<string, CachedExport>, key: string, value: CachedExport) {
@@ -750,8 +752,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       // Karaoké et viral : avec un compte ; vérifié aussi à l'export (offre relue si besoin).
       const currentOffer = offerRef.current ?? (await refreshOffer());
       clip = { ...clip, subtitles: allowedSubtitles(clip.subtitles, karaokeAllowed(currentOffer)) };
+      // Brand Kit choisi pour cette vidéo : son logo est posé sur chaque image (comme dans l'aperçu).
+      const kit = await brandKitById(withOverride(preferencesRef.current, stateRef.current.prefsOverride).brandKit);
       // Même clip, mêmes réglages, déjà exporté pendant la visite : on réutilise le fichier.
-      const signature = exportSignature(source.file, clip, aiEnhanceAllowed(currentOffer));
+      const signature = exportSignature(source.file, clip, aiEnhanceAllowed(currentOffer), kit?.logo ? [kit.id, kit.updatedAt] : null);
       const cached = exportCache.current.get(signature);
       if (cached) {
         result = { status: "done", url: URL.createObjectURL(cached.blob), blob: cached.blob, fileName: cached.fileName, bytes: cached.blob.size, width: cached.width, height: cached.height, warnings: cached.warnings };
@@ -775,8 +779,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           enhanceWarnings.push(t.enhance.unavailable);
         }
       }
+      const brand = await brandMarkOf(kit);
       const { exportClip } = await import("@/lib/video/export-clip");
       const r = await exportClip({
+        brand,
         enhance,
         file: source.file,
         clip,

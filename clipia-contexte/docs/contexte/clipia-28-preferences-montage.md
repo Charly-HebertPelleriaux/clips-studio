@@ -173,8 +173,45 @@ avec un bouton « Relancer avec mes préférences » sur Résultats.
   préférences (compte et fonction serveur redéployée nécessaires) ; code serveur contrôlé en syntaxe
   seulement (Deno absent du PC).
 
+## Étape 5a (faite le 24/11) : Brand Kit, identités et logo
+**Décisions du porteur (24/11)** : Brand Kit en trois étapes (5a logo, 5b couleurs et police sur les
+sous-titres et l'accroche + filigrane, 5c cartons d'introduction et de conclusion) ; logo dans l'un
+des **4 coins**, taille et opacité réglables ; marche **sans compte** (navigateur), comme les
+préférences ; la **police** est choisie à l'étape 5b (inutile avant).
+- **Onglet « Brand Kit »** (3e onglet de la fenêtre Préférences, `BrandSettings.tsx`) :
+  - **Identité utilisée** : « Aucune » ou une des identités (vignette du logo). C'est une préférence de
+    montage (`brandKit` dans `EDITING_KEYS`) : générale, ou propre à une vidéo (onglet « Cette
+    vidéo »), donc gardée avec le projet. La première identité créée est utilisée d'office.
+  - **Mes identités** (préférences générales seulement) : nom, logo (« Choisir un logo », Remplacer,
+    Retirer), place (4 coins, « En haut à droite » par défaut), taille (Petit / Moyen / Grand),
+    opacité (30 à 100 %, 90 % par défaut), couleurs principale et secondaire (gardées ; appliquées
+    à l'étape 5b), suppression par double clic ; aperçu immédiat sur un clip 9:16 schématique.
+    10 identités au plus.
+- **Logo** (`lib/brand/logo.ts`) : PNG, WebP ou JPEG choisi, redessiné et réduit à 512 px au plus,
+  gardé en WebP (PNG si le navigateur ne sait pas) dans l'identité elle-même : **pas d'espace de
+  stockage Supabase** (le message du 24/11 en annonçait un : finalement inutile, plus simple).
+  Seules ces images sont relues (`isBrandLogo` : ni SVG, ni lien vers un autre site).
+- **Sur les clips** : posé par `drawOverlays` (même fonction pour l'aperçu du studio, de Résultats
+  et l'export), sous l'accroche et les sous-titres, par-dessus les B-Roll. Place
+  (`logoRect`, `lib/brand/kit.ts`) : cadre de 18 / 25 / 33 % du petit côté de l'image, hauteur au
+  plus 70 % de la largeur du cadre (un logo carré ne devient pas énorme), marge de 5 %. Un clip avec
+  logo passe par le rendu image par image à l'export. Changer d'identité ou la modifier refait
+  l'export (le fichier gardé pendant la visite n'est pas réutilisé).
+- **Garde** (`state/brand.ts`) : navigateur (IndexedDB `clips-studio-brand`, les logos y tiennent
+  mieux que dans localStorage) et compte (table `brand_kits`, migration
+  `20261124120000_brand_kit.sql`, RLS, 400 Ko et 10 identités au plus par compte). À la connexion,
+  le compte fait foi ; les identités créées sans compte dans ce navigateur y sont ajoutées ; celles
+  d'un autre compte ne sont plus montrées. Chaque changement est envoyé une seconde après le dernier.
+- Tests : `tests/brand-kit.test.ts` (6) ; 562 tests passent. Vérifié dans le navigateur (sans
+  compte) : création, logo, aperçu qui suit la place, suppression (l'identité utilisée revient à
+  « Aucune »), et **export réel 1080 × 1920** d'un extrait de `test-parole.mp4` avec le logo en haut à
+  droite, sans chevaucher l'accroche. **Pas vérifié** : le compte (migration à lancer), l'aperçu du
+  studio et de Résultats sur un vrai projet, le réglage « Cette vidéo ».
+- **À valider** : tailles et marges du logo ; un logo en haut peut toucher une accroche très large,
+  un logo en bas peut toucher les sous-titres ou l'interface de TikTok.
+
 ## Étapes suivantes (non faites)
-5. **Brand Kit** : plusieurs identités (logo PNG/WebP dans le compte, couleurs, police choisie dans
-   une liste fournie avec le site pour garantir l'export, styles de sous-titres et d'accroche,
-   position du logo, filigrane, cartons d'introduction et de conclusion), aperçu immédiat, choix
-   par projet, modification ponctuelle sans toucher au modèle.
+5b. **Brand Kit, couleurs et police** : couleurs de l'identité sur les sous-titres et l'accroche,
+   police choisie dans une liste fournie avec le site (pour garantir l'export), styles, filigrane.
+5c. **Cartons d'introduction et de conclusion** générés (logo + texte sur la couleur, 1 à 2 s).
+Ensuite : modification ponctuelle d'un clip sans toucher au modèle.

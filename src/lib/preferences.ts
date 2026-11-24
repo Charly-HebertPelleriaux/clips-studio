@@ -13,6 +13,7 @@
 import { PRODUCT } from "@/config/product";
 import { isUiLanguage, type UiLanguage } from "@/i18n";
 import { NORMALIZE_DEFAULT } from "@/lib/audio/level";
+import { isBrandKitId } from "@/lib/brand/kit";
 import { CLIP_LENGTHS, KARAOKE_DEFAULT_COLOR, validHexColor, type ClipLength, type SubtitleStyle, type TightenMode } from "@/lib/edit-plan";
 import { cleanExcluded, cleanFraming, isFramingStyle, type FramingDefault, type FramingPrefs, type FramingStyle } from "@/lib/montage/framing";
 
@@ -95,6 +96,8 @@ export interface Preferences {
   hookTone: HookTonePreference;
   /** Émojis dans l'accroche (non : retirés par le site, à coup sûr). */
   hookEmojis: boolean;
+  /** Brand Kit : identité utilisée (logo sur les clips) ; "" : aucune. */
+  brandKit: string;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -120,6 +123,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   favoriteFormats: [],
   hookTone: "auto",
   hookEmojis: true,
+  brandKit: "",
 };
 
 /** Préférences de MONTAGE : gardées dans le compte et modifiables pour une seule vidéo. */
@@ -141,6 +145,7 @@ export const EDITING_KEYS = [
   "favoriteFormats",
   "hookTone",
   "hookEmojis",
+  "brandKit",
 ] as const satisfies readonly (keyof Preferences)[];
 export type EditingKey = (typeof EDITING_KEYS)[number];
 export type EditingPreferences = Pick<Preferences, EditingKey>;
@@ -186,6 +191,8 @@ function editingValue<K extends EditingKey>(key: K, v: unknown): EditingPreferen
         return v === "auto" || isFramingStyle(v);
       case "framingExcluded":
         return Array.isArray(v);
+      case "brandKit":
+        return v === "" || isBrandKitId(v);
     }
     return false;
   })();

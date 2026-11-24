@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { ASPECT_RATIOS, clamp, type Clip } from "@/lib/edit-plan";
 import { computeCrop, cropFractions } from "@/lib/video/crop";
 import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
+import { useBrandMark } from "@/state/useBrandMark";
 import type { VideoInfo } from "@/lib/video/probe";
 import OverlayHandle, { withPlaces, type OverlayTarget, type Place, type PlacePreview } from "./OverlayHandle";
 import { t as ui } from "@/i18n";
@@ -164,6 +165,7 @@ function exportSize(aspect: Clip["aspect"]): { w: number; h: number } {
 /** Calque de l'aperçu : accroche et sous-titres, dessinés par la même fonction que l'export. */
 function OverlayCanvas({ clip, time }: { clip: Clip; time: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const brand = useBrandMark();
   const [family, setFamily] = useState<string | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
 
@@ -195,8 +197,8 @@ function OverlayCanvas({ clip, time }: { clip: Clip; time: number }) {
     ctx.clearRect(0, 0, size.w, size.h);
     // Hors de l'extrait, rien à afficher.
     if (time < clip.start - 0.05 || time > clip.end + 0.05) return;
-    drawOverlays(ctx, size.w, size.h, clip, Math.max(time, clip.start), family);
-  }, [clip, time, family, size]);
+    drawOverlays(ctx, size.w, size.h, clip, Math.max(time, clip.start), family, brand);
+  }, [clip, time, family, size, brand]);
 
   return <canvas ref={ref} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />;
 }

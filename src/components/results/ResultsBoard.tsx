@@ -63,6 +63,7 @@ import { formatTime } from "@/lib/time";
 import { displayClip, needsTightening, outputDuration, outputToSource, skipTarget, sourceToOutput } from "@/lib/tighten";
 import { computeCrop } from "@/lib/video/crop";
 import { drawOverlays, loadOverlayFont } from "@/lib/video/overlays";
+import { useBrandMark } from "@/state/useBrandMark";
 import type { VideoInfo } from "@/lib/video/probe";
 import { performanceHref } from "@/lib/performance";
 import { useAuth } from "@/state/auth";
@@ -757,6 +758,7 @@ function ClipCard({
   const { state: transcriptState } = useTranscript();
   const transcript = transcriptState.status === "done" ? transcriptState.transcript : null;
   const [family, setFamily] = useState<string | null>(null);
+  const brand = useBrandMark();
   // Durée du clip monté (hésitations et silences retirés).
   const length = outputDuration(clip);
   // Sous-titres seuls (.srt) : lien discret à côté de « Pourquoi cette note ? » (avec un compte).
@@ -790,7 +792,7 @@ function ClipCard({
       if (canvas.height !== H) canvas.height = H;
       scratch.current ??= createScratch(W, H);
       drawComposition(ctx, W, H, videoDraw(v), info.width, info.height, c.composition, t, scratch.current);
-      drawOverlays(ctx, W, H, c, t, family);
+      drawOverlays(ctx, W, H, c, t, family, brand);
       return;
     }
     const pos = framingAt(c.framing, t);
@@ -801,7 +803,7 @@ function ClipCard({
     if (canvas.width !== W) canvas.width = W;
     if (canvas.height !== H) canvas.height = H;
     ctx.drawImage(v, crop.left, crop.top, crop.width, crop.height, 0, 0, W, H);
-    drawOverlays(ctx, W, H, c, t, family);
+    drawOverlays(ctx, W, H, c, t, family, brand);
   };
   const drawRef = useRef(draw);
   drawRef.current = draw;
@@ -847,7 +849,7 @@ function ClipCard({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, family, clip]);
+  }, [playing, family, clip, brand]);
 
   const toggle = () => {
     const v = videoRef.current;

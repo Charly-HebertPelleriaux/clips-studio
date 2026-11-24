@@ -2,7 +2,7 @@
 
 /**
  * Fenêtre « Préférences de montage » (bouton à côté de « + Importer » sur l'accueil, et
- * Paramètres › Montage). Catégories (Cadrage, IA, Audio, Contenu) en onglets ; en haut, la portée :
+ * Paramètres › Montage). Catégories (Cadrage, IA, Brand Kit, Audio, Contenu) en onglets ; en haut, la portée :
  * « Toutes mes vidéos » (préférences générales, gardées dans le compte) ou « Cette vidéo »
  * (vidéos ajoutées et pas encore analysées, ou projet ouvert) : réglages propres, sans toucher aux
  * préférences générales. Tout est appliqué dès le changement (aucun bouton Enregistrer).
@@ -22,11 +22,12 @@ import { usePreferences } from "@/state/preferences";
 import { useProject } from "@/state/project";
 import { usePresence } from "@/state/usePresence";
 import { useDismiss } from "@/state/useShortcuts";
+import BrandSettings from "./BrandSettings";
 import EditingSettings, { type PrefsSection } from "./EditingSettings";
 import { ScopeProvider, useGeneralScope, useVideoScope } from "./scope";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
-const SECTIONS: PrefsSection[] = ["framing", "ai", "audio", "content"];
+const SECTIONS: PrefsSection[] = ["framing", "ai", "brand", "audio", "content"];
 
 export function PreferencesDialog({
   leaving,
@@ -165,7 +166,7 @@ export function PreferencesDialog({
 
         <div role="tabpanel" aria-label={p.sections[section]} className="@container min-h-0 flex-1 overflow-y-auto px-5 pb-6 [&>section:first-child]:mt-5">
           <ScopeProvider scope={scope}>
-            <EditingSettings section={section} />
+            {section === "brand" ? <BrandSettings /> : <EditingSettings section={section} />}
           </ScopeProvider>
         </div>
 
