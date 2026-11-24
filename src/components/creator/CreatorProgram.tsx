@@ -142,7 +142,7 @@ function HowItWorks({ conditions: c }: { conditions: ProgramConditions }) {
           </li>
         ))}
       </ol>
-      <p className="mt-4 text-[12.5px] leading-relaxed text-subtle">
+      <p className="mt-4 text-[13px] leading-relaxed text-subtle">
         {t.creator.notGuaranteed}{" "}
         <Link href={TERMS_HREF} className="underline underline-offset-2 hover:text-fg">
           {t.creator.readTerms}
@@ -308,7 +308,7 @@ function Dashboard({ creator: k, conditions, onChange }: { creator: CreatorState
         <p className="mt-1 text-[13px] text-muted">
           {c.terms(formatPercent(conditions.discountBps), formatPercent(conditions.commissionBps), conditions.commissionMonths)}
         </p>
-        {c.statusHint[k.codeStatus] && <p className="mt-2 max-w-xl text-[12.5px] leading-relaxed text-warning">{c.statusHint[k.codeStatus]}</p>}
+        {c.statusHint[k.codeStatus] && <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-warning">{c.statusHint[k.codeStatus]}</p>}
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" onClick={() => void copy("code")} className={button("secondary", "sm")}>
             {copied === "code" ? <IconCheck className="h-3.5 w-3.5 text-success" /> : null}
@@ -329,7 +329,7 @@ function Dashboard({ creator: k, conditions, onChange }: { creator: CreatorState
         <Stat label={c.earned} value={formatEuros(k.totals.earned)} hint={`${c.customers(k.customers)} · ${c.sales(k.sales)}`} />
       </dl>
       {k.totals.validated > 0 && !k.account.payoutsEnabled && (
-        <p className="mt-2 text-[12.5px] text-subtle">{c.validatedWaiting(formatEuros(k.totals.validated))}</p>
+        <p className="mt-2 text-[13px] text-subtle">{c.validatedWaiting(formatEuros(k.totals.validated))}</p>
       )}
 
       {/* Versements */}
@@ -349,7 +349,7 @@ function Dashboard({ creator: k, conditions, onChange }: { creator: CreatorState
                     : c.readyHint(formatEuros(conditions.payoutMinCents))
                   : c.verifyingHint}
             </p>
-            {k.totals.paid > 0 && <p className="mt-1 text-[12.5px] text-subtle">{c.paidTotal(formatEuros(k.totals.paid))}</p>}
+            {k.totals.paid > 0 && <p className="mt-1 text-[13px] text-subtle">{c.paidTotal(formatEuros(k.totals.paid))}</p>}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             {!k.account.connected || !k.account.payoutsEnabled ? (

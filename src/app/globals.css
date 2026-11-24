@@ -19,12 +19,6 @@
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
 
-  /* Couleur de marque : identique dans les deux thèmes. */
-  --color-accent: #ff5a36;
-  --color-accent-hover: #ff6f4f;
-  /* Texte posé sur l'orange : foncé, pour un contraste suffisant (6:1 contre 3:1 en blanc). */
-  --color-on-accent: #1a0c06;
-
   /*
    * Mouvement : une courbe pour entrer, une pour sortir, et peu de durées.
    *   150 ms : survol, appui, changement de couleur (valeur par défaut de toutes les « transition-* ») ;
@@ -87,6 +81,9 @@
 }
 
 @theme inline {
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-raised: var(--raised);
@@ -103,6 +100,14 @@
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
+  /*
+   * Orange de marque. Contrastes WCAG AA vérifiés (texte ≥ 4,5:1) : orange en texte sur les fonds,
+   * et texte « on-accent » posé sur l'orange. Le thème clair prend un orange plus profond (l'orange
+   * vif n'y atteignait que 2,9:1 en texte) et du texte blanc dessus.
+   */
+  --accent: #ff5a36;
+  --accent-hover: #ff6f4f;
+  --on-accent: #1a0c06;
   --canvas: #121214; /* fond de page */
   --surface: #18181b; /* panneaux */
   --raised: #222226; /* champs, éléments posés sur un panneau */
@@ -110,7 +115,7 @@
   --line-strong: rgb(255 255 255 / 0.15); /* bordures au survol, contrôles */
   --fg: #f4f4f5; /* texte principal */
   --muted: #a1a1aa; /* texte secondaire */
-  --subtle: #82828b; /* indications, légendes */
+  --subtle: #8b8b94; /* indications, légendes (4,5:1 au moins, même sur raised) */
   --success: #4ade80;
   --warning: #fbbf24;
   --danger: #f87171;
@@ -119,6 +124,9 @@
 
 [data-theme="light"] {
   color-scheme: light;
+  --accent: #c93512;
+  --accent-hover: #b02e0f;
+  --on-accent: #ffffff;
   --canvas: #f6f6f4;
   --surface: #ffffff;
   --raised: #f0f0ed;
@@ -126,7 +134,7 @@
   --line-strong: rgb(20 20 25 / 0.18);
   --fg: #141417;
   --muted: #5e5d66;
-  --subtle: #76757e;
+  --subtle: #6b6a73;
   --success: #15803d;
   --warning: #b45309;
   --danger: #dc2626;

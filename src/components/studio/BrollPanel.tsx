@@ -160,11 +160,11 @@ function SlotItem({
           <p className="truncate text-[13px] font-semibold text-fg" title={slot.query}>
             {slot.query}
           </p>
-          <p className="text-[11.5px] tabular-nums text-subtle">{t.broll.at(formatTime(slot.start - clip.start, false), seconds(length))}</p>
+          <p className="text-[12px] tabular-nums text-subtle">{t.broll.at(formatTime(slot.start - clip.start, false), seconds(length))}</p>
           {media ? (
-            slot.why && <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-muted">{slot.why}</p>
+            slot.why && <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-muted">{slot.why}</p>
           ) : (
-            <p className="mt-0.5 text-[11.5px] leading-snug text-muted">{t.broll.noMatch}</p>
+            <p className="mt-0.5 text-[12px] leading-snug text-muted">{t.broll.noMatch}</p>
           )}
         </div>
         <button type="button" onClick={onRemove} aria-label={t.broll.remove(slot.query)} title={t.broll.remove(slot.query)} className={iconButton("sm", "-mr-0.5 -mt-0.5")}>
@@ -196,9 +196,9 @@ function SlotItem({
 
       {open && (
         <div id={altId} className="mt-2 animate-fade-in">
-          <p className="mb-1.5 text-[11.5px] text-subtle">{t.broll.alternatives(slot.query)}</p>
+          <p className="mb-1.5 text-[12px] text-subtle">{t.broll.alternatives(slot.query)}</p>
           {slot.alternatives.length === 0 ? (
-            <p className="text-[11.5px] text-muted">{t.broll.noAlternatives}</p>
+            <p className="text-[12px] text-muted">{t.broll.noAlternatives}</p>
           ) : (
             <div role="group" aria-label={t.broll.alternatives(slot.query)} className="grid grid-cols-4 gap-1.5">
               {slot.alternatives.map((m) => (
@@ -212,7 +212,7 @@ function SlotItem({
                 >
                   <img src={m.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
                   {m.hd.height > m.hd.width && (
-                    <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[9.5px] font-semibold text-white">9:16</span>
+                    <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[10px] font-semibold text-white">9:16</span>
                   )}
                 </button>
               ))}

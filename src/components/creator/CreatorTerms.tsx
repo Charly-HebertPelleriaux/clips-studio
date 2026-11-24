@@ -45,7 +45,7 @@ export default function CreatorTerms() {
             <section key={s.h} className="mt-8">
               <h2 className="font-display text-lg font-bold tracking-tight">{s.h}</h2>
               {s.p.map((p) => (
-                <p key={p} className="mt-2 text-[14.5px] leading-relaxed text-muted">
+                <p key={p} className="mt-2 text-[15px] leading-relaxed text-muted">
                   {p}
                 </p>
               ))}

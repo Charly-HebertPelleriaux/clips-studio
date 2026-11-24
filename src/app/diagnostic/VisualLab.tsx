@@ -348,7 +348,7 @@ export default function VisualLab() {
       {summary.length > 0 && (
         <div className="mt-6">
           <h3 className="text-sm font-semibold">Synthèse ({reports.filter((r) => r.metrics).length} vidéos notées)</h3>
-          <pre className="mt-2 overflow-x-auto rounded-xl border border-line bg-raised/60 p-3 text-[11.5px] text-muted">{summaryMarkdown(summary)}</pre>
+          <pre className="mt-2 overflow-x-auto rounded-xl border border-line bg-raised/60 p-3 text-[12px] text-muted">{summaryMarkdown(summary)}</pre>
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" onClick={() => copy(summaryMarkdown(summary), "table")} className={button("secondary", "sm")}>
               {copied === "table" ? "Tableau copié" : "Copier le tableau"}

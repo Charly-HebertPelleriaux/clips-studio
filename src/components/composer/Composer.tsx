@@ -606,7 +606,7 @@ export default function Composer() {
 
   /** Ligne d'état sous le cadre : drive, progression de l'analyse, ou message. */
   const status: ReactNode = cloud ? (
-    <p role="status" className={`flex max-w-md items-center justify-center gap-2 text-center text-[12.5px] ${c.dim}`}>
+    <p role="status" className={`flex max-w-md items-center justify-center gap-2 text-center text-[13px] ${c.dim}`}>
       <IconSpinner className="h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 truncate">
         {cloud.phase === "download" && cloud.name ? `${cloudLabel(cloud)} · ${cloudStatus(cloud)}` : cloudLabel(cloud)}
@@ -772,7 +772,7 @@ export default function Composer() {
 
           <div className="flex min-w-0 items-center gap-3">
             {hasFiles && (
-              <span className={`hidden truncate text-[12.5px] tabular-nums sm:block ${c.dim}`}>
+              <span className={`hidden truncate text-[13px] tabular-nums sm:block ${c.dim}`}>
                 {tx.videoCount(files.length)} · {formatBytes(totalBytes)}
               </span>
             )}
@@ -837,7 +837,7 @@ function VisualConsent() {
   if (!visualAllowed(offer) || preferences.visualAnalysis !== "ask") return null;
   return (
     <div role="group" aria-label={tx.visualConsentTitle} className="mt-3 w-full max-w-md animate-pop-in rounded-2xl border border-line bg-surface/80 px-4 py-3 text-left">
-      <p className="text-[12.5px] leading-relaxed text-muted">
+      <p className="text-[13px] leading-relaxed text-muted">
         <span className="font-semibold text-fg">{tx.visualConsentTitle} · </span>
         {tx.visualConsentText}{" "}
         <Link href="/aide#analyse-visuelle" className="text-fg underline underline-offset-2 hover:text-accent">

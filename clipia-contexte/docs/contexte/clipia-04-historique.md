@@ -49,6 +49,7 @@ est dans Git.
 - Sons reconnus (YAMNet) et réactions visibles (Face Landmarker).
 
 ## 25 novembre
+- **Lisibilité (jetons de couleur et texte)** : contrastes WCAG AA rétablis (texte ≥ 4,5:1) : gris des légendes un peu plus clair en sombre et plus foncé en clair ; en thème clair, orange plus profond (#c93512) avec texte blanc dessus (l'orange vif n'y atteignait que 2,9:1 en texte). Tailles de texte ramenées de 14 à 8 (plus de demi-pixels, arrondis vers le haut). Vérifié dans le navigateur, thèmes sombre et clair.
 - **Refonte de l'interface (sobriété)** : environ 250 textes raccourcis en français et en anglais (indications, introductions, erreurs, notes), 30 textes inutilisés retirés ; accueil refait (frise d'une vidéo dont trois passages s'allument, titre sur deux lignes, garanties factuelles : export 1080p, sans filigrane, vidéo gardée sur l'ordinateur) ; salutation personnalisée et historique de visites retirés (remplacés par un lien « Reprendre » quand un projet est ouvert) ; carte « invité » de la barre latérale réduite à un bouton ; badge « La plus complète » et deux notes de bas de page des Offres retirés ; étiquettes au-dessus des titres Aide et Transparence retirées. Types, 574 tests et construction au vert. Studio et Résultats avec clips : textes revus, affichage non vérifié (compte nécessaire). Anciennes versions : `archives/avant-refonte-2026-11-24/`.
 
 ## 24 novembre

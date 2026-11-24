@@ -85,7 +85,7 @@ export default function DeleteAccount({ userId, email }: { userId: string; email
             <IconAlert className="h-4 w-4 text-danger" />
             {ta.deleteTitle}
           </p>
-          <ul className="mt-3 space-y-1 text-[13.5px] leading-relaxed text-muted">
+          <ul className="mt-3 space-y-1 text-[14px] leading-relaxed text-muted">
             {ta.deleteList.map((item) => (
               <li key={item} className="flex gap-2.5">
                 <span aria-hidden="true" className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-danger/70" />
@@ -93,8 +93,8 @@ export default function DeleteAccount({ userId, email }: { userId: string; email
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-[13.5px] leading-relaxed text-muted">{ta.deleteKeep}</p>
-          <p className="mt-2 text-[13.5px] font-semibold text-fg">{ta.deleteNoUndo}</p>
+          <p className="mt-3 text-[14px] leading-relaxed text-muted">{ta.deleteKeep}</p>
+          <p className="mt-2 text-[14px] font-semibold text-fg">{ta.deleteNoUndo}</p>
 
           <form
             className="mt-4"

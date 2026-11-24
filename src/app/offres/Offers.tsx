@@ -199,7 +199,7 @@ export default function Offers() {
                   onChange={setBilling}
                 />
               </div>
-              <span className="rounded-full bg-success/12 px-2.5 py-1 text-[11.5px] font-semibold text-success">
+              <span className="rounded-full bg-success/12 px-2.5 py-1 text-[12px] font-semibold text-success">
                 {t.offers.yearlySave}
               </span>
             </div>
@@ -264,7 +264,7 @@ export default function Offers() {
                     </span>
                     {!free && <span className="text-sm text-muted">{t.offers.perMonth}</span>}
                   </p>
-                  <p className="mt-1 h-5 text-[12.5px] text-subtle">
+                  <p className="mt-1 h-5 text-[13px] text-subtle">
                     {free
                       ? t.offers.freePrice
                       : billing === "yearly"
@@ -304,11 +304,11 @@ export default function Offers() {
 
                   <div className="mt-5 border-t border-line pt-5">
                     {previous && (
-                      <p className="mb-3 text-[12.5px] font-semibold text-fg">{t.offers.everythingIn(name(previous))}</p>
+                      <p className="mb-3 text-[13px] font-semibold text-fg">{t.offers.everythingIn(name(previous))}</p>
                     )}
                     <ul className="space-y-2.5">
                       {highlights(p, previous).map((line) => (
-                        <li key={line} className="flex items-start gap-2.5 text-[13.5px] leading-snug">
+                        <li key={line} className="flex items-start gap-2.5 text-[14px] leading-snug">
                           <IconCheck className={`mt-0.5 h-4 w-4 shrink-0 ${isUltra ? "text-fg" : "text-success"}`} />
                           <span>{line}</span>
                         </li>
@@ -346,7 +346,7 @@ export default function Offers() {
                       <th
                         scope="colgroup"
                         colSpan={plans.length + 1}
-                        className="bg-raised/30 px-4 pb-2 pt-4 text-left text-[11.5px] font-semibold uppercase tracking-wide text-subtle"
+                        className="bg-raised/30 px-4 pb-2 pt-4 text-left text-[12px] font-semibold uppercase tracking-wide text-subtle"
                       >
                         {g.title}
                       </th>
@@ -356,7 +356,7 @@ export default function Offers() {
                         <th scope="row" className="px-4 py-3 text-left font-normal text-muted">
                           {t.offers.rows[r.key]}
                           {t.offers.rowHints[r.key] && (
-                            <span className="mt-0.5 block text-[11.5px] leading-snug text-subtle">{t.offers.rowHints[r.key]}</span>
+                            <span className="mt-0.5 block text-[12px] leading-snug text-subtle">{t.offers.rowHints[r.key]}</span>
                           )}
                         </th>
                         {plans.map((p) => (
@@ -372,7 +372,7 @@ export default function Offers() {
             </table>
           </div>
 
-          <ul className="mt-5 space-y-1.5 text-[12.5px] leading-relaxed text-subtle">
+          <ul className="mt-5 space-y-1.5 text-[13px] leading-relaxed text-subtle">
             {t.offers.footnotes.map((line) => (
               <li key={line}>{line}</li>
             ))}

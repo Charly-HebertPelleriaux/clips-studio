@@ -73,7 +73,7 @@ export function SubRow({ label, hint, id, children }: { label: string; hint?: st
         <p id={id} className="text-[13px] font-medium text-fg">
           {label}
         </p>
-        {hint && <p className="mt-0.5 text-[12.5px] leading-relaxed text-subtle">{hint}</p>}
+        {hint && <p className="mt-0.5 text-[13px] leading-relaxed text-subtle">{hint}</p>}
       </div>
       <div className="shrink-0">{children}</div>
     </div>

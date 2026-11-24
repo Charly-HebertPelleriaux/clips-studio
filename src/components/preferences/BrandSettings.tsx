@@ -96,10 +96,10 @@ export default function BrandSettings() {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={kit.logo} alt="" className="max-h-11 max-w-[85%] object-contain" />
                     ) : (
-                      <span className="text-[11.5px] text-subtle">{kit ? b.noLogo : "—"}</span>
+                      <span className="text-[12px] text-subtle">{kit ? b.noLogo : "—"}</span>
                     )}
                   </span>
-                  <span className={`truncate px-1 text-[12.5px] font-medium ${on ? "text-fg" : "text-muted"}`}>{kit ? kit.name || b.defaultName(i) : b.none}</span>
+                  <span className={`truncate px-1 text-[13px] font-medium ${on ? "text-fg" : "text-muted"}`}>{kit ? kit.name || b.defaultName(i) : b.none}</span>
                 </button>
               );
             })}
@@ -108,7 +108,7 @@ export default function BrandSettings() {
       </Group>
 
       {s.video ? (
-        <p className="mt-4 text-[12.5px] leading-relaxed text-subtle">{b.videoNote}</p>
+        <p className="mt-4 text-[13px] leading-relaxed text-subtle">{b.videoNote}</p>
       ) : (
         <Group id="prefs-brand-mine" title={b.mine}>
           <div className="flex flex-wrap items-center gap-2 py-4">
@@ -118,7 +118,7 @@ export default function BrandSettings() {
                 type="button"
                 aria-pressed={editing?.id === kit.id}
                 onClick={() => setEditId(kit.id)}
-                className={`inline-flex h-8 max-w-[12rem] items-center rounded-full border px-3 text-[12.5px] font-medium transition-colors ${
+                className={`inline-flex h-8 max-w-[12rem] items-center rounded-full border px-3 text-[13px] font-medium transition-colors ${
                   editing?.id === kit.id ? "border-fg/40 bg-raised text-fg" : "border-line-strong text-muted hover:border-fg/30 hover:text-fg"
                 }`}
               >
@@ -172,7 +172,7 @@ function KitEditor({ kit, onRemove }: { kit: BrandKit; onRemove: () => void }) {
     <div className="flex flex-col gap-6 border-t-0 pb-2 @xl:flex-row-reverse @xl:items-start">
       <figure className="shrink-0 @xl:sticky @xl:top-2">
         <BrandPreview kit={kit} />
-        <figcaption className="mt-2 text-center text-[11.5px] text-subtle">{b.preview}</figcaption>
+        <figcaption className="mt-2 text-center text-[12px] text-subtle">{b.preview}</figcaption>
         {(kit.cards.intro.enabled || kit.cards.outro.enabled) && (
           <div className="mt-3 flex justify-center gap-1.5">
             {kit.cards.intro.enabled && <CardPreview kit={kit} which="intro" />}
@@ -209,7 +209,7 @@ function KitEditor({ kit, onRemove }: { kit: BrandKit; onRemove: () => void }) {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={kit.logo} alt={b.logo} className="max-h-12 max-w-[85%] object-contain" />
               ) : (
-                <span className="text-[11.5px] text-subtle">{b.noLogo}</span>
+                <span className="text-[12px] text-subtle">{b.noLogo}</span>
               )}
             </span>
             <input ref={file} type="file" accept={LOGO_ACCEPT} onChange={onFile} className="sr-only" tabIndex={-1} aria-hidden="true" />
@@ -431,7 +431,7 @@ function CardSettings({ kit, which }: { kit: BrandKit; which: "intro" | "outro" 
       </div>
       {card.enabled && (
         <>
-          {which === "intro" && <p className="mt-1.5 text-[12.5px] leading-relaxed text-warning">{b.introWarning}</p>}
+          {which === "intro" && <p className="mt-1.5 text-[13px] leading-relaxed text-warning">{b.introWarning}</p>}
           <input
             type="text"
             value={card.text}

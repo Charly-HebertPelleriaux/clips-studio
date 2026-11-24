@@ -115,7 +115,7 @@ export default function CreatorAdmin() {
         </dl>
 
         <div className="mt-6 flex flex-wrap items-end gap-3">
-          <label className="flex min-w-64 flex-1 flex-col text-[12.5px] text-muted">
+          <label className="flex min-w-64 flex-1 flex-col text-[13px] text-muted">
             {a.reason}
             <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className="mt-1 h-9 rounded-lg border border-line-strong bg-canvas px-3 text-sm text-fg focus:border-accent focus:outline-none" />
           </label>
@@ -134,7 +134,7 @@ export default function CreatorAdmin() {
         <Block title={a.settings}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {NUMBER_FIELDS.map((f) => (
-              <label key={f} className="flex flex-col text-[12.5px] text-muted">
+              <label key={f} className="flex flex-col text-[13px] text-muted">
                 {a.fields[f]}
                 <input
                   type="number"
@@ -144,7 +144,7 @@ export default function CreatorAdmin() {
                 />
               </label>
             ))}
-            <label className="flex flex-col text-[12.5px] text-muted">
+            <label className="flex flex-col text-[13px] text-muted">
               {a.fields.terms_version}
               <input value={form.terms_version ?? ""} onChange={(e) => setForm({ ...form, terms_version: e.target.value })} className="mt-1 h-9 rounded-lg border border-line-strong bg-canvas px-3 text-sm text-fg focus:border-accent focus:outline-none" />
             </label>
@@ -322,7 +322,7 @@ function Table({ cols, rows }: { cols: string[]; rows: ReactNode[][] }) {
   if (rows.length === 0) return <p className="text-[13px] text-muted">{t.admin.none}</p>;
   return (
     <div className="max-h-[28rem] overflow-auto rounded-xl border border-line">
-      <table className="w-full border-collapse text-[12.5px]">
+      <table className="w-full border-collapse text-[13px]">
         <thead className="sticky top-0 bg-surface">
           <tr className="border-b border-line">
             {cols.map((c) => (

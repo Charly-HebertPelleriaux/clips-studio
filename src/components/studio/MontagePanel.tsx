@@ -361,7 +361,7 @@ export default function MontagePanel({
           const shown = options.find((o) => o.mode === (hovered ?? value));
           if (!shown) return null;
           return (
-            <p aria-live="polite" className="mt-1 min-h-[2.5em] text-[11.5px] leading-snug">
+            <p aria-live="polite" className="mt-1 min-h-[2.5em] text-[12px] leading-snug">
               <span className="font-semibold text-fg">{MODE_LABELS[shown.mode].label}</span>
               <span className={shown.why ? "text-warning" : "text-muted"}> — {shown.why ?? MODE_LABELS[shown.mode].hint}</span>
             </p>

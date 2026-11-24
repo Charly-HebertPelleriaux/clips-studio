@@ -87,7 +87,7 @@ export default function Home() {
               <Composer />
             </div>
 
-            <ul className="mt-[clamp(14px,2.6vh,24px)] flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-[12.5px] text-muted">
+            <ul className="mt-[clamp(14px,2.6vh,24px)] flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-[13px] text-muted">
               {t.home.promises.map((p) => (
                 <li key={p} className="flex items-center gap-1.5">
                   <IconCheck className="h-3.5 w-3.5 shrink-0 text-accent" />
@@ -98,7 +98,7 @@ export default function Home() {
           </div>
         </section>
 
-        <footer className="px-5 pb-3 text-center text-[11.5px] text-subtle sm:px-8">
+        <footer className="px-5 pb-3 text-center text-[12px] text-subtle sm:px-8">
           © {new Date().getFullYear()} {PRODUCT.name}
         </footer>
       </main>

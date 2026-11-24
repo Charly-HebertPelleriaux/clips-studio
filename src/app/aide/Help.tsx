@@ -45,7 +45,7 @@ function rich(text: string): ReactNode {
 
 function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="mx-0.5 inline-flex h-[1.4rem] min-w-[1.4rem] items-center justify-center rounded-md border border-line-strong border-b-2 bg-raised px-1.5 align-[1px] text-[11.5px] font-semibold leading-none text-fg">
+    <kbd className="mx-0.5 inline-flex h-[1.4rem] min-w-[1.4rem] items-center justify-center rounded-md border border-line-strong border-b-2 bg-raised px-1.5 align-[1px] text-[12px] font-semibold leading-none text-fg">
       {children}
     </kbd>
   );
@@ -247,7 +247,7 @@ export default function Help() {
                       {s.articles.map((a) => (
                         <article key={a.id} id={`${s.id}-${a.id}`} className="scroll-mt-8">
                           <h3 className="font-display text-base font-bold tracking-tight">{a.title}</h3>
-                          <div className="mt-2 space-y-3 text-[14.5px] leading-relaxed text-muted">
+                          <div className="mt-2 space-y-3 text-[15px] leading-relaxed text-muted">
                             {a.blocks.map((b, i) => (
                               <Block key={i} block={b} />
                             ))}
@@ -301,7 +301,7 @@ export default function Help() {
                     <div className="mt-5 divide-y divide-line rounded-2xl border border-line bg-surface">
                       {faqShown.map((f) => (
                         <details key={f.q} className="group px-4" open={searching}>
-                          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-3.5 text-[14.5px] font-semibold text-fg [&::-webkit-details-marker]:hidden">
+                          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-3.5 text-[15px] font-semibold text-fg [&::-webkit-details-marker]:hidden">
                             {f.q}
                             <span
                               aria-hidden="true"
@@ -310,7 +310,7 @@ export default function Help() {
                               +
                             </span>
                           </summary>
-                          <p className="pb-4 text-[14.5px] leading-relaxed text-muted">{f.a}</p>
+                          <p className="pb-4 text-[15px] leading-relaxed text-muted">{f.a}</p>
                         </details>
                       ))}
                     </div>

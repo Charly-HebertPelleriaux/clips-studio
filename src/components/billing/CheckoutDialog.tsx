@@ -145,14 +145,14 @@ export default function CheckoutDialog({
         <p className="mt-1 text-[13px] text-muted">{c.period(yearly)}</p>
 
         <div className="mt-4 rounded-xl border border-line bg-raised/40 p-3.5">
-          <p className="text-[12.5px] text-muted">{c.today}</p>
+          <p className="text-[13px] text-muted">{c.today}</p>
           <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
             <span className="font-display text-2xl font-extrabold tabular-nums tracking-tight">{formatEuros(due)}</span>
             <span className="text-sm text-muted">{c.perPeriod(yearly)}</span>
-            {preview && <span className="text-[12.5px] text-subtle line-through">{c.insteadOf(formatEuros(preview.priceCents))}</span>}
+            {preview && <span className="text-[13px] text-subtle line-through">{c.insteadOf(formatEuros(preview.priceCents))}</span>}
           </p>
           {preview && (
-            <p className="mt-1.5 flex items-center gap-1.5 text-[12.5px] font-medium text-success">
+            <p className="mt-1.5 flex items-center gap-1.5 text-[13px] font-medium text-success">
               <IconCheck className="h-3.5 w-3.5" />
               {c.applied(formatPercent(preview.discountBps), preview.discountMonths)}
             </p>
@@ -217,7 +217,7 @@ export default function CheckoutDialog({
           {paying && <IconSpinner className="h-4 w-4" />}
           {paying ? c.redirecting : c.pay}
         </button>
-        <p className="mt-3 text-[11.5px] leading-relaxed text-subtle">
+        <p className="mt-3 text-[12px] leading-relaxed text-subtle">
           {c.secure} {c.cancelAnytime}
         </p>
       </div>

@@ -201,7 +201,7 @@ export default function ProfilePage() {
                       style={{ width: `${Math.max(4, level.progress * 100)}%`, background: accentColor(profile.accent) }}
                     />
                   </span>
-                  <span className="text-[12.5px] text-subtle">
+                  <span className="text-[13px] text-subtle">
                     {level.next ? tp.levelNext(level.next.missing, tp.levels[level.next.id]) : tp.levelTop}
                   </span>
                 </div>
@@ -419,12 +419,12 @@ function StatsSection({ data, exported }: { data: ProfileStats; exported: number
       <h3 className="mt-10 text-sm font-semibold text-fg">{ts.journey}</h3>
       {/* Avant la première analyse : une seule phrase plutôt qu'une liste de cases vides. */}
       {none ? (
-        <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-subtle">{ts.journeyEmpty}</p>
+        <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-subtle">{ts.journeyEmpty}</p>
       ) : (
       <dl className="mt-2 grid gap-x-12 sm:grid-cols-2">
         {journey.map((j) => (
           <div key={j.label} className="flex items-start justify-between gap-4 border-b border-line py-3.5">
-            <dt className="text-[13.5px] text-muted">{j.label}</dt>
+            <dt className="text-[14px] text-muted">{j.label}</dt>
             <dd className="text-right">
               {j.value !== null ? (
                 <>
@@ -432,7 +432,7 @@ function StatsSection({ data, exported }: { data: ProfileStats; exported: number
                   {j.detail && <span className="block text-[12px] text-subtle">{j.detail}</span>}
                 </>
               ) : (
-                <span className="block max-w-[220px] text-[12.5px] leading-snug text-subtle">{j.locked}</span>
+                <span className="block max-w-[220px] text-[13px] leading-snug text-subtle">{j.locked}</span>
               )}
             </dd>
           </div>
@@ -445,7 +445,7 @@ function StatsSection({ data, exported }: { data: ProfileStats; exported: number
           <IconArrowRight className="h-3.5 w-3.5 transition-transform group-open:rotate-90" />
           {ts.method}
         </summary>
-        <ul className="mt-3 max-w-2xl space-y-2 text-[13.5px] leading-relaxed text-muted">
+        <ul className="mt-3 max-w-2xl space-y-2 text-[14px] leading-relaxed text-muted">
           {ts.methodItems.map((item) => (
             <li key={item} className="flex gap-2.5">
               <span aria-hidden="true" className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-subtle" />
@@ -484,8 +484,8 @@ function BadgesSection({ badges, accent }: { badges: Badge[]; accent: string | n
               >
                 <BadgeGlyph id={b.id} />
               </span>
-              <p className={`mt-2.5 text-[13.5px] font-semibold leading-snug ${got ? "text-fg" : "text-muted"}`}>{item.name}</p>
-              <p className="mt-0.5 text-[12.5px] leading-snug text-subtle">{item.text}</p>
+              <p className={`mt-2.5 text-[14px] font-semibold leading-snug ${got ? "text-fg" : "text-muted"}`}>{item.name}</p>
+              <p className="mt-0.5 text-[13px] leading-snug text-subtle">{item.text}</p>
               {got ? (
                 <p className="mt-1.5 text-[12px] text-muted">{tb.obtained(longDate(b.achievedAt!))}</p>
               ) : (
@@ -493,7 +493,7 @@ function BadgesSection({ badges, accent }: { badges: Badge[]; accent: string | n
                   <span aria-hidden="true" className="block h-1 w-full max-w-[120px] overflow-hidden rounded-full bg-raised">
                     <span className="block h-full rounded-full bg-line-strong" style={{ width: `${Math.min(100, (p.value / p.threshold) * 100)}%` }} />
                   </span>
-                  <span aria-hidden="true" className="mt-1 block text-[11.5px] tabular-nums text-subtle">
+                  <span aria-hidden="true" className="mt-1 block text-[12px] tabular-nums text-subtle">
                     {count(Math.min(p.value, p.threshold))}
                     {p.unit} / {count(p.threshold)}
                     {p.unit}
@@ -531,7 +531,7 @@ function TimelineSection({ data, joinedAt, accent }: { data: ProfileStats; joine
               />
               <p className="flex flex-wrap items-baseline justify-between gap-x-4 text-[14px]">
                 <span className="text-fg">{label}</span>
-                <time dateTime={new Date(e.at).toISOString()} className="text-[12.5px] tabular-nums text-subtle">
+                <time dateTime={new Date(e.at).toISOString()} className="text-[13px] tabular-nums text-subtle">
                   {longDate(e.at)}
                 </time>
               </p>

@@ -277,12 +277,12 @@ export default function ProfileEditor({
               className={`${input} pl-7`}
             />
           </div>
-          <p id={`${ids}-username-status`} role="status" className={`mt-1.5 flex min-h-[18px] items-center gap-1.5 text-[12.5px] ${usernameStatus?.tone ?? ""}`}>
+          <p id={`${ids}-username-status`} role="status" className={`mt-1.5 flex min-h-[18px] items-center gap-1.5 text-[13px] ${usernameStatus?.tone ?? ""}`}>
             {usernameStatus?.spin && <IconSpinner className="h-3 w-3" />}
             {usernameStatus?.ok && <IconCheck className="h-3.5 w-3.5" />}
             {usernameStatus?.text}
           </p>
-          <p id={`${ids}-username-hint`} className="text-[12.5px] leading-relaxed text-subtle">
+          <p id={`${ids}-username-hint`} className="text-[13px] leading-relaxed text-subtle">
             {tp.fields.usernameHint} {tp.fields.usernameKeep}
           </p>
         </div>
@@ -305,7 +305,7 @@ export default function ProfileEditor({
             aria-invalid={cleanName.length > DISPLAY_NAME_MAX || undefined}
             className={`${input} mt-2 max-w-sm`}
           />
-          <p id={`${ids}-name-hint`} className="mt-1.5 text-[12.5px] text-subtle">
+          <p id={`${ids}-name-hint`} className="mt-1.5 text-[13px] text-subtle">
             {tp.fields.displayNameHint}
           </p>
         </div>
@@ -377,7 +377,7 @@ export default function ProfileEditor({
         <div className="min-h-8">
           {confirmReset ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[12.5px] text-muted">{tp.resetHint}</span>
+              <span className="text-[13px] text-muted">{tp.resetHint}</span>
               <button type="button" autoFocus onClick={() => setConfirmReset(false)} className={button("ghost", "sm")}>
                 {tp.cancel}
               </button>
