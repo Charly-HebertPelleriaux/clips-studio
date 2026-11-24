@@ -29,6 +29,7 @@ import {
   IconGlobe,
   IconHelp,
   IconSettings,
+  IconShield,
   IconSignIn,
   IconSignOut,
   IconUpgrade,
@@ -36,6 +37,8 @@ import {
 } from "@/components/ui/icons";
 import { t, UI_LANGUAGES, type UiLanguage } from "@/i18n";
 import { useAuth } from "@/state/auth";
+import { isAdmin } from "@/lib/cloud-creator";
+import { billingEnabled } from "@/lib/creator-program";
 import { isTopPlan } from "@/lib/offer";
 import { profileInitial, profileLabel } from "@/lib/profile";
 import { usePreferences } from "@/state/preferences";
@@ -81,6 +84,18 @@ export default function AccountMenu({
   const languageItem = useRef<HTMLButtonElement>(null);
 
   const signedIn = status === "signed-in" && user !== null;
+  // Lien « Administration » : seulement pour un compte inscrit dans program_admins (vérifié par la base).
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    if (!billingEnabled || !signedIn) return setAdmin(false);
+    let alive = true;
+    isAdmin()
+      .then((yes) => alive && setAdmin(yes))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [signedIn]);
   const planName = offer ? t.offers.planName(offer.plan, offer.planName) : null;
   /** Offre la plus complète : rien à proposer au-dessus. */
   const topPlan = isTopPlan(offer);
@@ -366,6 +381,12 @@ export default function AccountMenu({
             <MenuItem icon={<IconEye />} onSelect={() => go("/transparence")} onHover={() => setLanguagesOpen(false)}>
               {t.menu.transparency}
             </MenuItem>
+
+            {admin && (
+              <MenuItem icon={<IconShield />} onSelect={() => go("/admin")} onHover={() => setLanguagesOpen(false)}>
+                {t.admin.title}
+              </MenuItem>
+            )}
 
             <div role="separator" className="mx-2 my-1 h-px bg-line" />
 

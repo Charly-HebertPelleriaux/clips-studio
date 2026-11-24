@@ -18,3 +18,15 @@ verify_jwt = false
 
 [functions.broll]
 verify_jwt = false
+
+# Paiements et programme créateur (24/11/2026). « billing » et « creator » vérifient le compte dans
+# leur code, comme les autres. « stripe-webhook » est appelée par Stripe (pas de compte) : elle
+# vérifie la signature de chaque message (secret STRIPE_WEBHOOK_SECRET).
+[functions.billing]
+verify_jwt = false
+
+[functions.creator]
+verify_jwt = false
+
+[functions.stripe-webhook]
+verify_jwt = false

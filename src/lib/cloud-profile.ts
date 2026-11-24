@@ -38,6 +38,7 @@ function explain(error: { message?: string; code?: string } | null | undefined):
     "couleur-invalide": tp.generic,
     "photo-absente": tp.photoMissing,
     "photo-a-retirer": tp.photoStillThere,
+    "abonnement-actif": tp.activeSubscription,
     confirmation: tp.confirmation,
     auth: tp.signedOut,
   };

@@ -1,21 +1,28 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
+import CheckoutDialog from "@/components/billing/CheckoutDialog";
 import Logo from "@/components/Logo";
 import SidebarFrame, { MenuButton } from "@/components/layout/SidebarFrame";
 import { button } from "@/components/ui/button";
-import { IconCheck, IconClose } from "@/components/ui/icons";
+import { IconCheck, IconClose, IconSpinner } from "@/components/ui/icons";
 import Segmented from "@/components/ui/Segmented";
 import { getSupabase } from "@/lib/auth/client";
+import { billingEnabled, rememberCode, rememberedCode } from "@/lib/creator-program";
 import { formatMinutes, KNOWN_PLANS, PLAN_ORDER, planFromRow, type PlanInfo } from "@/lib/offer";
 import { useAuth } from "@/state/auth";
+import { usePresence } from "@/state/usePresence";
 import { t, uiLocale } from "@/i18n";
 
 /**
  * Page « Offres » : Gratuit, Pro et Ultra, avec les chiffres de la table « plans » (Supabase).
  * Ces chiffres sont ceux que le serveur applique (minutes et vidéos réservées avant chaque appel à
  * l'IA, modèles choisis selon l'offre) : la page ne fait que les présenter.
- * Aucun paiement pour l'instant : Pro et Ultra sont « Bientôt disponibles ».
+ * Paiement (24/11/2026) : seulement si NEXT_PUBLIC_BILLING_ENABLED vaut « true » (sinon Pro et
+ * Ultra restent « Bientôt disponibles »). Le bouton ouvre la fenêtre de paiement (code créateur
+ * facultatif) ; le retour de Stripe arrive ici avec ?paiement=ok ou ?paiement=annule. Un lien de
+ * créateur (?code=…) préremplit le code. L'offre n'est activée qu'à la réception du paiement par
+ * le serveur (fonction stripe-webhook).
  */
 
 type Billing = "monthly" | "yearly";
@@ -37,7 +44,48 @@ function fromDatabase(rows: Record<string, unknown>[]): PlanInfo[] | null {
 }
 
 export default function Offers() {
-  const { status, offer, requireAccount } = useAuth();
+  const { status, offer, requireAccount, refreshOffer } = useAuth();
+  const [checkout, setCheckout] = useState<PlanInfo | null>(null);
+  const presence = usePresence(checkout !== null);
+  const [shown, setShown] = useState<PlanInfo | null>(null);
+  /** Retour de la page de paiement Stripe. */
+  const [payment, setPayment] = useState<"waiting" | "done" | "cancelled" | null>(null);
+
+  // Garde la fenêtre affichée pendant son animation de fermeture.
+  useEffect(() => {
+    if (checkout) setShown(checkout);
+  }, [checkout]);
+
+  // Adresse : code d'un créateur (?code=…) et retour du paiement (?paiement=…), puis adresse nettoyée.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("code")) rememberCode(params.get("code"));
+    const back = params.get("paiement");
+    if (back === "ok") setPayment("waiting");
+    else if (back === "annule") setPayment("cancelled");
+    if (params.has("code") || back) history.replaceState(history.state, "", window.location.pathname);
+  }, []);
+
+  // Paiement reçu : l'offre est activée par le serveur dès que Stripe confirme (quelques secondes).
+  const signedIn = status === "signed-in";
+  useEffect(() => {
+    if (payment !== "waiting" || !signedIn) return;
+    let tries = 0;
+    const timer = setInterval(async () => {
+      tries += 1;
+      const next = await refreshOffer();
+      if ((next && next.plan !== "free") || tries >= 15) {
+        clearInterval(timer);
+        if (next && next.plan !== "free") setPayment("done");
+      }
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [payment, signedIn, refreshOffer]);
+
+  const choose = (p: PlanInfo) => {
+    if (status !== "signed-in") return requireAccount();
+    setCheckout(p);
+  };
   const [plans, setPlans] = useState<PlanInfo[]>(() => [...KNOWN_PLANS]);
   const [failed, setFailed] = useState(false);
   const [billing, setBilling] = useState<Billing>("monthly");
@@ -157,6 +205,17 @@ export default function Offers() {
             </div>
           </div>
 
+          {payment && (
+            <p role="status" className={`mt-6 flex items-center gap-2 text-sm ${payment === "cancelled" ? "text-muted" : "text-success"}`}>
+              {payment === "waiting" ? <IconSpinner className="h-4 w-4" /> : payment === "done" ? <IconCheck className="h-4 w-4" /> : null}
+              {payment === "waiting"
+                ? t.checkout.success
+                : payment === "done"
+                  ? t.checkout.successDone(offer ? t.offers.planName(offer.plan, offer.planName) : "")
+                  : t.checkout.cancelled}
+            </p>
+          )}
+
           {failed && (
             <p role="alert" className="mt-6 text-sm text-danger">
               {t.offers.unavailable}
@@ -230,6 +289,10 @@ export default function Offers() {
                       ) : (
                         <span className="block h-11" aria-hidden="true" />
                       )
+                    ) : billingEnabled ? (
+                      <button type="button" onClick={() => choose(p)} className={button(isPro ? "primary" : "inverse", "lg", "w-full")}>
+                        {t.checkout.choose(name(p))}
+                      </button>
                     ) : (
                       // Visible mais inactif : les offres payantes ne sont pas encore en vente.
                       <button
@@ -320,6 +383,17 @@ export default function Offers() {
           </ul>
         </div>
       </main>
+      {presence.mounted && shown && (shown.id === "pro" || shown.id === "ultra") && (
+        <CheckoutDialog
+          plan={shown.id}
+          planName={name(shown)}
+          yearly={billing === "yearly"}
+          priceCents={billing === "yearly" ? shown.priceYearCents : shown.priceMonthCents}
+          initialCode={rememberedCode()}
+          leaving={presence.leaving}
+          onClose={() => setCheckout(null)}
+        />
+      )}
     </SidebarFrame>
   );
 }

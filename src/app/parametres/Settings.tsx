@@ -6,7 +6,9 @@
  * - Montage (#montage) : réglages appliqués aux nouveaux clips (silences, volume, sous-titres, analyse visuelle) ;
  * - Compte (#compte) : adresse, profil, sessions, suppression (confirmée sur la page Profil) ;
  * - Offre et utilisation (#offre) : offre, compteurs du mois, limites (comptes seulement) ;
- * - Données et confidentialité (#donnees) : analyses gardées ici, réinitialisation, transparence.
+ * - Données et confidentialité (#donnees) : analyses gardées ici, réinitialisation, transparence ;
+ * - Programme créateur (#createur) : abonnés Ultra (et anciens créateurs), si le paiement est ouvert
+ *   (NEXT_PUBLIC_BILLING_ENABLED) : code, gains, versements (components/creator/CreatorProgram.tsx).
  *
  * Ordinateur : sommaire à gauche (titre, recherche, parties), partie choisie à droite.
  * Téléphone : la liste des parties, puis la partie choisie avec un bouton retour (comme une app ;
@@ -32,10 +34,12 @@ import {
   IconSettings,
   IconShield,
   IconSliders,
+  IconSparkle,
   IconSpinner,
   IconSun,
   IconUser,
 } from "@/components/ui/icons";
+import CreatorProgram from "@/components/creator/CreatorProgram";
 import { PreferencesDialog } from "@/components/preferences/PreferencesDialog";
 import { Group, Note, Row } from "@/components/ui/SettingRow";
 import { usePresence } from "@/state/usePresence";
@@ -43,6 +47,8 @@ import Segmented from "@/components/ui/Segmented";
 import Switch from "@/components/ui/Switch";
 import { onRadioGroupKeyDown, radioTabIndex } from "@/components/ui/radio-group";
 import { browserLanguage, t, UI_LANGUAGES, uiLocale } from "@/i18n";
+import { fetchDashboard, openBillingPortal, ProgramError } from "@/lib/cloud-creator";
+import { billingEnabled } from "@/lib/creator-program";
 import { notificationsSupported } from "@/lib/notify";
 import { formatMinutes, isTopPlan, PLAN_ORDER, planRank, usedMinutes } from "@/lib/offer";
 import type { LanguagePreference, ThemePreference } from "@/lib/preferences";
@@ -51,7 +57,7 @@ import { useAuth } from "@/state/auth";
 import { usePreferences } from "@/state/preferences";
 import { useProject } from "@/state/project";
 
-type SectionId = "general" | "editing" | "account" | "plan" | "data";
+type SectionId = "general" | "editing" | "account" | "plan" | "data" | "creator";
 type GroupId = keyof typeof t.settings.groups;
 
 /** Parties ↔ ancres de l'adresse (en français, comme les autres adresses du site). */
@@ -61,7 +67,30 @@ const SECTIONS: { id: SectionId; hash: string; icon: ReactNode }[] = [
   { id: "account", hash: "compte", icon: <IconUser className="h-[18px] w-[18px]" /> },
   { id: "plan", hash: "offre", icon: <IconGauge className="h-[18px] w-[18px]" /> },
   { id: "data", hash: "donnees", icon: <IconShield className="h-[18px] w-[18px]" /> },
+  { id: "creator", hash: "createur", icon: <IconSparkle className="h-[18px] w-[18px]" /> },
 ];
+
+/**
+ * Partie « Programme créateur » visible ? Paiement ouvert, compte connecté, et abonné Ultra ou
+ * créateur existant (un ancien abonné Ultra garde l'accès à ses gains et à ses versements).
+ */
+function useCreatorVisible(): boolean {
+  const { status, offer } = useAuth();
+  const [hasCode, setHasCode] = useState(false);
+  const signedIn = status === "signed-in";
+  const ultra = offer?.plan === "ultra";
+  useEffect(() => {
+    if (!billingEnabled || !signedIn || ultra) return;
+    let alive = true;
+    fetchDashboard()
+      .then((d) => alive && setHasCode(d.creator !== null))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [signedIn, ultra]);
+  return billingEnabled && signedIn && (ultra || hasCode);
+}
 
 /** Délai avant qu'un bouton de confirmation réponde (évite la confirmation par un double clic). */
 const CONFIRM_ARM_MS = 400;
@@ -84,7 +113,7 @@ interface Item {
 }
 
 /** Tous les réglages affichables maintenant (selon le compte), dans l'ordre de la page. */
-function useItems(): Item[] {
+function useItems(creatorVisible: boolean): Item[] {
   const { status, user, offer } = useAuth();
   const s = t.settings;
   const signedIn = status === "signed-in" && Boolean(user);
@@ -182,6 +211,25 @@ function useItems(): Item[] {
         text: words(s.plan.maxVideo, s.plan.clipsPerVideo),
         node: <LimitRows />,
       },
+    billingEnabled &&
+      signedIn &&
+      offer !== null &&
+      offer.plan !== "free" && {
+        id: "subscription",
+        section: "plan",
+        group: "subscription",
+        text: words(t.checkout.manage, t.checkout.manageHint, "stripe facture résilier invoice cancel"),
+        node: <SubscriptionRow />,
+      },
+
+    // Programme créateur
+    creatorVisible && {
+      id: "creator",
+      section: "creator",
+      group: "creator",
+      text: words(t.creator.section, t.creator.intro, t.creator.payouts, t.creator.commissions, "code parrainage affiliation commission"),
+      node: <CreatorProgram />,
+    },
 
     // Données et confidentialité
     { id: "browser-data", section: "data", group: "browser", text: words(s.data.browser, s.data.browserHint, s.data.clear), node: <BrowserDataSetting /> },
@@ -210,7 +258,8 @@ function byGroup(items: Item[]): { group: GroupId; items: Item[] }[] {
 
 export default function Settings() {
   const { status } = useAuth();
-  const items = useItems();
+  const creatorVisible = useCreatorVisible();
+  const items = useItems(creatorVisible);
   const [tab, setTab] = useState<SectionId | null>(null);
   const [query, setQuery] = useState("");
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -220,8 +269,9 @@ export default function Settings() {
   const pushed = useRef(false);
 
   // L'offre n'a de sens qu'avec un compte : partie masquée sans compte.
-  const sections = SECTIONS.filter((x) => x.id !== "plan" || status !== "signed-out");
-  const current: SectionId = tab && sections.some((x) => x.id === tab) ? tab : tab === "plan" ? "account" : (tab ?? "general");
+  const sections = SECTIONS.filter((x) => (x.id !== "plan" || status !== "signed-out") && (x.id !== "creator" || creatorVisible));
+  const current: SectionId =
+    tab && sections.some((x) => x.id === tab) ? tab : tab === "plan" || tab === "creator" ? "account" : (tab ?? "general");
 
   // Partie demandée par l'adresse (#compte…), y compris au retour arrière et sans recharger la page.
   useEffect(() => {
@@ -862,6 +912,31 @@ function UsageMeters() {
       </ul>
       <p className="mt-5 text-[13px] text-subtle">{p.resets(reset)}</p>
     </div>
+  );
+}
+
+/** Espace client Stripe : formule, carte, factures, résiliation. */
+function SubscriptionRow() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const open = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await openBillingPortal();
+    } catch (e) {
+      const code = e instanceof ProgramError ? e.code : "generic";
+      setError(t.checkout.errors[code] ?? t.checkout.errors.generic);
+      setBusy(false);
+    }
+  };
+  return (
+    <Row label={t.checkout.manage} hint={<>{t.checkout.manageHint}{error && <Note tone="danger">{error}</Note>}</>}>
+      <button type="button" disabled={busy} onClick={() => void open()} className={button("secondary", "sm")}>
+        {busy && <IconSpinner className="h-3.5 w-3.5" />}
+        {t.checkout.open}
+      </button>
+    </Row>
   );
 }
 

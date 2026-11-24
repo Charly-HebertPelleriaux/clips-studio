@@ -27,6 +27,8 @@ code est dans `clipia-01-etat-du-site.md`. Les propositions de Claude encore à 
 - **Drives** (13/11) : Google Drive, Dropbox et MEGA ; OneDrive retiré (compte Azure avec carte bancaire exigé) ; vidéo de test retirée du menu « + ».
 - **Volume harmonisé** activé par défaut (16/11, après mesures).
 
+- **Paiement et programme créateur** (24/11, validé par le porteur) : Stripe (Billing + Connect) au lieu de Lemon Squeezy / Paddle ; réglages de départ du programme gardés : −5 % pendant 12 mois, 15 % de commission pendant 12 mois sur Pro et Ultra, 30 jours de sécurité, seuil de 50 €, commissions toutes taxes comprises, codes et versements automatiques (validation manuelle possible dans `/admin`). Paiement réel seulement après le statut juridique. Détail : `clipia-34-programme-createur.md`.
+
 ## Décisions anciennes remplacées (pour mémoire)
 - Offres Gratuit / Premium (9-10/11 : Premium = cadrage automatique, plus de moments, karaoké) → remplacées par Gratuit / Pro / Ultra le 15/11. Le cadrage automatique n'existe plus (montage intelligent ouvert à tous depuis le 12/11).
 - Karaoké réservé à Premium (10/11) → sous-titres karaoké et viraux ouverts à toutes les offres le 15/11 (calculés dans le navigateur, impossibles à réserver côté serveur, sans coût) — à valider par le porteur.

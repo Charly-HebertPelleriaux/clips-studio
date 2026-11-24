@@ -38,6 +38,7 @@ Le nom vient d'abord : il sert au domaine, aux e-mails, à la marque et aux text
 
 ## 6. Paiement (après le statut juridique)
 - Prestataire qui gère TVA et factures : Lemon Squeezy ou Paddle (commission par vente). Y brancher Pro et Ultra (aujourd'hui activés à la main en base).
+- **24/11 : Stripe (Billing + Connect) branché dans le code**, à la place de Lemon Squeezy / Paddle, pour pouvoir verser les commissions du programme créateur (validé le 24/11). Stripe ne gère pas la TVA à notre place (Stripe Tax en option, 0,5 %) ; en franchise de TVA, rien à collecter. Mise en place et points juridiques : `clipia-34-programme-createur.md`.
 
 ## 7. Ouverture (réglages techniques)
 - Retirer la non-indexation : `public/robots.txt` et la ligne `X-Robots-Tag` de `public/_headers`.

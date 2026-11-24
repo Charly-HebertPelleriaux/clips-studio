@@ -10,6 +10,22 @@ quelles migrations ont été lancées ; celles marquées « à confirmer » ont 
 (le 17/11 vers 14 h, la migration de la recherche IA a été tentée, et a révélé que celle du 15/11
 manquait). Toutes les migrations se relancent sans danger : en cas de doute, les relancer dans l'ordre.
 
+## 0 nonies. Paiement Stripe et programme créateur (24/11) — pas encore enregistré
+Détail : `clipia-34-programme-createur.md`. Tout se fait en **mode test Stripe** (gratuit, sans carte
+bancaire, aucun argent réel). Tant que ces étapes ne sont pas faites, le site reste comme avant.
+1. `npm test`, puis `bash scripts/sauvegarder.sh "Paiement Stripe et programme créateur"` (le site publié ne change pas : l'interrupteur est éteint).
+2. SQL Editor : `supabase/migrations/20261124180000_programme_createur.sql` (dernières lignes : 16 tables, `rls_active = true`, `regles = 0`).
+3. SQL Editor : `supabase/tester-programme-createur.sql` → 51 lignes « OK » (rien n'est gardé).
+4. SQL Editor, avec TON adresse (dans l'éditeur seulement, pas dans un fichier) : `insert into public.program_admins (user_id) select id from auth.users where email = 'ton.adresse@…';` → lien « Administration » dans le menu du compte.
+5. Créer un compte Stripe (dashboard.stripe.com, gratuit) et rester en **mode test**. Developers › API keys : copier la clé secrète **de test** (`sk_test_…`) dans Supabase › Edge Functions › Secrets sous `STRIPE_SECRET_KEY` (jamais dans le chat ni dans un fichier).
+6. Stripe (test) › Connect › « Get started » : choisir « Plateforme », comptes Express (gratuit en test).
+7. Stripe (test) › Settings › Billing › Customer portal : activer le lien de test et autoriser résiliation, changement de carte, factures (et changement de formule si voulu).
+8. `bash scripts/deployer-fonctions.sh` (envoie aussi `billing`, `creator`, `stripe-webhook`).
+9. Stripe (test) › Developers › Webhooks › « Add endpoint » : adresse `https://<projet>.supabase.co/functions/v1/stripe-webhook`, événements `checkout.session.completed`, `checkout.session.expired`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`, `charge.refund.updated`, `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`, `transfer.created`, `transfer.reversed`. Copier le « Signing secret » (`whsec_…`) dans le secret `STRIPE_WEBHOOK_SECRET`. Puis un 2e point de terminaison, même adresse, « Events on Connected accounts », événement `account.updated` → secret `STRIPE_CONNECT_WEBHOOK_SECRET`.
+10. `.env.local` : ajouter `NEXT_PUBLIC_BILLING_ENABLED=true` (sur ton PC seulement), relancer `npm run dev`.
+11. Essais (compte A en Ultra, compte B gratuit, dans deux navigateurs) : A crée son code (Paramètres › Programme créateur) ; B ouvre `/offres?code=…`, choisit Ultra, voit −5 %, paie avec la carte de test `4242 4242 4242 4242` → B passe Ultra, A voit une vente « En attente ». Rembourser dans Stripe → commission annulée. Rejouer un événement (Stripe › Webhooks › Resend) → aucune double commission. Admin : réduire la période de sécurité à 0 jour, A configure ses versements (données de test Stripe), paie une fois avec la carte `4000 0000 0000 0077` (crédite le solde de test), demande un versement.
+12. **Avant tout argent réel** : statut juridique (micro-entreprise), activation du compte Stripe, CGV, mentions légales, conditions du programme relues par un professionnel (identité de l'éditeur à compléter), politique de confidentialité et page Transparence (« Aucun paiement n'est encore possible » à retirer), puis clé `sk_live_…` avec `BILLING_LIVE_ENABLED=true` et `CREATOR_PAYOUTS_LIVE_ENABLED=true`, et `NEXT_PUBLIC_BILLING_ENABLED=true` dans Cloudflare.
+
 ## 0. À vérifier connecté (enregistré le 17/11 sans cette vérification)
 1. Accueil : importer une vidéo, écrire une consigne, lancer l'analyse ; importer un vrai lien MEGA (parcours non essayés par Claude, faute de compte dans son navigateur de test).
 2. Paramètres › Compte et Offre et utilisation.

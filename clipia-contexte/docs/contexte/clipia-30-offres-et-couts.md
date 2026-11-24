@@ -58,5 +58,8 @@ Montage, cadrage, visages, réactions, sons, silences, volume, export et super-r
 - Sous-titres karaoké et viraux ouverts à toutes les offres : calculés dans le navigateur, impossibles à réserver côté serveur et sans coût → pas de restriction affichée qui ne serait pas réellement appliquée (revient sur la décision du 10/11, à valider).
 - Site : `lib/offer.ts` (KNOWN_PLANS, planFromRow, `analysisBlocker` vérifié AVANT la transcription, `searchBlocker`, `aiEnhanceAllowed`, `visualTier`), tests `tests/offer.test.ts`.
 
+## Programme créateur (24/11)
+Réduction 5 % pendant 12 mois et commission 15 % du HT encaissé pendant 12 mois, sur Pro et Ultra (réglables dans `/admin`). Coût pour un Ultra mensuel apporté : ≈ 4,50 € de marge en moins par mois pendant 12 mois (13,60 → 9,11 € avec TVA, usage typique). Le pire cas Ultra (déjà négatif) baisse encore de ≈ 3,7 €/mois. Frais Stripe pris en compte : 1,5 % + 0,25 € par paiement, Billing 0,7 %, Connect ≈ 2 € par mois de versement + 0,25 % + 0,10 €. Détail : `clipia-34-programme-createur.md`.
+
 ## Risques
 Hypothèses de jetons non mesurées ; hausses de prix (Flash-Lite est passé de 0,25 à 0,30 $) ; limites de Groq plus basses pour Large v3 ; comptes gratuits multiples et comptes supprimés puis recréés (≤ 0,25 € chacun par mois ; prévoir un captcha) ; Gemini payant obligatoire avant l'ouverture (EEE) ; statut juridique, TVA et cotisations à faire valider ; résiduel : durée de son sous-déclarée rattrapée seulement après coup (demandes simultanées), modèle IA public sur GitHub récupérable par un utilisateur très technique (sans coût serveur).

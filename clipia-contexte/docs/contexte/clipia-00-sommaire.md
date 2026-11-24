@@ -39,6 +39,7 @@ un seul endroit ; les autres docs y renvoient.
 - `clipia-31-performances.md` — saisie des résultats publiés, statistiques, pondérations (étude).
 - `clipia-32-profil-transparence.md` — pages Profil et Transparence.
 - `clipia-33-import-drives.md` — Google Drive, Dropbox, MEGA.
+- `clipia-34-programme-createur.md` — paiement Stripe (Pro, Ultra), programme créateur (codes, commissions, versements Stripe Connect), administration, viabilité et points juridiques.
 
 **Stratégie**
 - `clipia-40-concurrence-opusclip.md` — comparaison avec OpusClip et suivi des 16 options.

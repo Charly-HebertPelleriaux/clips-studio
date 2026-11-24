@@ -295,6 +295,10 @@ Les clés suivantes doivent être configurées dans les secrets des Edge Functio
 - `GEMINI_API_KEY`
 - `PIXABAY_API_KEY` (pour les B-Roll)
 - `ALLOWED_ORIGINS`
+- `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_CONNECT_WEBHOOK_SECRET` (paiement et programme créateur ; clé de test `sk_test_…` tant que le service n'est pas ouvert)
+- `STRIPE_AUTOMATIC_TAX`, `BILLING_LIVE_ENABLED`, `CREATOR_PAYOUTS_LIVE_ENABLED` (facultatifs : TVA automatique, et verrous de l'argent réel, à `true` seulement à l'ouverture)
+
+Mise en place pas à pas : `clipia-contexte/docs/contexte/clipia-34-programme-createur.md` et `clipia-03-a-faire.md`.
 
 D'autres paramètres permettent de choisir les modèles IA, les niveaux de réflexion, les budgets d'analyse visuelle et les paramètres de transcription.
 
