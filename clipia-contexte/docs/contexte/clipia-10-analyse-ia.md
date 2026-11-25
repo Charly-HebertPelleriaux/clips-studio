@@ -15,7 +15,7 @@ Complété par `clipia-11-analyse-visuelle.md` (images, Pro/Ultra) et `clipia-12
 8. Résultat gardé dans le navigateur (IndexedDB) : rouvrir la vidéo ne coûte rien. Effaçable dans Paramètres › Compte.
 
 ## Nombre de clips
-- Demandé : 1 par tranche de 5 min, entre 3 et 10 (`momentCount`), plafonné par l'offre côté serveur (Gratuit 3, Pro et Ultra 10).
+- Demandé : 1 par tranche de 1 min, entre 3 et 10 (`momentCount`), plafonné par l'offre côté serveur (Gratuit 3, Pro et Ultra 10).
 - Consigne : moins de passages s'il n'y en a pas assez de bons, jamais un passage faible pour faire le nombre. Passages envoyés avec minSeconds 15 / maxSeconds 45.
 
 ## Ce que l'IA renvoie (par passage)

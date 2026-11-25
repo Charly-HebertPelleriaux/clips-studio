@@ -42,7 +42,7 @@ L'application privilégie un traitement local de la vidéo. Les traitements néc
 
 Plusieurs méthodes permettent d'ajouter une vidéo :
 
-- Importation de fichiers depuis l'ordinateur.
+- Importation de fichiers depuis l'appareil.
 - Sélection de dossiers.
 - Glisser-déposer et collage avec `Ctrl + V`.
 - Importation depuis Google Drive, Dropbox et MEGA.

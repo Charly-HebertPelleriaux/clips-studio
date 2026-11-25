@@ -3,7 +3,7 @@
  *
  * Moteur 1 (17 novembre 2026). Traitement du signal classique, sans modèle d'IA à télécharger
  * (0 octet en plus pour le site), sans dépendance, en JavaScript : la vidéo ne quitte jamais
- * l'ordinateur. Choix et comparaison avec RNNoise / DeepFilterNet : bench/voice/README.md.
+ * l'appareil. Choix et comparaison avec RNNoise / DeepFilterNet : bench/voice/README.md.
  *
  * Principe (« soustraction » douce du bruit dans le spectre, à la manière de l'OM-LSA de Cohen) :
  * 1. Le son est découpé en tranches de 21 ms (pas de 5,3 ms) et passé en fréquences (FFT).

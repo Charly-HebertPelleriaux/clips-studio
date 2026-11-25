@@ -81,8 +81,7 @@ export default function MontageLab() {
 
   // Développement : moteur accessible depuis la console (essais de calculs partagés et d'annulation).
   useEffect(() => {
-    if (DEV) (window as unknown as { __autoMontage?: typeof autoMontage }).__autoMontage = autoMontage;
-  }, []);
+    if (DEV) (window as unknown as { __autoMontage?: typeof autoMontage }).__autoMontage = autoMontage;  }, []);
 
   useEffect(() => {
     if (!file) return;

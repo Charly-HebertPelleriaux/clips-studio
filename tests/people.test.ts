@@ -131,7 +131,7 @@ test("huit styles, huit compositions différentes", () => {
   assert.equal(new Set(FRAMING_STYLES.map((s) => MODE_OF_STYLE[s])).size, 8);
 });
 
-test("deux dispositions : Gameplay = webcam en haut (un tiers) ; Screen Share = écran en haut, personne en bas", () => {
+test("deux dispositions, webcam en haut : Gameplay (un tiers) ; Screen Share (bande plus haute, écran en bas)", () => {
   const cam = { x: 0.75, y: 0.02, w: 0.22, h: 0.25 };
   const base: CompositionSegment = { start: 0, end: 5, mode: "fit", main: { x: 0, y: 0, w: 1, h: 1 }, reason: "" };
   const game = retarget(base, "split", 1920, 1080, cam);
@@ -139,7 +139,7 @@ test("deux dispositions : Gameplay = webcam en haut (un tiers) ; Screen Share = 
   assert.equal(game.camShare, SPLIT_SHARE);
   assert.equal(screen.camShare, SCREEN_CAM_SHARE);
   assert.deepEqual(camBand(game), { top: 0, height: SPLIT_SHARE });
-  assert.deepEqual(camBand(screen), { top: 1 - SCREEN_CAM_SHARE, height: SCREEN_CAM_SHARE });
+  assert.deepEqual(camBand(screen), { top: 0, height: SCREEN_CAM_SHARE });
   // L'écran montré ne remontre jamais la webcam.
   for (const s of [game, screen]) assert.ok(s.main.x + s.main.w <= cam.x + 1e-9 || s.main.y >= cam.y + cam.h - 1e-9, JSON.stringify(s.main));
 });

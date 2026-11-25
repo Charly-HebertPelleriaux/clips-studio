@@ -41,7 +41,7 @@ Le nom vient d'abord : il sert au domaine, aux e-mails, à la marque et aux text
 - **24/11 : Stripe (Billing + Connect) branché dans le code**, à la place de Lemon Squeezy / Paddle, pour pouvoir verser les commissions du programme créateur (validé le 24/11). Stripe ne gère pas la TVA à notre place (Stripe Tax en option, 0,5 %) ; en franchise de TVA, rien à collecter. Mise en place et points juridiques : `clipia-34-programme-createur.md`.
 
 ## 7. Ouverture (réglages techniques)
-- Retirer la non-indexation : `public/robots.txt` et la ligne `X-Robots-Tag` de `public/_headers`.
+- ~~Retirer la non-indexation~~ : fait le 25/11/2026 (`public/robots.txt` ouvert avec le plan du site, ligne `X-Robots-Tag` retirée de `public/_headers`). Les écrans de travail gardent leur propre « noindex ».
 - Ajouter l'adresse du domaine dans Supabase (Redirect URLs, secret `ALLOWED_ORIGINS`) et Cloudflare.
 - Revoir les limites et quotas des offres (`clipia-30-offres-et-couts.md`) et le garde-fou de 30 analyses par compte sur 24 h.
 - Ajouter un captcha (comptes gratuits multiples, comptes supprimés puis recréés).

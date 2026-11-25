@@ -1,9 +1,22 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
-import { button } from "@/components/ui/button";
-import { IconAlert, IconCheck, IconDownload, IconPencil, IconSparkle, IconSpinner } from "@/components/ui/icons";
+import { button, iconButton } from "@/components/ui/button";
+import {
+  IconAlert,
+  IconCheck,
+  IconChevronRight,
+  IconClose,
+  IconDownload,
+  IconPencil,
+  IconSparkle,
+  IconSpinner,
+} from "@/components/ui/icons";
+import { usePreferences } from "@/state/preferences";
+import { usePresence } from "@/state/usePresence";
+import { useDismiss } from "@/state/useShortcuts";
 import ProgressBar from "@/components/ui/ProgressBar";
 import { HOOK_ANGLES } from "@/lib/ai/hooks";
 import type { Moment, VideoInsight } from "@/lib/ai/moments";
@@ -273,17 +286,102 @@ function MomentTags({ moment }: { moment: Moment }) {
   );
 }
 
-/** « Pourquoi cette note ? » sur chaque moment, quelle que soit l'analyse. */
+/** « Pourquoi cette note ? » sur chaque moment : ouvre l'explication dans une fenêtre, la carte garde sa taille. */
 function MomentDetails({ moment, transcript }: { moment: Moment; transcript: Transcript | null }) {
+  const [open, setOpen] = useState(false);
+  const presence = usePresence(open);
   return (
-    <details className="mt-2 text-xs text-muted">
-      <summary className="cursor-pointer select-none font-semibold text-fg underline-offset-4 hover:underline">
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        className="group mt-2 inline-flex items-center gap-1 self-start text-xs font-semibold text-fg underline-offset-4 hover:underline"
+      >
         {t.results.why}
-      </summary>
-      <div className="mt-2">
-        <ScoreExplanation moment={moment} transcript={transcript} />
+        <IconChevronRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+      </button>
+      {presence.mounted && (
+        <ScoreDialog moment={moment} transcript={transcript} leaving={presence.leaving} onClose={() => setOpen(false)} />
+      )}
+    </>
+  );
+}
+
+/** Fenêtre modale (comme les Préférences) : Échap, un clic à côté ou ✕ la ferment, le focus revient ensuite au lien. */
+function ScoreDialog({
+  moment,
+  transcript,
+  leaving,
+  onClose,
+}: {
+  moment: Moment;
+  transcript: Transcript | null;
+  leaving: boolean;
+  onClose: () => void;
+}) {
+  const { theme } = usePreferences();
+  const close = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  useDismiss(!leaving, onClose, { modal: true });
+
+  useEffect(() => {
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    close.current?.focus({ preventScroll: true });
+    // Seul élément focalisable de la fenêtre : Tab y reste.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        close.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (before?.isConnected) before.focus({ preventScroll: true });
+    };
+  }, []);
+
+  // Portail : la carte du moment est animée, une position fixe à l'intérieur serait relative à elle.
+  return createPortal(
+    <div data-theme={theme} className={`fixed inset-0 z-50 grid place-items-center p-3 sm:p-4 ${leaving ? "pointer-events-none" : ""}`}>
+      <button
+        type="button"
+        aria-label={t.common.close}
+        tabIndex={-1}
+        onClick={onClose}
+        className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${leaving ? "animate-fade-out" : "animate-fade-in"}`}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={`relative flex max-h-[min(85dvh,680px)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-line bg-surface text-left text-fg shadow-[var(--shadow-pop)] ${
+          leaving ? "animate-pop-out" : "animate-pop-in"
+        }`}
+      >
+        <div className="flex items-start gap-3 border-b border-line px-5 py-4 pr-12">
+          <span className={`grid h-10 min-w-12 shrink-0 place-items-center rounded-xl px-2 text-lg font-bold tabular-nums ${scoreColor(moment.score)}`}>
+            {moment.score}
+          </span>
+          <div className="min-w-0">
+            <h2 id={titleId} className="font-display text-base font-bold leading-snug tracking-tight">
+              {t.results.why}
+            </h2>
+            <p className="truncate text-xs text-subtle">
+              {moment.title || t.moments.untitled} · {formatTime(moment.start, false)} – {formatTime(moment.end, false)}
+            </p>
+          </div>
+          <button ref={close} type="button" aria-label={t.common.close} onClick={onClose} className={iconButton("sm", "absolute right-3 top-3")}>
+            <IconClose className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-[13px] text-muted">
+          <ScoreExplanation moment={moment} transcript={transcript} />
+        </div>
       </div>
-    </details>
+    </div>,
+    document.body,
   );
 }
 

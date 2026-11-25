@@ -227,6 +227,10 @@ test("studio : déplacer et changer la durée sans sortir du clip ni toucher les
   assert.deepEqual(at(adjustBrollSlot(broll, clip, "s2", { end: 20.2 }), "s2"), [20, 21]);
   assert.deepEqual(at(adjustBrollSlot(broll, clip, "s2", { end: 29 }), "s2"), [20, 25]);
   assert.deepEqual(at(adjustBrollSlot(broll, clip, "s1", { end: 25 }), "s1"), [12, 20]);
+  // Début (bord gauche) : la fin reste ; butée sur la vidéo (5 s), 1 s au moins, butée sur le début du clip.
+  assert.deepEqual(at(adjustBrollSlot(broll, clip, "s2", { head: 15 }), "s2"), [19, 24]);
+  assert.deepEqual(at(adjustBrollSlot(broll, clip, "s2", { head: 23.8 }), "s2"), [23, 24]);
+  assert.deepEqual(at(adjustBrollSlot(broll, clip, "s1", { head: 5 }), "s1"), [10, 16]);
   // Passage inconnu : rien ne change.
   assert.equal(adjustBrollSlot(broll, clip, "zzz", { start: 0 }), broll);
 });

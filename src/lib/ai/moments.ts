@@ -140,12 +140,12 @@ export interface MomentLength {
 
 /**
  * Nombre de moments demandés au plus : selon la durée (3 pour une vidéo courte, 1 par tranche
- * de 2 min 30 ensuite, jusqu'à 10 dès 25 min), sans dépasser ce que la vidéo peut contenir sans
+ * de 1 min ensuite, jusqu'à 10 dès 10 min), sans dépasser ce que la vidéo peut contenir sans
  * chevauchement. C'est un plafond : l'IA en propose moins s'il n'y a pas assez de bons passages
  * (puis `keepRelevant` écarte les plus faibles), et l'offre du compte peut le réduire (serveur).
  */
 export function momentCount(duration: number, length?: MomentLength): number {
-  const byDuration = Math.min(10, Math.max(3, Math.ceil(duration / 150)));
+  const byDuration = Math.min(10, Math.max(3, Math.ceil(duration / 60)));
   const fits = length ? Math.max(1, Math.floor(duration / Math.max(1, length.min))) : byDuration;
   return Math.max(1, Math.min(byDuration, fits));
 }

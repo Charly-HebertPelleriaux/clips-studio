@@ -2,7 +2,7 @@
  * Téléchargement d'une vidéo choisie dans un drive, directement dans le navigateur.
  *
  * Rien ne passe par nos serveurs : le navigateur lit le fichier chez le service (Google Drive,
- * Dropbox, MEGA) et en fait un « File », comme une vidéo choisie sur l'ordinateur.
+ * Dropbox, MEGA) et en fait un « File », comme une vidéo choisie sur l'appareil.
  * Le fichier est assemblé par morceaux (Blob) : le navigateur peut les garder sur le disque
  * plutôt qu'en mémoire.
  */

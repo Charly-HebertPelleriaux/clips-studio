@@ -2,7 +2,7 @@
  * « Améliorer la voix » dans le navigateur : lecture du son du clip (tous les canaux, qualité
  * d'origine), débruitage (lib/audio/denoise.ts), mémoire du résultat, et écoute avant / après.
  *
- * - Rien n'est envoyé : le fichier est lu sur l'ordinateur (Mediabunny + WebCodecs), le son traité
+ * - Rien n'est envoyé : le fichier est lu sur l'appareil (Mediabunny + WebCodecs), le son traité
  *   reste en mémoire. Aucun modèle téléchargé, aucun service extérieur.
  * - Même décodeur que l'export : les échantillons traités sont exactement ceux qui seront exportés
  *   (même nombre, mêmes instants), d'où un remplacement au sample près, sans décalage image / son.

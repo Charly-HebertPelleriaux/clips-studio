@@ -62,12 +62,6 @@
       transform: translateY(-4px) scale(0.98);
     }
   }
-  /* Accueil : les passages retenus de la frise s'allument l'un après l'autre (app/page.tsx). */
-  @keyframes clip-on {
-    from {
-      background-color: var(--line-strong);
-    }
-  }
   @keyframes slide-in-left {
     from {
       transform: translateX(-100%);
@@ -174,6 +168,14 @@
     color: var(--fg);
   }
 
+  /* Barres de défilement masquées partout : le défilement (molette, tactile, clavier) reste actif. */
+  * {
+    scrollbar-width: none;
+  }
+  ::-webkit-scrollbar {
+    display: none;
+  }
+
   ::selection {
     background: color-mix(in srgb, var(--color-accent) 35%, transparent);
   }
@@ -185,7 +187,8 @@
   }
 
   button:not(:disabled),
-  [role="button"]:not([aria-disabled="true"]) {
+  [role="button"]:not([aria-disabled="true"]),
+  a[data-href] {
     cursor: pointer;
   }
 

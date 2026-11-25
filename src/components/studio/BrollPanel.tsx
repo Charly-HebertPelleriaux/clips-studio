@@ -3,15 +3,16 @@
 /**
  * B-Roll du clip ouvert (offres Pro et Ultra) : l'état de la recherche (en cours, échec avec son
  * message et « Réessayer », rien à illustrer), puis chaque passage illustré, dans l'ordre :
- * - vignette (un clic place la lecture sur le passage), mots-clés, instant et durée, pourquoi ;
- * - Plus tôt / Plus tard (déplacer) et Raccourcir / Rallonger (durée), par pas de 0,5 s ;
- * - Changer : les autres vidéos trouvées pour ce passage, une d'un clic ;
+ * - vignette (un clic place la lecture sur le passage et le sélectionne), mots-clés, instant ;
+ * - ‹ › (déplacer) et − durée + , par pas de 0,5 s ;
+ * - Changer : les autres vidéos trouvées pour ce passage (et l'auteur de l'actuelle) ;
  * - × : retirer le passage.
- * Les vidéos viennent de Pixabay : provenance et auteur affichés (exigé par Pixabay).
+ * Le B-Roll sélectionné dans la timeline est mis en avant dans cette liste (pas de seconde carte).
+ * Les vidéos viennent de Pixabay : provenance affichée sous la liste (exigé par Pixabay).
  * Règles des modifications : lib/broll/plan.ts (testées).
  */
-import { memo, useState } from "react";
-import { button, fieldLabel, iconButton } from "@/components/ui/button";
+import { memo, useEffect, useRef, useState } from "react";
+import { button, iconButton } from "@/components/ui/button";
 import { IconAlert, IconClose, IconSpinner } from "@/components/ui/icons";
 import { t } from "@/i18n";
 import { adjustBrollSlot, BROLL_STEP, removeBrollSlot, swapBrollMedia } from "@/lib/broll/plan";
@@ -26,10 +27,15 @@ function BrollPanel({
   clip,
   onChange,
   onSeek,
+  selected = null,
+  onSelect,
 }: {
   clip: Clip;
   onChange: (patch: Partial<Clip>) => void;
   onSeek: (time: number) => void;
+  /** B-Roll sélectionné dans la timeline : sa carte est mise en avant. */
+  selected?: string | null;
+  onSelect?: (id: string | null) => void;
 }) {
   const { offer } = useAuth();
   const allowed = brollAllowed(offer);
@@ -56,10 +62,8 @@ function BrollPanel({
   return (
     <div>
       <div className="flex items-center justify-between gap-3">
-        <p className={fieldLabel}>
-          {t.broll.title}
-          {shown > 0 && <span className="ml-2 text-xs font-normal tabular-nums text-subtle">{shown}</span>}
-        </p>
+        {/* Le titre est porté par l'onglet « B-Roll » du ClipEditor : ici, seulement le décompte. */}
+        <p className="text-xs tabular-nums text-subtle">{shown > 0 && t.broll.count(shown)}</p>
         {action && (
           <button type="button" onClick={action.run} className={button("ghost", "sm", "-mr-2")}>
             {action.label}
@@ -90,11 +94,16 @@ function BrollPanel({
               key={slot.id}
               slot={slot}
               clip={clip}
+              selected={selected === slot.id}
               open={open === slot.id}
               onToggle={() => setOpen((o) => (o === slot.id ? null : slot.id))}
-              onSeek={() => onSeek(slot.start)}
+              onSeek={() => {
+                onSeek(slot.start);
+                onSelect?.(slot.id);
+              }}
               onRemove={() => {
                 if (open === slot.id) setOpen(null);
+                if (selected === slot.id) onSelect?.(null);
                 set(removeBrollSlot(broll!, slot.id));
               }}
               onAdjust={(change) => set(adjustBrollSlot(broll!, clip, slot.id, change))}
@@ -118,6 +127,7 @@ function BrollPanel({
 function SlotItem({
   slot,
   clip,
+  selected,
   open,
   onToggle,
   onSeek,
@@ -127,6 +137,7 @@ function SlotItem({
 }: {
   slot: BrollSlot;
   clip: Clip;
+  selected: boolean;
   open: boolean;
   onToggle: () => void;
   onSeek: () => void;
@@ -134,20 +145,29 @@ function SlotItem({
   onAdjust: (change: { start?: number; end?: number }) => void;
   onPick: (media: BrollMedia) => void;
 }) {
+  const ref = useRef<HTMLLIElement>(null);
+  // Sélectionné dans la timeline : la carte vient à l'écran.
+  useEffect(() => {
+    if (selected) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [selected]);
   const media = slot.choice;
-  const length = slot.end - slot.start;
   const altId = `broll-alt-${slot.id}`;
-  const small = "h-7 rounded-full px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-raised hover:text-fg disabled:opacity-40";
+  const step =
+    "grid h-7 w-7 place-items-center rounded-full text-[13px] font-semibold text-muted transition-colors hover:bg-surface hover:text-fg disabled:pointer-events-none disabled:opacity-30";
+  const pill = "flex items-center rounded-full bg-raised/80 p-0.5";
 
   return (
-    <li className="rounded-xl border border-line bg-raised/30 p-2">
-      <div className="flex items-start gap-2.5">
+    <li
+      ref={ref}
+      className={`rounded-2xl border p-2 transition-colors ${selected ? "border-accent/70 bg-accent/[0.06]" : "border-line bg-raised/20 hover:border-line-strong"}`}
+    >
+      <div className="flex gap-3">
         <button
           type="button"
           onClick={onSeek}
           aria-label={t.broll.seek(slot.query)}
           title={t.broll.seek(slot.query)}
-          className="relative h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-canvas ring-1 ring-line transition hover:ring-fg/40"
+          className={`relative h-[68px] w-12 shrink-0 overflow-hidden rounded-xl bg-canvas transition ${selected ? "ring-2 ring-accent" : "ring-1 ring-line hover:ring-fg/40"}`}
         >
           {media ? (
             <img src={media.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
@@ -156,50 +176,55 @@ function SlotItem({
           )}
         </button>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-semibold text-fg" title={slot.query}>
-            {slot.query}
-          </p>
-          <p className="text-[12px] tabular-nums text-subtle">{t.broll.at(formatTime(slot.start - clip.start, false), seconds(length))}</p>
-          {media ? (
-            slot.why && <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-muted">{slot.why}</p>
-          ) : (
-            <p className="mt-0.5 text-[12px] leading-snug text-muted">{t.broll.noMatch}</p>
-          )}
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-fg" title={slot.query}>
+              {slot.query}
+            </p>
+            <span className="text-[12px] tabular-nums text-subtle">{formatTime(slot.start - clip.start, false)}</span>
+            <button type="button" onClick={onRemove} aria-label={t.broll.remove(slot.query)} title={t.broll.remove(slot.query)} className={iconButton("sm", "-my-1 -mr-1")}>
+              <IconClose className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {!media && <p className="text-[12px] leading-snug text-muted">{t.broll.noMatch}</p>}
+          <div className="mt-2 flex items-center gap-1.5">
+            <div className={pill}>
+              <button type="button" onClick={() => onAdjust({ start: slot.start - BROLL_STEP })} disabled={slot.start <= clip.start} aria-label={t.broll.earlier} title={t.broll.earlier} className={step}>
+                ‹
+              </button>
+              <button type="button" onClick={() => onAdjust({ start: slot.start + BROLL_STEP })} disabled={slot.end >= clip.end} aria-label={t.broll.later} title={t.broll.later} className={step}>
+                ›
+              </button>
+            </div>
+            <div className={pill}>
+              <button type="button" onClick={() => onAdjust({ end: slot.end - BROLL_STEP })} aria-label={t.broll.shorter} title={t.broll.shorter} className={step}>
+                −
+              </button>
+              <span className="min-w-[2.5rem] text-center text-[12px] font-semibold tabular-nums text-fg">{seconds(slot.end - slot.start)}</span>
+              <button type="button" onClick={() => onAdjust({ end: slot.end + BROLL_STEP })} aria-label={t.broll.longer} title={t.broll.longer} className={step}>
+                +
+              </button>
+            </div>
+            {(slot.alternatives.length > 0 || media) && (
+              <button
+                type="button"
+                onClick={onToggle}
+                aria-expanded={open}
+                aria-controls={altId}
+                className="ml-auto h-7 rounded-full px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-raised hover:text-fg"
+              >
+                {open ? t.broll.close : t.broll.change}
+              </button>
+            )}
+          </div>
         </div>
-        <button type="button" onClick={onRemove} aria-label={t.broll.remove(slot.query)} title={t.broll.remove(slot.query)} className={iconButton("sm", "-mr-0.5 -mt-0.5")}>
-          <IconClose className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-1">
-        <button type="button" onClick={() => onAdjust({ start: slot.start - BROLL_STEP })} disabled={slot.start <= clip.start} className={small}>
-          ‹ {t.broll.earlier}
-        </button>
-        <button type="button" onClick={() => onAdjust({ start: slot.start + BROLL_STEP })} disabled={slot.end >= clip.end} className={small}>
-          {t.broll.later} ›
-        </button>
-        <span className="mx-1 h-4 w-px bg-line" aria-hidden="true" />
-        <span className="text-xs text-subtle">{t.broll.duration}</span>
-        <button type="button" onClick={() => onAdjust({ end: slot.end - BROLL_STEP })} aria-label={t.broll.shorter} title={t.broll.shorter} className={`${small} w-7 px-0`}>
-          −
-        </button>
-        <button type="button" onClick={() => onAdjust({ end: slot.end + BROLL_STEP })} aria-label={t.broll.longer} title={t.broll.longer} className={`${small} w-7 px-0`}>
-          +
-        </button>
-        {(slot.alternatives.length > 0 || media) && (
-          <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={altId} className={`${small} ml-auto`}>
-            {open ? t.broll.close : t.broll.change}
-          </button>
-        )}
       </div>
 
       {open && (
-        <div id={altId} className="mt-2 animate-fade-in">
-          <p className="mb-1.5 text-[12px] text-subtle">{t.broll.alternatives(slot.query)}</p>
+        <div id={altId} className="mt-2.5 animate-fade-in">
           {slot.alternatives.length === 0 ? (
             <p className="text-[12px] text-muted">{t.broll.noAlternatives}</p>
           ) : (
-            <div role="group" aria-label={t.broll.alternatives(slot.query)} className="grid grid-cols-4 gap-1.5">
+            <div role="group" aria-label={t.broll.alternatives(slot.query)} className="grid grid-cols-5 gap-1.5">
               {slot.alternatives.map((m) => (
                 <button
                   key={m.id}
@@ -217,15 +242,14 @@ function SlotItem({
               ))}
             </div>
           )}
+          {media && (
+            <p className="mt-1.5 truncate text-[11px] text-subtle">
+              <a href={media.page} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-fg hover:underline">
+                {t.broll.by(media.author)}
+              </a>
+            </p>
+          )}
         </div>
-      )}
-
-      {media && (
-        <p className="mt-1.5 truncate text-[11px] text-subtle">
-          <a href={media.page} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-fg hover:underline">
-            {t.broll.by(media.author)}
-          </a>
-        </p>
       )}
     </li>
   );

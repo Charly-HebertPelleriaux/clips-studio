@@ -97,13 +97,13 @@ const fr: HelpContent = {
           title: "Importer depuis un drive",
           blocks: [
             {
-              p: "**+** › **Depuis un drive** (survolez-le ou cliquez dessus) importe une vidéo rangée sur **Google Drive**, **Dropbox** ou **MEGA**, sans passer par votre ordinateur.",
+              p: "**+** › **Depuis un drive** (survolez-le ou cliquez dessus) importe une vidéo rangée sur **Google Drive**, **Dropbox** ou **MEGA**, sans passer par votre appareil.",
             },
             {
               steps: [
                 "Choisissez le service : sa fenêtre s'ouvre (la première fois, il vous demande votre accord).",
                 "Sélectionnez une ou plusieurs vidéos.",
-                "Votre navigateur les télécharge, puis les ajoute comme des fichiers de l'ordinateur. **Annuler** arrête le téléchargement.",
+                "Votre navigateur les télécharge, puis les ajoute comme des fichiers de l'appareil. **Annuler** arrête le téléchargement.",
               ],
             },
             {
@@ -124,7 +124,7 @@ const fr: HelpContent = {
               p: "Vos projets apparaissent dans la barre latérale (avec un compte, ils vous suivent d'un appareil à l'autre). Cliquez sur l'un d'eux pour rouvrir son montage.",
             },
             {
-              p: "La vidéo elle-même reste sur votre ordinateur : si le navigateur n'y a plus accès, il vous demande simplement de la sélectionner à nouveau. Le montage est retrouvé tel quel.",
+              p: "La vidéo elle-même reste sur votre appareil : si le navigateur n'y a plus accès, il vous demande simplement de la sélectionner à nouveau. Le montage est retrouvé tel quel.",
             },
             { tip: "Renommer un projet : survolez-le et cliquez sur le crayon, ou sélectionnez-le au clavier et appuyez sur [[F2]]." },
           ],
@@ -269,7 +269,7 @@ const fr: HelpContent = {
                 "**Activer** : bouton **Préférences**, à côté du bouton **+** sur l'accueil, onglet **Contenu**, avant d'importer. Elle est désactivée au départ. Pour un clip créé sans l'option : **Ajouter des B-Roll** dans le studio.",
                 "Le studio montre chaque B-Roll dans l'aperçu, avec l'accroche et les sous-titres par-dessus ; le son reste celui du clip. Le panneau **B-Roll** les liste : toucher la vignette fait aller au passage, **Plus tôt / Plus tard** le déplacent, **− / +** changent sa durée, **Changer** propose d'autres vidéos, **×** le retire.",
                 "À l'export, les vidéos sont téléchargées en haute qualité directement depuis Pixabay, puis intégrées au clip. Si l'une d'elles ne peut pas être téléchargée, le passage est exporté sans illustration et un message l'indique.",
-                "Seul le texte des clips est relu par l'IA pour choisir les passages et les mots-clés ; votre vidéo ne quitte pas votre ordinateur.",
+                "Seul le texte des clips est relu par l'IA pour choisir les passages et les mots-clés ; votre vidéo ne quitte pas votre appareil.",
               ],
             },
           ],
@@ -403,7 +403,7 @@ const fr: HelpContent = {
               list: [
                 "**Rien**, si la vidéo a déjà assez de pixels pour ce cadrage.",
                 "**Netteté HD** : agrandissement soigné et netteté adaptative, instantané, pour tous les comptes.",
-                "**Super-résolution IA** (offres Pro et Ultra) : les détails sont reconstruits par une IA, puis mêlés à l'image d'origine pour rester fidèles. Le traitement prend du temps (estimé avant l'export) et se fait sur la carte graphique de votre ordinateur : la vidéo n'est envoyée nulle part.",
+                "**Super-résolution IA** (offres Pro et Ultra) : les détails sont reconstruits par une IA, puis mêlés à l'image d'origine pour rester fidèles. Le traitement prend du temps (estimé avant l'export) et se fait sur la carte graphique de votre appareil : la vidéo n'est envoyée nulle part.",
               ],
             },
             {
@@ -528,7 +528,7 @@ const fr: HelpContent = {
               p: "Chaque minute de vidéo transcrite par l'IA consomme une minute d'IA, et chaque vidéo analysée compte dans les vidéos du mois. Les deux compteurs reviennent à zéro le 1er de chaque mois. Votre consommation est affichée en bas de la barre latérale et dans **Paramètres › Offre et utilisation**.",
             },
             {
-              p: "Rouvrir une vidéo déjà analysée ne coûte rien : la transcription et les moments forts sont gardés dans ce navigateur. Le montage et l'export se font sur votre ordinateur et ne consomment rien.",
+              p: "Rouvrir une vidéo déjà analysée ne coûte rien : la transcription et les moments forts sont gardés dans ce navigateur. Le montage et l'export se font sur votre appareil et ne consomment rien.",
             },
           ],
         },
@@ -675,13 +675,13 @@ const en: HelpContent = {
           title: "Importing from a cloud drive",
           blocks: [
             {
-              p: "**+** › **From a cloud drive** (hover over it or click it) imports a video stored on **Google Drive**, **Dropbox** or **MEGA**, without going through your computer.",
+              p: "**+** › **From a cloud drive** (hover over it or click it) imports a video stored on **Google Drive**, **Dropbox** or **MEGA**, without going through your device.",
             },
             {
               steps: [
                 "Choose the service: its window opens (the first time, it asks for your permission).",
                 "Select one or more videos.",
-                "Your browser downloads them, then adds them like files from your computer. **Cancel** stops the download.",
+                "Your browser downloads them, then adds them like files from your device. **Cancel** stops the download.",
               ],
             },
             {
@@ -702,7 +702,7 @@ const en: HelpContent = {
               p: "Your projects appear in the sidebar (with an account, they follow you from one device to another). Click one to reopen its edit.",
             },
             {
-              p: "The video itself stays on your computer: if the browser no longer has access to it, it simply asks you to select it again. Your edit comes back exactly as it was.",
+              p: "The video itself stays on your device: if the browser no longer has access to it, it simply asks you to select it again. Your edit comes back exactly as it was.",
             },
             { tip: "To rename a project, hover over it and click the pencil, or select it with the keyboard and press [[F2]]." },
           ],
@@ -847,7 +847,7 @@ const en: HelpContent = {
                 "**Turn it on**: the **Preferences** button, next to the **+** button on the home page, **Content** tab, before importing. It starts off. For a clip created without it: **Add B-roll** in the editor.",
                 "The editor shows each B-roll in the preview, with the hook and captions on top; the sound stays the clip's. The **B-roll** panel lists them: tap the thumbnail to jump to the part, **Earlier / Later** move it, **− / +** change its length, **Change** offers other footage, **×** removes it.",
                 "On export, the footage is downloaded in high quality straight from Pixabay, then built into the clip. If one can't be downloaded, that part is exported without footage and a message says so.",
-                "Only the clips' text is read by the AI to choose the parts and keywords; your video never leaves your computer.",
+                "Only the clips' text is read by the AI to choose the parts and keywords; your video never leaves your device.",
               ],
             },
           ],
@@ -981,7 +981,7 @@ const en: HelpContent = {
               list: [
                 "**Nothing**, if the video already has enough pixels for this framing.",
                 "**HD sharpening**: careful upscaling and adaptive sharpening, instant, for every account.",
-                "**AI super-resolution** (Pro and Ultra plans): details are rebuilt by an AI, then blended with the original image to stay faithful. It takes time (estimated before export) and runs on your computer's graphics card: the video is never uploaded.",
+                "**AI super-resolution** (Pro and Ultra plans): details are rebuilt by an AI, then blended with the original image to stay faithful. It takes time (estimated before export) and runs on your device's graphics card: the video is never uploaded.",
               ],
             },
             {
@@ -1106,7 +1106,7 @@ const en: HelpContent = {
               p: "Each minute of video transcribed by the AI uses one AI minute, and each analysed video counts towards the month's videos. Both counters reset on the 1st of every month. Your usage is shown at the bottom of the sidebar and in **Settings › Plan and usage**.",
             },
             {
-              p: "Reopening a video that was already analysed is free: the transcript and highlights are kept in this browser. Editing and export run on your computer and use nothing.",
+              p: "Reopening a video that was already analysed is free: the transcript and highlights are kept in this browser. Editing and export run on your device and use nothing.",
             },
           ],
         },

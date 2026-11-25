@@ -356,11 +356,17 @@ test("accroche automatique : garde sa place du début à la fin du clip, quels q
   same(a, "commence en écran partagé");
   assert.ok(Math.abs(a[0].y + a[0].h / 2 - 0.42 * 1920) < 1e-6, "sur la jonction webcam / écran");
 
-  // Commence en plein écran, puis écran partagé : reste en haut.
+  // Commence en plein écran (plus de 3 s), puis écran partagé : reste en haut.
   const fromFull = withSegments([seg(10, 15, "full"), seg(15, 22, "split"), seg(22, 30, "split", true)]);
   const b = rects(fromFull);
   same(b, "commence en plein écran");
   assert.ok(Math.abs(b[0].y - 0.12 * 1920) < 1e-6, "position habituelle en haut");
+
+  // Plein écran d'une seconde au début, puis écran partagé : sur la jonction (pas en haut, sur la webcam).
+  const briefFull = withSegments([seg(10, 11.2, "full"), seg(11.2, 30, "split")]);
+  const d = rects(briefFull);
+  same(d, "plein écran bref au début");
+  assert.ok(Math.abs(d[0].y + d[0].h / 2 - 0.42 * 1920) < 1e-6, "écran partagé surtout pendant la lecture : sur la jonction");
 
   // Accroche « 3 s » : même règle.
   const short = { ...fromSplit, hook: { ...fromSplit.hook, duration: 3 } };
@@ -369,7 +375,9 @@ test("accroche automatique : garde sa place du début à la fin du clip, quels q
   // Début du clip retiré (silence) : la première image montrée décide, ici déjà en plein écran.
   const trimmed = { ...withSegments([seg(10, 10.5, "split"), seg(10.5, 30, "full")]), tighten: { enabled: true, cuts: [{ start: 10, end: 11, kind: "silence" as const }], engine: TIGHTEN_ENGINE, basis: "audio" as const } };
   assert.equal(hookSplitLayout(trimmed), null);
-  assert.equal(hookSplitLayout({ ...trimmed, tighten: { ...trimmed.tighten, enabled: false } })?.sep, 0.42, "sans coupe : écran partagé au début");
+  const untrimmed = { ...trimmed, tighten: { ...trimmed.tighten, enabled: false } };
+  assert.equal(hookSplitLayout(untrimmed), null, "sans coupe : 0,5 s d'écran partagé puis plein écran → en haut");
+  assert.equal(hookSplitLayout({ ...untrimmed, hook: { ...untrimmed.hook, duration: 0.4 } })?.sep, 0.42, "accroche de 0,4 s : affichée sur l'écran partagé");
 
   // Sans montage : position habituelle.
   assert.equal(hookSplitLayout({ ...fromSplit, composition: undefined }), null);

@@ -14,7 +14,7 @@
  *
  * Montage intelligent de chaque B-Roll (useBrollMontage) : chaque vidéo montrée passe par le même
  * moteur que les clips (lib/montage/engine.ts, sur son fichier léger), pour un cadrage 9:16 adapté
- * à chacun de ses plans au lieu d'un simple recadrage centré. Gratuit, calculé sur l'ordinateur.
+ * à chacun de ses plans au lieu d'un simple recadrage centré. Gratuit, calculé sur l'appareil.
  */
 import { useEffect, useMemo, useRef } from "react";
 import { getUiLanguage, t } from "@/i18n";

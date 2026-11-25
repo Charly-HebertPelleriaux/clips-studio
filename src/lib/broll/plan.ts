@@ -170,14 +170,15 @@ export function swapBrollMedia(broll: ClipBroll, slotId: string, mediaId: string
 }
 
 /**
- * Déplace (`start` change, la durée reste) ou rallonge / raccourcit (`end` change) un passage.
+ * Déplace (`start` change, la durée reste) ou rallonge / raccourcit un passage par la fin (`end`)
+ * ou par le début (`head` : la fin reste, comme le bord gauche d'un clip CapCut).
  * Il reste dans le clip, sans toucher ses voisins, entre 1 et 8 s, jamais plus long que sa vidéo.
  */
 export function adjustBrollSlot(
   broll: ClipBroll,
   clip: Pick<Clip, "start" | "end">,
   slotId: string,
-  change: { start?: number; end?: number },
+  change: { start?: number; end?: number; head?: number },
 ): ClipBroll {
   const slots = [...broll.slots].sort((a, b) => a.start - b.start);
   const i = slots.findIndex((s) => s.id === slotId);
@@ -195,6 +196,8 @@ export function adjustBrollSlot(
     end = start + len;
   } else if (change.end !== undefined) {
     end = Math.min(Math.max(change.end, start + BROLL_MIN_SECONDS), start + maxLen, hi);
+  } else if (change.head !== undefined) {
+    start = Math.min(Math.max(change.head, end - maxLen, lo), end - BROLL_MIN_SECONDS);
   }
   const next = { ...s, start: tenth(start), end: tenth(end) };
   if (next.end - next.start < BROLL_MIN_SECONDS - 0.01) return broll;

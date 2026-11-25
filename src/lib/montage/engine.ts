@@ -7,7 +7,7 @@
  * - Un extrait n'est analysé qu'une fois : résultat gardé dans ce navigateur (IndexedDB) et
  *   en mémoire pendant la visite ; jamais d'analyse en double.
  * - Un seul montage calculé à la fois (le processeur reste disponible pour le reste).
- * - Gratuit : tout est calculé sur l'ordinateur de l'utilisateur.
+ * - Gratuit : tout est calculé sur l'appareil de l'utilisateur.
  */
 import { MONTAGE_ENGINE, type Composition, type ContentKind, type SceneSensitivity, type SceneStructure } from "../edit-plan";
 import { cleanFraming, framingKey, type FramingPrefs } from "./framing";

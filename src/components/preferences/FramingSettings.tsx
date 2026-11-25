@@ -211,16 +211,16 @@ function StyleThumb({ style }: { style: FramingStyle | null }) {
     case "screen":
       body = (
         <>
-          {/* L'écran montré en haut, en grand ; la personne (webcam) en bas. */}
-          {cell(0, 0, 45, 40, "var(--surface)")}
-          <rect x="4" y="5" width="37" height="30" rx="2" fill="var(--raised)" stroke="var(--line-strong)" />
-          <rect x="4" y="5" width="37" height="5" rx="2" fill="color-mix(in srgb, var(--fg) 14%, var(--raised))" />
-          <rect x="8" y="14" width="16" height="2.5" rx="1" fill={C} />
-          <rect x="8" y="19" width="24" height="2.5" rx="1" fill={C} opacity="0.7" />
-          <rect x="8" y="24" width="13" height="8" rx="1.5" fill={A} opacity="0.55" />
-          {cell(0, 40, 45, 32, "color-mix(in srgb, var(--color-accent) 16%, var(--raised))")}
-          {person(22.5, 50, 1.05, A)}
-          {line(0, 40, 45, 40)}
+          {/* Le streamer (webcam) en haut, bande plus haute qu'en Gameplay ; l'écran montré en bas. */}
+          {cell(0, 0, 45, 32, "color-mix(in srgb, var(--color-accent) 16%, var(--raised))")}
+          {person(22.5, 10, 1.05, A)}
+          {cell(0, 32, 45, 40, "var(--surface)")}
+          <rect x="4" y="37" width="37" height="30" rx="2" fill="var(--raised)" stroke="var(--line-strong)" />
+          <rect x="4" y="37" width="37" height="5" rx="2" fill="color-mix(in srgb, var(--fg) 14%, var(--raised))" />
+          <rect x="8" y="46" width="16" height="2.5" rx="1" fill={C} />
+          <rect x="8" y="51" width="24" height="2.5" rx="1" fill={C} opacity="0.7" />
+          <rect x="8" y="56" width="13" height="8" rx="1.5" fill={A} opacity="0.55" />
+          {line(0, 32, 45, 32)}
         </>
       );
       break;

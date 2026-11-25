@@ -8,9 +8,9 @@ const m = (start: number, end: number, score: number, extra: Record<string, unkn
 });
 
 test("nombre de moments selon la durée de la vidéo", () => {
-  assert.equal(momentCount(221), 3);
-  assert.equal(momentCount(600), 4);
-  assert.equal(momentCount(1668), 10, "27 min 48 : 10 au plus (6 avant)");
+  assert.equal(momentCount(221), 4);
+  assert.equal(momentCount(600), 10);
+  assert.equal(momentCount(1668), 10, "27 min 48 : 10 au plus");
   assert.equal(momentCount(3600), 10);
   assert.equal(momentCount(7200), 10);
 });

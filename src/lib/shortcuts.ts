@@ -23,7 +23,7 @@ import { t } from "../i18n";
  * Ctrl/⌘ + Entrée pour exporter le clip. Plus de raccourcis de début, de fin ni d'ajout.
  */
 
-export type ShortcutId = "playPause" | "seekBack" | "seekForward" | "exportClip" | "focusImport" | "leaveField";
+export type ShortcutId = "playPause" | "seekBack" | "seekForward" | "exportClip" | "focusImport" | "leaveField" | "deleteSelection" | "undo" | "redo";
 
 /** Ce qu'il faut savoir d'un événement clavier (sous-ensemble de KeyboardEvent, pour les tests). */
 export interface KeyInput {
@@ -113,6 +113,23 @@ export const SHORTCUTS: Record<ShortcutId, ShortcutDef> = {
   // « / » : convention des sites (GitHub…) pour aller à l'action principale (bouton d'import).
   // Sur un clavier AZERTY, « / » demande Maj : Maj est donc accepté.
   focusImport: { keys: ["/"], aria: () => "/", match: (e) => noModifier(e) && e.key === "/" },
+  // Studio : retirer le B-Roll sélectionné dans la timeline.
+  deleteSelection: {
+    keys: ["Delete"],
+    aria: () => "Delete Backspace",
+    match: (e) => noModifier(e) && (e.key === "Delete" || e.key === "Backspace"),
+  },
+  // Studio : annuler / rétablir la dernière modification (dans un champ : l'annulation du texte).
+  undo: {
+    keys: ["Mod", "Z"],
+    aria: (mac) => (mac ? "Meta+Z" : "Control+Z"),
+    match: (e, mac) => mod(e, mac) && e.key.toLowerCase() === "z",
+  },
+  redo: {
+    keys: ["Mod", "Shift", "Z"],
+    aria: (mac) => (mac ? "Meta+Shift+Z" : "Control+Shift+Z"),
+    match: (e, mac) => (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && e.shiftKey && e.key.toLowerCase() === "z",
+  },
   leaveField: { keys: ["Escape"], aria: () => "Escape", match: (e) => noModifier(e) && e.key === "Escape", onlyInFields: true },
 };
 
@@ -185,12 +202,12 @@ export function describeFocus(el: FocusTarget | null | undefined, pointerFocus =
 
 /** Nom affiché d'une touche, dans la langue choisie. */
 function keyName(k: string): string {
-  return k === "Space" ? t.keys.space : k === "Enter" ? t.keys.enter : k === "Escape" ? t.keys.escape : k;
+  return k === "Space" ? t.keys.space : k === "Enter" ? t.keys.enter : k === "Escape" ? t.keys.escape : k === "Shift" ? t.keys.shift : k;
 }
 
 /** Notation du système : « Ctrl+Entrée » sous Windows/Linux, « ⌘ Entrée » sous macOS. */
 export function formatShortcut(id: ShortcutId, mac: boolean): string {
-  return SHORTCUTS[id].keys.map((k) => (k === "Mod" ? (mac ? "⌘" : "Ctrl") : keyName(k))).join(mac ? " " : "+");
+  return SHORTCUTS[id].keys.map((k) => (k === "Mod" ? (mac ? "⌘" : "Ctrl") : k === "Shift" && mac ? "⇧" : keyName(k))).join(mac ? " " : "+");
 }
 
 /** Texte d'infobulle : « Exporter le clip (Ctrl+Entrée) ». */

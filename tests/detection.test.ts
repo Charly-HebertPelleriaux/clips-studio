@@ -46,7 +46,7 @@ function longVideo(): TranscriptWord[] {
 }
 
 test("nombre de moments demandé : selon la durée, et jamais plus que la vidéo n'en contient", () => {
-  assert.equal(momentCount(221), 3);
+  assert.equal(momentCount(221), 4);
   assert.equal(momentCount(1500), 10, "25 min → 10 (et non 1)");
   assert.equal(momentCount(3600), 10);
   assert.equal(momentCount(60, { min: 30, max: 60 }), 2, "1 min de clips de 30 s : 2 au plus");

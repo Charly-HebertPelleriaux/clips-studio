@@ -1,7 +1,7 @@
 /**
  * Transcription d'une vidéo : son extrait dans le navigateur, tranche par tranche,
  * puis envoyé à la fonction serveur « transcribe » (Groq Whisper).
- * Seul le son compressé quitte l'ordinateur ; la vidéo, jamais.
+ * Seul le son compressé quitte l'appareil ; la vidéo, jamais.
  */
 import { abortableSleep } from "../async";
 import { OFFER_LIMIT_CODES, OfferLimitError } from "../offer";

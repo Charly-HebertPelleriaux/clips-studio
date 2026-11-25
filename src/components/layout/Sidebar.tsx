@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import Logo from "@/components/Logo";
 import { iconButton } from "@/components/ui/button";
 import { IconAlert, IconChart, IconClock, IconClose, IconPencil, IconPlus, IconSidebar, IconTrash } from "@/components/ui/icons";
@@ -81,11 +81,13 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
     onClose?.();
   };
 
-  const newProject = () => {
-    close();
-    setPendingResume(null);
-    go("/");
-  };
+  // Même transition que la navigation : la page quittée ne s'affiche pas un instant vide (« Importer une vidéo »).
+  const newProject = () =>
+    startTransition(() => {
+      close();
+      setPendingResume(null);
+      go("/");
+    });
 
   const openProject = (p: ProjectRecord) => void resume(p);
 
@@ -240,13 +242,18 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
           <div className="mx-1 rounded-xl border border-dashed border-line px-3 py-3.5">
             <p className="text-[13px] text-muted">{t.sidebar.keepProjects}</p>
             {accountsAvailable && (
-              <button
-                type="button"
-                onClick={() => requireAccount()}
-                className="mt-2.5 h-8 rounded-full bg-fg px-3.5 text-xs font-semibold text-canvas transition-opacity hover:opacity-90"
-              >
-                {t.common.signIn}
-              </button>
+              <div className="mt-2.5 flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => requireAccount()}
+                  className="h-8 rounded-full bg-fg px-3.5 text-xs font-semibold text-canvas transition-opacity hover:opacity-90"
+                >
+                  {t.common.signIn}
+                </button>
+                <Link href="/offres" onClick={onClose} className="text-xs text-muted underline-offset-2 hover:text-fg hover:underline">
+                  {t.common.seeOffers}
+                </Link>
+              </div>
             )}
           </div>
         ) : history.length === 0 && historySync === "loading" ? (

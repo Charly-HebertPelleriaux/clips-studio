@@ -1,6 +1,6 @@
 /**
  * Repérage des réactions visibles (sourire, surprise, bouche ouverte…) dans le navigateur, avec
- * MediaPipe (gratuit) : la vidéo ne quitte pas l'ordinateur, et rien n'est envoyé à un service.
+ * MediaPipe (gratuit) : la vidéo ne quitte pas l'appareil, et rien n'est envoyé à un service.
  *
  * Seulement aux instants choisis par `planReactionSamples` (lib/ai/reactions.ts) : quelques images
  * par passage candidat, plafonnées pour toute la vidéo, et 30 s de travail au plus.

@@ -34,7 +34,7 @@ import { isCamMode, isPeopleMode, MONTAGE_ENGINE, PEOPLE_MODES, type Composition
 import type { FaceBox } from "../ai/faces";
 import { cellsIn, type LiveScene, type Moment, type Traits } from "./analyze";
 import { DEFAULT_FRAMING, modeAllowed, modePreferred, type FramingPrefs } from "./framing";
-import { CAM_FACE_BOTTOM_DEFAULT, camShareOf, clampRect, insideAspect, largestWindow, PEOPLE_CELLS, personRect, rectAround, seatPeople, splitScreenRect } from "./geometry";
+import { CAM_FACE_BOTTOM_DEFAULT, camShareOf, clampRect, headIn, insideAspect, largestWindow, PEOPLE_CELLS, personRect, rectAround, seatPeople, splitScreenRect } from "./geometry";
 import { activeSpeaker, planPerson, trackPersons } from "./people";
 import { t } from "../../i18n";
 
@@ -51,8 +51,8 @@ export const MODES: CompositionMode[] = ["full", "square", "fit", "split", "scre
  * d'image entière (d'un extrême à l'autre avec l'écran partagé).
  */
 export const LIVE_MODES: Record<LiveScene, CompositionMode[]> = {
-  // Gameplay d'abord. Screen Share seulement s'il est le style préféré (ou choisi à la main) : un
-  // écran calme ne suffit pas à le distinguer d'un jeu calme ou d'une discussion.
+  // Gameplay d'abord. Screen Share s'il est le style préféré (ou choisi à la main), ou si la bande du
+  // Gameplay coupe la tête du streamer (decide › headKept).
   overlay: ["split", "screen", "full"],
   screen: ["square"],
   camera: ["full"],
@@ -79,6 +79,10 @@ export const MONTAGE = {
   peopleMoment: 0.9,
   /** Style préféré de l'utilisateur : bonus à chaque pas (indication, pas une obligation). */
   preferredBonus: 0.15,
+  /** Live : part de la tête du streamer en dessous de laquelle le Gameplay le coupe (Screen Share à la place). */
+  headKept: 0.9,
+  /** … et gain minimal de Screen Share (une webcam mal repérée, plus petite que le visage, n'est aidée par aucune). */
+  headGain: 0.1,
 };
 
 export interface ModeMetrics {
@@ -216,15 +220,16 @@ export function viewsAt(m: Moment, t: Traits, tracked?: FaceBox[], focus?: FaceB
     }
   }
 
-  // Écran partagé, deux dispositions : Gameplay (`split` : webcam en haut, jeu en bas) et Screen
-  // Share (`screen` : écran en haut, en grand, personne en bas). L'écran montre le centre de
+  // Écran partagé, deux dispositions, webcam en haut : Gameplay (`split` : un tiers) et Screen Share
+  // (`screen` : bande plus haute, pour un streamer qui ne tient pas dans un tiers). L'écran montre le centre de
   // l'image sans jamais remontrer la webcam (voir splitScreenRect).
   for (const mode of ["split", "screen"] as const) {
     const share = camShareOf(mode);
     const camH = Math.round(OUT_H * share);
-    // La webcam montrée est rognée à l'intérieur de l'incrustation (jamais élargie sur le jeu) ;
-    // l'écran évite l'incrustation entière.
-    const camView = cam && insideAspect(cam, OUT_W / camH, srcW, srcH);
+    // La webcam montrée est rognée à l'intérieur de l'incrustation (jamais élargie sur le jeu),
+    // autour de la tête du streamer (pas au centre : tête coupée, bas sombre) ; l'écran évite
+    // l'incrustation entière.
+    const camView = cam && insideAspect(cam, OUT_W / camH, srcW, srcH, headIn(cam, face));
     const screen = cam && splitScreenRect(cam, srcW, srcH, share);
     if (camView && screen) {
       views[mode] = {
@@ -501,6 +506,17 @@ export function decide(traits: Traits, start: number, end: number, framing: Fram
       const m = momentAt(time, scene.index);
       return viewsAt(m, traits, trackedAt(m), focusAt(m));
     };
+    /** Part moyenne de la tête du streamer (visage, cheveux, menton) gardée dans la webcam montrée. */
+    const headKept = (x: "split" | "screen") => {
+      const kept = times.flatMap((time) => {
+        const f = momentAt(time, scene.index).subject;
+        const cam = viewsFor(time)[x]?.parts[0].rect;
+        if (!f || !cam) return [];
+        const head = { x: f.cx - f.w * 0.6, y: f.cy - f.h * 0.8, w: f.w * 1.2, h: f.h * 1.4 };
+        return [overlap(head, cam) / area(head)];
+      });
+      return kept.length ? kept.reduce((a, b) => a + b, 0) / kept.length : 1;
+    };
 
     const inScene: DecisionStep[] = times.map((time) => {
       const m = momentAt(time, scene.index);
@@ -528,6 +544,11 @@ export function decide(traits: Traits, start: number, end: number, framing: Fram
       // Live : règle explicite par scène ; le style préféré passe devant s'il est possible.
       const order = LIVE_MODES[kind].filter(allowed);
       mode = order.find((x) => preferred(x) && everywhere(x)) ?? order.find(everywhere) ?? possible[0] ?? fallbackMode;
+      // La bande du Gameplay coupe la tête du streamer : Screen Share (bande plus haute) s'il la montre nettement mieux.
+      if (mode === "split" && allowed("screen") && everywhere("screen")) {
+        const split = headKept("split");
+        if (split < MONTAGE.headKept && headKept("screen") >= split + MONTAGE.headGain) mode = "screen";
+      }
     } else {
       const total = (x: CompositionMode) =>
         inScene.reduce((sum, s) => sum + (s.scores[x]?.score ?? 0) + (preferred(x) ? MONTAGE.preferredBonus : 0), 0);
@@ -559,9 +580,10 @@ export function decide(traits: Traits, start: number, end: number, framing: Fram
     // Quatre personnes, même si un autre cadrage a été choisi).
     if (persons.length) seg.persons = persons.map(planPerson);
     if (isCamMode(mode)) {
-      seg.cam = first[0].rect;
+      // Cadre médian du plan (il suit la tête à chaque pas) : stable, pas pris sur une seule image.
+      seg.cam = medianRect(views.map((v) => v.parts[0].rect));
       seg.camShare = camShareOf(mode);
-      seg.camFaceBottom = faceBottom(first[0].rect, moments.filter((m) => m.t >= scene.start - step && m.t < scene.end + step && (m.sceneIndex ?? scene.index) === scene.index));
+      seg.camFaceBottom = faceBottom(seg.cam,moments.filter((m) => m.t >= scene.start - step && m.t < scene.end + step && (m.sceneIndex ?? scene.index) === scene.index));
     }
     // Plusieurs personnes : un cadre fixe par personne pour tout le plan (médiane de chaque case).
     if (isPeopleMode(mode)) seg.people = first.map((_, i) => medianRect(views.map((v) => v.parts[i]?.rect ?? first[i].rect)));
@@ -582,7 +604,12 @@ export function decide(traits: Traits, start: number, end: number, framing: Fram
 
   // Webcam (même si l'écran partagé n'a pas été choisi : activable à la main) et bas du visage du
   // streamer dans la zone montrée en haut, pour placer l'accroche en dessous.
-  const camView = traits.cam ? viewsAt({ ...moments[0], cam: traits.cam }, traits).split?.parts[0].rect : undefined;
+  // Cadre médian sur les moments où la webcam est incrustée (il suit la tête du streamer).
+  const overlayMoments = moments.filter((m) => !m.scene || m.scene === "overlay");
+  const camRects = traits.cam
+    ? (overlayMoments.length ? overlayMoments : moments.slice(0, 1)).flatMap((m) => viewsAt({ ...m, cam: traits.cam }, traits).split?.parts[0].rect ?? [])
+    : [];
+  const camView = camRects.length ? medianRect(camRects) : undefined;
   const firstSplit = segments.find((s) => s.mode === "split" && s.cam && camView && Math.abs(s.cam.x - camView.x) < 1e-9 && Math.abs(s.cam.y - camView.y) < 1e-9);
   const camFaceBottom = camView
     ? (firstSplit?.camFaceBottom ?? faceBottom(camView, moments.filter((m) => m.t >= start - step && m.t <= end + step && (!m.scene || m.scene === "overlay"))))

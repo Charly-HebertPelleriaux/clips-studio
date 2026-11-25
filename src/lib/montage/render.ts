@@ -6,7 +6,7 @@
  * - square : carré net au centre, sur le même plan agrandi et flouté ;
  * - fit : image entière à pleine largeur, sur fond flouté ;
  * - split (Gameplay) : webcam en haut, jeu en bas, séparés par un fin trait ;
- * - screen (Screen Share) : écran montré en haut, personne de la webcam en bas ;
+ * - screen (Screen Share) : streamer en haut (bande plus haute), écran montré en bas ;
  * - duo, trio, quad : une case par personne (geometry.ts › PEOPLE_CELLS), séparées par des traits fins.
  * Changement de composition : NET, pile au changement de plan (transitions annulées le 14/11/2026,
  * demande du porteur). Le glissement d'une disposition à l'autre reste écrit (GLIDING) : les zones
@@ -110,7 +110,7 @@ function layoutOf(seg: CompositionSegment, t: number, W: number, H: number, srcW
     }
     case "split":
     case "screen": {
-      // Gameplay : webcam en haut, jeu en bas. Screen Share : écran en haut, personne en bas.
+      // Webcam en haut, écran en bas (Screen Share : bande de la webcam plus haute).
       const band = camBand(seg);
       const camY = Math.round(H * band.top);
       const camH = Math.round(H * band.height);

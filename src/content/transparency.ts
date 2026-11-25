@@ -15,7 +15,7 @@
  */
 import type { UiLanguage } from "@/i18n";
 
-/** Où se passe une étape : sur l'ordinateur, sur nos serveurs, chez un service d'IA ou un autre service. */
+/** Où se passe une étape : sur l'appareil, sur nos serveurs, chez un service d'IA ou un autre service. */
 export type Where = "local" | "server" | "ai" | "external";
 
 export type TBlock =
@@ -55,12 +55,12 @@ const fr: TransparencyContent = {
     {
       id: "en-bref",
       title: "L'essentiel",
-      intro: "Le principe : ce qui n'a pas besoin de quitter votre ordinateur ne le quitte pas.",
+      intro: "Le principe : ce qui n'a pas besoin de quitter votre appareil ne le quitte pas.",
       blocks: [
         {
           split: [
             {
-              title: "Reste sur votre ordinateur",
+              title: "Reste sur votre appareil",
               where: "local",
               items: [
                 "La vidéo elle-même, image et son",
@@ -103,12 +103,12 @@ const fr: TransparencyContent = {
             {
               title: "Vous ajoutez une vidéo",
               where: "local",
-              text: "Depuis votre ordinateur (fichiers, dossier, glisser-déposer, copier-coller) ou depuis Google Drive, Dropbox et MEGA, jusqu'à 20 vidéos à la fois. Depuis un drive, la vidéo va directement du service à votre navigateur, sans passer par nos serveurs. Les liens YouTube ne sont pas pris en charge : on ne peut pas récupérer la vidéo de façon fiable et autorisée.",
+              text: "Depuis votre appareil (fichiers, dossier, glisser-déposer, copier-coller) ou depuis Google Drive, Dropbox et MEGA, jusqu'à 20 vidéos à la fois. Depuis un drive, la vidéo va directement du service à votre navigateur, sans passer par nos serveurs. Les liens YouTube ne sont pas pris en charge : on ne peut pas récupérer la vidéo de façon fiable et autorisée.",
             },
             {
               title: "Le navigateur lit la vidéo",
               where: "local",
-              text: "Il vérifie qu'elle est lisible, mesure sa durée et en extrait le son, compressé (mono, environ 24 kbit/s) et découpé en tranches de 10 minutes. Au passage, il mesure le volume et reconnaît certains sons marquants (rires, applaudissements, cris, musique…) grâce à un petit modèle qui tourne sur votre ordinateur.",
+              text: "Il vérifie qu'elle est lisible, mesure sa durée et en extrait le son, compressé (mono, environ 24 kbit/s) et découpé en tranches de 10 minutes. Au passage, il mesure le volume et reconnaît certains sons marquants (rires, applaudissements, cris, musique…) grâce à un petit modèle qui tourne sur votre appareil.",
             },
             {
               title: "Transcription",
@@ -118,7 +118,7 @@ const fr: TransparencyContent = {
             {
               title: "Préparation des passages candidats",
               where: "local",
-              text: "Avant de solliciter l'IA, Clips Studio découpe la transcription en phrases et repère sur votre ordinateur 8 à 24 passages prometteurs, à partir de mesures concrètes : phrases complètes, débit, silences, hésitations, questions, chiffres, pics de voix, sons marquants, réactions visibles à l'image. Ce tri oriente l'IA sans décider à sa place.",
+              text: "Avant de solliciter l'IA, Clips Studio découpe la transcription en phrases et repère sur votre appareil 8 à 24 passages prometteurs, à partir de mesures concrètes : phrases complètes, débit, silences, hésitations, questions, chiffres, pics de voix, sons marquants, réactions visibles à l'image. Ce tri oriente l'IA sans décider à sa place.",
             },
             {
               title: "Analyse par l'IA",
@@ -153,7 +153,7 @@ const fr: TransparencyContent = {
       id: "intelligence-artificielle",
       title: "Le rôle exact de l'IA",
       intro:
-        "L'IA intervient à des endroits précis. Le reste est fait par des calculs classiques, sur votre ordinateur, et tout ce qui compte pour le résultat final reste entre vos mains.",
+        "L'IA intervient à des endroits précis. Le reste est fait par des calculs classiques, sur votre appareil, et tout ce qui compte pour le résultat final reste entre vos mains.",
       blocks: [
         {
           defs: [
@@ -365,7 +365,7 @@ const fr: TransparencyContent = {
         { h: "Le traitement vidéo" },
         {
           list: [
-            "Tout se fait sur votre ordinateur : sur une machine modeste, une longue vidéo prend du temps, et la super-résolution IA peut être trop lente pour être proposée.",
+            "Tout se fait sur votre appareil : s'il est peu puissant, une longue vidéo prend du temps, et la super-résolution IA peut être trop lente pour être proposée.",
             "L'export demande un navigateur qui sait encoder la vidéo en 1080p : Chrome ou Edge. Firefox ne le permet pas aujourd'hui.",
             "Le cadrage suit les visages. Sans visage (écran de jeu, diapositives), il s'appuie sur des repères moins sûrs et peut viser la mauvaise zone : vérifiez-le dans le studio.",
             "Les clips durent de 15 à 45 secondes, au format vertical 9:16 uniquement.",
@@ -386,7 +386,7 @@ const fr: TransparencyContent = {
       id: "offres-et-couts",
       title: "Les offres, et ce que coûte le service",
       intro:
-        "Une bonne partie de Clips Studio tourne sur votre ordinateur et ne coûte rien à faire fonctionner. Ce qui coûte, ce sont surtout les appels aux services d'IA. Les offres sont construites autour de cette réalité.",
+        "Une bonne partie de Clips Studio tourne sur votre appareil et ne coûte rien à faire fonctionner. Ce qui coûte, ce sont surtout les appels aux services d'IA. Les offres sont construites autour de cette réalité.",
       blocks: [
         { h: "Ce qui coûte, et ce qui ne coûte pas" },
         {
@@ -418,7 +418,7 @@ const fr: TransparencyContent = {
             },
             {
               term: "Montage, sous-titres, export",
-              text: "Calculés par votre ordinateur : ils ne coûtent rien au service, et sont ouverts à toutes les offres.",
+              text: "Calculés par votre appareil : ils ne coûtent rien au service, et sont ouverts à toutes les offres.",
               where: "local",
             },
             {
@@ -453,12 +453,12 @@ const en: TransparencyContent = {
     {
       id: "en-bref",
       title: "The essentials",
-      intro: "The rule: whatever does not need to leave your computer does not leave it.",
+      intro: "The rule: whatever does not need to leave your device does not leave it.",
       blocks: [
         {
           split: [
             {
-              title: "Stays on your computer",
+              title: "Stays on your device",
               where: "local",
               items: ["The video itself, picture and sound", "The editing: trimming, framing, subtitles, hook", "Exporting the final MP4 file"],
             },
@@ -493,12 +493,12 @@ const en: TransparencyContent = {
             {
               title: "You add a video",
               where: "local",
-              text: "From your computer (files, folder, drag and drop, copy and paste) or from Google Drive, Dropbox and MEGA, up to 20 videos at once. From a drive, the video goes straight from the service to your browser, never through our servers. YouTube links are not supported: the video cannot be retrieved reliably and lawfully.",
+              text: "From your device (files, folder, drag and drop, copy and paste) or from Google Drive, Dropbox and MEGA, up to 20 videos at once. From a drive, the video goes straight from the service to your browser, never through our servers. YouTube links are not supported: the video cannot be retrieved reliably and lawfully.",
             },
             {
               title: "Your browser reads the video",
               where: "local",
-              text: "It checks that the video can be read, measures its length and extracts the audio, compressed (mono, about 24 kbit/s) and cut into 10-minute chunks. Along the way it measures loudness and recognises some striking sounds (laughter, applause, shouts, music…) with a small model running on your computer.",
+              text: "It checks that the video can be read, measures its length and extracts the audio, compressed (mono, about 24 kbit/s) and cut into 10-minute chunks. Along the way it measures loudness and recognises some striking sounds (laughter, applause, shouts, music…) with a small model running on your device.",
             },
             {
               title: "Transcription",
@@ -508,7 +508,7 @@ const en: TransparencyContent = {
             {
               title: "Preparing candidate passages",
               where: "local",
-              text: "Before calling the AI, Clips Studio splits the transcript into sentences and, on your computer, picks 8 to 24 promising passages from concrete measurements: complete sentences, pace, silences, hesitations, questions, numbers, voice peaks, striking sounds, visible reactions. This shortlist guides the AI without deciding for it.",
+              text: "Before calling the AI, Clips Studio splits the transcript into sentences and, on your device, picks 8 to 24 promising passages from concrete measurements: complete sentences, pace, silences, hesitations, questions, numbers, voice peaks, striking sounds, visible reactions. This shortlist guides the AI without deciding for it.",
             },
             {
               title: "AI analysis",
@@ -542,7 +542,7 @@ const en: TransparencyContent = {
     {
       id: "intelligence-artificielle",
       title: "Exactly what the AI does",
-      intro: "The AI steps in at specific points. The rest is done by ordinary calculations on your computer, and everything that matters for the final result stays in your hands.",
+      intro: "The AI steps in at specific points. The rest is done by ordinary calculations on your device, and everything that matters for the final result stays in your hands.",
       blocks: [
         {
           defs: [
@@ -749,7 +749,7 @@ const en: TransparencyContent = {
         { h: "Video processing" },
         {
           list: [
-            "Everything runs on your computer: on a modest machine a long video takes time, and AI super-resolution can be too slow to offer.",
+            "Everything runs on your device: if it is not very powerful, a long video takes time, and AI super-resolution can be too slow to offer.",
             "Exporting needs a browser that can encode 1080p video: Chrome or Edge. Firefox cannot today.",
             "Framing follows faces. Without a face (game screen, slides), it relies on weaker cues and may aim at the wrong area: check it in the studio.",
             "Clips last 15 to 45 seconds, in vertical 9:16 format only.",
@@ -769,7 +769,7 @@ const en: TransparencyContent = {
     {
       id: "offres-et-couts",
       title: "Plans, and what the service costs to run",
-      intro: "Much of Clips Studio runs on your computer and costs nothing to operate. What costs money is mostly calling AI services. The plans are built around that.",
+      intro: "Much of Clips Studio runs on your device and costs nothing to operate. What costs money is mostly calling AI services. The plans are built around that.",
       blocks: [
         { h: "What costs money, and what doesn't" },
         {
@@ -787,7 +787,7 @@ const en: TransparencyContent = {
               where: "ai",
             },
             { term: "Most accurate models", text: "Thorough analysis and high-accuracy transcription cost several times more than the standard versions.", where: "ai" },
-            { term: "Editing, subtitles, export", text: "Computed by your computer: they cost the service nothing and are open to every plan.", where: "local" },
+            { term: "Editing, subtitles, export", text: "Computed by your device: they cost the service nothing and are open to every plan.", where: "local" },
             { term: "Accounts, database, hosting, emails", text: "Fixed costs, small per user, which grow with the number of accounts.", where: "server" },
           ],
         },

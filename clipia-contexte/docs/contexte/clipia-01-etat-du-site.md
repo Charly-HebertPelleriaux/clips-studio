@@ -70,7 +70,7 @@ En-tête des pages de travail : étapes **Résultats › Monter** (`src/config/n
 
 ## Hébergement de test
 - https://clips-studio-e8a.pages.dev (Cloudflare Pages gratuit), reconstruit à chaque envoi sur `main` (`bash scripts/sauvegarder.sh "titre"`).
-- Non indexé (`public/robots.txt`, `X-Robots-Tag` dans `public/_headers`), en-têtes de sécurité dans `_headers`. Seules les adresses de l'équipe reçoivent les liens (e-mail intégré de Supabase, 2 par heure).
+- Indexable depuis le 25/11/2026 (`public/robots.txt` ouvert ; écrans de travail en « noindex »), en-têtes de sécurité dans `_headers`. Seules les adresses de l'équipe reçoivent les liens (e-mail intégré de Supabase, 2 par heure).
 - Origines autorisées des fonctions (`ALLOWED_ORIGINS`) : localhost:3000 et l'adresse Pages.
 
 ## Incohérences et points non vérifiés

@@ -1,0 +1,95 @@
+{
+  "summary": {
+    "health_score": 42,
+    "business_type": "SaaS / web app (in-browser video clipping), French, FR/EN UI",
+    "context": "Site intentionally blocked from search engines (robots.txt Disallow: / and X-Robots-Tag noindex). Score measures launch readiness.",
+    "top_findings": [
+      "UI language switches client-side from navigator.language; no per-language URLs or hreflang",
+      "Homepage exposes no internal links besides '/'; /aide, /offres, /transparence undiscoverable from it",
+      "No sitemap.xml, no metadataBase, no canonical",
+      "App screens (/clips, /studio, /resultats, /parametres, /performances, /profil, /connexion, /diagnostic) are indexable",
+      "Subpage titles lack brand; one meta description site-wide; no Open Graph, no favicon"
+    ],
+    "quick_wins": [
+      "Title template '%s — Clips Studio' in src/app/layout.tsx",
+      "robots: { index: false } on 8 app pages",
+      "src/app/sitemap.ts with 5 public URLs",
+      "Footer links to Aide, Offres, Transparence",
+      "metadataBase, openGraph, icon.png and opengraph-image.png"
+    ]
+  },
+  "categories": [
+    {
+      "name": "Technical SEO", "score": 45,
+      "what_works": ["Static export: full HTML without JS", "Strong security headers in public/_headers", "Immutable cache on /_next/static", "404 returns 404 + noindex"],
+      "findings": [
+        {"title": "Search engines blocked", "severity": "Critical", "description": "robots.txt Disallow: / and X-Robots-Tag: noindex, nofollow (intentional for test version).", "recommendation": "Remove both together at launch; add Sitemap line."},
+        {"title": "Client-side language switching", "severity": "High", "description": "Boot script in src/lib/preferences.ts sets English for non-French browsers; Googlebot typically renders with en-US. English version has no URL.", "recommendation": "Per-language URLs with hreflang, or no auto-switch on public pages."},
+        {"title": "No sitemap", "severity": "High", "description": "/sitemap.xml returns 404.", "recommendation": "Add src/app/sitemap.ts."},
+        {"title": "App pages indexable", "severity": "High", "description": "8 session-dependent screens render 7-60 words with no noindex.", "recommendation": "robots: { index: false } in their metadata."},
+        {"title": "No canonical / metadataBase", "severity": "Medium", "description": "No canonical link on any page.", "recommendation": "metadataBase + alternates.canonical."},
+        {"title": "404 uses homepage title", "severity": "Low", "description": "Default Next.js not-found.", "recommendation": "Add src/app/not-found.tsx."}
+      ]
+    },
+    {
+      "name": "Content Quality", "score": 55,
+      "what_works": ["/aide ~4,900 words, clear H2/H3", "/transparence ~3,100 words, strong trust signal", "/offres comparison table"],
+      "findings": [
+        {"title": "Thin homepage", "severity": "High", "description": "~54 words: H1, input, two buttons.", "recommendation": "Add 300-500 words of benefits, platforms, privacy, links, short FAQ below the composer."},
+        {"title": "No legal notice / contact page", "severity": "Medium", "description": "No mentions légales, about or contact page.", "recommendation": "Add them (legal requirement in France, trust signal)."},
+        {"title": "Provisional product name", "severity": "Low", "description": "src/config/product.ts marks the name as provisional.", "recommendation": "Finalize before indexing."}
+      ]
+    },
+    {
+      "name": "On-Page SEO", "score": 40,
+      "what_works": ["Homepage title and description are descriptive", "One H1 per content page"],
+      "findings": [
+        {"title": "Titles without brand", "severity": "High", "description": "/aide is 'Aide', /offres is 'Offres'.", "recommendation": "Title template and more descriptive titles."},
+        {"title": "Single meta description", "severity": "High", "description": "All pages inherit the root description.", "recommendation": "One description per public page."},
+        {"title": "Almost no internal links", "severity": "High", "description": "Homepage links only to '/'; navigation uses buttons.", "recommendation": "Footer or sidebar <Link>s to public pages."},
+        {"title": "No Open Graph / Twitter Card", "severity": "Medium", "description": "Shared links have no image or tailored description.", "recommendation": "openGraph and twitter in layout metadata."}
+      ]
+    },
+    {
+      "name": "Schema / Structured Data", "score": 5,
+      "what_works": [],
+      "findings": [
+        {"title": "No JSON-LD", "severity": "Medium", "description": "No structured data on any page.", "recommendation": "SoftwareApplication + Organization on home, offers on /offres."}
+      ]
+    },
+    {
+      "name": "Performance (CWV)", "score": 60,
+      "what_works": ["CLS 0", "LCP is text (~1.0 s in dev)", "CSS ~16 KB gzip", "Only one font preloaded"],
+      "findings": [
+        {"title": "Heavy homepage JS", "severity": "Medium", "description": "Production build: 20 scripts, ~1.37 MB raw, ~430 KB gzip on /.", "recommendation": "Lazy-load video/AI libraries on import; target < 200 KB gzip."},
+        {"title": "No field data", "severity": "Info", "description": "Site not public; dev-server timings only.", "recommendation": "Measure with PageSpeed Insights after launch, watch INP."}
+      ]
+    },
+    {
+      "name": "AI Search Readiness", "score": 30,
+      "what_works": ["Help and transparency pages split into short, titled, factual sections", "Accessible button labels"],
+      "findings": [
+        {"title": "AI crawlers blocked", "severity": "Info", "description": "Blocked by Disallow: / like all bots.", "recommendation": "Decide AI bot access explicitly at launch."},
+        {"title": "Pages not discoverable by agents", "severity": "Medium", "description": "Navigation via buttons, not links.", "recommendation": "Real links to public pages."},
+        {"title": "No llms.txt", "severity": "Low", "description": "Optional file absent.", "recommendation": "Optional."}
+      ]
+    },
+    {
+      "name": "Images", "score": 40,
+      "what_works": ["No <img> without alt (homepage uses SVG/CSS)"],
+      "findings": [
+        {"title": "No favicon", "severity": "Medium", "description": "/favicon.ico returns 404; no icon metadata.", "recommendation": "src/app/icon.png and apple-icon.png."},
+        {"title": "No social share image", "severity": "Medium", "description": "No og:image.", "recommendation": "src/app/opengraph-image.png 1200x630."}
+      ]
+    }
+  ],
+  "action_plan": {
+    "phases": [
+      {"name": "Phase 1: Critical Fixes", "timeframe": "Before launch", "items": ["Per-language URLs or no auto language switch on public pages", "Remove robots Disallow and X-Robots-Tag together at launch"]},
+      {"name": "Phase 2: High-Impact Improvements", "timeframe": "Week 1", "items": ["Title template", "noindex on app pages", "sitemap.ts", "Footer links", "Per-page descriptions", "Homepage content section"]},
+      {"name": "Phase 3: Content & Authority", "timeframe": "Month 1", "items": ["metadataBase + canonical", "Open Graph + share image", "Favicon", "JSON-LD", "Legal notice + contact", "Reduce homepage JS"]},
+      {"name": "Phase 4: Monitoring & Iteration", "timeframe": "Ongoing", "items": ["Search Console sitemap + coverage", "PageSpeed Insights / CrUX field data"]}
+    ]
+  },
+  "artifacts": {"findings_dir": "FULL-AUDIT-REPORT.md", "screenshots_dir": null}
+}

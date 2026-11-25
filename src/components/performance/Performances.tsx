@@ -13,7 +13,8 @@ import Link from "next/link";
 import Logo from "@/components/Logo";
 import SidebarFrame, { MenuButton } from "@/components/layout/SidebarFrame";
 import { button } from "@/components/ui/button";
-import { IconChart, IconPlus, IconSpinner } from "@/components/ui/icons";
+import { IconChart, IconCheck, IconFilm, IconPlus, IconSpinner } from "@/components/ui/icons";
+import ProgressBar from "@/components/ui/ProgressBar";
 import Segmented from "@/components/ui/Segmented";
 import { t } from "@/i18n";
 import type { Clip } from "@/lib/edit-plan";
@@ -191,17 +192,6 @@ export default function Performances() {
             </div>
           </div>
 
-          {view === "ranking" && (
-            <div className="mt-6 w-full sm:w-[26rem]">
-              <Segmented
-                label={tp.platformLabel}
-                options={PLATFORMS.map((p) => ({ value: p, label: tp.platforms[p] }))}
-                value={platform}
-                onChange={setPlatform}
-              />
-            </div>
-          )}
-
           {filterProject && (
             <p className="mt-4 flex items-center gap-2 text-[13px] text-muted">
               {tp.filteredOn(projectTitle(filterProject))}
@@ -225,23 +215,34 @@ export default function Performances() {
               </button>
             </div>
           ) : view === "ranking" ? (
-            <div className="mt-8 grid items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
-              {/* ---------- À remplir ---------- */}
-              <section aria-labelledby="perf-todo" className="rounded-2xl border border-line bg-surface p-4">
-                <h2 id="perf-todo" className="flex items-baseline justify-between font-display text-base font-bold tracking-tight">
+            <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+              {/* ---------- À remplir (d'abord sur mobile, à droite sur grand écran) ---------- */}
+              <section aria-labelledby="perf-todo" className="rounded-2xl border border-line bg-surface p-5 lg:order-last">
+                <h2 id="perf-todo" className="flex items-center justify-between font-display text-base font-bold tracking-tight">
                   {tp.todo.title}
-                  {todo.length > 0 && <span className="text-[13px] font-medium tabular-nums text-subtle">{todo.length}</span>}
+                  {todo.length > 0 && (
+                    <span className="grid h-6 min-w-6 place-items-center rounded-full bg-accent px-1.5 text-[12px] font-bold tabular-nums text-white">
+                      {todo.length}
+                    </span>
+                  )}
                 </h2>
                 {todo.length === 0 ? (
-                  <p className="mt-2 text-[13px] leading-relaxed text-muted">
-                    {anyExported ? tp.todo.allDone(platformName) : tp.todo.noExport}
-                    {!anyExported && (
-                      <Link href="/" className="mt-3 flex w-fit items-center gap-1.5 font-medium text-fg underline-offset-4 hover:underline">
-                        <IconPlus className="h-3.5 w-3.5" />
-                        {t.sidebar.newProject}
-                      </Link>
-                    )}
-                  </p>
+                  <div className="mt-3 flex items-start gap-3">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-raised text-muted">
+                      {anyExported ? <IconCheck className="h-4 w-4 text-success" /> : <IconFilm className="h-4 w-4" />}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[13px] leading-relaxed text-muted">
+                        {anyExported ? tp.todo.allDone(platformName) : tp.todo.noExport}
+                      </p>
+                      {!anyExported && (
+                        <Link href="/" className={button("secondary", "sm", "mt-3")}>
+                          <IconPlus className="h-3.5 w-3.5" />
+                          {t.sidebar.newProject}
+                        </Link>
+                      )}
+                    </div>
+                  </div>
                 ) : (
                   <ul className="-mx-1 mt-2 max-h-[60vh] overflow-y-auto">
                     {todo.map(({ project, clip, index, label, score }) => (
@@ -270,15 +271,25 @@ export default function Performances() {
               </section>
 
               {/* ---------- Classement ---------- */}
-              <section aria-labelledby="perf-ranking" className="min-w-0">
-                <h2 id="perf-ranking" className="font-display text-base font-bold tracking-tight">
-                  {tp.ranking.title(platformName)}
-                </h2>
+              <section aria-labelledby="perf-ranking" className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface">
+                <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 pt-5">
+                  <h2 id="perf-ranking" className="font-display text-lg font-bold tracking-tight">
+                    {tp.ranking.title(platformName)}
+                  </h2>
+                  <div className="w-full sm:w-80">
+                    <Segmented
+                      label={tp.platformLabel}
+                      options={PLATFORMS.map((p) => ({ value: p, label: tp.platforms[p] }))}
+                      value={platform}
+                      onChange={setPlatform}
+                    />
+                  </div>
+                </div>
                 {ranked.length === 0 ? (
-                  <p className="mt-2 text-[13px] text-muted">{tp.ranking.empty}</p>
+                  <EmptyRanking text={tp.ranking.empty} />
                 ) : (
                   <>
-                    <div aria-hidden="true" className="mt-3 hidden grid-cols-[1.5rem_minmax(0,1fr)_3rem_8rem_4rem] gap-3 px-3 pb-1.5 text-[11px] text-subtle sm:grid">
+                    <div aria-hidden="true" className="mt-5 hidden grid-cols-[2rem_minmax(0,1fr)_3rem_8rem_4rem] gap-3 px-5 pb-2 text-[11px] text-subtle sm:grid">
                       <span>#</span>
                       <span>{tp.ranking.clip}</span>
                       <span className="text-right">{tp.ranking.score}</span>
@@ -287,7 +298,7 @@ export default function Performances() {
                         {tp.ranking.vsUsual}
                       </span>
                     </div>
-                    <ol className="mt-2 divide-y divide-line rounded-2xl border border-line sm:mt-0">
+                    <ol className="mt-3 divide-y divide-line border-t border-line sm:mt-0">
                       {ranked.map((e, i) => (
                         <RankRow key={entryKey(e)} entry={e} rank={i + 1} maxViews={maxViews} all={entries} onOpen={() => setTarget({ projectId: e.projectId, clipId: e.clipId, snapshot: e.snapshot, existing: existingFor(e.projectId, e.clipId) })} />
                       ))}
@@ -329,9 +340,9 @@ function RankRow({ entry: e, rank, maxViews, all, onOpen }: { entry: Performance
         type="button"
         onClick={onOpen}
         aria-label={tp.ranking.edit(label)}
-        className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-raised/60 focus-visible:bg-raised/60 sm:grid-cols-[1.5rem_minmax(0,1fr)_3rem_8rem_4rem]"
+        className="grid w-full grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-raised/60 focus-visible:bg-raised/60 sm:grid-cols-[2rem_minmax(0,1fr)_3rem_8rem_4rem]"
       >
-        <span className={`font-display text-sm font-bold tabular-nums ${rank === 1 ? "text-accent" : "text-subtle"}`}>{rank}</span>
+        <span className={`font-display text-2xl font-extrabold leading-none tabular-nums ${rank === 1 ? "text-accent" : rank <= 3 ? "text-fg" : "text-subtle"}`}>{rank}</span>
         <span className="min-w-0">
           <span className="block truncate text-[13px] font-medium text-fg">{label}</span>
           <span className="block truncate text-[11px] text-subtle">
@@ -373,17 +384,39 @@ function Insight({ association: a }: { association: Association }) {
             ? v.lead(a.n, a.rho! > 0)
             : v.signal(a.n, a.rho! > 0);
   return (
-    <div className="mt-4 flex items-center gap-3 text-[13px] text-muted">
-      <IconChart className="h-4 w-4 shrink-0 text-subtle" />
-      <p className="min-w-0 flex-1">{text}</p>
-      {a.verdict === "not-enough" && (
-        <span className="flex shrink-0 items-center gap-2 text-[11px] tabular-nums text-subtle">
-          <span className="block h-1 w-16 overflow-hidden rounded-full bg-raised" role="progressbar" aria-label={text} aria-valuemin={0} aria-valuemax={a.needed} aria-valuenow={a.n}>
-            <span className="block h-full rounded-full bg-accent" style={{ width: `${(a.n / a.needed) * 100}%` }} />
-          </span>
-          {a.n}/{a.needed}
-        </span>
-      )}
+    <div className="flex items-start gap-3 border-t border-line bg-raised/30 px-5 py-4">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-raised text-muted">
+        <IconChart className="h-4 w-4" />
+      </span>
+      <div className="min-w-0 flex-1 pt-1.5">
+        <p className="text-[13px] leading-relaxed text-muted">{text}</p>
+        {a.verdict === "not-enough" && (
+          <div className="mt-2.5 flex items-center gap-3 text-[11px] tabular-nums text-subtle">
+            <div className="flex-1" role="progressbar" aria-label={text} aria-valuemin={0} aria-valuemax={a.needed} aria-valuenow={a.n}>
+              <ProgressBar value={a.n / a.needed} />
+            </div>
+            {a.n}/{a.needed}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Classement vide : trois lignes fantômes montrent la forme du futur podium. */
+function EmptyRanking({ text }: { text: string }) {
+  return (
+    <div className="px-5 pb-6 pt-3">
+      <ol aria-hidden="true" className="divide-y divide-line">
+        {[0.62, 0.46, 0.3].map((w, i) => (
+          <li key={w} className="grid grid-cols-[2rem_minmax(0,1fr)_5rem] items-center gap-3 py-3.5" style={{ opacity: 1 - i * 0.3 }}>
+            <span className="font-display text-2xl font-extrabold leading-none tabular-nums text-line-strong">{i + 1}</span>
+            <span className="block h-2 rounded-full bg-raised" style={{ width: `${w * 100}%` }} />
+            <span className="ml-auto block h-1.5 rounded-full bg-raised" style={{ width: `${100 - i * 30}%` }} />
+          </li>
+        ))}
+      </ol>
+      <p className="mt-3 text-[13px] text-muted">{text}</p>
     </div>
   );
 }

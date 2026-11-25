@@ -63,7 +63,9 @@ import {
   type ProjectRecord,
 } from "@/lib/project-history";
 import { notifyExportDone } from "@/lib/notify";
+import { recordClipExported } from "@/lib/visit-history";
 import { t } from "@/i18n";
+import { EMPTY_HISTORY, recordEdit, travel, type ClipHistory } from "@/lib/clip-history";
 
 /** Délai de regroupement des enregistrements de l'historique sur le compte. */
 const CLOUD_SAVE_DELAY_MS = 1500;
@@ -145,6 +147,8 @@ export interface ProjectState {
   exports: Record<string, ExportState>;
   /** Réglages de montage figés à l'ouverture du projet (par-dessus les préférences générales). */
   prefsOverride: EditingOverride | null;
+  /** Annuler / rétablir les modifications du studio (lib/clip-history.ts). */
+  edits: ClipHistory;
 }
 
 const initialState: ProjectState = {
@@ -158,6 +162,7 @@ const initialState: ProjectState = {
   clips: [],
   activeId: null,
   exports: {},
+  edits: EMPTY_HISTORY,
 };
 
 function newProjectId(): string {
@@ -170,7 +175,10 @@ type Action =
   | { type: "open"; source: Source; restore: ProjectRecord | null; override: EditingOverride }
   | { type: "close" }
   | { type: "setPendingResume"; id: string | null; reason?: string | null }
-  | { type: "updateActive"; patch: Partial<Clip> }
+  /** `at` : heure de la modification de l'utilisateur (null : calcul automatique, rien à annuler). */
+  | { type: "updateActive"; patch: Partial<Clip>; at: number | null }
+  | { type: "undo" }
+  | { type: "redo" }
   | { type: "addClip"; clip: Clip; select?: boolean }
   | { type: "setComposition"; id: string; composition: Clip["composition"] }
   /** Silences et hésitations calculés d'après le son (useAutoTighten). */
@@ -217,6 +225,7 @@ function reducer(state: ProjectState, action: Action): ProjectState {
         // Préférences du moment, figées pour ce projet (les changer ensuite ne vaut que pour les
         // prochaines vidéos), sous ses réglages déjà gardés s'il en a.
         prefsOverride: { ...action.override, ...r?.preferences },
+        edits: EMPTY_HISTORY,
       };
     }
     case "close":
@@ -228,6 +237,7 @@ function reducer(state: ProjectState, action: Action): ProjectState {
         activeId: null,
         exports: {},
         prefsOverride: null,
+        edits: EMPTY_HISTORY,
       };
     case "setPendingResume":
       return { ...state, pendingResumeId: action.id, pendingResumeReason: action.id ? (action.reason ?? null) : null };
@@ -245,6 +255,21 @@ function reducer(state: ProjectState, action: Action): ProjectState {
         clips: state.clips.map((c) => (c.id === id ? next : c)),
         // Le clip a changé : son ancien export n'est plus valable.
         exports: state.exports[id]?.status === "running" ? state.exports : withoutKey(state.exports, id),
+        edits: action.at === null ? state.edits : recordEdit(state.edits, active, action.at),
+      };
+    }
+    case "undo":
+    case "redo": {
+      const step = travel(state.edits, state.clips, action.type);
+      if (!step) return state;
+      const id = step.clip.id;
+      return {
+        ...state,
+        clips: state.clips.map((c) => (c.id === id ? step.clip : c)),
+        // Le clip modifié s'ouvre, pour voir ce qui a été annulé.
+        activeId: id,
+        exports: state.exports[id]?.status === "running" ? state.exports : withoutKey(state.exports, id),
+        edits: step.history,
       };
     }
     case "addClip": {
@@ -330,7 +355,11 @@ interface ProjectContextValue {
   busy: boolean;
   open: (source: Omit<Source, "url">) => void;
   close: () => void;
-  updateActive: (patch: Partial<Clip>) => void;
+  /** `history: false` : calcul automatique, pas une étape à annuler. */
+  updateActive: (patch: Partial<Clip>, options?: { history?: boolean }) => void;
+  /** Annule (ou rétablit) la dernière modification du studio ; false s'il n'y a rien à faire. */
+  undo: () => boolean;
+  redo: () => boolean;
   /** Ajoute un clip déjà réglé (un moment proposé par l'IA), refusé s'il en chevauche un autre. */
   addClip: (clip: Clip, options?: { select?: boolean }) => void;
   /** Montage automatique d'un extrait de la liste (sans changer l'extrait sélectionné). */
@@ -612,7 +641,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   /**
    * Renommer un projet (ou une vidéo importée pas encore enregistrée). Seul le nom affiché
-   * change : le fichier sur l'ordinateur garde son nom, qui sert à le reconnaître.
+   * change : le fichier sur l'appareil garde son nom, qui sert à le reconnaître.
    */
   const rename = useCallback(
     (target: { kind: "project" | "import"; id: string }, input: string) => {
@@ -659,10 +688,22 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   }, [releaseAll]);
 
   const updateActive = useCallback(
-    (patch: Partial<Clip>) => {
+    (patch: Partial<Clip>, options?: { history?: boolean }) => {
       const id = stateRef.current.activeId;
       if (id && stateRef.current.exports[id]?.status !== "running") releaseExport(id);
-      dispatch({ type: "updateActive", patch });
+      dispatch({ type: "updateActive", patch, at: options?.history === false ? null : Date.now() });
+    },
+    [releaseExport],
+  );
+
+  const travelEdits = useCallback(
+    (dir: "undo" | "redo") => {
+      const s = stateRef.current;
+      const step = travel(s.edits, s.clips, dir);
+      if (!step) return false;
+      if (s.exports[step.clip.id]?.status !== "running") releaseExport(step.clip.id);
+      dispatch({ type: dir });
+      return true;
     },
     [releaseExport],
   );
@@ -800,6 +841,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           dispatch({ type: "setExport", id, state: { status: "running", progress } }),
         ),
       });
+      recordClipExported();
       notifyExportDone(r.fileName);
       const warnings = [...brollWarnings, ...enhanceWarnings, ...r.warnings.filter((w) => !enhanceWarnings.includes(w))];
       if (r.enhanced !== "none") warnings.unshift(r.enhanced === "ai" ? t.enhance.doneAi : t.enhance.doneClassic);
@@ -887,6 +929,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       open,
       close,
       updateActive,
+      undo: () => travelEdits("undo"),
+      redo: () => travelEdits("redo"),
       addClip: (clip: Clip, options?: { select?: boolean }) => dispatch({ type: "addClip", clip, select: options?.select }),
       setComposition: (id, composition) => dispatch({ type: "setComposition", id, composition }),
       setTighten: (id, tighten) => dispatch({ type: "setTighten", id, tighten }),
@@ -921,6 +965,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     open,
     close,
     updateActive,
+    travelEdits,
     exportOne,
     history,
     historySync,

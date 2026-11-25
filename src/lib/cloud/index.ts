@@ -2,7 +2,7 @@
  * Import de vidéos depuis un drive (menu « + » de l'accueil).
  *
  * Chaque service ouvre son propre sélecteur officiel ; la vidéo choisie est ensuite
- * téléchargée par le navigateur et ajoutée comme un fichier de l'ordinateur.
+ * téléchargée par le navigateur et ajoutée comme un fichier de l'appareil.
  * Voir config.ts pour les réglages, et le README (« Import depuis un drive ») pour les créer.
  */
 import { pickFromDropbox } from "./dropbox";

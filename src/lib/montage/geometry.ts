@@ -52,16 +52,25 @@ export function fitAspect(rect: Rect, aspect: number, srcW: number, srcH: number
 
 /**
  * Plus grand cadre au format `aspect` (largeur / hauteur, en pixels) contenu DANS `zone`, centré
- * sur elle : on rogne, on n'élargit jamais (la webcam montrée ne déborde pas sur le jeu).
+ * sur `at` (la tête du streamer), sinon sur la zone : on rogne, on n'élargit jamais (la webcam
+ * montrée ne déborde pas sur le jeu).
  */
-export function insideAspect(zone: Rect, aspect: number, srcW: number, srcH: number): Rect {
+export function insideAspect(zone: Rect, aspect: number, srcW: number, srcH: number, at?: { x: number; y: number } | null): Rect {
   let w = zone.w;
   let h = (w * srcW) / aspect / srcH;
   if (h > zone.h) {
     h = zone.h;
     w = (h * srcH * aspect) / srcW;
   }
-  return { x: zone.x + (zone.w - w) / 2, y: zone.y + (zone.h - h) / 2, w, h };
+  const cx = at?.x ?? zone.x + zone.w / 2;
+  const cy = at?.y ?? zone.y + zone.h / 2;
+  return { x: clampRange(cx - w / 2, zone.x, zone.x + zone.w - w), y: clampRange(cy - h / 2, zone.y, zone.y + zone.h - h), w, h };
+}
+
+/** Centre de la tête (cheveux compris) d'un visage, s'il est dans la webcam : là où rogner la webcam. */
+export function headIn(zone: Rect, f: { cx: number; cy: number; h: number } | null | undefined): { x: number; y: number } | null {
+  if (!f || f.cx < zone.x || f.cx > zone.x + zone.w || f.cy < zone.y || f.cy > zone.y + zone.h) return null;
+  return { x: f.cx, y: f.cy - f.h * 0.1 };
 }
 
 /** Plus grand cadre au format `aspect` dans la source, en fractions (sans position). */
@@ -127,21 +136,18 @@ export const fadesIn = (c: Composition, i: number) => i > 0 && !c.segments[i]?.c
 export const SPLIT_SHARE = 0.35;
 
 /**
- * Screen Share (composition `screen`) : part de la hauteur donnée à la personne (webcam), en bas.
- * L'écran montré occupe le reste, en haut, en grand.
+ * Screen Share (composition `screen`) : part de la hauteur donnée au streamer (webcam), en haut :
+ * plus haute qu'en Gameplay, pour une webcam qui ne tient pas dans un tiers. L'écran montré
+ * occupe le reste, en bas.
  */
 export const SCREEN_CAM_SHARE = 0.45;
 
 /** Part de la hauteur donnée à la webcam selon la disposition. */
 export const camShareOf = (mode: "split" | "screen") => (mode === "screen" ? SCREEN_CAM_SHARE : SPLIT_SHARE);
 
-/**
- * Hauteur de la zone de la webcam à l'écran (fractions de l'image 9:16) : en haut en Gameplay,
- * en bas en Screen Share.
- */
+/** Zone de la webcam à l'écran (fractions de l'image 9:16) : toujours en haut (Gameplay et Screen Share). */
 export function camBand(seg: Pick<CompositionSegment, "mode" | "camShare">): { top: number; height: number } {
-  const share = seg.camShare ?? camShareOf(seg.mode === "screen" ? "screen" : "split");
-  return seg.mode === "screen" ? { top: 1 - share, height: share } : { top: 0, height: share };
+  return { top: 0, height: seg.camShare ?? camShareOf(seg.mode === "screen" ? "screen" : "split") };
 }
 
 /** Case d'une personne : hauteur de la source montrée (tête et épaules), en hauteurs de visage. */
@@ -234,7 +240,7 @@ export const CAM_FACE_BOTTOM_DEFAULT = 0.8;
 /**
  * Change la composition d'un plan (choix fait à la main dans l'éditeur), en gardant le cadre
  * centré au même endroit. L'écran partagé demande une zone de webcam (`cam`) : sans elle, le plan
- * reste tel quel.
+ * reste tel quel. `head` : webcam montrée par le moteur (calée sur la tête), où centrer le rognage.
  */
 export function retarget(
   seg: CompositionSegment,
@@ -242,6 +248,7 @@ export function retarget(
   srcW: number,
   srcH: number,
   cam: Rect | null,
+  head: Rect | null = null,
 ): CompositionSegment {
   if (mode === seg.mode) return seg;
   const c = trackCenter(seg, seg.start);
@@ -271,7 +278,10 @@ export function retarget(
     const camShare = camShareOf(mode);
     const screen = cam && splitScreenRect(cam, srcW, srcH, camShare);
     if (!cam || !screen) return seg;
-    return { ...base, main: screen, cam: insideAspect(cam, 1080 / (1920 * camShare), srcW, srcH), camShare };
+    // Rognage centré là où le moteur avait placé la webcam montrée (déjà calée sur la tête).
+    const shown = seg.cam ?? head;
+    const at = shown ? { x: shown.x + shown.w / 2, y: shown.y + shown.h / 2 } : null;
+    return { ...base, main: screen, cam: insideAspect(cam, 1080 / (1920 * camShare), srcW, srcH, at), camShare };
   }
   const win = largestWindow(mode === "full" ? 9 / 16 : 1, srcW, srcH);
   return { ...base, main: rectAround(c.x, c.y, win.w, win.h), track: seg.track };
@@ -322,7 +332,7 @@ export function withSegmentMode(
   srcH: number,
 ): Composition {
   const cam = webcamOf(c);
-  const segments = c.segments.map((s, k) => (k === index ? retarget(s, mode, srcW, srcH, cam) : s));
+  const segments = c.segments.map((s, k) => (k === index ? retarget(s, mode, srcW, srcH, cam, camOf(c)) : s));
   return { ...c, segments, auto: false };
 }
 
@@ -376,7 +386,7 @@ export function withRangeMode(
     }
   }
   const inside = (s: CompositionSegment) => s.start >= start - 1e-6 && s.end <= end + 1e-6;
-  const changed = pieces.map((s) => (inside(s) ? retarget(s, mode, srcW, srcH, cam) : s));
+  const changed = pieces.map((s) => (inside(s) ? retarget(s, mode, srcW, srcH, cam, camOf(c)) : s));
   // Morceaux voisins identiques (même cadrage choisi à la main, sans coupure entre eux) : réunis.
   const merged: CompositionSegment[] = [];
   for (const s of changed) {

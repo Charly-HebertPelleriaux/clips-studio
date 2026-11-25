@@ -20,9 +20,9 @@
  */
 import type { BrandFont } from "../brand/kit";
 import { drawBrandMark, type BrandOverlay } from "../brand/logo";
-import { isPeopleMode, validHexColor, type Clip, type Hook, type SubtitleCue, type Subtitles, type SubtitleStyle } from "../edit-plan";
+import { isCamMode, isPeopleMode, validHexColor, type Clip, type CompositionSegment, type Hook, type SubtitleCue, type Subtitles, type SubtitleStyle } from "../edit-plan";
 import { emojiOnly } from "../emoji";
-import { CAM_FACE_BOTTOM_DEFAULT, fadesIn, GLIDING, SPLIT_SHARE, segmentIndexAt, TRANSITION_SECONDS } from "../montage/geometry";
+import { CAM_FACE_BOTTOM_DEFAULT, camBand, fadesIn, GLIDING, segmentIndexAt, TRANSITION_SECONDS } from "../montage/geometry";
 import { skipTarget } from "../tighten";
 import { t as ui } from "../../i18n";
 import { TONE_COLORS, viralPageMarks } from "./viral";
@@ -139,6 +139,9 @@ export function activeCue(subtitles: Subtitles | undefined, t: number): Subtitle
 /** Écart minimal entre le bas du visage du streamer et l'accroche (part de la hauteur). */
 const HOOK_FACE_GAP = 0.02;
 
+/** Secondes pendant lesquelles l'accroche est lue (début du clip, miniature) : elles fixent sa place. */
+const HOOK_READ_SECONDS = 3;
+
 export interface SplitHookLayout {
   /** Part de l'écran partagé à cet instant (0 → 1 pendant le fondu d'entrée, 1 → 0 à la sortie). */
   weight: number;
@@ -165,27 +168,28 @@ export function splitHookLayout(clip: Clip, t: number): SplitHookLayout | null {
   const fading = GLIDING && prev !== null && fadesIn(c, i) && since >= 0 && since < TRANSITION_SECONDS;
   let weight: number;
   let share: number;
-  if (seg.mode === "split") {
-    weight = fading && prev?.mode !== "split" ? smoothstep(since / TRANSITION_SECONDS) : 1;
-    share = seg.camShare ?? SPLIT_SHARE;
+  if (isCamMode(seg.mode)) {
+    weight = fading && !(prev && isCamMode(prev.mode)) ? smoothstep(since / TRANSITION_SECONDS) : 1;
+    share = camBand(seg).height;
   } else {
-    if (!fading || prev?.mode !== "split") return null;
+    if (!fading || !prev || !isCamMode(prev.mode)) return null;
     weight = 1 - smoothstep(since / TRANSITION_SECONDS);
-    share = prev.camShare ?? SPLIT_SHARE;
+    share = camBand(prev).height;
   }
   if (weight <= 0) return null;
-  const shown = seg.mode === "split" ? seg : prev;
+  const shown = isCamMode(seg.mode) ? seg : prev;
   const inCam = Math.min(1, Math.max(0, shown?.camFaceBottom ?? c.camFaceBottom ?? CAM_FACE_BOTTOM_DEFAULT));
   return { weight, sep: share, faceBottom: share * inCam };
 }
 
 /**
- * Disposition qui fixe la place automatique de l'accroche : celle de la PREMIÈRE image du clip
- * (premier instant gardé, après les silences retirés). L'accroche reste à cet endroit pendant tout
- * le clip, même si les plans suivants passent en plein écran, carré flouté, image entière ou
- * écran partagé : elle ne saute pas d'une place à l'autre.
- * - le clip commence en écran partagé : sur la jonction webcam / écran, sous le visage ;
- * - le clip commence avec plusieurs personnes (duo, trio, quad) : sur le trait du milieu, entre les
+ * Disposition qui fixe la place automatique de l'accroche : celle qui est le PLUS LONGTEMPS à
+ * l'image pendant ses premières secondes d'affichage (HOOK_READ_SECONDS, à partir du premier
+ * instant gardé, après les silences retirés). Un plan d'une seconde en plein écran au début ne la
+ * laisse plus en haut, sur la webcam des plans suivants. Elle reste à cet endroit pendant tout son
+ * affichage : elle ne saute pas.
+ * - surtout en écran partagé : sur la jonction webcam / écran, sous le visage ;
+ * - surtout avec plusieurs personnes (duo, trio, quad) : sur le trait du milieu, entre les
  *   personnes du haut et celles du bas (jamais sur un visage) ;
  * - sinon (ou sans montage) : null, position habituelle en haut.
  */
@@ -193,10 +197,26 @@ export function hookSplitLayout(clip: Clip): SplitHookLayout | null {
   const c = clip.composition;
   if (!c?.segments.length) return null;
   const first = skipTarget(clip, clip.start) ?? clip.start;
-  const seg = c.segments[segmentIndexAt(c, first)];
-  if (seg && isPeopleMode(seg.mode)) return { weight: 1, sep: 0.5, faceBottom: 0 };
-  if (seg?.mode !== "split") return null;
-  const share = seg.camShare ?? SPLIT_SHARE;
+  const shown = clip.hook?.duration == null ? clip.end : Math.min(clip.end, clip.start + clip.hook.duration);
+  const last = Math.min(shown, first + HOOK_READ_SECONDS);
+  // Temps passé dans chaque disposition pendant l'affichage (le plan de la première image d'abord : il gagne les égalités).
+  // shortcut: compté en temps de la source (silences retirés compris), à affiner si l'accroche hésite sur des clips très coupés.
+  const kindOf = (mode: CompositionSegment["mode"]) => (isCamMode(mode) ? "cam" : isPeopleMode(mode) ? "people" : "other");
+  const startSeg = c.segments[segmentIndexAt(c, first)];
+  const time = new Map<string, number>([[kindOf(startSeg.mode), 0]]);
+  let seg = startSeg;
+  let camLongest = -1;
+  for (const s of c.segments) {
+    const d = Math.min(last, s.end) - Math.max(first, s.start);
+    if (d <= 0) continue;
+    const k = kindOf(s.mode);
+    time.set(k, (time.get(k) ?? 0) + d);
+    if (k === "cam" && d > camLongest) [camLongest, seg] = [d, s];
+  }
+  const kind = [...time].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+  if (kind === "people") return { weight: 1, sep: 0.5, faceBottom: 0 };
+  if (kind !== "cam") return null;
+  const share = camBand(seg).height;
   const inCam = Math.min(1, Math.max(0, seg.camFaceBottom ?? c.camFaceBottom ?? CAM_FACE_BOTTOM_DEFAULT));
   return { weight: 1, sep: share, faceBottom: share * inCam };
 }

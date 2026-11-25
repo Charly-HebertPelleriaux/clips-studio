@@ -16,8 +16,9 @@ import { useLevelPreview } from "@/state/useLevelPreview";
 import { useMomentClips } from "@/state/useMomentClips";
 import { useProject } from "@/state/project";
 import { useTranscript } from "@/state/transcript";
-import { useIsMac, useShortcuts } from "@/state/useShortcuts";
-import ClipEditor from "./ClipEditor";
+import { useDismiss, useIsMac, useShortcuts } from "@/state/useShortcuts";
+import { removeBrollSlot } from "@/lib/broll/plan";
+import ClipEditor, { type ClipTab } from "./ClipEditor";
 import CompositionStage from "./CompositionStage";
 import ExportPanel from "./ExportPanel";
 import MomentsPanel from "./MomentsPanel";
@@ -38,7 +39,7 @@ import TranscriptSearch from "./TranscriptSearch";
  * viennent de l'état partagé.
  */
 export default function Studio() {
-  const { state, activeClip, activeErrors, updateActive, select, busy } = useProject();
+  const { state, activeClip, activeErrors, updateActive, undo, redo, select, busy } = useProject();
   const { source, clips, activeId, exports } = state;
   const { state: transcript, analysis } = useTranscript();
   const { actionFor, ensureClip, openMoment } = useMomentClips();
@@ -60,7 +61,7 @@ export default function Studio() {
       cues.length === subs.cues.length &&
       cues[0]?.start === subs.cues[0]?.start &&
       cues[cues.length - 1]?.end === subs.cues[subs.cues.length - 1]?.end;
-    if (!same) updateActive({ subtitles: { ...subs, cues } });
+    if (!same) updateActive({ subtitles: { ...subs, cues } }, { history: false });
   }, [clip, transcript, updateActive]);
 
   const [time, setTime] = useState(0);
@@ -174,6 +175,29 @@ export default function Studio() {
   // Volume harmonisé entendu dans l'aperçu (Web Audio API), comme à l'export.
   useLevelPreview(videoRef, clip ?? null, playing, `${sourceUrl}|${composed}`);
 
+  // B-Roll sélectionné dans la timeline (carte mise en avant dans la liste des B-Roll) ; Échap désélectionne.
+  const [brollSel, setBrollSel] = useState<string | null>(null);
+  // Onglet du panneau du clip : un B-Roll choisi dans la timeline ouvre « B-Roll », un clic sur la
+  // vidéo (ou ailleurs sur la timeline) ou un autre clip ramène aux « Réglages ».
+  const [panel, setPanel] = useState<ClipTab>("settings");
+  useEffect(() => {
+    setBrollSel(null);
+    setPanel("settings");
+  }, [clipId]);
+  const selectFromTimeline = useCallback((id: string | null) => {
+    setBrollSel(id);
+    setPanel(id ? "broll" : "settings");
+  }, []);
+  // Recliquer sur le clip déjà ouvert ne change pas clipId : on revient aussi aux « Réglages ».
+  const selectMoment = useCallback(
+    (m: Moment) => {
+      setPanel("settings");
+      openMoment(m);
+    },
+    [openMoment],
+  );
+  useDismiss(brollSel !== null, () => setBrollSel(null));
+
   // Raccourcis (voir lib/shortcuts.ts) : mêmes fonctions que les boutons de l'écran. Échap dans
   // un champ (accroche, sous-titres) en fait sortir : règle commune à toutes les pages
   // (GlobalInteractions).
@@ -182,6 +206,14 @@ export default function Studio() {
       playPause: () => togglePlay(),
       seekBack: (e) => seekBy(e.shiftKey ? -5 : -1),
       seekForward: (e) => seekBy(e.shiftKey ? 5 : 1),
+      deleteSelection: () => {
+        const broll = clipRef.current?.broll;
+        if (!brollSel || !broll?.slots.some((s) => s.id === brollSel)) return false;
+        updateActive({ broll: removeBrollSlot(broll, brollSel) });
+        setBrollSel(null);
+      },
+      undo,
+      redo,
     },
     Boolean(source),
   );
@@ -309,7 +341,7 @@ export default function Studio() {
               <span className="font-normal text-subtle">/ {formatTime(length)}</span>
             </p>
           </div>
-          <Timeline clip={clip} time={time} onSeek={seek} />
+          <Timeline clip={clip} time={time} onSeek={seek} selectedBroll={brollSel} onSelectBroll={selectFromTimeline} />
         </div>
         <section className="rounded-2xl border border-line bg-surface p-4" aria-labelledby="transcript-search-title">
           <h2 id="transcript-search-title" className="mb-3 flex items-center gap-2 font-display text-base font-bold tracking-tight">
@@ -325,7 +357,7 @@ export default function Studio() {
           />
         </section>
         <MomentsPanel
-          onSelect={openMoment}
+          onSelect={selectMoment}
           onExport={exportMoment}
           isCurrent={isCurrent}
           exportOf={exportOf}
@@ -343,6 +375,10 @@ export default function Studio() {
           onChange={updateActive}
           onSeek={seek}
           onListen={seekAndPlay}
+          selectedBroll={brollSel}
+          onSelectBroll={setBrollSel}
+          tab={panel}
+          onTab={setPanel}
         />
         <ExportPanel clip={clip} />
       </aside>

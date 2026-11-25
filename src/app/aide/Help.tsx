@@ -81,6 +81,9 @@ export default function Help() {
     { keys: [["F2"]], label: t.help.shortcutRows.rename },
     { keys: [[t.keys.arrowKeys], [t.keys.shift, t.keys.arrowKeys]], label: t.help.shortcutRows.nudge },
     { keys: [[mac ? "⌥" : "Alt"]], label: t.help.shortcutRows.free },
+    { keys: [[mac ? "⌫" : t.keys.delete]], label: t.help.shortcutRows.deleteBroll },
+    { keys: [formatShortcut("undo", mac).split(mac ? " " : "+")], label: t.help.shortcutRows.undo },
+    { keys: [formatShortcut("redo", mac).split(mac ? " " : "+")], label: t.help.shortcutRows.redo },
   ];
   const shortcutsShown = searching ? shortcutRows.filter((r) => matches(fold(`${t.help.shortcuts} ${r.label} ${r.keys.flat().join(" ")}`))) : shortcutRows;
   const faqShown = searching ? content.faq.filter((f) => matches(fold(`${f.q} ${f.a}`))) : content.faq;

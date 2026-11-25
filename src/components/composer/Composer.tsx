@@ -710,6 +710,10 @@ export default function Composer() {
             setFocus(text);
             fromMegaLink(text);
           }}
+          onBlur={() => {
+            // Clic ailleurs sans lien collé : on quitte l'attente MEGA (pas quand on change juste de fenêtre).
+            if (megaMode && !focus.trim() && document.hasFocus()) setMegaMode(false);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Escape" && megaMode) {
               // Échap quitte l'attente d'un lien MEGA (et seulement elle).

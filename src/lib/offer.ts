@@ -148,7 +148,7 @@ export const planRank = (plan: string | undefined) => Math.max(0, PLAN_ORDER.ind
 export const isTopPlan = (o: Offer | null | undefined) => Boolean(o && planRank(o.plan) >= PLAN_ORDER.length - 1);
 
 /**
- * Sous-titres animés (karaoké et viraux) permis ? Toutes les offres (calculés sur l'ordinateur,
+ * Sous-titres animés (karaoké et viraux) permis ? Toutes les offres (calculés sur l'appareil,
  * sans coût serveur). Sans compte ou offre pas encore connue : non (style classique).
  */
 export const karaokeAllowed = (o: Offer | null | undefined): boolean => Boolean(o?.karaoke);

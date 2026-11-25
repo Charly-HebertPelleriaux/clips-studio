@@ -1,5 +1,5 @@
 /**
- * Accès aux vidéos de l'ordinateur pour reprendre un montage sans les réimporter.
+ * Accès aux vidéos de l'appareil pour reprendre un montage sans les réimporter.
  *
  * La vidéo n'est jamais copiée : on garde seulement un « accès au fichier » (File System
  * Access API, Chrome et Edge) dans ce navigateur. Au retour, le navigateur peut redemander

@@ -3,10 +3,10 @@
 /**
  * Montage intelligent dans l'éditeur : le DÉCOUPAGE du clip (plans, regroupés en scènes) et le
  * CADRAGE de chaque plan. Refonte du 14 novembre 2026 : épuré, tout se comprend sans explication.
- * - Chaque scène montre ses plans en vignettes 9:16 : l'image exportée de chaque plan, avec son
- *   cadrage (VerticalFrame, même dessin que l'aperçu et l'export) et sa durée.
- * - Le plan ouvert (celui sous la tête de lecture, ou celui dont on touche la vignette) se déplie
- *   sous sa scène : les quatre cadrages possibles, chacun montré sur l'image de CE plan, et
+ * - Scènes et plans sont sur la timeline, comme dans CapCut (refonte du 25 novembre 2026 : plus de
+ *   liste de vignettes ici, à choisir une par une).
+ * - Le plan ouvert (celui sous la tête de lecture : on clique un plan sur la timeline) se règle
+ *   ici : les cadrages possibles, chacun montré sur l'image de CE plan, et
  *   « … pour toute la scène ». Pas de lecture depuis le panneau (la lecture se fait dans l'aperçu).
  * - Corriger une coupure (rare) : replié sous le plan, sur une ligne : « ‹ 1 image », « 1 image › »,
  *   « Retirer la coupure » (et « Réunir à la scène précédente » au début d'une scène). En bas :
@@ -17,7 +17,7 @@
  * - Le montage automatique calcule le cadrage optimal de CHAQUE plan (moteur 15) ; plus de
  *   transitions : le cadrage change net, pile au changement de plan (render.ts, GLIDING). C'est le
  *   seul endroit où l'on change un cadrage.
- * Calcul fait sur l'ordinateur, sans coût.
+ * Calcul fait sur l'appareil, sans coût.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { framingOf } from "@/lib/preferences";
@@ -57,20 +57,19 @@ type Pending = { kind: "reanalyze"; sensitivity: SceneSensitivity } | null;
 
 /** Les huit cadrages, dans l'ordre des Préférences (Fill, Fit, Square, Split, Three, Four, Screen Share, Gameplay). */
 const MODES: CompositionMode[] = ["full", "fit", "square", "duo", "trio", "quad", "screen", "split"];
-/** Largeur des vignettes des plans et des aperçus de cadrage (pixels ; hauteur = 16/9). */
-const TILE = 34;
+/** Largeur des aperçus de cadrage (pixels ; hauteur = 16/9). */
 const OPTION = 46;
 
 const same = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 /** Instant dessiné pour un plan : son milieu (un peu avant la fin pour un plan très court). */
-const mid = (a: number, b: number) => +Math.min(b - 0.05, Math.max(a, (a + b) / 2)).toFixed(2);
+export const mid = (a: number, b: number) => +Math.min(b - 0.05, Math.max(a, (a + b) / 2)).toFixed(2);
 /** Plan de cadrage montré à l'instant x. */
 const segmentAt = (c: Composition, x: number) => {
   const i = segmentIndexAt(c, x);
   return i >= 0 ? c.segments[i] : null;
 };
 /** Coupure trouvée par l'analyse, mais peu sûre : à vérifier. */
-const unsure = (s: StructureShot, k: number) => k > 0 && !s.manual && s.confidence < 0.6;
+export const unsure = (s: StructureShot, k: number) => k > 0 && !s.manual && s.confidence < 0.6;
 
 export default function MontagePanel({
   clip,
@@ -132,19 +131,7 @@ export default function MontagePanel({
   const found = selected === null ? -1 : shots.findIndex((s) => same(s.start, selected));
   const open = found >= 0 ? found : Math.max(0, playing);
 
-  // La scène du plan ouvert reste visible dans la liste (seule la liste défile, pas la page).
-  const list = useRef<HTMLOListElement>(null);
   const openScene = scenes.findIndex((sc) => open >= sc.first && open <= sc.last);
-  useEffect(() => {
-    const box = list.current;
-    const el = box?.querySelector<HTMLElement>(`[data-scene="${openScene}"]`);
-    if (!box || !el) return;
-    // La liste est positionnée (relative) : offsetTop se compte depuis son haut.
-    const top = el.offsetTop;
-    const bottom = top + el.offsetHeight;
-    if (top < box.scrollTop) box.scrollTo({ top: Math.max(0, top - 4), behavior: "smooth" });
-    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTo({ top: Math.min(top - 4, bottom - box.clientHeight + 4), behavior: "smooth" });
-  }, [openScene, open]);
 
   // Miniatures : le milieu de chaque plan.
   const thumbTimes = useMemo(() => shots.map((s) => mid(s.start, s.end)), [shots]);
@@ -221,7 +208,6 @@ export default function MontagePanel({
   const out = (x: number) => sourceToOutput(clip, x);
   const span = (a: number, b: number) => `${formatTime(out(a), false)} – ${formatTime(out(b), false)}`;
   const seconds = (a: number, b: number) => `${(out(b) - out(a)).toFixed(1).replace(".", t.units.decimal)} s`;
-  const here = (a: number, b: number, last: boolean) => time >= a && (time < b || last);
 
   // Les huit cadrages du plan ouvert, chacun calculé et dessiné sur l'image de ce plan. Un cadrage
   // impossible (pas assez de personnes repérées, pas de webcam) reste affiché, grisé, avec la raison.
@@ -239,54 +225,12 @@ export default function MontagePanel({
       return { mode, segment: ok ? segment : null, why };
     });
   }, [c, openShot?.start, openShot?.end, info.width, info.height]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** Cadrage survolé dans le panneau : sa description (ou pourquoi il est impossible) s'affiche dessous. */
-  const [hovered, setHovered] = useState<CompositionMode | null>(null);
 
 
   /** Petit bouton du panneau : même forme que les boutons du site (pilule, bordure), en plus petit. */
   const chip =
     "inline-flex h-7 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line-strong bg-raised/40 px-3 text-[12px] font-medium text-fg " +
     "transition-[background-color,border-color,transform,opacity] hover:border-fg/30 hover:bg-raised active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40";
-
-  /** Vignette d'un plan : son image exportée (9:16) et sa durée. */
-  const tile = (s: StructureShot, k: number) => {
-    if (!c) return null;
-    const at = mid(s.start, s.end);
-    const on = k === open;
-    const modes = modesIn(c, s.start, s.end);
-    const label = `${t.splitter.shotN(k + 1)} · ${span(s.start, s.end)} · ${modes.length === 1 ? MODE_LABELS[modes[0]].label : t.splitter.mixedFraming}${
-      unsure(s, k) ? ` · ${t.splitter.unsureCut}` : ""
-    }`;
-    return (
-      <li key={`shot-${k}-${s.start.toFixed(3)}`}>
-        <button
-          type="button"
-          aria-pressed={on}
-          aria-label={label}
-          title={label}
-          onClick={() => {
-            if (!on) setFixing(false);
-            setSelected(s.start);
-            onSeek(s.start);
-          }}
-          className="group flex flex-col items-center gap-1 rounded-md"
-        >
-          <VerticalFrame
-            url={thumbs.get(at)}
-            segment={segmentAt(c, at)}
-            time={at}
-            srcW={info.width}
-            srcH={info.height}
-            width={TILE}
-            className={`rounded-[5px] transition-shadow ${on ? "ring-2 ring-accent ring-offset-2 ring-offset-surface" : "ring-1 ring-line group-hover:ring-line-strong"}`}
-          >
-            {unsure(s, k) && <span className="absolute right-[3px] top-[3px] h-2 w-2 rounded-full bg-warning ring-1 ring-black/50" />}
-          </VerticalFrame>
-          <span className={`text-[10px] leading-none tabular-nums ${on ? "font-semibold text-accent" : "text-subtle"}`}>{seconds(s.start, s.end)}</span>
-        </button>
-      </li>
-    );
-  };
 
   /** Le plan ouvert : ses quatre cadrages possibles, et la correction de sa coupure (repliée). */
   const detail = (sc: DerivedScene) => {
@@ -301,10 +245,12 @@ export default function MontagePanel({
     const at = mid(s.start, s.end);
     const sceneStart = Boolean(s.scene);
     return (
-      <div className="mt-3 border-t border-line pt-2.5">
+      <div className="rounded-xl border border-line p-2.5">
         <div className="flex items-center gap-2">
           <p className="min-w-0 flex-1 truncate text-[12px]">
-            <span className="font-semibold text-fg">{name}</span>
+            <span className="font-semibold text-fg">
+              {t.splitter.sceneN(sc.index + 1)} · {name}
+            </span>
             <span className="ml-1.5 tabular-nums text-muted">
               {span(s.start, s.end)} · {seconds(s.start, s.end)}
             </span>
@@ -315,7 +261,6 @@ export default function MontagePanel({
           role="radiogroup"
           aria-label={t.splitter.shotFraming(k + 1)}
           onKeyDown={onRadioGroupKeyDown}
-          onMouseLeave={() => setHovered(null)}
           className="mt-1.5 grid grid-cols-4 gap-1"
         >
           {options.map(({ mode, segment, why }, i) => {
@@ -334,9 +279,6 @@ export default function MontagePanel({
                 aria-disabled={off || undefined}
                 aria-label={off ? `${label} — ${why}` : label}
                 title={off ? `${label} — ${why}` : `${label} — ${MODE_LABELS[mode].hint}`}
-                onMouseEnter={() => setHovered(mode)}
-                onFocus={() => setHovered(mode)}
-                onBlur={() => setHovered(null)}
                 onClick={() => !on && !off && setFraming(s.start, s.end, mode)}
                 className={`group flex flex-col items-center gap-1.5 rounded-lg px-0.5 pb-1.5 pt-1 transition-colors disabled:opacity-35 ${
                   off ? "cursor-not-allowed opacity-35" : on ? "bg-accent/[0.10]" : "enabled:hover:bg-raised"
@@ -356,17 +298,6 @@ export default function MontagePanel({
             );
           })}
         </div>
-        {/* Cadrage survolé (sinon celui du plan) : sa description, ou pourquoi il est impossible ici. */}
-        {(() => {
-          const shown = options.find((o) => o.mode === (hovered ?? value));
-          if (!shown) return null;
-          return (
-            <p aria-live="polite" className="mt-1 min-h-[2.5em] text-[12px] leading-snug">
-              <span className="font-semibold text-fg">{MODE_LABELS[shown.mode].label}</span>
-              <span className={shown.why ? "text-warning" : "text-muted"}> — {shown.why ?? MODE_LABELS[shown.mode].hint}</span>
-            </p>
-          );
-        })()}
         {spread && value && (
           <button type="button" disabled={running} onClick={() => setFraming(sc.start, sc.end, value)} className={`${chip} mt-1.5 inline-flex items-center gap-1.5`}>
             <FramingIcon mode={value} className="h-3.5 w-[9px] text-accent" />
@@ -430,26 +361,6 @@ export default function MontagePanel({
     );
   };
 
-  /** Une scène : ses plans en vignettes, et le plan ouvert s'il en fait partie. */
-  const sceneCard = (sc: DerivedScene) => {
-    const last = sc.index === scenes.length - 1;
-    const active = here(sc.start, sc.end, last);
-    const name = t.splitter.sceneN(sc.index + 1);
-    return (
-      <li key={`scene-${sc.index}-${sc.start.toFixed(3)}`} data-scene={sc.index} className={`rounded-xl border p-2.5 transition-colors ${active ? "border-accent/45" : "border-line"}`}>
-        <div className="-mt-0.5 flex items-center gap-2">
-          <p className="min-w-0 flex-1 truncate text-[12px]">
-            <span className="font-semibold text-fg">{name}</span>
-            <span className="ml-1.5 tabular-nums text-muted">{span(sc.start, sc.end)}</span>
-          </p>
-        </div>
-        <ol aria-label={name} className="mt-1 flex flex-wrap gap-x-[7px] gap-y-2.5 pl-0.5">
-          {shots.slice(sc.first, sc.last + 1).map((s, j) => tile(s, sc.first + j))}
-        </ol>
-        {open >= sc.first && open <= sc.last && detail(sc)}
-      </li>
-    );
-  };
 
   return (
     <div>
@@ -474,11 +385,8 @@ export default function MontagePanel({
         )}
       </div>
 
-      {c && structure && (
-        <ol ref={list} aria-label={t.studio.montageShots} className="relative max-h-[520px] space-y-1.5 overflow-y-auto pr-0.5">
-          {scenes.map((sc) => sceneCard(sc))}
-        </ol>
-      )}
+      {/* Les scènes et leurs plans sont sur la timeline (comme CapCut) : on y clique un plan, il se règle ici. */}
+      {c && structure && openScene >= 0 && detail(scenes[openScene])}
 
       {waiting && (
         <p className="mt-2 flex items-center gap-2 text-xs text-muted" aria-live="polite">

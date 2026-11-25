@@ -1,6 +1,6 @@
 /**
  * Images de l'analyse visuelle (offres Pro et Ultra), extraites DANS LE NAVIGATEUR : la vidéo ne
- * quitte jamais l'ordinateur. Seules ces quelques images, réduites (640 px au plus grand côté) et
+ * quitte jamais l'appareil. Seules ces quelques images, réduites (640 px au plus grand côté) et
  * compressées en JPEG (90 Ko au plus chacune), partent ensuite vers la fonction serveur « vision ».
  *
  * Aux instants prévus par `planVisualAnalysis` (lib/ai/visual.ts) seulement : 2 à 6 images par

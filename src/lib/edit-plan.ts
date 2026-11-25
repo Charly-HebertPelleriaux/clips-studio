@@ -151,8 +151,8 @@ export interface Subtitles {
  * - square : zone carrée de la source, centrée, sur un fond flouté tiré de la vidéo ;
  * - fit : image source entière, à pleine largeur, sur fond flouté (tout reste visible) ;
  * - split : « Gameplay » : webcam en haut (un tiers), jeu en bas (deux tiers) ;
- * - screen : « Screen Share » : écran montré (présentation, logiciel) en haut, en grand, et la
- *   personne de la webcam en bas ;
+ * - screen : « Screen Share » : le streamer en haut (bande plus haute qu'en Gameplay), l'écran
+ *   montré (présentation, logiciel) en bas ;
  * - duo : deux personnes, l'une au-dessus de l'autre ;
  * - trio : une personne en haut, deux côte à côte en bas ;
  * - quad : quatre personnes, deux par deux.
@@ -645,8 +645,11 @@ export function removeKeyframe(framing: Framing, t: number): Framing {
  * 18 (24 novembre 2026) : personne qui parle (bouches lues par MediaPipe quand plusieurs personnes
  *   sont à l'image, comparées pendant que la voix est entendue) : elle passe devant (case du haut
  *   en Three, gardée en Split), le plein écran la suit avec une coupe nette à chaque prise de parole.
+ * 19 (25 novembre 2026) : Screen Share passe le streamer en haut, l'écran en bas ; choisi à la place
+ *   du Gameplay quand la bande du Gameplay coupe la tête du streamer. Webcam montrée rognée autour
+ *   de la tête (plus au centre de l'incrustation : tête coupée, bas sombre), cadre médian du plan.
  */
-export const MONTAGE_ENGINE = 18;
+export const MONTAGE_ENGINE = 19;
 
 export function needsAutoMontage(clip: Clip): boolean {
   const c = clip.composition;

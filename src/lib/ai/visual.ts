@@ -5,7 +5,7 @@
  * candidats. Pour les meilleurs d'entre eux seulement (8 à 24 selon l'offre et le budget), quelques
  * images bien choisies sont extraites dans le navigateur, réduites et compressées
  * (lib/video/visual-frames.ts), puis confiées à Gemini avec le texte et les indices sonores du
- * passage (fonction serveur « vision »). La vidéo, elle, ne quitte jamais l'ordinateur.
+ * passage (fonction serveur « vision »). La vidéo, elle, ne quitte jamais l'appareil.
  *
  * Ce que Gemini rend pour chaque passage est contrôlé ici (`parseVisualResults`), gardé dans le
  * navigateur avec la transcription (jamais recalculé pour le même passage), puis réinjecté :

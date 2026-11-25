@@ -4,7 +4,7 @@ import type { FaceBox } from "../src/lib/ai/faces";
 import type { Composition, Rect } from "../src/lib/edit-plan";
 import { analyze, findWebcam, GRID_COLS, GRID_ROWS, type Observation } from "../src/lib/montage/analyze";
 import { decide, MONTAGE, readability, trackPoints } from "../src/lib/montage/decide";
-import { fitAspect, largestWindow, mainRectAt, moveSegmentBoundary, segmentIndexAt, trackCenter } from "../src/lib/montage/geometry";
+import { fitAspect, headIn, insideAspect, largestWindow,mainRectAt, moveSegmentBoundary, segmentIndexAt, trackCenter } from "../src/lib/montage/geometry";
 import type { Loudness } from "../src/lib/video/loudness";
 
 const face = (cx: number, cy: number, h: number, ratio = 1080 / 1920): FaceBox => ({ cx, cy, h, w: h * ratio, score: 0.9 });
@@ -71,6 +71,35 @@ test("live webcam + jeu, une seule scène : webcam repérée, écran partagé du
   assert.equal(split.reason, "Webcam visible : webcam en haut, jeu en bas");
   assert.ok(split.cam && split.camShare, "zone webcam et proportion");
   assert.ok(split.main.x >= c0.x + c0.w - 1e-9, "le cadre du jeu évite l'incrustation (pas de streamer en double)");
+});
+
+test("live : webcam haute dont la bande Gameplay coupe la tête du streamer → Screen Share (streamer en haut)", () => {
+  const obs = observe(30, () => ({ faces: [face(0.1, 0.84, 0.09)], motion: motionIn(0.25, 1, 0, 0.75) }));
+  const base = analyze(obs, 1920, 1080, voice(30));
+  const tall = { x: 0.02, y: 0.3, w: 0.2, h: 0.6 };
+  const withFace = (h: number) => ({
+    ...base,
+    cam: tall,
+    moments: base.moments.map((m) => ({ ...m, cam: tall, subject: face(0.12, 0.45, h) })),
+  });
+  // Tête plus haute que la bande du Gameplay : il la coupe, Screen Share la montre entière.
+  const cut = decide(withFace(0.2), 0, 30).composition;
+  assert.deepEqual(cut.segments.map((s) => s.mode), ["screen"]);
+  // Tête normale : le Gameplay, rogné autour d'elle, la montre entière ; il reste choisi.
+  const whole = decide(withFace(0.09), 0, 30).composition;
+  assert.deepEqual(whole.segments.map((s) => s.mode), ["split"]);
+  const shown = whole.segments[0].cam!;
+  assert.ok(shown.y <= 0.45 - 0.09 * 0.8 && shown.y + shown.h >= 0.45 + 0.09 * 0.6, `tête entière dans la webcam montrée : ${JSON.stringify(shown)}`);
+});
+
+test("webcam plus haute que large, visage en haut : rognée autour de la tête, pas au centre (test-live.mp4)", () => {
+  const webcam = { x: 0.7455, y: 0.025, w: 0.159, h: 0.36 };
+  const head = headIn(webcam, { cx: 0.885, cy: 0.16, h: 0.12 });
+  const r = insideAspect(webcam, 1080 / 672, 640, 360, head);
+  assert.ok(r.y <= 0.1 && r.y + r.h >= 0.22, `visage entier (0,10 à 0,22) : ${JSON.stringify(r)}`);
+  assert.ok(r.y >= webcam.y - 1e-9 && r.y + r.h <= webcam.y + webcam.h + 1e-9 && r.x >= webcam.x - 1e-9 && r.x + r.w <= webcam.x + webcam.w + 1e-9, "dans l'incrustation");
+  // Visage hors de la webcam (personnage du jeu) : ignoré, rognage centré.
+  assert.equal(headIn(webcam, { cx: 0.3, cy: 0.5, h: 0.1 }), null);
 });
 
 // ---------- 2. Live sans webcam ----------
@@ -475,7 +504,7 @@ function live30(at: (t: number, i: number) => FaceBox[]) {
   return observe(30, (t, i) => ({ faces: at(t, i), motion: motionIn(0.3, 0.95), detail: motionIn(0, 1, 0, 1, 0.05) }));
 }
 const splitShare = (traits: ReturnType<typeof analyze>, duration: number) =>
-  decide(traits, 0, duration).composition.segments.filter((s) => s.mode === "split").reduce((sum, s) => sum + s.end - s.start, 0) / duration;
+  decide(traits, 0, duration).composition.segments.filter((s) => s.mode === "split" || s.mode === "screen").reduce((sum, s) => sum + s.end - s.start, 0) / duration;
 const wobble = (f: FaceBox, i: number) => ({ ...f, cx: f.cx + 0.004 * Math.sin(i * 1.7), cy: f.cy + 0.003 * Math.cos(i * 1.3) });
 
 for (const [label, at, check] of [

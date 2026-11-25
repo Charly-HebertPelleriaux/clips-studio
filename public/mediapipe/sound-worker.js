@@ -1,7 +1,7 @@
 /*
  * Classeur de sons de Clips Studio : modèle YAMNet (Google, licence Apache 2.0) exécuté par
  * MediaPipe dans un « worker », c'est-à-dire à côté de la page : le calcul ne fige jamais
- * l'interface. Tout se passe dans le navigateur ; le son ne quitte pas l'ordinateur.
+ * l'interface. Tout se passe dans le navigateur ; le son ne quitte pas l'appareil.
  *
  * Fichiers servis par le site lui-même (scripts/copier-mediapipe.mjs et scripts/installer-sons.sh) :
  *   /mediapipe/audio/tasks-audio.js   bibliothèque MediaPipe (script classique : variable globale Audio)

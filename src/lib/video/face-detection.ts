@@ -1,6 +1,6 @@
 /**
  * Repérage des visages dans un extrait, entièrement dans le navigateur (MediaPipe, gratuit) :
- * la vidéo ne quitte pas l'ordinateur.
+ * la vidéo ne quitte pas l'appareil.
  *
  * Les fichiers de MediaPipe sont servis par le site lui-même (dossier public/mediapipe),
  * jamais chargés depuis un serveur extérieur.

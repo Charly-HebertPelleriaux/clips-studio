@@ -12,7 +12,7 @@
  * Personne qui parle (moteur 18) : quand au moins deux visages nets sont à l'image, l'ouverture de
  * la bouche de chacun (quatre au plus) est lue par MediaPipe Face Landmarker (FaceBox.mouth) ; le
  * montage compare ensuite qui remue les lèvres pendant que la voix est entendue (people.ts).
- * Rien n'est envoyé : la vidéo ne quitte pas l'ordinateur.
+ * Rien n'est envoyé : la vidéo ne quitte pas l'appareil.
  */
 import type { FaceBox } from "../ai/faces";
 import type { Rect } from "../edit-plan";

@@ -208,7 +208,9 @@ function Compare({ clip, file, diag }: { clip: Clip; file: File; diag: EnhanceDi
           value={split}
           onChange={(e) => setSplit(Number(e.target.value))}
           aria-label={t.enhance.compare}
-          className="absolute inset-0 h-full w-full cursor-ew-resize opacity-0"
+          className="absolute inset-0 w-full cursor-ew-resize opacity-0"
+          // En style direct : la hauteur globale des curseurs (20 px, globals.css) l'emporte sur h-full.
+          style={{ height: "100%" }}
         />
       </div>
       <figcaption className="mt-1 text-[11px] text-subtle">{t.enhance.compareHint}</figcaption>

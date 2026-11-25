@@ -1,4 +1,6 @@
-# Version de test : aucun moteur de recherche ne doit parcourir le site.
-# À remplacer à l'ouverture au public (avec la ligne X-Robots-Tag de public/_headers).
+# Site public : les moteurs peuvent parcourir les pages. Les écrans de travail (studio, profil,
+# paramètres, admin…) portent leur propre « noindex » et ne sont pas dans le plan du site.
 User-agent: *
-Disallow: /
+Allow: /
+
+Sitemap: https://clips-studio-e8a.pages.dev/sitemap.xml
