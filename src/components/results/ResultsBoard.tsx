@@ -27,7 +27,7 @@
  *   exporter ouvre la fenêtre de connexion ; une fois connecté, l'action demandée se poursuit.
  */
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import SignInPrompt from "@/components/auth/SignInPrompt";
 import Link from "next/link";
 import PublishPanel from "@/components/results/PublishPanel";
@@ -39,6 +39,8 @@ import ProgressBar from "@/components/ui/ProgressBar";
 import EmptyState from "@/components/ui/EmptyState";
 import {
   IconAlert,
+  IconCheck,
+  IconClock,
   IconClose,
   IconDownload,
   IconFilm,
@@ -137,6 +139,10 @@ export default function ResultsBoard() {
 
   const moments = useMemo(() => (analysis.status === "done" ? analysis.moments : []), [analysis]);
   const video = analysis.status === "done" ? analysis.video : null;
+  // Classement (4 clips ou plus) : le clip ouvert à côté de la liste ; par défaut le mieux noté.
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const current = moments.find((m) => momentKey(m) === selectedKey) ?? moments[0];
+  const detailRef = useRef<HTMLDivElement>(null);
 
   // ---------- Montage automatique de chaque clip (dans le navigateur, un à la fois, gardé) ----------
   const [montages, setMontages] = useState<Record<string, MontageState>>({});
@@ -488,6 +494,61 @@ export default function ResultsBoard() {
     "grid gap-3 sm:min-h-0 sm:flex-1 sm:justify-center " +
     "sm:[grid-template-columns:repeat(var(--cols),minmax(0,340px))] sm:[grid-template-rows:repeat(var(--rows),minmax(0,1fr))]";
 
+  /** Carte complète d'un clip : aperçu, liens et actions (identique en grille et dans le classement). */
+  const card = (m: Moment, i: number, as?: "div") => {
+    const action = actionFor(m);
+    const clipId = action.kind === "create" ? null : action.clipId;
+    const ex = clipId ? state.exports[clipId] : undefined;
+    const shown = previewClip(m);
+    // Numéro du clip dans le projet (celui de la vidéo exportée) ; pas encore créé : le suivant.
+    const index = clipId ? state.clips.findIndex((c) => c.id === clipId) : -1;
+    const clipNumber = index >= 0 ? index + 1 : state.clips.length + 1;
+    return (
+      <ClipCard
+        key={`${m.start}-${m.end}`}
+        as={as}
+        moment={m}
+        clip={shown}
+        montage={montages[momentKey(m)]?.status ?? "idle"}
+        rank={i + 1}
+        url={source.url}
+        info={source.info}
+        exportState={ex}
+        waiting={clipId !== null && queued.has(clipId) && ex?.status !== "running"}
+        note={action.kind === "overlap" ? t.results.overlapNote(action.number) : null}
+        resultsHref={signedIn && clipId && state.projectId ? performanceHref({ projectId: state.projectId, clipId }) : null}
+        locked={!signedIn}
+        exportDisabled={busy && ex?.status !== "running"}
+        onExport={() => ask({ kind: "export", moment: m }, t.results.signInExportOne)}
+        onPrepareShare={() => ask({ kind: "share", moment: m }, t.share.signIn)}
+        onEdit={() => ask({ kind: "edit", moment: m }, t.results.signInEditOne)}
+        onSubtitles={() => downloadSubtitles(shown, source.file.name, clipNumber)}
+        onCancel={() => {
+          if (clipId) cancelExport(clipId);
+        }}
+      />
+    );
+  };
+
+  /** Classement : ouvre un clip ; sur téléphone, la carte (au-dessus de la liste) revient à l'écran. */
+  const open = (m: Moment) => {
+    setSelectedKey(momentKey(m));
+    if (window.matchMedia("(max-width: 639.98px)").matches) {
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      detailRef.current?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+    }
+  };
+  /** Flèches, Début, Fin : passer d'un clip à l'autre sans la souris (comparaison rapide). */
+  const onRankingKey = (e: KeyboardEvent<HTMLOListElement>) => {
+    const i = current ? moments.indexOf(current) : 0;
+    const next = ({ ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: moments.length - 1 } as Record<string, number>)[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    const j = Math.max(0, Math.min(moments.length - 1, next));
+    setSelectedKey(momentKey(moments[j]));
+    e.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-row]")[j]?.focus();
+  };
+
   return (
     <main className="flex w-full flex-1 flex-col gap-3 px-4 py-4 sm:h-[calc(100dvh-3.5rem)] sm:overflow-hidden sm:px-6">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
@@ -579,46 +640,38 @@ export default function ResultsBoard() {
         </ol>
       )}
 
-      {showCards && (
+      {showCards && moments.length < RANKING_FROM && (
         <ol className={gridClass} style={grid}>
-          {moments.map((m, i) => {
-            const action = actionFor(m);
-            const clipId = action.kind === "create" ? null : action.clipId;
-            const ex = clipId ? state.exports[clipId] : undefined;
-            const shown = previewClip(m);
-            // Numéro du clip dans le projet (celui de la vidéo exportée) ; pas encore créé : le suivant.
-            const index = clipId ? state.clips.findIndex((c) => c.id === clipId) : -1;
-            const clipNumber = index >= 0 ? index + 1 : state.clips.length + 1;
-            return (
-              <ClipCard
-                key={`${m.start}-${m.end}`}
-                moment={m}
-                clip={shown}
-                montage={montages[momentKey(m)]?.status ?? "idle"}
-                rank={i + 1}
-                url={source.url}
-                info={source.info}
-                exportState={ex}
-                waiting={clipId !== null && queued.has(clipId) && ex?.status !== "running"}
-                note={action.kind === "overlap" ? t.results.overlapNote(action.number) : null}
-                resultsHref={
-                  signedIn && clipId && state.projectId
-                    ? performanceHref({ projectId: state.projectId, clipId })
-                    : null
-                }
-                locked={!signedIn}
-                exportDisabled={busy && ex?.status !== "running"}
-                onExport={() => ask({ kind: "export", moment: m }, t.results.signInExportOne)}
-                onPrepareShare={() => ask({ kind: "share", moment: m }, t.share.signIn)}
-                onEdit={() => ask({ kind: "edit", moment: m }, t.results.signInEditOne)}
-                onSubtitles={() => downloadSubtitles(shown, source.file.name, clipNumber)}
-                onCancel={() => {
-                  if (clipId) cancelExport(clipId);
-                }}
-              />
-            );
-          })}
+          {moments.map((m, i) => card(m, i))}
         </ol>
+      )}
+
+      {/* 4 clips ou plus : classement compact à gauche, un seul aperçu complet à droite (une seule
+          vidéo chargée à la fois, au lieu d'une par carte). */}
+      {showCards && moments.length >= RANKING_FROM && current && (
+        <div className="grid gap-4 sm:min-h-0 sm:flex-1 sm:justify-center sm:[grid-template-columns:minmax(0,560px)_minmax(300px,400px)]">
+          <ol aria-label={t.results.ranking} onKeyDown={onRankingKey} className="flex flex-col gap-1 sm:min-h-0 sm:overflow-y-auto">
+            {moments.map((m, i) => {
+              const action = actionFor(m);
+              const ex = action.kind === "create" ? undefined : state.exports[action.clipId];
+              const waiting = action.kind !== "create" && queued.has(action.clipId);
+              return (
+                <ClipRow
+                  key={`${m.start}-${m.end}`}
+                  moment={m}
+                  rank={i + 1}
+                  length={outputDuration(previewClip(m))}
+                  selected={m === current}
+                  status={ex?.status === "running" ? ex.progress : ex?.status === "done" ? "done" : waiting ? "waiting" : null}
+                  onSelect={() => open(m)}
+                />
+              );
+            })}
+          </ol>
+          <div ref={detailRef} className="flex scroll-mt-4 flex-col max-sm:order-first sm:min-h-0 [&>*]:flex-1">
+            {card(current, moments.indexOf(current), "div")}
+          </div>
+        </div>
       )}
 
       {searchOpen && searchable && (
@@ -660,6 +713,81 @@ export default function ResultsBoard() {
   );
 }
 
+/** Au-delà de 3 clips, les cartes côte à côte deviennent illisibles : classement + un aperçu. */
+const RANKING_FROM = 4;
+
+/**
+ * Ligne du classement : rang, titre, format, passage, durée et note (chiffre et barre, pour
+ * comparer d'un coup d'œil). Toute la ligne ouvre le clip dans la carte voisine.
+ */
+function ClipRow({
+  moment: m,
+  rank,
+  length,
+  selected,
+  status,
+  onSelect,
+}: {
+  moment: Moment;
+  rank: number;
+  /** Durée du clip monté (hésitations et silences retirés). */
+  length: number;
+  selected: boolean;
+  /** Export : progression (0 à 1), terminé, en file d'attente, ou rien. */
+  status: number | "done" | "waiting" | null;
+  onSelect: () => void;
+}) {
+  const format = m.editorial?.formats[0];
+  const [text, bar] = m.score >= 80 ? ["text-success", "bg-success"] : m.score >= 60 ? ["text-warning", "bg-warning"] : ["text-muted", "bg-subtle"];
+  return (
+    <li>
+      <button
+        type="button"
+        data-row
+        onClick={onSelect}
+        aria-current={selected || undefined}
+        // Une seule ligne dans l'ordre de tabulation ; les flèches passent aux autres.
+        tabIndex={selected ? 0 : -1}
+        className={`grid w-full grid-cols-[1.25rem_minmax(0,1fr)_3.25rem] items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${
+          selected ? "border-line-strong bg-raised" : "border-transparent hover:bg-raised/50"
+        }`}
+      >
+        <span className={`text-[13px] font-semibold tabular-nums ${selected ? "text-fg" : "text-subtle"}`}>{rank}</span>
+        <span className="min-w-0">
+          <span className="flex items-center gap-1.5">
+            <span className="truncate font-display text-sm font-bold tracking-tight text-fg">{m.title || t.results.clip(rank)}</span>
+            {status === "done" ? (
+              <span className="shrink-0 text-success"><IconCheck className="h-3.5 w-3.5" /><span className="sr-only">{t.results.rowExported}</span></span>
+            ) : status === "waiting" ? (
+              <span className="shrink-0 text-muted"><IconClock className="h-3.5 w-3.5" /><span className="sr-only">{t.results.rowWaiting}</span></span>
+            ) : typeof status === "number" ? (
+              <span className="flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted">
+                <IconSpinner className="h-3 w-3" />
+                {Math.round(status * 100)} %
+              </span>
+            ) : null}
+          </span>
+          <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[11px] tabular-nums text-subtle">
+            {format && <span className="shrink-0 text-muted">{FORMATS[format.id].label}</span>}
+            <span className="shrink-0">{formatTime(m.start, false)}</span>
+            <span className="shrink-0">{Math.round(length)} s</span>
+            {m.focusMatch === false && <span className="truncate">{t.results.offFocus}</span>}
+          </span>
+        </span>
+        <span className="flex flex-col items-end gap-1" title={t.results.scoreTitle}>
+          <span className={`text-sm font-bold tabular-nums ${text}`}>
+            {m.score}
+            <span className="sr-only"> {t.results.outOf100}</span>
+          </span>
+          <span className="h-1 w-full overflow-hidden rounded-full bg-line" aria-hidden="true">
+            <span className={`block h-full rounded-full ${bar}`} style={{ width: `${m.score}%` }} />
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
 function StatusLine({ icon, text }: { icon: ReactNode; text: string }) {
   return (
     <p className="flex items-center gap-2 text-[13px] text-muted">
@@ -679,6 +807,7 @@ const RATIO: Record<Clip["aspect"], [number, number]> = { "9:16": [9, 16], "1:1"
  * disponible en gardant le format du clip.
  */
 function ClipCard({
+  as: Root = "li",
   moment: m,
   clip,
   rank,
@@ -697,6 +826,8 @@ function ClipCard({
   montage,
   resultsHref,
 }: {
+  /** « div » : carte seule, à côté du classement (hors d'une liste). */
+  as?: "li" | "div";
   moment: Moment;
   clip: Clip;
   rank: number;
@@ -870,7 +1001,7 @@ function ClipCard({
   const running = ex?.status === "running";
 
   return (
-    <li className="group flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-colors hover:border-line-strong animate-fade-in">
+    <Root className="group flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-colors hover:border-line-strong animate-fade-in">
       {/* Zone d'aperçu : prend la hauteur libre ; l'image garde le format du clip, centrée. */}
       <div className="relative h-[65vh] bg-canvas/60 sm:h-auto sm:min-h-0 sm:flex-1" style={{ containerType: "size" }}>
         <div
@@ -1103,6 +1234,6 @@ function ClipCard({
           </button>
         </div>
       </div>
-    </li>
+    </Root>
   );
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { momentCount, sanitizeMoments, snapToWords, transcriptLines } from "../src/lib/ai/moments";
+import { keepRelevant, momentCount, sanitizeMoments, snapToWords, transcriptLines } from "../src/lib/ai/moments";
 
 const len = { min: 30, max: 60 };
 const m = (start: number, end: number, score: number, extra: Record<string, unknown> = {}) => ({
@@ -9,7 +9,8 @@ const m = (start: number, end: number, score: number, extra: Record<string, unkn
 
 test("nombre de moments selon la durée de la vidéo", () => {
   assert.equal(momentCount(221), 3);
-  assert.equal(momentCount(1800), 6);
+  assert.equal(momentCount(600), 4);
+  assert.equal(momentCount(1668), 10, "27 min 48 : 10 au plus (6 avant)");
   assert.equal(momentCount(3600), 10);
   assert.equal(momentCount(7200), 10);
 });
@@ -64,4 +65,11 @@ test("transcription envoyée en lignes horodatées", () => {
   assert.equal(lines.length, 2, "coupé à la fin de phrase");
   assert.equal(lines[0].t, 0);
   assert.equal(lines[1].t, 6);
+});
+
+test("pertinence avant quantité : au-delà de 3, les passages faibles face au meilleur sont écartés", () => {
+  const scores = (list: { score: number }[]) => keepRelevant(list).map((x) => x.score);
+  assert.deepEqual(scores([88, 84, 70, 66, 61, 57, 52, 48, 40, 35].map((score) => ({ score }))), [88, 84, 70, 66, 61]);
+  assert.deepEqual(scores([62, 45, 40, 38].map((score) => ({ score }))), [62, 45, 40], "les 3 premiers restent toujours");
+  assert.deepEqual(scores([75, 74, 73, 72, 71, 70, 69, 68, 67, 66].map((score) => ({ score }))).length, 10, "10 bons : 10 proposés");
 });

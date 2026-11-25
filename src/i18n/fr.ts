@@ -1077,6 +1077,10 @@ export const fr = {
     exportLocked: "Compte gratuit requis pour exporter",
     editLocked: "Compte gratuit requis pour modifier",
     edit: "Modifier",
+    ranking: "Clips classés par note, du meilleur au moins bon",
+    outOf100: "sur 100",
+    rowExported: "exporté",
+    rowWaiting: "en attente d'export",
   },
   publish: {
     open: "Textes de publication",

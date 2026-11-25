@@ -1072,6 +1072,10 @@ export const en: UiTexts = {
     exportLocked: "Free account required to export",
     editLocked: "Free account required to edit",
     edit: "Edit",
+    ranking: "Clips ranked by score, best first",
+    outOf100: "out of 100",
+    rowExported: "exported",
+    rowWaiting: "waiting to export",
   },
   publish: {
     open: "Post texts",

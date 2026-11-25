@@ -3,11 +3,15 @@
  *
  * Reçoit la transcription horodatée d'une vidéo et des passages présélectionnés par des mesures
  * faites dans le navigateur (débit, silences, questions, chiffres, intensité de la voix).
- * Demande à Gemini, en un seul appel : ce que dit la vidéo, puis pour chaque passage retenu
+ * Demande à Gemini, en un seul appel : ce que dit la vidéo, un repérage de toute la vidéo (liste
+ * courte des passages prometteurs, comparés et dédoublonnés : champ shortlist, gardé ici), puis,
+ * pour les meilleurs seulement (10 au plus selon l'offre, moins s'il n'y en a pas assez de bons),
  * le public visé, les formats éditoriaux adaptés, des sous-notes sur 10, les pénalités,
  * une accroche à l'écran (rédigée, avec la phrase dite sur laquelle elle repose et des émojis),
  * la construction du clip, les textes de publication (titre, description, hashtags pour TikTok,
  * Reels et Shorts) et un niveau de confiance.
+ * Pas de second appel (repérage, puis détail) : il ferait relire toute la transcription (coût
+ * doublé) et allongerait un délai déjà proche de la limite de 150 s de Supabase pour 10 passages.
  * L'application contrôle les accroches et les textes de publication (chiffres, noms, formules
  * creuses) avant de les utiliser.
  * La note finale est recalculée par l'application (mesures + grille) ; une note indicative
@@ -170,6 +174,17 @@ const SCHEMA = {
       required: ["topic", "summary", "references", "recentTopics"],
       propertyOrdering: ["topic", "summary", "references", "recentTopics"],
     },
+    // Étape 1 (repérage) : liste courte de toute la vidéo, écrite AVANT les passages détaillés.
+    // Quelques dizaines de jetons par entrée ; non renvoyée à l'application.
+    shortlist: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: { start: { type: "NUMBER" }, end: { type: "NUMBER" }, idea: STR, potential: INT },
+        required: ["start", "end", "idea", "potential"],
+        propertyOrdering: ["start", "end", "idea", "potential"],
+      },
+    },
     moments: {
       type: "ARRAY",
       items: {
@@ -255,8 +270,8 @@ const SCHEMA = {
       },
     },
   },
-  required: ["video", "moments"],
-  propertyOrdering: ["video", "moments"],
+  required: ["video", "shortlist", "moments"],
+  propertyOrdering: ["video", "shortlist", "moments"],
 };
 
 /**
@@ -387,7 +402,11 @@ Priorité absolue : l'authenticité. N'invente jamais de paroles, ne déforme ja
 
 1. Comprendre la vidéo (champ video) : sujet (topic), résumé du contexte, des arguments, anecdotes et révélations (summary), références culturelles, personnes, œuvres ou événements cités (references), sujets d'actualité récente évoqués (recentTopics, liste vide s'il n'y en a pas). Uniquement ce qui est dans la transcription.
 
-2. Pour chaque passage retenu :
+2. Repérage (champ shortlist), avant tout détail : parcours la transcription du début à la fin et note jusqu'à ${Math.min(30, b.count * 2 + 4)} passages qui pourraient faire un clip fort, dans l'ordre de la vidéo : accroche, prise de position, révélation, chiffre, anecdote, émotion, tension, humour, changement de rythme, réaction. Pour chacun : start, end, l'idée en quelques mots (idea) et son potentiel de rétention sur 10 (potential). Puis compare-les entre eux : deux passages sur la même idée, la même anecdote ou la même réplique sont des doublons (garde le plus fort) ; écarte les passages faibles, qui demandent le reste de la vidéo ou qui ne tiennent pas seuls.
+
+3. Sélection (champ moments) : seulement les meilleurs passages du repérage, du meilleur au moins bon, bornes affinées pour un extrait autonome (voir Construction). Moins de passages que le plafond s'il n'y en a pas assez de vraiment bons : le plafond n'est jamais un objectif.
+
+Pour chaque passage retenu :
 - Comprendre ce qui s'y dit, l'intention et l'émotion de l'intervenant, la tension, la surprise ou la spontanéité.
 - audience : centres d'intérêt du public concerné (interests, 1 à 4), connaissances préalables nécessaires (prerequisites, « aucune » si le passage se suffit), attentes et motivation du spectateur (motivation), ce qui crée la connivence : reconnaissance, complicité, appartenance, curiosité, envie de réagir (connivance). Ne décris jamais d'âge, de genre ni de profil démographique.
 - formats : compare les formats de la bibliothèque et garde les 1 à 3 plus adaptés, avec leur adéquation sur 10 (fit). Deux formats proches et forts forment un format hybride. Ne force jamais un format qui ne correspond pas au contenu.
@@ -425,7 +444,7 @@ ${formats}
 
 Règles :
 - Chaque passage dure entre ${b.minSeconds} et ${b.maxSeconds} secondes ; start et end sont en secondes, au début et à la fin de phrases de la transcription.
-- Aucun chevauchement entre passages.
+- Aucun chevauchement entre passages, et jamais deux clips sur la même idée ou la même anecdote.
 - Au plus ${b.count} passages, du meilleur au moins bon. Moins s'il n'y a pas assez de bons passages : ne retiens jamais un passage faible pour atteindre ce nombre.
 - Lis la transcription EN ENTIER, du début à la fin : un bon passage peut se trouver n'importe où, y compris au milieu ou à la fin d'une vidéo longue. Les passages présélectionnés couvrent toute la durée.
 - À éviter : introductions, remerciements, publicités, passages qui n'ont de sens qu'avec le reste de la vidéo.
@@ -623,7 +642,8 @@ Deno.serve(async (req) => {
   console.log("analyze", model, "jetons", inputTokens, "dont cache", cachedTokens, "réponse", outputTokens, "coût $", usage.costUsd, withVisual ? "avec indices visuels" : "");
   const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
   try {
-    const parsed = JSON.parse(text) as { moments?: unknown[]; video?: unknown };
+    const parsed = JSON.parse(text) as { moments?: unknown[]; video?: unknown; shortlist?: unknown[] };
+    console.log("analyze repérage", Array.isArray(parsed.shortlist) ? parsed.shortlist.length : 0, "→ retenus", Array.isArray(parsed.moments) ? parsed.moments.length : 0);
     const moments = (Array.isArray(parsed.moments) ? parsed.moments : []).map((raw) => {
       const m = (raw ?? {}) as Record<string, unknown>;
       // Champs des anciennes versions de l'application : note indicative, raison et accroche

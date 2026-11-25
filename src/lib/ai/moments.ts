@@ -138,14 +138,27 @@ export interface MomentLength {
 
 /**
  * Nombre de moments demandés au plus : selon la durée (3 pour une vidéo courte, 1 par tranche
- * de 5 min ensuite, jusqu'à 10), sans dépasser ce que la vidéo peut contenir sans chevauchement.
- * C'est un plafond : l'IA en propose moins s'il n'y a pas assez de bons passages, et l'offre
- * du compte peut le réduire (côté serveur).
+ * de 2 min 30 ensuite, jusqu'à 10 dès 25 min), sans dépasser ce que la vidéo peut contenir sans
+ * chevauchement. C'est un plafond : l'IA en propose moins s'il n'y a pas assez de bons passages
+ * (puis `keepRelevant` écarte les plus faibles), et l'offre du compte peut le réduire (serveur).
  */
 export function momentCount(duration: number, length?: MomentLength): number {
-  const byDuration = Math.min(10, Math.max(3, Math.ceil(duration / 300)));
+  const byDuration = Math.min(10, Math.max(3, Math.ceil(duration / 150)));
   const fits = length ? Math.max(1, Math.floor(duration / Math.max(1, length.min))) : byDuration;
   return Math.max(1, Math.min(byDuration, fits));
+}
+
+/** Au-delà des 3 premiers, un passage n'est proposé que s'il tient la comparaison avec le meilleur. */
+export const RELEVANCE = { always: 3, floor: 50, gap: 30 };
+
+/**
+ * Pertinence avant quantité : les 3 premiers passages restent ; les suivants seulement avec une
+ * note d'au moins 50/100 et à moins de 30 points du meilleur. Une vidéo qui n'a que quatre vrais
+ * moments forts n'en affiche pas dix.
+ */
+export function keepRelevant<T extends { score: number }>(list: T[]): T[] {
+  const floor = Math.max(RELEVANCE.floor, Math.max(0, ...list.map((m) => m.score)) - RELEVANCE.gap);
+  return list.filter((m, i) => i < RELEVANCE.always || m.score >= floor);
 }
 
 /** Transcription en lignes horodatées (phrases regroupées : moins de texte à envoyer). */
@@ -384,8 +397,9 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
   }
   // Aucun chevauchement (le recalage sur des phrases entières peut en créer) : sinon le second
   // extrait ne pourrait être ni créé ni exporté. Avec une consigne, les passages qui y
-  // correspondent passent d'abord ; sans consigne, seul l'ordre des notes compte.
-  return separateMoments(out, length.min * 0.6, ctx.count, focusPriority);
+  // correspondent passent d'abord ; sans consigne, seul l'ordre des notes compte. Puis les passages
+  // trop faibles face au meilleur sont écartés : le plafond n'est pas un objectif.
+  return keepRelevant(separateMoments(out, length.min * 0.6, ctx.count, focusPriority));
 }
 
 /** Longueur maximale des indices d'un candidat acceptée par le serveur (au-delà : demande refusée). */
@@ -404,9 +418,12 @@ export function joinSignals(parts: string[], max = MAX_SIGNALS): string {
   return kept.join(" · ");
 }
 
-/** Nombre de candidats envoyés à l'IA pour `count` moments demandés. */
+/**
+ * Nombre de candidats envoyés à l'IA pour `count` moments demandés (le serveur en accepte 40) :
+ * 30 pour 10 moments, de quoi comparer et écarter les doublons sans alourdir la demande.
+ */
 export function candidateLimit(count: number): number {
-  return Math.min(24, Math.max(8, count * 4));
+  return Math.min(30, Math.max(8, count * 4));
 }
 
 /** Indices visuels d'un candidat acceptés par le serveur (au-delà : demande refusée). */
