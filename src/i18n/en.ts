@@ -113,6 +113,8 @@ export const en: UiTexts = {
     hookIdeas: "AI ideas",
     hookDuration: "How long the hook is shown",
     wholeClip: "Whole clip",
+    hookCustom: "Custom",
+    secondsUnit: "seconds",
     replaceAuto: "Place automatically",
     exportTitle: "Export",
     scenes: (n: number) => `${n} scene${n === 1 ? "" : "s"}`,
@@ -487,7 +489,6 @@ export const en: UiTexts = {
     noiseOptions: { off: "No", light: "Light", normal: "Normal" },
     hook: "Show the hook",
     hookDuration: "Display time",
-    hookDurations: { full: "Whole clip", "3": "3 s", "5": "5 s" },
     accountOnly: "Shared by all your videos.",
   },
   settings: {

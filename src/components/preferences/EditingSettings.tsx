@@ -17,6 +17,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import KaraokeColorPicker from "@/components/ui/KaraokeColorPicker";
+import HookDurationField from "@/components/ui/HookDurationField";
 import Segmented from "@/components/ui/Segmented";
 import { Group, Note, Row, SubRow } from "@/components/ui/SettingRow";
 import Switch from "@/components/ui/Switch";
@@ -26,9 +27,9 @@ import { brollAllowed, karaokeAllowed, visualAllowed } from "@/lib/offer";
 import {
   AI_FORMATS,
   HOOK_TONES,
+  hookSeconds,
   type ClipPacePreference,
   type EditingKey,
-  type HookDurationPreference,
   type HookTonePreference,
   type VoiceCleanupPreference,
 } from "@/lib/preferences";
@@ -210,11 +211,10 @@ function HookSetting() {
         s.get("hookEnabled") && (
           <SubRow label={p.hookDuration} id="prefs-hook-duration">
             <div className="w-full max-w-sm @2xl:w-72">
-              <Segmented<HookDurationPreference>
+              <HookDurationField
                 label={p.hookDuration}
-                options={(["full", "3", "5"] as const).map((v) => ({ value: v, label: p.hookDurations[v] }))}
-                value={s.get("hookDuration")}
-                onChange={(v) => s.set("hookDuration", v)}
+                value={hookSeconds(s.get("hookDuration"))}
+                onChange={(v) => s.set("hookDuration", v === null ? "full" : `${v}`)}
               />
             </div>
           </SubRow>

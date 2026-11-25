@@ -1,6 +1,6 @@
 "use client";
 
-import Segmented from "@/components/ui/Segmented";
+import HookDurationField from "@/components/ui/HookDurationField";
 import { fieldLabel } from "@/components/ui/button";
 import { IconAlert } from "@/components/ui/icons";
 import BrollPanel from "./BrollPanel";
@@ -102,15 +102,10 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
           )}
           {hook.text.trim() && (
             <div className="mt-2.5 space-y-2">
-              <Segmented<"full" | "3" | "5">
+              <HookDurationField
                 label={t.studio.hookDuration}
-                options={[
-                  { value: "full", label: t.studio.wholeClip },
-                  { value: "3", label: "3 s" },
-                  { value: "5", label: "5 s" },
-                ]}
-                value={hook.duration === null ? "full" : hook.duration >= 5 ? "5" : "3"}
-                onChange={(v) => setHook({ duration: v === "full" ? null : Number(v) })}
+                value={hook.duration}
+                onChange={(duration) => setHook({ duration })}
               />
               {hook.place && (
                 <button

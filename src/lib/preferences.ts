@@ -30,8 +30,14 @@ export type ContrastPreference = "system" | "more";
 export type VisualPreference = "ask" | "on" | "off";
 /** Réduction des bruits parasites des nouveaux clips (lib/audio/denoise.ts) : non, légère, normale. */
 export type VoiceCleanupPreference = "off" | "light" | "normal";
-/** Durée d'affichage de l'accroche des nouveaux clips : tout le clip, 3 s ou 5 s. */
-export type HookDurationPreference = "full" | "3" | "5";
+/** Durée d'affichage de l'accroche des nouveaux clips : tout le clip, ou un nombre de secondes ("3", "7.5"…). */
+export type HookDurationPreference = "full" | `${number}`;
+export const HOOK_SECONDS_MIN = 0.5;
+export const HOOK_SECONDS_MAX = 120;
+export const HOOK_SECONDS_DEFAULT = 3;
+/** Durée d'accroche choisie, si elle est dans les bornes (arrondie au dixième), sinon null. */
+export const validHookSeconds = (n: number): number | null =>
+  Number.isFinite(n) && n >= HOOK_SECONDS_MIN && n <= HOOK_SECONDS_MAX ? Math.round(n * 10) / 10 : null;
 /** Analyse IA : rythme des passages favorisés (indication). */
 export type ClipPacePreference = "auto" | "calm" | "dynamic";
 /** Analyse IA : ton de l'accroche écrit en premier (indication, toujours fidèle au passage). */
@@ -186,7 +192,7 @@ function editingValue<K extends EditingKey>(key: K, v: unknown): EditingPreferen
       case "visualAnalysis":
         return v === "ask" || v === "on" || v === "off";
       case "hookDuration":
-        return v === "full" || v === "3" || v === "5";
+        return v === "full" || (typeof v === "string" && v.trim() !== "" && validHookSeconds(Number(v)) !== null);
       case "framingPreferred":
         return v === "auto" || isFramingStyle(v);
       case "framingExcluded":

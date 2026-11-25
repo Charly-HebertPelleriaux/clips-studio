@@ -118,6 +118,8 @@ export const fr = {
     hookIdeas: "Idées de l'IA",
     hookDuration: "Durée d'affichage de l'accroche",
     wholeClip: "Tout le clip",
+    hookCustom: "Personnalisée",
+    secondsUnit: "secondes",
     replaceAuto: "Replacer automatiquement",
     exportTitle: "Exportation",
     scenes: (n: number) => `${n} scène${n > 1 ? "s" : ""}`,
@@ -499,7 +501,6 @@ export const fr = {
     noiseOptions: { off: "Non", light: "Légère", normal: "Normale" } as Record<"off" | "light" | "normal", string>,
     hook: "Afficher l'accroche",
     hookDuration: "Durée d'affichage",
-    hookDurations: { full: "Tout le clip", "3": "3 s", "5": "5 s" } as Record<"full" | "3" | "5", string>,
     accountOnly: "Réglage commun à toutes vos vidéos.",
   },
   settings: {

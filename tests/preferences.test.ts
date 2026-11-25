@@ -14,6 +14,7 @@ import {
   EDITING_KEYS,
   hookSeconds,
   syncOnSignIn,
+  validHookSeconds,
   withOverride,
 } from "../src/lib/preferences";
 import type { ProjectRecord } from "../src/lib/project-history";
@@ -89,6 +90,14 @@ test("accroche des nouveaux clips : affichée ou non, et sa durée", () => {
   assert.equal(hidden.hook?.text, "");
   // Désactivée, les idées de l'IA restent proposées dans le studio.
   assert.equal(hidden.hook?.ideas?.length, 2);
+});
+
+test("durée d'accroche personnalisée : un nombre de secondes dans les bornes, sinon ignorée", () => {
+  assert.deepEqual(cleanEditing({ hookDuration: "7.5" }), { hookDuration: "7.5" });
+  assert.equal(hookSeconds("7.5"), 7.5);
+  for (const bad of ["0", "-2", "121", "abc", "", " ", 4]) assert.deepEqual(cleanEditing({ hookDuration: bad }), {});
+  assert.equal(validHookSeconds(2.34), 2.3);
+  assert.equal(validHookSeconds(NaN), null);
 });
 
 test("projet dans le compte : ses réglages propres sont gardés, contrôlés à la relecture", () => {
