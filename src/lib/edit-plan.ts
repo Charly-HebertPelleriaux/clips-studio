@@ -394,6 +394,11 @@ export interface BrollSlot {
   choice: BrollMedia | null;
   /** Autres vidéos trouvées pour ce passage (pour en changer dans le studio). */
   alternatives: BrollMedia[];
+  /**
+   * Montage intelligent de la vidéo montrée (useAutoBroll) : cadrage 9:16 de chaque plan, instants
+   * en secondes depuis le début de cette vidéo. Valable seulement si `media` est l'id de `choice`.
+   */
+  framing?: { media: string; composition: Composition };
 }
 
 export interface ClipBroll {

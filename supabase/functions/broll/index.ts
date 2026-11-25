@@ -66,7 +66,7 @@ const MAX_QUERY = 60;
 const MAX_WHY = 80;
 const MAX_OUTPUT_TOKENS = 4096;
 /** Pixabay : résultats demandés, candidates gardées par passage, durée minimale d'une vidéo. */
-const PER_PAGE = 20;
+const PER_PAGE = 60;
 const KEEP = 8;
 const MIN_DURATION = 3;
 /** Fichier 4K gardé pour l'export seulement s'il reste raisonnable ; sinon le Full HD. */
@@ -312,7 +312,10 @@ async function searchPixabay(key: string, query: string): Promise<Candidate[] | 
       hd,
     });
   }
-  return out.slice(0, KEEP);
+  // Pixabay renvoie surtout du paysage : les vidéos verticales passent devant (tri stable, popularité
+  // gardée) pour ne pas être coupées par KEEP avant le choix fait dans le navigateur.
+  const portrait = (c: Candidate) => (c.hd.height > c.hd.width ? 0 : 1);
+  return out.sort((a, b) => portrait(a) - portrait(b)).slice(0, KEEP);
 }
 
 // ---------- Cache partagé (24 h) et garde-fou ----------

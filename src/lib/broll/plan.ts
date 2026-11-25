@@ -11,6 +11,7 @@
  */
 import { buildCues, type TranscriptWord } from "../ai/transcript";
 import type { BrollMedia, BrollSlot, Clip, ClipBroll } from "../edit-plan";
+import { sourceToOutput } from "../tighten";
 import type { BrollClipRequest, ProposedSlot } from "./search";
 
 /** Lignes envoyées au plus par clip (≈ 45 s de parole), comme la fonction serveur. */
@@ -76,17 +77,65 @@ export function usedBrollMedia(clips: readonly Pick<Clip, "broll">[]): Set<strin
   return used;
 }
 
-/** Passage illustré (avec une vidéo) à l'instant `t`, à l'intérieur des bornes du clip ; sinon null. */
-export function activeBroll(clip: Pick<Clip, "start" | "end" | "broll">, t: number): BrollSlot | null {
-  if (clip.broll?.status !== "ready" || t < clip.start || t >= clip.end) return null;
-  return clip.broll.slots.find((s) => s.choice && t >= s.start && t < s.end) ?? null;
+type BrollClip = Pick<Clip, "start" | "end" | "broll" | "composition" | "tighten">;
+
+/** Écart (secondes) en dessous duquel un début ou une fin de passage se cale sur un changement de plan. */
+export const BROLL_SNAP = 0.5;
+
+/** Changements de plan du montage intelligent du clip (plans et changements de cadrage). */
+function shotChanges(clip: Pick<Clip, "composition">): number[] {
+  const c = clip.composition;
+  if (!c) return [];
+  return [...c.segments.slice(1).map((s) => s.start), ...(c.structure?.shots.slice(1).map((s) => s.start) ?? [])];
 }
 
-/** Instant de la vidéo d'illustration à montrer : depuis son début, sans dépasser sa fin. */
-export function brollMediaTime(slot: BrollSlot, t: number): number {
-  const duration = slot.choice?.duration ?? 0;
-  return Math.max(0, Math.min(t - slot.start, Math.max(0, duration - 0.05)));
+/**
+ * Bornes montrées d'un passage : début et fin calés sur le changement de plan le plus proche
+ * (à moins de BROLL_SNAP), jamais plus court que 1 s. Calcul à l'affichage : suit le montage
+ * même s'il est recalculé ou corrigé, sans toucher aux bornes enregistrées.
+ */
+export function brollBounds(clip: Pick<Clip, "composition">, slot: Pick<BrollSlot, "start" | "end">): { start: number; end: number } {
+  const changes = shotChanges(clip);
+  const snap = (x: number) => {
+    let best = x;
+    let gap = BROLL_SNAP + 1e-6;
+    for (const c of changes) {
+      if (Math.abs(c - x) < gap) {
+        best = c;
+        gap = Math.abs(c - x);
+      }
+    }
+    return best;
+  };
+  const start = snap(slot.start);
+  const end = snap(slot.end);
+  return end - start >= BROLL_MIN_SECONDS - 1e-6 ? { start, end } : { start: slot.start, end: slot.end };
 }
+
+/** Passage illustré (avec une vidéo) à l'instant `t`, à l'intérieur des bornes du clip ; sinon null. */
+export function activeBroll(clip: BrollClip, t: number): BrollSlot | null {
+  if (clip.broll?.status !== "ready" || t < clip.start || t >= clip.end) return null;
+  return (
+    clip.broll.slots.find((s) => {
+      if (!s.choice) return false;
+      const b = brollBounds(clip, s);
+      return t >= b.start && t < b.end;
+    }) ?? null
+  );
+}
+
+/**
+ * Instant de la vidéo d'illustration à montrer : depuis son début, au rythme du clip MONTÉ (un
+ * silence retiré ne fait pas sauter la vidéo d'illustration), sans dépasser sa fin.
+ */
+export function brollMediaTime(clip: BrollClip, slot: BrollSlot, t: number): number {
+  const duration = slot.choice?.duration ?? 0;
+  const elapsed = sourceToOutput(clip, t) - sourceToOutput(clip, brollBounds(clip, slot).start);
+  return Math.max(0, Math.min(elapsed, Math.max(0, duration - 0.05)));
+}
+
+/** Montage intelligent de la vidéo montrée, s'il a été calculé pour elle. */
+export const brollComposition = (slot: BrollSlot) => (slot.choice && slot.framing?.media === slot.choice.id ? slot.framing.composition : null);
 
 /** Clip à illustrer : option activée à sa création, calcul pas encore fait. */
 export const brollPending = (broll: ClipBroll | undefined) => broll?.status === "pending";

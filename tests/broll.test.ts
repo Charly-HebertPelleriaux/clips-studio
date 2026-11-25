@@ -6,9 +6,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { activeBroll, brollClipRequest, brollMediaTime, chooseBroll, mediaScore, usedBrollMedia } from "../src/lib/broll/plan";
+import { activeBroll, brollBounds, brollClipRequest, brollComposition, brollMediaTime, chooseBroll, mediaScore, usedBrollMedia } from "../src/lib/broll/plan";
 import { checkCandidate, checkProposedSlots, isBrollMediaUrl, normalizeBrollQuery, type ProposedSlot } from "../src/lib/broll/search";
-import type { BrollMedia, Clip, ClipBroll } from "../src/lib/edit-plan";
+import type { BrollMedia, Clip, ClipBroll, Composition } from "../src/lib/edit-plan";
+import { TIGHTEN_ENGINE } from "../src/lib/tighten";
 import { brollAllowed, type Offer } from "../src/lib/offer";
 import { DEFAULT_PREFERENCES } from "../src/lib/preferences";
 
@@ -128,8 +129,38 @@ test("passage montré : seulement s'il a une vidéo, dans les bornes du clip, vi
   assert.equal(activeBroll(clip, 21), null);
   assert.equal(activeBroll({ ...clip, end: 14 }, 14.5), null);
   assert.equal(activeBroll({ ...clip, broll: { status: "pending", slots: [slot] } }, 13), null);
-  assert.equal(brollMediaTime(slot, 13), 1);
-  assert.ok(brollMediaTime(slot, 15.9) < 3);
+  assert.equal(brollMediaTime(clip, slot, 13), 1);
+  assert.ok(brollMediaTime(clip, slot, 15.9) < 3);
+});
+
+test("passage calé sur le montage : bornes sur les changements de plan proches, vidéo au rythme du clip monté", () => {
+  const slot = { id: "s1", start: 12.3, end: 15.6, query: "q", why: "", choice: media("c", 1080, 1920, 6), alternatives: [] };
+  const composition = {
+    segments: [{ start: 10 }, { start: 12 }, { start: 20 }],
+    structure: { shots: [{ start: 10 }, { start: 16 }] },
+  } as unknown as Composition;
+  const clip = { start: 10, end: 30, broll: { status: "ready", slots: [slot] } as ClipBroll, composition, tighten: undefined };
+  // 12,3 → 12 (changement de cadrage), 15,6 → 16 (changement de plan) ; rien à moins de 0,5 s : inchangé.
+  assert.deepEqual(brollBounds(clip, slot), { start: 12, end: 16 });
+  assert.deepEqual(brollBounds(clip, { start: 13, end: 15 }), { start: 13, end: 15 });
+  assert.deepEqual(brollBounds({ composition: null }, slot), { start: 12.3, end: 15.6 });
+  // Calage qui laisserait moins de 1 s : bornes d'origine.
+  assert.deepEqual(brollBounds(clip, { start: 15.4, end: 16.45 }), { start: 15.4, end: 16.45 });
+  assert.equal(activeBroll(clip, 12.1)?.id, "s1");
+  assert.equal(activeBroll(clip, 15.8)?.id, "s1");
+  assert.equal(brollMediaTime(clip, slot, 13), 1);
+  // Silence retiré de 13 à 14 : la vidéo d'illustration ne saute pas.
+  const tightened = { ...clip, tighten: { enabled: true, cuts: [{ start: 13, end: 14, kind: "silence" as const }], engine: TIGHTEN_ENGINE, basis: "audio" as const } };
+  assert.equal(brollMediaTime(tightened, slot, 14), 1);
+  assert.equal(brollMediaTime(tightened, slot, 15), 2);
+});
+
+test("montage du B-Roll : seulement pour la vidéo montrée", () => {
+  const composition = { segments: [] } as unknown as Composition;
+  const slot = { id: "s1", start: 12, end: 16, query: "q", why: "", choice: media("c", 1920, 1080, 6), alternatives: [], framing: { media: "c", composition } };
+  assert.equal(brollComposition(slot), composition);
+  assert.equal(brollComposition({ ...slot, choice: media("d", 1920, 1080, 6) }), null);
+  assert.equal(brollComposition({ ...slot, framing: undefined }), null);
 });
 
 test("demande : transcription du clip seulement, en lignes horodatées", () => {

@@ -6,11 +6,12 @@
  * La vidéo d'origine reste dessous (invisible) : lecture, timeline et raccourcis inchangés.
  *
  * B-Roll automatiques (Pro, Ultra) : pendant un passage illustré, la vidéo Pixabay (fichier léger)
- * remplit l'image 9:16 à la place de la composition, synchronisée avec la lecture ; l'accroche et
- * les sous-titres restent par-dessus. Les vidéos d'illustration sont muettes (le son reste celui du clip).
+ * remplit l'image 9:16 à la place de la composition, avec son propre montage intelligent (recadrage
+ * centré tant qu'il n'est pas calculé), synchronisée avec la lecture ; l'accroche et les sous-titres
+ * restent par-dessus. Les vidéos d'illustration sont muettes (le son reste celui du clip).
  */
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { activeBroll, brollMediaTime } from "@/lib/broll/plan";
+import { activeBroll, brollComposition, brollMediaTime } from "@/lib/broll/plan";
 import type { BrollSlot, Clip } from "@/lib/edit-plan";
 import { segmentIndexAt } from "@/lib/montage/geometry";
 import { MODE_LABELS } from "@/lib/montage/labels";
@@ -94,7 +95,7 @@ export default function CompositionStage({
     if (!slot) return;
     const media = brollMedia.current.get(slot.id);
     if (!media || media.readyState < 2) return;
-    const target = brollMediaTime(slot, t);
+    const target = brollMediaTime(shown, slot, t);
     if (v.paused) {
       if (!media.paused) media.pause();
       if (Math.abs(media.currentTime - target) > 0.05) media.currentTime = target;
@@ -102,7 +103,8 @@ export default function CompositionStage({
       if (Math.abs(media.currentTime - target) > BROLL_DRIFT) media.currentTime = target;
       if (media.paused) void media.play().catch(() => {});
     }
-    drawCover(ctx, media, W, H);
+    const montage = brollComposition(slot);
+    if (!montage || !drawComposition(ctx, W, H, videoDraw(media), media.videoWidth, media.videoHeight, montage, target, scratch.current)) drawCover(ctx, media, W, H);
   };
   const drawRef = useRef(draw);
   drawRef.current = draw;

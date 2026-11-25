@@ -6,15 +6,19 @@
  *    « pré-vol » CORS). Si le fichier HD échoue, le fichier léger de l'aperçu prend le relais ;
  *    si les deux échouent, le passage est exporté sans illustration (avertissement), le clip reste
  *    exportable.
- * 2. Chaque vidéo est décodée par Mediabunny, déjà recadrée en 9:16 à la taille de l'export
- *    (CanvasSink, « cover »), image après image dans l'ordre : l'export avance dans le temps, une
- *    seule lecture de chaque vidéo suffit.
+ * 2. Chaque vidéo est décodée par Mediabunny, image après image dans l'ordre : l'export avance dans
+ *    le temps, une seule lecture de chaque vidéo suffit. Avec son montage intelligent
+ *    (slot.framing, calculé par useAutoBroll), l'image entière est lue puis cadrée plan par plan
+ *    comme un clip (drawComposition) ; sinon elle arrive déjà recadrée au centre (CanvasSink, « cover »).
  * 3. Pour chaque image du clip, `draw` pose l'image de la vidéo d'illustration de cet instant
  *    (passage actif : lib/broll/plan.ts) ; l'accroche et les sous-titres sont dessinés ensuite,
  *    par-dessus. Le son reste celui du clip.
  */
-import type { BrollSlot, Clip } from "../edit-plan";
-import { activeBroll, brollMediaTime } from "./plan";
+import type { BrollSlot, Clip, Composition } from "../edit-plan";
+import { createScratch, drawComposition, type Scratch, type SourceDraw } from "../montage/render";
+import { activeBroll, brollComposition, brollMediaTime } from "./plan";
+
+type ExportedClip = Pick<Clip, "start" | "end" | "broll" | "composition" | "tighten">;
 
 type Mediabunny = typeof import("mediabunny");
 type Wrapped = { canvas: HTMLCanvasElement | OffscreenCanvas; timestamp: number };
@@ -50,6 +54,8 @@ interface Prepared {
   slot: BrollSlot;
   input: { dispose(): void };
   sink: { canvases(start?: number): AsyncGenerator<Wrapped, void, unknown> };
+  /** Montage intelligent de la vidéo (images lues entières) ; null : images déjà recadrées. */
+  montage: Composition | null;
   first: number;
   iterator: AsyncGenerator<Wrapped, void, unknown> | null;
   current: Wrapped | null;
@@ -66,7 +72,7 @@ export interface BrollExport {
 
 export async function prepareBrollExport(
   m: Mediabunny,
-  clip: Pick<Clip, "start" | "end" | "broll">,
+  clip: ExportedClip,
   width: number,
   height: number,
   options: { signal?: AbortSignal; onProgress?: (progress: number) => void } = {},
@@ -75,6 +81,8 @@ export async function prepareBrollExport(
   if (!slots.length) return null;
   const prepared = new Map<string, Prepared>();
   let missing = 0;
+  /** Fond flouté des cadrages Carré et Image entière (créé au premier besoin). */
+  let scratch: Scratch | null = null;
 
   for (const [i, slot] of slots.entries()) {
     const media = slot.choice!;
@@ -99,8 +107,10 @@ export async function prepareBrollExport(
       const track = await input.getPrimaryVideoTrack();
       if (!track || !(await track.canDecode())) throw new Error("vidéo illisible");
       const first = await track.getFirstTimestamp();
-      const sink = new m.CanvasSink(track, { width, height, fit: "cover" });
-      prepared.set(slot.id, { slot, input, sink, first, iterator: null, current: null, next: null });
+      const montage = brollComposition(slot);
+      // Image entière (jusqu'en 4K) : 3 toiles réutilisées (image montrée, suivante, en cours de lecture).
+      const sink = montage ? new m.CanvasSink(track, { poolSize: 3 }) : new m.CanvasSink(track, { width, height, fit: "cover" });
+      prepared.set(slot.id, { slot, input, sink, montage, first, iterator: null, current: null, next: null });
     } catch (e) {
       console.warn("B-Roll : vidéo illisible", media.hd.url, e);
       input.dispose();
@@ -115,7 +125,8 @@ export async function prepareBrollExport(
       const slot = activeBroll(clip, t);
       const p = slot ? prepared.get(slot.id) : null;
       if (!slot || !p) return;
-      const target = p.first + brollMediaTime(slot, t);
+      const local = brollMediaTime(clip, slot, t);
+      const target = p.first + local;
       if (!p.iterator) {
         p.iterator = p.sink.canvases(p.first);
         p.current = (await p.iterator.next()).value ?? null;
@@ -127,7 +138,14 @@ export async function prepareBrollExport(
         const n = await p.iterator.next();
         p.next = n.done ? null : n.value;
       }
-      if (p.current) ctx.drawImage(p.current.canvas, 0, 0, ctx.canvas.width, ctx.canvas.height);
+      if (!p.current) return;
+      const frame = p.current.canvas;
+      if (p.montage) {
+        scratch ??= createScratch(ctx.canvas.width, ctx.canvas.height);
+        const draw: SourceDraw = (c, sx, sy, sw, sh, dx, dy, dw, dh) => c.drawImage(frame, sx, sy, sw, sh, dx, dy, dw, dh);
+        if (drawComposition(ctx, ctx.canvas.width, ctx.canvas.height, draw, frame.width, frame.height, p.montage, local, scratch)) return;
+      }
+      ctx.drawImage(frame, 0, 0, ctx.canvas.width, ctx.canvas.height);
     },
     dispose() {
       for (const p of prepared.values()) {

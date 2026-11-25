@@ -11,11 +11,17 @@
  * dans le panneau B-Roll du studio), sans nouvel essai automatique (pas de coût caché) : seul le
  * bouton « Réessayer » le remet en attente.
  * Un résultat arrivé en retard n'écrase rien : il n'est appliqué que si le clip attend toujours.
+ *
+ * Montage intelligent de chaque B-Roll (useBrollMontage) : chaque vidéo montrée passe par le même
+ * moteur que les clips (lib/montage/engine.ts, sur son fichier léger), pour un cadrage 9:16 adapté
+ * à chacun de ses plans au lieu d'un simple recadrage centré. Gratuit, calculé sur l'ordinateur.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { getUiLanguage, t } from "@/i18n";
 import { newId, type Clip } from "@/lib/edit-plan";
-import { brollClipRequest, brollPending, chooseBroll, usedBrollMedia } from "@/lib/broll/plan";
+import { BROLL_MAX_SECONDS, brollClipRequest, brollComposition, brollPending, chooseBroll, usedBrollMedia } from "@/lib/broll/plan";
+import { framingOf } from "@/lib/preferences";
+import { useEditingPreferences } from "./useEditingPreferences";
 import { BROLL_MAX_CLIPS, requestBroll } from "@/lib/broll/search";
 import { brollAllowed } from "@/lib/offer";
 import { useAuth } from "./auth";
@@ -95,8 +101,58 @@ export function useAutoBroll() {
   }, [file, words, account, offer, state.clips, setBroll]);
 }
 
+/** Montage intelligent de chaque vidéo d'illustration choisie (ou changée dans le studio). */
+export function useBrollMontage() {
+  const { state, setBroll, busy } = useProject();
+  const editing = useEditingPreferences();
+  const framing = useMemo(() => framingOf(editing), [editing]);
+  const clipsRef = useRef<Clip[]>(state.clips);
+  clipsRef.current = state.clips;
+  /** Vidéos (passage | vidéo) déjà confiées au moteur pendant cette visite. */
+  const started = useRef(new Set<string>());
+
+  useEffect(() => {
+    // Pendant un export, le processeur est occupé : on attend.
+    if (busy) return;
+    for (const clip of state.clips) {
+      if (clip.broll?.status !== "ready") continue;
+      for (const slot of clip.broll.slots) {
+        const media = slot.choice;
+        if (!media || brollComposition(slot)) continue;
+        const key = `${slot.id}|${media.id}`;
+        if (started.current.has(key)) continue;
+        started.current.add(key);
+        // Seul le début de la vidéo est montré (8 s au plus) : seul lui est analysé.
+        const end = Math.min(media.duration, BROLL_MAX_SECONDS);
+        fetch(media.preview.url)
+          .then((res) => (res.ok ? res.blob() : Promise.reject(new Error(`HTTP ${res.status}`))))
+          .then(async (blob) => {
+            const file = new File([blob], `pixabay-${media.id}-${media.preview.width}x${media.preview.height}.mp4`, { type: "video/mp4" });
+            const { autoMontage } = await import("@/lib/montage/engine");
+            return autoMontage(file, 0, end, { framing });
+          })
+          .then((r) => {
+            // Appliqué seulement si le passage montre toujours cette vidéo.
+            const now = clipsRef.current.find((c) => c.id === clip.id);
+            if (now?.broll?.status !== "ready" || !now.broll.slots.some((s) => s.id === slot.id && s.choice?.id === media.id)) return;
+            setBroll(clip.id, {
+              ...now.broll,
+              slots: now.broll.slots.map((s) => (s.id === slot.id ? { ...s, framing: { media: media.id, composition: r.composition } } : s)),
+            });
+          })
+          .catch((e) => {
+            // Échec : le B-Roll reste recadré au centre ; nouvel essai au prochain changement.
+            started.current.delete(key);
+            console.warn("B-Roll : montage impossible", media.id, e);
+          });
+      }
+    }
+  }, [state.clips, busy, framing, setBroll]);
+}
+
 /** Composant sans affichage qui fait tourner useAutoBroll (placé dans le cadre des pages de travail). */
 export function AutoBroll() {
   useAutoBroll();
+  useBrollMontage();
   return null;
 }
