@@ -10,7 +10,8 @@
  *   en karaoké, le mot prononcé dans une pastille de couleur (orange par défaut, au choix)
  *   et des sous-titres courts (3 mots au plus) qui défilent au rythme de la voix ;
  * - en viral, les mots apparaissent un à un au rythme de la voix (rebond), flottent légèrement,
- *   brillent un peu, prennent une couleur selon leur sens et un émoji au-dessus des mots forts
+ *   brillent un peu, en majuscules, en dégradé vertical avec un relief sombre dessous (façon titre
+ *   de « recap »), prennent une couleur selon leur sens et un émoji au-dessus des mots forts
  *   (choix des mots : lib/video/viral.ts) ;
  * - apparition « pop » (léger rebond) et disparition en fondu ;
  * - accroche façon texte TikTok : bandeau blanc arrondi, texte noir.
@@ -301,13 +302,21 @@ export interface CaptionPage {
 
 /**
  * Karaoké : 3 mots au plus, qui défilent au rythme de la voix ; viral : 3 mots courts, en grand,
- * sur une ligne le plus souvent ; classique : la phrase entière.
+ * sur une ligne le plus souvent (deux lignes quand on parle vite, voir VIRAL_FAST_PAGE) ;
+ * classique : la phrase entière.
  */
 export const PAGE_LIMITS: Record<SubtitleStyle, { words: number; chars: number }> = {
   karaoke: { words: 3, chars: 18 },
   viral: { words: 3, chars: 14 },
   classic: { words: 8, chars: 40 },
 };
+
+/**
+ * Viral : une page affichée moins longtemps que ça (secondes) défile trop vite pour être lue ; elle
+ * est fusionnée avec la suivante, dans la limite de deux lignes (VIRAL_TWO_LINES).
+ */
+const VIRAL_FAST_PAGE = 0.75;
+const VIRAL_TWO_LINES = { words: 6, chars: 30 };
 
 /** Sous-titre sans minutage mot à mot : on répartit les mots sur sa durée, selon leur longueur. */
 function spreadText(cue: SubtitleCue) {
@@ -347,6 +356,20 @@ export function captionPages(cue: SubtitleCue, style: SubtitleStyle): CaptionPag
     }
   }
   if (current.length) groups.push(current);
+
+  // Viral, débit rapide : une page qui passerait trop vite absorbe la suivante (deux lignes).
+  if (style === "viral") {
+    for (let i = 0; i < groups.length - 1; ) {
+      const [g, next] = [groups[i], groups[i + 1]];
+      const merged = [...g, ...next];
+      const chars = merged.reduce((n, w) => n + w.text.length + 1, -1);
+      if (next[0].start - g[0].start < VIRAL_FAST_PAGE && merged.length <= VIRAL_TWO_LINES.words && chars <= VIRAL_TWO_LINES.chars) {
+        groups.splice(i, 2, merged);
+      } else {
+        i++;
+      }
+    }
+  }
 
   // Pages équilibrées : pas de dernière page d'un mot isolé (« a b c | d » → « a b | c d »).
   const last = groups[groups.length - 1];
@@ -721,7 +744,8 @@ function layoutCaption(
   ctx.font = fontOf(size, family);
 
   const space = ctx.measureText(" ").width * (style === "karaoke" ? 1.2 : style === "viral" ? 1.15 : 1);
-  const lineH = size * 1.22;
+  // Viral : majuscules, sans jambages, donc lignes plus serrées (bloc compact).
+  const lineH = size * (style === "viral" ? 1.08 : 1.22);
   const widest = Math.max(
     ...lines.map((line) => line.reduce((s, k) => s + ctx.measureText(texts[k]).width, 0) + space * (line.length - 1)),
   );
@@ -740,12 +764,20 @@ function layoutCaption(
 const pageHasEmoji = (subtitles: Subtitles, page: CaptionPage) =>
   subtitles.style === "viral" && viralPageMarks(subtitles, page).some((m) => m.emoji);
 
+/**
+ * Textes affichés d'une page : en majuscules pour le style viral (à l'affichage seulement : la
+ * transcription et le choix des mots forts restent sur le texte d'origine). `toUpperCase` plutôt que
+ * la version locale : même rendu dans l'aperçu et dans l'export, quelle que soit la langue du système.
+ */
+const captionTexts = (style: SubtitleStyle, page: CaptionPage) =>
+  page.words.map((w) => (style === "viral" ? w.text.toUpperCase() : w.text));
+
 /** Bloc des sous-titres affichés à l'instant `t` (pixels d'une image W × H), ou null s'il n'y en a pas. */
 export function captionRectAt(ctx: Ctx, W: number, H: number, clip: Clip, t: number, family: string) {
   const frame = clip.subtitles ? captionFrame(clip.subtitles, t) : null;
   if (!frame || frame.alpha <= 0 || !clip.subtitles) return null;
   const emoji = pageHasEmoji(clip.subtitles, frame.page);
-  return layoutCaption(ctx, W, H, frame.page.words.map((w) => w.text), clip.subtitles, family, emoji).rect;
+  return layoutCaption(ctx, W, H, captionTexts(clip.subtitles.style, frame.page), clip.subtitles, family, emoji).rect;
 }
 
 /** Couleur du texte posé sur une pastille : noir sur une couleur claire, blanc sinon. */
@@ -846,11 +878,20 @@ function rgba(hex: string, a: number) {
 }
 
 /**
+ * Lueur des mots viraux (façon néon des vidéos « recap ») : [opacité, flou en part de la taille du
+ * texte] de chaque passe, un cœur vif puis un large halo. Même éclat pour les mots blancs et colorés.
+ */
+const VIRAL_GLOW = [
+  [1, 0.2],
+  [0.9, 0.7],
+] as const;
+
+/**
  * Sous-titres viraux, mot par mot :
  * - chaque mot apparaît quand il est prononcé (rebond et petite montée), puis reste jusqu'à la
  *   page suivante ; le mot en cours est un peu plus grand ;
- * - léger flottement (chaque mot à son rythme), luminosité discrète (halo de la couleur du mot)
- *   et ombre douce pour le relief ;
+ * - léger flottement (chaque mot à son rythme), couleurs pleines et lueur néon de la couleur du
+ *   mot (VIRAL_GLOW, même éclat pour les mots blancs), voile et ombre sombres pour rester lisible ;
  * - couleur selon le sens et émoji au-dessus d'un mot fort, une fois par page au plus (viral.ts) ;
  * - la page s'efface (rétrécit, fondu) juste avant la suivante.
  * Les mots ont leur place définitive dès le début de la page : rien ne bouge quand un mot arrive.
@@ -859,7 +900,7 @@ function drawViralCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, s
   const { page } = frame;
   const alpha = frame.alpha * frame.exit;
   if (alpha <= 0) return;
-  const texts = page.words.map((w) => w.text);
+  const texts = captionTexts("viral", page);
   const marks = viralPageMarks(subtitles, page);
   const hasEmoji = marks.some((m) => m.emoji);
   const { size, lines, lineH, space, cx, cy } = layoutCaption(ctx, W, H, texts, subtitles, family, hasEmoji);
@@ -911,21 +952,30 @@ function drawViralCaption(ctx: Ctx, W: number, H: number, frame: CaptionFrame, s
     ctx.translate(ox, y);
     ctx.scale(scale, scale);
     ctx.translate(-ox, -y);
-    // 1. Contour noir et ombre portée douce (relief).
-    ctx.lineWidth = size * 0.17;
-    ctx.strokeStyle = STYLE.outline;
-    ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
-    ctx.shadowBlur = size * 0.26;
-    ctx.shadowOffsetY = size * 0.08;
-    ctx.strokeText(texts[p.k], p.x, y);
-    // 2. Halo discret de la couleur du mot (plus présent sur le mot en cours), 3. texte net.
-    ctx.shadowOffsetY = 0;
-    ctx.shadowColor = rgba(tone ? color : "#ffffff", tone ? 0.55 : 0.28 + 0.12 * current);
-    ctx.shadowBlur = size * (0.3 + 0.2 * current);
+    const text = texts[p.k];
+    // Couleur pleine, sans contour. 1. Voile sombre centré, flou (le halo reste visible sur fond
+    // clair), 2. lueur de la couleur du mot (un peu plus forte sur le mot en cours), 3. ombre sombre
+    // serrée par-dessus le halo, collée aux lettres (un mot blanc ne se fond ni dans un fond blanc ni
+    // dans sa propre lueur), 4. texte net.
     ctx.fillStyle = color;
-    ctx.fillText(texts[p.k], p.x, y);
+    ctx.shadowOffsetY = 0;
+    ctx.shadowColor = "rgba(0, 0, 0, 0.8)";
+    ctx.shadowBlur = size * 0.3;
+    ctx.fillText(text, p.x, y);
+    ctx.fillText(text, p.x, y);
+    for (const [a, blur] of VIRAL_GLOW) {
+      ctx.shadowColor = rgba(color, Math.min(1, a * (0.9 + 0.1 * current)));
+      ctx.shadowBlur = size * blur;
+      ctx.fillText(text, p.x, y);
+    }
+    ctx.shadowColor = "rgba(0, 0, 0, 0.75)";
+    ctx.shadowBlur = size * 0.1;
+    ctx.shadowOffsetY = size * 0.04;
+    ctx.fillText(text, p.x, y);
+    ctx.fillText(text, p.x, y);
     ctx.shadowColor = "transparent";
-    ctx.fillText(texts[p.k], p.x, y);
+    ctx.shadowOffsetY = 0;
+    ctx.fillText(text, p.x, y);
     ctx.restore();
   }
 

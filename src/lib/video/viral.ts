@@ -5,8 +5,11 @@
  *   l'appréciation, les émotions positives ou les encouragements ; jaune pour ce qui doit frapper
  *   (chiffres, argent, « jamais », « attention », « secret »…). Le reste en blanc.
  * - **Émoji contextuel** au-dessus des mots forts (💰 sur « argent », 😂 sur « mdr »…).
- * - **Sobriété** : une couleur et un émoji au plus par page de sous-titres, et un émoji toutes
- *   les ~2 s au plus (jamais deux fois le même d'affilée). Mieux vaut peu, mais juste.
+ * - **Couleur presque partout** (façon « recap ») : jusqu'à deux mots colorés par page (la moitié
+ *   sur deux lignes) ; une page sans mot marqué colore son mot-clé (le plus long hors mots-outils)
+ *   d'une couleur d'accent qui tourne : jaune, vert, rouge (sans sens, juste pour varier).
+ * - **Sobriété des émojis** : un émoji au plus par page de sous-titres, et un toutes les ~2 s au
+ *   plus (jamais deux fois le même d'affilée). Mieux vaut peu, mais juste.
  *
  * Le sens est lu dans un lexique français et anglais, avec le contexte immédiat : la négation
  * (« pas génial » devient négatif, « pas mauvais » neutre, « pas mal » positif), « nulle part »,
@@ -24,11 +27,14 @@ export interface WordMark {
   emoji: string | null;
 }
 
-/** Couleurs des mots marqués : vives, mais lisibles sur le contour noir. */
+/**
+ * Couleurs des mots marqués, relevées sur des sous-titres de vidéos « recap » : rouge et vert néon
+ * tels quels, jaune ramené à la même luminosité (il était assombri par la compression).
+ */
 export const TONE_COLORS: Record<Tone, string> = {
-  negative: "#ff4d4f",
-  positive: "#3ee07f",
-  strong: "#ffd43b",
+  negative: "#fb1409",
+  positive: "#0afe05",
+  strong: "#fffb1e",
 };
 
 /** Écart minimal entre deux émojis (secondes) ; même émoji : écart plus grand. */
@@ -177,14 +183,47 @@ export type PageMarks = WordMark[];
 
 const TONE_RANK: Record<Tone, number> = { negative: 3, positive: 3, strong: 2 };
 const EMPTY: WordMark = { tone: null, emoji: null };
+/** Mots colorés par page au plus : 2, ou la moitié des mots sur une page de deux lignes (jamais tout en couleur). */
+const maxColored = (words: number) => Math.max(2, Math.ceil(words / 2));
+
+/** Mots-outils, jamais mis en avant comme mot-clé (forme lexKey). */
+const STOPWORDS = new Set(
+  ("alors aussi autre avec avoir cela celle celui cette comme dans depuis donc elle elles encore entre etait etre fait faire " +
+    "leur leurs mais meme nous notre parce pendant peut plus pour quand quel quelle quels quoi sans sont suis tous tout toute " +
+    "toutes tres vers voila vous votre about also because been could from have here into just like much only really should " +
+    "some than that their them then there they this very were what when where which while will with would your").split(" "),
+);
 
 /**
- * Choix pour toute la piste : sur chaque page, une couleur au plus (le sens d'abord, puis les
- * mots forts) et un émoji au plus, en respectant l'écart minimal entre deux émojis.
+ * Mot-clé d'une page (index), ou -1 : le plus long des mots d'au moins 4 lettres qui ne sont pas
+ * des mots-outils (« on a testé cette méthode » → « méthode »).
+ */
+export function keyWord(words: readonly { text: string }[]): number {
+  let best = -1;
+  let bestLen = 3;
+  words.forEach((w, k) => {
+    const key = lexKey(w.text);
+    if (key.length > bestLen && !STOPWORDS.has(key)) {
+      best = k;
+      bestLen = key.length;
+    }
+  });
+  return best;
+}
+
+/** Couleurs d'accent des mots-clés sans sens marqué, à tour de rôle (façon « recap »). */
+const KEY_CYCLE: readonly Tone[] = ["strong", "positive", "negative"];
+
+/**
+ * Choix pour toute la piste : sur chaque page, des couleurs (le sens d'abord, puis les mots forts,
+ * sinon le mot-clé en couleur d'accent) et un émoji au plus, en respectant l'écart minimal entre
+ * deux émojis.
  */
 export function planViral(cues: readonly SubtitleCue[]): Map<CaptionPage, PageMarks> {
   const plan = new Map<CaptionPage, PageMarks>();
   const last: { at: number; emoji: string | null } = { at: -Infinity, emoji: null };
+  let accent = 0;
+  let prevTone: Tone | null = null;
   for (const cue of cues) {
     const pages = captionPages(cue, "viral");
     const words = pages.flatMap((p) => p.words);
@@ -195,19 +234,29 @@ export function planViral(cues: readonly SubtitleCue[]): Map<CaptionPage, PageMa
       offset += page.words.length;
       const out: WordMark[] = page.words.map(() => EMPTY);
 
-      // Couleur : le mot au ton le plus marqué (à égalité, le plus long).
-      let colored = -1;
-      own.forEach((m, k) => {
-        if (!m.tone) return;
-        if (
-          colored < 0 ||
-          TONE_RANK[m.tone] > TONE_RANK[own[colored].tone!] ||
-          (TONE_RANK[m.tone] === TONE_RANK[own[colored].tone!] && page.words[k].text.length > page.words[colored].text.length)
-        ) {
-          colored = k;
+      // Couleurs : les mots au ton le plus marqué (à égalité, les plus longs), maxColored au plus.
+      const toned = own
+        .map((m, k) => k)
+        .filter((k) => own[k].tone)
+        .sort((a, b) => TONE_RANK[own[b].tone!] - TONE_RANK[own[a].tone!] || page.words[b].text.length - page.words[a].text.length)
+        .slice(0, maxColored(page.words.length));
+      for (const k of toned) out[k] = { tone: own[k].tone, emoji: null };
+      // Page sans mot marqué (le cas le plus courant dans une prise de parole ordinaire) : son
+      // mot-clé (et ses répétitions : « his phone, his phone! ») prend une couleur d'accent qui
+      // tourne d'une page à l'autre, jamais celle de la page précédente. Sinon tout serait jaune.
+      if (!toned.length) {
+        const key = keyWord(page.words);
+        if (key >= 0) {
+          if (KEY_CYCLE[accent % KEY_CYCLE.length] === prevTone) accent++;
+          const tone = KEY_CYCLE[accent++ % KEY_CYCLE.length];
+          const lex = lexKey(page.words[key].text);
+          page.words.forEach((w, k) => {
+            if (lexKey(w.text) === lex) out[k] = { tone, emoji: null };
+          });
         }
-      });
-      if (colored >= 0) out[colored] = { tone: own[colored].tone, emoji: null };
+      }
+      prevTone = out.find((m) => m.tone)?.tone ?? null;
+      const colored = toned[0] ?? -1;
 
       // Émoji : de préférence sur le mot coloré, sinon le premier mot qui en a un.
       const candidates = own.map((m, k) => k).filter((k) => own[k].emoji);

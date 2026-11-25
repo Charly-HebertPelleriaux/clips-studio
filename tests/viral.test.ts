@@ -8,7 +8,7 @@ import { createClip, type Clip, type SubtitleCue, type Subtitles } from "../src/
 import { clipFromMoment } from "../src/lib/journey";
 import { allowedSubtitles } from "../src/lib/offer";
 import { captionFrame, captionPages, captionRectAt, drawOverlays, highlightColor, textOn } from "../src/lib/video/overlays";
-import { describePage, lexKey, markWords, planViral, TONE_COLORS } from "../src/lib/video/viral";
+import { describePage, keyWord, lexKey, markWords, planViral, TONE_COLORS } from "../src/lib/video/viral";
 
 const words = (text: string) => text.split(" ").map((t) => ({ text: t }));
 const marks = (text: string) =>
@@ -57,7 +57,7 @@ test("contexte : négation, expressions figées, « j’ai » n’est pas « AI 
   assert.equal(comma[0].tone, "positive");
 });
 
-test("sobriété : une couleur et un émoji au plus par page, émojis espacés", () => {
+test("sobriété : deux couleurs et un émoji au plus par page, émojis espacés", () => {
   const cues = [
     cue("je déteste les arnaques", 0), // « déteste » à 0,4 s ; « arnaques » à 1,2 s : trop tôt pour un 2e émoji
     cue("c’est génial", 2.0), // « génial » à 2,4 s : 2 s après le précédent, émoji permis
@@ -69,11 +69,10 @@ test("sobriété : une couleur et un émoji au plus par page, émojis espacés",
     "je déteste[negative] 😡",
     "les arnaques[negative]",
     "c’est génial[positive] 🔥",
-    "vraiment",
-    "génial[positive]",
+    "vraiment génial[positive]", // « vraiment » seul passerait trop vite : fusionné avec la suite
   ]);
   for (const [page, m] of plan) {
-    assert.ok(m.filter((x) => x.tone).length <= 1, "une couleur au plus");
+    assert.ok(m.filter((x) => x.tone).length <= 2, "deux couleurs au plus");
     assert.ok(m.filter((x) => x.emoji).length <= 1, "un émoji au plus");
     assert.equal(m.length, page.words.length);
   }
@@ -83,14 +82,84 @@ test("le même émoji ne revient pas tout de suite ; le sens passe avant les mot
   const plan = planViral([cue("génial", 0), cue("top", 3), cue("excellent", 6)]);
   const emojis = [...plan.values()].map((m) => m[0].emoji);
   assert.deepEqual(emojis, ["🔥", null, "🔥"], "🔥, puis rien à 3 s, puis 🔥 à 6 s");
-  const c = cue("top 100 ici", 0);
+  const c = cue("top 100 génial", 0);
   assert.equal(captionPages(c, "viral").length, 1);
   const m = planViral([c]).values().next().value!;
   assert.deepEqual(
     m.map((x) => x.tone),
-    ["positive", null, null],
-    "« top » (positif) colorié plutôt que « 100 » (fort)",
+    ["positive", null, "positive"],
+    "« top » et « génial » (positifs) coloriés plutôt que « 100 » (fort)",
   );
+});
+
+test("phrases longues : de la couleur sur presque chaque page, sens d'abord, mot-clé sinon", () => {
+  const shown = (text: string) => {
+    const c = cue(text, 0);
+    const plan = planViral([c]);
+    return captionPages(c, "viral").map((p) => describePage(p.words, plan.get(p)!));
+  };
+  assert.deepEqual(shown("hey where is your friend? his phone, his phone!"), [
+    "hey where is", // que des mots courts ou des mots-outils : pas de couleur
+    "your friend?[strong]",
+    "his phone[positive] 📱", // couleur d'accent suivante (vert), puis rouge
+    "his phone![negative]",
+  ]);
+  assert.deepEqual(shown("je déteste quand on me ment, mais là c'est vraiment génial"), [
+    "je déteste[negative] 😡",
+    "quand on me",
+    "ment[strong] mais là", // « ment, » seul ne resterait que 0,4 s : fusionné avec la suite
+    "c’est vraiment génial[positive] 🔥",
+  ]);
+});
+
+test("viral, débit rapide : pages plus longues (deux lignes), jusqu'à 6 mots", () => {
+  const pages = (text: string, step: number) => captionPages(cue(text, 0, step), "viral");
+  const text = "hey where is your friend? his phone, his phone!";
+  assert.ok(pages(text, 0.4).every((p) => p.words.length <= 3), "débit normal : 3 mots au plus");
+  const fast = pages(text, 0.2);
+  assert.deepEqual(fast.map((p) => p.words.map((w) => w.text).join(" ")), ["hey where is your friend?", "his phone his phone!"]);
+  const c = cue(text, 0, 0.2);
+  const plan = planViral([c]);
+  assert.deepEqual(
+    captionPages(c, "viral").map((p) => describePage(p.words, plan.get(p)!)),
+    ["hey where is your friend?[strong]", "his phone[positive] 📱 his phone![positive]"],
+    "le mot-clé répété est coloré à chaque fois",
+  );
+  for (const p of pages("un deux trois quatre cinq six sept huit neuf dix onze douze", 0.1)) {
+    assert.ok(p.words.length <= 6, "6 mots au plus");
+    assert.ok(p.words.reduce((n, w) => n + w.text.length + 1, -1) <= 30, "deux lignes au plus");
+  }
+});
+
+test("viral, débit rapide : la page longue tient sur deux lignes, dans l'image", () => {
+  const { ctx } = recordingCtx();
+  const clip = (step: number) => ({
+    ...createClip(10, 30, "9:16"),
+    subtitles: { style: "viral" as const, cues: [cue("on est parti pour une aventure absolument folle", 10, step)] },
+  });
+  const one = captionRectAt(ctx, 1080, 1920, clip(0.5), 10.1, "x")!;
+  const two = captionRectAt(ctx, 1080, 1920, clip(0.12), 10.1, "x")!;
+  assert.ok(two.h > one.h * 1.6, `deux lignes (${one.h} → ${two.h})`);
+  assert.ok(two.x >= 0 && two.x + two.w <= 1080, "dans la largeur de l'image");
+});
+
+test("prise de parole ordinaire : les couleurs d'accent alternent, jamais deux fois la même d'affilée", () => {
+  const text =
+    "alors aujourd'hui je vais vous montrer comment j'ai organisé ma journée de travail le matin je commence par une heure de lecture";
+  const c = cue(text, 0, 0.32);
+  const plan = planViral([c]);
+  const tones = captionPages(c, "viral").map((p) => plan.get(p)!.find((m) => m.tone)?.tone ?? null);
+  assert.ok(tones.filter(Boolean).length >= tones.length - 1, "de la couleur presque partout");
+  assert.deepEqual(new Set(tones.filter(Boolean)), new Set(["strong", "positive", "negative"]), "jaune, vert et rouge");
+  tones.forEach((t, i) => assert.ok(!t || t !== tones[i - 1], `pas deux fois ${t} de suite (page ${i})`));
+});
+
+test("mot-clé d'une page : le plus long, hors mots-outils et mots courts", () => {
+  const w = (s: string) => s.split(" ").map((text) => ({ text }));
+  assert.equal(keyWord(w("cette méthode marche")), 1);
+  assert.equal(keyWord(w("on y va")), -1, "rien d'assez long");
+  assert.equal(keyWord(w("avec vous dans")), -1, "que des mots-outils");
+  assert.equal(keyWord(w("wait stop")), 0, "à égalité, le premier");
 });
 
 test("viral : pages de 3 mots courts au plus, coupées aux pauses", () => {
@@ -121,6 +190,11 @@ function recordingCtx() {
         return (s: string) => ({ width: s.length * Number(/(\d+(?:\.\d+)?)px/.exec(String(target.font))?.[1] ?? 10) * 0.55 });
       if (key === "fillText" || key === "strokeText")
         return (text: string) => calls.push({ op: key, text, fill: String(target.fillStyle), alpha: Number(target.globalAlpha) });
+      // Dégradé : noté par sa couleur du milieu (celle du mot).
+      if (key === "createLinearGradient") {
+        const stops: string[] = [];
+        return () => ({ addColorStop: (_: number, c: string) => stops.push(c), toString: () => stops[1] });
+      }
       if (key === "save") return () => stack.push({ ...(target as typeof state) });
       if (key === "restore") return () => Object.assign(target, stack.pop());
       if (key in target) return target[key as string];
@@ -145,18 +219,19 @@ test("viral : les mots apparaissent un à un, au rythme de la voix", () => {
     drawOverlays(ctx, 1080, 1920, clip, t, "x");
     return [...new Set(calls.filter((c) => c.op === "fillText" && c.alpha > 0).map((c) => c.text))];
   };
-  assert.deepEqual(drawn(10.0), ["je"]);
-  assert.deepEqual(drawn(10.6), ["je", "déteste", "😡"]);
-  assert.deepEqual(drawn(11.2), ["je", "déteste", "ça", "😡"]);
+  assert.deepEqual(drawn(10.0), ["JE"]);
+  assert.deepEqual(drawn(10.6), ["JE", "DÉTESTE", "😡"]);
+  assert.deepEqual(drawn(11.2), ["JE", "DÉTESTE", "ÇA", "😡"]);
 });
 
 test("viral : le mot négatif en rouge, les autres en blanc", () => {
   const { ctx, calls } = recordingCtx();
   drawOverlays(ctx, 1080, 1920, viralClip("je déteste ça"), 11.4, "x");
-  const fill = (text: string) => calls.find((c) => c.op === "fillText" && c.text === text)?.fill;
-  assert.equal(fill("déteste"), TONE_COLORS.negative);
-  assert.equal(fill("je"), "#ffffff");
-  assert.equal(fill("ça"), "#ffffff");
+  // Dernier remplissage : le texte (avant lui, le relief sombre).
+  const fill = (text: string) => calls.findLast((c) => c.op === "fillText" && c.text === text)?.fill;
+  assert.equal(fill("DÉTESTE"), TONE_COLORS.negative);
+  assert.equal(fill("JE"), "#ffffff");
+  assert.equal(fill("ÇA"), "#ffffff");
 });
 
 test("viral : place réservée à l'émoji au-dessus du texte, toujours dans l'image", () => {
