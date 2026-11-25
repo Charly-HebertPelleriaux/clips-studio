@@ -12,6 +12,8 @@ export const PRODUCT = {
   /** Description pour les moteurs de recherche. */
   description:
     "Découpez, recadrez et exportez vos vidéos pour TikTok, Reels et Shorts, directement dans votre navigateur.",
+  /** Adresse publique du site (URL canoniques, sitemap, partages). À changer avec le domaine définitif. */
+  url: "https://clips-studio-e8a.pages.dev",
   /** Préfixe des fichiers créés par l'application (vidéo de test, exports). */
   fileSlug: "clips-studio",
 } as const;

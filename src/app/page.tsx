@@ -98,8 +98,14 @@ export default function Home() {
           </div>
         </section>
 
-        <footer className="px-5 pb-3 text-center text-[12px] text-subtle sm:px-8">
-          © {new Date().getFullYear()} {PRODUCT.name}
+        <footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-5 pb-3 text-[12px] text-subtle sm:px-8">
+          <span>© {new Date().getFullYear()} {PRODUCT.name}</span>
+          {/* Vrais liens : les seuls chemins vers les pages publiques que suivent les moteurs. */}
+          <div className="flex gap-4">
+            <Link href="/offres" className="hover:text-fg hover:underline">{t.offers.title}</Link>
+            <Link href="/aide" className="hover:text-fg hover:underline">{t.menu.help}</Link>
+            <Link href="/transparence" className="hover:text-fg hover:underline">{t.menu.transparency}</Link>
+          </div>
         </footer>
       </main>
     </SidebarFrame>

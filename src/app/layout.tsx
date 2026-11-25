@@ -52,8 +52,12 @@ const luckiest = Luckiest_Guy({ subsets: ["latin"], weight: "400", variable: "--
 const brandFonts = [montserrat, poppins, inter, bebas, anton, archivo, luckiest].map((f) => f.variable).join(" ");
 
 export const metadata: Metadata = {
-  title: `${PRODUCT.name} — ${PRODUCT.tagline}`,
+  metadataBase: new URL(PRODUCT.url),
+  // Les pages filles donnent seulement leur nom (« Aide ») : la marque s'ajoute ici.
+  title: { default: `${PRODUCT.name} — ${PRODUCT.tagline}`, template: `%s — ${PRODUCT.name}` },
   description: PRODUCT.description,
+  // Sans og:title ni og:url, les réseaux reprennent le <title> et l'adresse de chaque page.
+  openGraph: { type: "website", siteName: PRODUCT.name, locale: "fr_FR" },
 };
 
 /** Couleur de la barre du navigateur sur mobile : celle du fond de l'application. */
