@@ -414,8 +414,8 @@ export function reactionBonus(m: Measures, scoreBefore: number): number {
 }
 
 /** Sous-notes sur 10 → note sur 100 selon la grille, moins les pénalités (plafonnées). */
-export function finalScore(sub: Record<CriterionId, number>, penalties: Penalty[]): number {
-  const weighted = CRITERIA.reduce((s, c) => s + (Math.min(10, Math.max(0, sub[c.id] ?? 0)) / 10) * c.weight, 0);
+export function finalScore(sub: Record<CriterionId, number>, penalties: Penalty[], weights?: Record<CriterionId, number>): number {
+  const weighted = CRITERIA.reduce((s, c) => s + (Math.min(10, Math.max(0, sub[c.id] ?? 0)) / 10) * (weights?.[c.id] ?? c.weight), 0);
   const penalty = Math.min(MAX_PENALTY, penalties.reduce((n, p) => n + p.points, 0));
   return Math.max(0, Math.min(100, Math.round(weighted - penalty)));
 }

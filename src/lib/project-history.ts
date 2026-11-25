@@ -31,6 +31,8 @@ export interface ProjectRecord {
   clips: Clip[];
   /** Nombre de clips exportés au total pour ce projet. */
   exportedCount: number;
+  /** Clips exportés au moins une fois (absent : projet enregistré avant ce suivi). */
+  exportedClipIds?: string[];
   /** Réglages de montage figés pour ce projet ; absent (anciens projets) : préférences du moment. */
   preferences?: EditingOverride;
   createdAt: number;
@@ -48,6 +50,20 @@ const STORE_KEY = `${PRODUCT.fileSlug}:projects`;
 
 /** Nom affiché d'un projet : celui choisi par l'utilisateur, sinon le nom du fichier. */
 export const projectTitle = (p: { name: string; title?: string }) => p.title || p.name;
+
+/** Clips déjà marqués exportés + ceux exportés maintenant (chaîne « id,id » triée), sans doublon. */
+export function mergeIds(known: readonly string[] | undefined, done: string): string[] {
+  return [...new Set([...(known ?? []), ...(done ? done.split(",") : [])])];
+}
+
+/**
+ * Clips exportés d'un projet. Anciens projets (sans liste) : tous ses clips seulement si leur
+ * nombre égale celui des exports, sinon aucun (on ne sait pas lesquels).
+ */
+export function exportedClips(p: Pick<ProjectRecord, "clips" | "exportedCount" | "exportedClipIds">): Clip[] {
+  if (p.exportedClipIds) return p.clips.filter((c) => p.exportedClipIds!.includes(c.id));
+  return p.exportedCount > 0 && p.exportedCount >= p.clips.length ? p.clips : [];
+}
 
 /** Nom saisi, nettoyé ; undefined s'il est vide ou identique au nom du fichier (= pas de nom choisi). */
 export function cleanTitle(input: string, fileName: string): string | undefined {

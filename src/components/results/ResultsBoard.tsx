@@ -13,10 +13,7 @@
  * demande », et un bandeau prévient honnêtement quand peu ou aucun passage n'y correspond.
  * En haut, « Rechercher » ouvre un tiroir de recherche dans la transcription (sans IA, hors ligne) :
  * retrouver un passage, l'écouter, l'ouvrir dans son clip ou en faire un nouveau clip.
- * Sous chaque carte, deux liens discrets ouvrent un panneau par-dessus l'aperçu :
- * « Pourquoi cette note ? » et « Textes de publication » (titre, description et hashtags pour
- * TikTok, Reels et Shorts, rédigés pendant l'analyse : aucun appel à l'IA en plus).
- * « Partager » ouvre le même genre de panneau (SharePanel) : copier le texte de publication, puis
+ * « Partager » ouvre un panneau par-dessus l'aperçu (SharePanel) : copier le texte de publication, puis
  * envoyer la vidéo par le menu de partage du téléphone (TikTok, Instagram, YouTube, messageries),
  * ou la télécharger si le navigateur ne sait pas partager de fichiers. Une vidéo préparée pour le
  * partage n'est pas téléchargée automatiquement.
@@ -29,10 +26,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import SignInPrompt from "@/components/auth/SignInPrompt";
-import Link from "next/link";
-import PublishPanel from "@/components/results/PublishPanel";
 import SharePanel from "@/components/results/SharePanel";
-import ScoreExplanation from "@/components/studio/ScoreExplanation";
 import TranscriptSearch from "@/components/studio/TranscriptSearch";
 import { button, iconButton } from "@/components/ui/button";
 import ProgressBar from "@/components/ui/ProgressBar";
@@ -60,16 +54,13 @@ import { autoMontage } from "@/lib/montage/engine";
 import { autoTighten } from "@/lib/speech/engine";
 import { createScratch, drawComposition, videoDraw, type Scratch } from "@/lib/montage/render";
 import { shouldAutoDetect } from "@/lib/journey";
-import { srtStatus } from "@/lib/srt";
 import { formatTime } from "@/lib/time";
 import { displayClip, needsTightening, outputDuration, outputToSource, skipTarget, sourceToOutput } from "@/lib/tighten";
 import { computeCrop } from "@/lib/video/crop";
 import { drawOverlays } from "@/lib/video/overlays";
 import { useActiveOverlayFace, useBrandOverlay } from "@/state/useBrandMark";
 import type { VideoInfo } from "@/lib/video/probe";
-import { performanceHref } from "@/lib/performance";
 import { useAuth } from "@/state/auth";
-import { downloadSubtitles } from "@/state/useClipExport";
 import { useMomentClips } from "@/state/useMomentClips";
 import { useEditingPreferences } from "@/state/useEditingPreferences";
 import { framingOf } from "@/lib/preferences";
@@ -78,9 +69,6 @@ import { useTranscript } from "@/state/transcript";
 import { usePresence } from "@/state/usePresence";
 import { useDismiss, useShortcuts } from "@/state/useShortcuts";
 import { claimPlayback, currentPreview, registerPreview, requestSeek } from "@/lib/playback";
-
-/** Panneau ouvert par-dessus l'aperçu d'une carte. */
-type Panel = "why" | "publish" | "share";
 
 /** Montage automatique d'un clip détecté. */
 type MontageState = { status: "running" } | { status: "done"; composition: Composition; plans: number } | { status: "error" };
@@ -500,9 +488,6 @@ export default function ResultsBoard() {
     const clipId = action.kind === "create" ? null : action.clipId;
     const ex = clipId ? state.exports[clipId] : undefined;
     const shown = previewClip(m);
-    // Numéro du clip dans le projet (celui de la vidéo exportée) ; pas encore créé : le suivant.
-    const index = clipId ? state.clips.findIndex((c) => c.id === clipId) : -1;
-    const clipNumber = index >= 0 ? index + 1 : state.clips.length + 1;
     return (
       <ClipCard
         key={`${m.start}-${m.end}`}
@@ -516,13 +501,11 @@ export default function ResultsBoard() {
         exportState={ex}
         waiting={clipId !== null && queued.has(clipId) && ex?.status !== "running"}
         note={action.kind === "overlap" ? t.results.overlapNote(action.number) : null}
-        resultsHref={signedIn && clipId && state.projectId ? performanceHref({ projectId: state.projectId, clipId }) : null}
         locked={!signedIn}
         exportDisabled={busy && ex?.status !== "running"}
         onExport={() => ask({ kind: "export", moment: m }, t.results.signInExportOne)}
         onPrepareShare={() => ask({ kind: "share", moment: m }, t.share.signIn)}
         onEdit={() => ask({ kind: "edit", moment: m }, t.results.signInEditOne)}
-        onSubtitles={() => downloadSubtitles(shown, source.file.name, clipNumber)}
         onCancel={() => {
           if (clipId) cancelExport(clipId);
         }}
@@ -821,10 +804,8 @@ function ClipCard({
   onExport,
   onPrepareShare,
   onEdit,
-  onSubtitles,
   onCancel,
   montage,
-  resultsHref,
 }: {
   /** « div » : carte seule, à côté du classement (hors d'une liste). */
   as?: "li" | "div";
@@ -843,53 +824,35 @@ function ClipCard({
   onPrepareShare: () => void;
   /** Ouvrir ce clip seul dans le studio. */
   onEdit: () => void;
-  /** Télécharger les sous-titres seuls (.srt), minutés comme la vidéo montée. */
-  onSubtitles: () => void;
   onCancel: () => void;
   /** Montage automatique de ce clip : en cours, prêt, en échec (aperçu en recadrage simple). */
   montage: "idle" | MontageState["status"];
-  /** Page Performances, saisie de ce clip (clip créé, avec un compte) ; null sinon. */
-  resultsHref: string | null;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
-  /**
-   * Panneau ouvert par-dessus l'aperçu (la page reste sans défilement) : « Pourquoi cette note ? »,
-   * « Textes de publication » ou « Partager ».
-   */
-  const [panel, setPanel] = useState<Panel | null>(null);
+  /** Panneau « Partager » ouvert par-dessus l'aperçu (la page reste sans défilement). */
+  const [panel, setPanel] = useState(false);
   const publish = isPublishTexts(m.publish) ? m.publish : null;
-  // Contenu gardé pendant l'animation de fermeture.
-  const shownPanel = useRef<Panel>("why");
-  if (panel) shownPanel.current = panel;
-  const overlay = usePresence(panel !== null);
-  const whyButton = useRef<HTMLButtonElement>(null);
-  const publishButton = useRef<HTMLButtonElement>(null);
+  const overlay = usePresence(panel);
   const shareButton = useRef<HTMLButtonElement>(null);
   const panelClose = useRef<HTMLButtonElement>(null);
-  /** Ferme le panneau ; le focus revient sur le lien qui l'a ouvert. */
+  /** Ferme le panneau ; le focus revient sur le bouton qui l'a ouvert. */
   const closePanel = useCallback(() => {
-    setPanel(null);
-    const from = { why: whyButton, publish: publishButton, share: shareButton }[shownPanel.current];
-    from.current?.focus({ preventScroll: true });
+    setPanel(false);
+    shareButton.current?.focus({ preventScroll: true });
   }, []);
-  const togglePanel = (which: Panel) => (panel === which ? closePanel() : setPanel(which));
   // Échap ferme le panneau (le plus récent d'abord, s'il y en a plusieurs).
-  useDismiss(panel !== null, closePanel);
+  useDismiss(panel, closePanel);
   // Ouverture : le focus va sur « Fermer » (le panneau recouvre l'aperçu).
   useEffect(() => {
     if (panel) panelClose.current?.focus({ preventScroll: true });
   }, [panel]);
-  const { state: transcriptState } = useTranscript();
-  const transcript = transcriptState.status === "done" ? transcriptState.transcript : null;
   const family = useActiveOverlayFace();
   const brand = useBrandOverlay();
   // Durée du clip monté (hésitations et silences retirés).
   const length = outputDuration(clip);
-  // Sous-titres seuls (.srt) : lien discret à côté de « Pourquoi cette note ? » (avec un compte).
-  const srt = useMemo(() => (locked ? "none" : srtStatus(clip)), [clip, locked]);
   const format = m.editorial?.formats[0];
   const [rw, rh] = RATIO[clip.aspect];
 
@@ -1060,44 +1023,28 @@ function ClipCard({
         {overlay.mounted && (
           <div
             role="dialog"
-            aria-label={
-              shownPanel.current === "share"
-                ? t.share.label(rank)
-                : shownPanel.current === "publish"
-                  ? t.publish.label(rank)
-                  : t.results.whyLabel(rank)
-            }
+            aria-label={t.share.label(rank)}
             className={`absolute inset-0 z-20 overflow-y-auto bg-surface/95 p-3 text-xs text-muted backdrop-blur ${
               overlay.leaving ? "pointer-events-none animate-fade-out" : "animate-fade-in"
             }`}
           >
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="font-display text-sm font-bold text-fg">
-                {shownPanel.current === "share"
-                  ? t.share.title
-                  : shownPanel.current === "publish"
-                    ? t.publish.open
-                    : t.results.whyTitle(m.score)}
+                {t.share.title}
               </p>
               <button ref={panelClose} type="button" onClick={closePanel} className={button("ghost", "sm")}>
                 {t.common.close}
               </button>
             </div>
-            {shownPanel.current === "share" ? (
-              <SharePanel
-                ex={ex}
-                texts={publish}
-                title={m.title}
-                waiting={waiting}
-                exportDisabled={exportDisabled}
-                onPrepare={onPrepareShare}
-                onCancel={onCancel}
-              />
-            ) : shownPanel.current === "publish" && publish ? (
-              <PublishPanel texts={publish} />
-            ) : (
-              <ScoreExplanation moment={m} transcript={transcript} />
-            )}
+            <SharePanel
+              ex={ex}
+              texts={publish}
+              title={m.title}
+              waiting={waiting}
+              exportDisabled={exportDisabled}
+              onPrepare={onPrepareShare}
+              onCancel={onCancel}
+            />
           </div>
         )}
       </div>
@@ -1116,57 +1063,6 @@ function ClipCard({
         <p className="text-[11px] tabular-nums text-subtle">
           {formatTime(clip.start, false)} – {formatTime(clip.end, false)} · {Math.round(length)} s
           {clip.composition && t.results.autoShots(clip.composition.segments.length)}
-          {" · "}
-          <button
-            ref={whyButton}
-            type="button"
-            onClick={() => togglePanel("why")}
-            aria-expanded={panel === "why"}
-            className="font-semibold text-fg underline-offset-4 hover:underline"
-          >
-            {t.results.why}
-          </button>
-          {publish && (
-            <>
-              {" · "}
-              <button
-                ref={publishButton}
-                type="button"
-                onClick={() => togglePanel("publish")}
-                aria-expanded={panel === "publish"}
-                className="font-semibold text-fg underline-offset-4 hover:underline"
-              >
-                {t.publish.open}
-              </button>
-            </>
-          )}
-          {srt !== "none" && (
-            <>
-              {" · "}
-              <button
-                type="button"
-                onClick={onSubtitles}
-                disabled={srt === "pending"}
-                aria-label={t.results.srtLabel(rank)}
-                title={srt === "pending" ? t.studio.srtPending : undefined}
-                className="font-semibold text-fg underline-offset-4 hover:underline disabled:cursor-wait disabled:text-subtle disabled:no-underline"
-              >
-                {t.results.srt}
-              </button>
-            </>
-          )}
-          {resultsHref && (
-            <>
-              {" · "}
-              <Link
-                href={resultsHref}
-                title={t.performance.resultsLinkTitle}
-                className="font-semibold text-fg underline-offset-4 hover:underline"
-              >
-                {t.performance.resultsLink}
-              </Link>
-            </>
-          )}
         </p>
         {m.reason && (
           <p className="line-clamp-2 text-xs leading-snug text-muted" title={m.reason}>
@@ -1217,8 +1113,8 @@ function ClipCard({
           <button
             ref={shareButton}
             type="button"
-            onClick={() => togglePanel("share")}
-            aria-expanded={panel === "share"}
+            onClick={() => (panel ? closePanel() : setPanel(true))}
+            aria-expanded={panel}
             className={button("secondary", "sm", "px-2")}
           >
             {t.share.open}

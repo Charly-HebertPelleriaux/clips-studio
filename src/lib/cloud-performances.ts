@@ -5,6 +5,7 @@
  */
 import { getSupabase } from "@/lib/auth/client";
 import { fromPerformanceRow, toPerformanceRow, type PerformanceEntry, type PerformanceRow } from "@/lib/performance";
+import { studyAllPlatforms, type Weights } from "@/lib/performance-stats";
 import { t } from "../i18n";
 
 export class CloudPerformancesError extends Error {}
@@ -53,4 +54,14 @@ export async function deletePerformance(entry: Pick<PerformanceEntry, "projectId
     .eq("clip_id", entry.clipId)
     .eq("platform", entry.platform);
   if (error) throw failure(error.message);
+}
+
+/** Pondérations apprises des résultats du compte, ou null (pas assez de clips, aucun gain prouvé, hors ligne). */
+export async function learnedWeights(): Promise<Weights | null> {
+  try {
+    const study = studyAllPlatforms(await fetchPerformances());
+    return study.status === "proposal" ? study.proposed : null;
+  } catch {
+    return null;
+  }
 }

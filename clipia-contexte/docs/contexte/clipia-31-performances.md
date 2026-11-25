@@ -16,7 +16,10 @@ Confronter la note /100 et ses critères aux résultats réels après publicatio
 
 ## Interface
 - Page `/performances` : lien « Performances » sous « Nouveau projet », icône graphique au survol d'un projet exporté de l'historique (filtre ce projet), lien « Résultats publiés » sous chaque clip créé de la page Résultats (ouvre directement la saisie).
-- Sections : Clips publiés (tableau, « par rapport à d'habitude » = clip / médiane du créateur, rang, comparaison de 2–3 clips côte à côte), À renseigner, Note initiale et résultats (nuage de points + verdict), Critères de la note, Pondérations personnalisées (étude).
+- Version simplifiée (25 novembre 2026), sur un seul écran : choix de la plateforme en haut ; à gauche « À remplir » (seulement les clips **exportés** sans chiffres sur cette plateforme, bouton « Ajouter ») ; à droite le classement du plus vu au moins vu (rang, note, vues avec barre, « vs d'habitude » = vues / médiane du créateur) ; une phrase dessous dit si la note prédit les vues (verdict de `scoreAssociation`, sur les vues uniquement). Un clic sur un clip classé ouvre la saisie (modifier ou supprimer).
+- Saisie : vues, date de publication, date du relevé ; les autres chiffres sont repliés (« Autres chiffres (facultatif) »).
+- Retirés de l'affichage : choix de l'indicateur, nuage de points, critères de la note, comparaison de 2–3 clips, pondérations personnalisées, avertissement « corrélation ». Les calculs restent dans `lib/performance-stats.ts` (testés), non affichés. Anciennes versions : `archives/avant-performances-simples-2026-11-25/`.
+- Clips exportés : chaque projet garde `exportedClipIds` (identifiants des clips exportés au moins une fois). Anciens projets sans cette liste : tous leurs clips si le nombre d'exports égale le nombre de clips, sinon aucun (le lien « Résultats publiés » sous un clip reste possible).
 - Aide : partie « Performances ». Textes FR/EN.
 
 ## Règles statistiques (`src/lib/performance-stats.ts`)
@@ -25,11 +28,14 @@ Confronter la note /100 et ses critères aux résultats réels après publicatio
 - Formulations : « évoluent dans le même sens », toujours suivies de « corrélation, pas preuve ».
 - Simulation : sans vrai lien, ~5 % de faux signaux (attendu) et 0 % de proposition de pondérations.
 
-## Pondérations personnalisées : étude seulement
-- Démarre à 30 clips notés par la grille, issus d'au moins 3 vidéos.
+## Pondérations personnelles (onglet « Étude », option « Noter selon vos résultats »)
+- Page Performances, onglet « Étude » (à côté de « Classement ») : état de l'étude, progression (clips x/30, vidéos x/3), tableau Standard / Vous quand un ajustement est retenu, et l'interrupteur de l'option.
+- Option dans Préférences › IA › Moments forts (`learnFromResults`), **désactivée par défaut**, réglable aussi pour une seule vidéo. Activée : avant chaque analyse, le site lit les relevés du compte, refait l'étude et, si elle a retenu un ajustement, calcule la note avec ces poids (`finalScore`, `Editorial.weights`, explication de la note et photo du relevé à jour). Sinon, ou hors ligne : grille standard. Analyses déjà faites : inchangées.
+- Étude sur toutes les plateformes à la fois (`studyAllPlatforms`) : vues de chaque clip divisées par la médiane de sa plateforme, moyennées si le clip est publié sur plusieurs plateformes (un clip compte une fois). Avant : une plateforme à la fois, donc le seuil était plus long à atteindre (ex. 25 clips TikTok + 25 Shorts : rien avant, ajustement possible maintenant).
+- Démarre à 30 clips notés par la grille, issus d'au moins 3 vidéos, relevés d'au moins 3 jours.
 - Seuls les critères au lien net bougent, ±30 % max, rétréci quand il y a peu de données (n/(n+50)), total ramené à 100.
-- Proposé uniquement si, en validation croisée par vidéo (ajusté sans une vidéo, testé sur elle), le classement s'améliore d'au moins 0,05.
-- **Jamais appliqué automatiquement.** Pour l'activer un jour : décision du porteur, puis brancher les poids du compte dans le calcul de la note (`lib/ai/editorial.ts`).
+- Retenu uniquement si, en validation croisée par vidéo (ajusté sans une vidéo, testé sur elle), le classement s'améliore d'au moins 0,05.
+- La grille du site (`CRITERIA`) ne change jamais : les poids sont propres au compte et recalculés à chaque analyse.
 
 ## Fichiers
 Nouveaux : `supabase/migrations/20261117090000_performances.sql`, `src/lib/performance.ts`, `src/lib/performance-stats.ts`, `src/lib/cloud-performances.ts`, `src/state/usePerformances.ts`, `src/components/performance/*` (4), `src/app/performances/page.tsx`, `tests/performance.test.ts` (19 tests).

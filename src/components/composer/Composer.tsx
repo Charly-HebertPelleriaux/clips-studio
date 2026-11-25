@@ -91,7 +91,7 @@ const DRIVE_CLOSE_MS = 220;
  * - en haut, les vidéos ajoutées (comme des pièces jointes, chacune avec son « × ») ;
  * - au milieu, la consigne facultative pour l'IA (« Que souhaitez-vous retrouver… », voir
  *   lib/ai/focus.ts), toujours visible ; Entrée lance l'analyse, Maj+Entrée va à la ligne ;
- * - en bas à gauche, « + Importer » (fichiers, dossier, drives ; les drives sont regroupés sous
+ * - en bas à gauche, « + » (fichiers, dossier, drives ; les drives sont regroupés sous
  *   « Depuis un drive », sous-menu au survol, au clic, au doigt, avec Entrée ou →) ;
  * - en bas à droite, l'envoi (flèche), actif dès qu'une vidéo est ajoutée.
  * Glisser-déposer sur tout le cadre, coller un fichier ou un lien MEGA (Ctrl+V) et « / » (curseur
@@ -641,7 +641,7 @@ export default function Composer() {
     >
       {/* ---------- Le cadre de saisie, permanent, comme sur les sites d'IA ----------
           Vidéos ajoutées en haut (comme des pièces jointes), consigne au milieu, actions en bas :
-          « + Importer » à gauche, envoi à droite. Tout le cadre accepte le glisser-déposer.
+          « + » à gauche, envoi à droite. Tout le cadre accepte le glisser-déposer.
           Pas de « transform » ici : il ferait passer le menu « + » sous le texte qui suit.
           z-20 : le menu et son sous-menu restent au-dessus du reste de la page. */}
       <div
@@ -737,18 +737,15 @@ export default function Composer() {
             <button
               ref={plusButton}
               type="button"
-              aria-label={hasFiles ? tx.add : undefined}
+              aria-label={tx.add}
               title={tx.add}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               disabled={running || cloud !== null}
               onClick={() => setMenuOpen((o) => !o)}
-              className={`inline-flex h-10 items-center gap-1.5 rounded-full border text-sm font-semibold transition-[background-color,border-color,transform] active:scale-95 disabled:opacity-40 ${
-                hasFiles ? "w-10 justify-center" : "pl-3 pr-4"
-              } ${c.plus}`}
+              className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-[background-color,border-color,transform] active:scale-95 disabled:opacity-40 ${c.plus}`}
             >
               <IconPlus className={`h-[18px] w-[18px] transition-transform duration-200 ${menuOpen ? "rotate-45" : ""}`} />
-              {!hasFiles && tx.importVideo}
             </button>
             {menu.mounted && (
               <div

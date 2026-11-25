@@ -128,7 +128,7 @@ export function scoreSnapshot(m: Pick<Moment, "score" | "editorial" | "origin" |
   for (const c of CRITERIA) {
     const v = e.scores?.[c.id];
     if (typeof v === "number" && Number.isFinite(v)) criteria[c.id] = round1(clamp(v, 0, 10));
-    weights[c.id] = c.weight;
+    weights[c.id] = e.weights?.[c.id] ?? c.weight;
   }
   const penalty = Math.min(40, (e.penalties ?? []).reduce((s, p) => s + (Number(p.points) || 0), 0));
   const bonus = (e.soundBonus ?? 0) + (e.reactionBonus ?? 0);

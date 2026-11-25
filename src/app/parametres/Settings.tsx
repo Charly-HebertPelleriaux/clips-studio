@@ -18,7 +18,7 @@
  * utilisables directement. Chaque réglage est enregistré dès qu'il change (state/preferences.tsx).
  */
 import Link from "next/link";
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import Logo from "@/components/Logo";
 import SidebarFrame, { MenuButton } from "@/components/layout/SidebarFrame";
 import { button, iconButton } from "@/components/ui/button";
@@ -628,10 +628,14 @@ function ThemePreview({ kind }: { kind: ThemePreference }) {
   );
 }
 
+const noSubscribe = () => () => {};
+
 function LanguageSetting() {
   const { preferences, setPreference, languageLocked } = usePreferences();
   const g = t.settings.general;
-  const detected = UI_LANGUAGES.find((l) => l.code === browserLanguage())?.label ?? "";
+  // Le serveur n'a pas `navigator` : même valeur ("fr") au rendu serveur et à l'hydratation, puis la vraie.
+  const code = useSyncExternalStore(noSubscribe, browserLanguage, () => "fr" as const);
+  const detected = UI_LANGUAGES.find((l) => l.code === code)?.label ?? "";
   return (
     <Row
       label={g.language}

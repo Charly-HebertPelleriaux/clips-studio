@@ -69,8 +69,8 @@ export function explainMoment(moment: Moment, ctx: { words?: TranscriptWord[]; l
   if (e) {
     const rows: ScoreRow[] = CRITERIA.map((c) => ({
       label: c.label,
-      points: Math.round((Math.min(10, Math.max(0, e.scores[c.id] ?? 0)) / 10) * c.weight),
-      max: c.weight,
+      points: Math.round((Math.min(10, Math.max(0, e.scores[c.id] ?? 0)) / 10) * (e.weights?.[c.id] ?? c.weight)),
+      max: e.weights?.[c.id] ?? c.weight,
       source: tagOf(c.source),
     }));
     CRITERIA.forEach((c) => {
@@ -97,7 +97,7 @@ export function explainMoment(moment: Moment, ctx: { words?: TranscriptWord[]; l
     if (e.confidence === "faible") weaknesses.push(t.score.lowConfidence);
     const best = e.formats[0];
     // Total exact (les lignes affichées sont arrondies une à une).
-    const total = Math.round(CRITERIA.reduce((s, c) => s + (Math.min(10, Math.max(0, e.scores[c.id] ?? 0)) / 10) * c.weight, 0));
+    const total = Math.round(CRITERIA.reduce((s, c) => s + (Math.min(10, Math.max(0, e.scores[c.id] ?? 0)) / 10) * (e.weights?.[c.id] ?? c.weight), 0));
     const penalty = e.penalties.reduce((s, p) => s + p.points, 0);
     return {
       basis: "editorial",

@@ -31,19 +31,23 @@ export default function Segmented<T extends string>({
 }) {
   const compact = options.every((o) => !o.hint);
   const anySelected = options.some((o) => o.value === value);
+  // Sur plusieurs lignes, une pilule se déforme : arrondis concentriques (extérieur = intérieur + padding).
+  const wraps = (columns ?? options.length) < options.length;
   return (
     <div
       role="radiogroup"
       aria-label={label}
       onKeyDown={onRadioGroupKeyDown}
-      className={`grid ${compact ? "gap-1 rounded-full border border-line bg-raised/50 p-1" : "gap-2"}`}
+      className={`grid ${
+        compact ? `gap-1 border border-line bg-raised/50 p-1 ${wraps ? "rounded-[14px]" : "rounded-full"}` : "gap-2"
+      }`}
       style={{ gridTemplateColumns: `repeat(${columns ?? options.length}, minmax(0, 1fr))` }}
     >
       {options.map((o, i) => {
         const selected = o.value === value;
         const shape = compact
-          ? `h-7 rounded-full text-[13px] font-semibold ${
-              selected ? "bg-fg text-canvas shadow-sm" : "text-muted hover:text-fg"
+          ? `h-7 text-[13px] font-semibold ${wraps ? "rounded-[10px]" : "rounded-full"} ${
+              selected ? "bg-fg text-canvas shadow-sm" : "text-muted hover:bg-fg/5 hover:text-fg"
             }`
           : `rounded-xl border px-2 py-2.5 ${
               selected

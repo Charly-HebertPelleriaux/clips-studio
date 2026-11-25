@@ -133,7 +133,7 @@ const fr: TransparencyContent = {
             {
               title: "Vos clips proposés",
               where: "local",
-              text: "Chaque clip s'affiche avec un aperçu fidèle à l'export, sa note et la réponse à « Pourquoi cette note ? ». Leur nombre dépend de la durée de la vidéo (environ un par tranche de 5 minutes) et de votre offre. Il peut y en avoir moins, voire aucun, s'il n'y a pas assez de bons passages.",
+              text: "Chaque clip s'affiche avec un aperçu fidèle à l'export et sa note. Leur nombre dépend de la durée de la vidéo (environ un par tranche de 5 minutes) et de votre offre. Il peut y en avoir moins, voire aucun, s'il n'y a pas assez de bons passages.",
             },
             {
               title: "Montage automatique, puis à votre main",
@@ -523,7 +523,7 @@ const en: TransparencyContent = {
             {
               title: "Your suggested clips",
               where: "local",
-              text: "Each clip comes with a preview identical to the export, its score and the answer to “Why this score?”. How many you get depends on the video's length (about one per 5-minute stretch) and on your plan. There may be fewer, or none, if there are not enough good passages.",
+              text: "Each clip comes with a preview identical to the export and its score. How many you get depends on the video's length (about one per 5-minute stretch) and on your plan. There may be fewer, or none, if there are not enough good passages.",
             },
             {
               title: "Automatic editing, then yours",

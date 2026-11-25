@@ -55,6 +55,7 @@ import {
   cleanTitle,
   clearLocalProjects,
   findMatching,
+  mergeIds,
   readLocalProjects,
   removeProject,
   upsertProject,
@@ -464,7 +465,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   // de CLOUD_SAVE_DELAY_MS, au lieu d'un envoi du projet entier toutes les 0,4 s.
   // pendingSave permet d'enregistrer tout de suite quand on change de vidéo avant la fin du délai.
   const pendingSave = useRef<(() => void) | null>(null);
-  const doneCount = Object.values(state.exports).filter((e) => e.status === "done").length;
+  // Chaîne triée : l'effet d'enregistrement ne se relance que si la liste des clips exportés change.
+  const doneIds = Object.keys(state.exports).filter((id) => state.exports[id].status === "done").sort().join(",");
+  const doneCount = doneIds ? doneIds.split(",").length : 0;
   /** Montages de cette visite, en mémoire seulement : sans compte, passer d'une vidéo à l'autre ne perd rien. */
   const sessionProjects = useRef<ProjectRecord[]>([]);
   /** Vidéos importées (leur nom choisi passe au projet quand il est enregistré). */
@@ -489,18 +492,20 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         resolution: EXPORT_RESOLUTION,
         clips,
         exportedCount: doneCount,
+        exportedClipIds: mergeIds(known?.exportedClipIds, doneIds),
         ...(prefsOverride ? { preferences: prefsOverride } : {}),
         createdAt: now,
         updatedAt: now,
       });
       return;
     }
-    const existing = historyRef.current.find((p) => p.id === projectId);
-    if (!existing && clips.length === 0) return;
+    if (!historyRef.current.some((p) => p.id === projectId) && clips.length === 0) return;
     const save = () => {
       // Déjà parti (onglet caché, changement de vidéo) : le minuteur ne renvoie pas une seconde fois.
       if (pendingSave.current !== save) return;
       pendingSave.current = null;
+      // Relu au moment d'enregistrer : un renommage fait pendant le délai n'est pas écrasé.
+      const existing = historyRef.current.find((p) => p.id === projectId);
       const now = Date.now();
       const record: ProjectRecord = {
         id: projectId,
@@ -513,6 +518,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         resolution: EXPORT_RESOLUTION,
         clips,
         exportedCount: Math.max(existing?.exportedCount ?? 0, doneCount),
+        exportedClipIds: mergeIds(existing?.exportedClipIds, doneIds),
         ...(prefsOverride ? { preferences: prefsOverride } : {}),
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
@@ -539,7 +545,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     state.prefsOverride,
     state.language,
     state.defaultAspect,
-    doneCount,
+    doneIds,
     userId,
     sync,
   ]);

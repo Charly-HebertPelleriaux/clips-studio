@@ -119,6 +119,8 @@ export interface Editorial {
   soundBonus?: number;
   /** Points ajoutés pour les réactions visibles (sourire, surprise…), 4 au plus ; absent : aucun. */
   reactionBonus?: number;
+  /** Pondérations apprises des résultats du compte ; absent : grille standard. */
+  weights?: Record<CriterionId, number>;
 }
 
 /** Ce que l'IA a compris de la vidéo entière. */
@@ -252,6 +254,8 @@ export interface EditorialContext {
   known?: string[];
   /** Consigne réellement prise en compte par le serveur (vide ou absente : aucune). */
   focus?: string;
+  /** Pondérations apprises des résultats du compte ; absentes : grille standard. */
+  weights?: Record<CriterionId, number>;
 }
 
 /**
@@ -361,7 +365,7 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
       .filter((c) => Number.isFinite(c.start) && Number.isFinite(c.end) && c.start >= start && c.end <= end && c.end - c.start >= 0.5)
       .slice(0, 3);
 
-    const before = finalScore(sub, penalties) + bonus;
+    const before = finalScore(sub, penalties, ctx.weights) + bonus;
     // Réactions visibles (sourire, surprise…) : quelques points, seulement pour un passage déjà bon.
     const seen = reactionBonus(measures, before);
     // Ce qui est visible (analyse visuelle) : quelques points, selon le lien avec le récit (sous-note
@@ -392,6 +396,7 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
         preselected: Boolean(ctx.candidates?.some((c) => Math.abs(c.start - start) < 2 && Math.abs(c.end - end) < 3)),
         ...(bonus ? { soundBonus: bonus } : {}),
         ...(seen ? { reactionBonus: seen } : {}),
+        ...(ctx.weights ? { weights: ctx.weights } : {}),
       },
     });
   }
@@ -492,6 +497,8 @@ export async function findMoments(
     visual?: VisualTrack;
     /** Indications des Préférences › IA (rythme, formats, ton, émojis) ; absentes : analyse comme avant. */
     hints?: AiHints;
+    /** Pondérations apprises des résultats du compte ; absentes : grille standard. */
+    weights?: Record<CriterionId, number>;
   },
 ): Promise<{
   moments: Moment[];
@@ -574,6 +581,7 @@ export async function findMoments(
     ...(options.sounds ? { sounds: options.sounds } : {}),
     ...(options.reactions ? { reactions: options.reactions } : {}),
     ...(options.visual ? { visual: options.visual } : {}),
+    ...(options.weights ? { weights: options.weights } : {}),
     candidates,
     known: video ? [video.topic, ...video.references] : [],
     ...(applied ? { focus: applied } : {}),

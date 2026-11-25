@@ -102,6 +102,8 @@ export interface Preferences {
   hookTone: HookTonePreference;
   /** Émojis dans l'accroche (non : retirés par le site, à coup sûr). */
   hookEmojis: boolean;
+  /** Analyse IA : note pondérée d'après les résultats publiés du compte (lib/performance-stats.ts). Désactivé par défaut. */
+  learnFromResults: boolean;
   /** Brand Kit : identité utilisée (logo sur les clips) ; "" : aucune. */
   brandKit: string;
 }
@@ -129,6 +131,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   favoriteFormats: [],
   hookTone: "auto",
   hookEmojis: true,
+  learnFromResults: false,
   brandKit: "",
 };
 
@@ -151,6 +154,7 @@ export const EDITING_KEYS = [
   "favoriteFormats",
   "hookTone",
   "hookEmojis",
+  "learnFromResults",
   "brandKit",
 ] as const satisfies readonly (keyof Preferences)[];
 export type EditingKey = (typeof EDITING_KEYS)[number];
@@ -172,6 +176,7 @@ function editingValue<K extends EditingKey>(key: K, v: unknown): EditingPreferen
       case "brollAuto":
       case "hookEnabled":
       case "hookEmojis":
+      case "learnFromResults":
         return typeof v === "boolean";
       case "clipLength":
         return typeof v === "string" && Object.hasOwn(CLIP_LENGTHS, v);

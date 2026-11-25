@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { button, fieldLabel, iconButton } from "@/components/ui/button";
-import { IconAlert, IconClose, IconSpinner } from "@/components/ui/icons";
+import { IconAlert, IconChevronDown, IconClose, IconSpinner } from "@/components/ui/icons";
 import Segmented from "@/components/ui/Segmented";
 import { t } from "@/i18n";
 import {
@@ -22,11 +22,13 @@ import {
   type PerformanceForm as FormValues,
   type Platform,
 } from "@/lib/performance";
-import { formatTime } from "@/lib/time";
 import { usePreferences } from "@/state/preferences";
 import { useDismiss } from "@/state/useShortcuts";
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** Chiffres facultatifs, repliés par défaut. */
+const OPTIONAL: FormField[] = ["likes", "comments", "shares", "avgWatch", "retention", "completion"];
+
+const FOCUSABLE ='a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export interface FormTarget {
   projectId: string;
@@ -42,12 +44,14 @@ export default function PerformanceForm({
   platform: initialPlatform,
   leaving = false,
   onSave,
+  onDelete,
   onClose,
 }: {
   target: FormTarget;
   platform: Platform;
   leaving?: boolean;
   onSave: (entry: PerformanceEntry) => Promise<void>;
+  onDelete: (entry: PerformanceEntry) => Promise<void>;
   onClose: () => void;
 }) {
   const tp = t.performance;
@@ -58,6 +62,9 @@ export default function PerformanceForm({
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  /** Chiffres facultatifs dépliés par l'utilisateur. */
+  const [moreOpen, setMoreOpen] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
   const firstField = useRef<HTMLInputElement>(null);
 
@@ -109,7 +116,24 @@ export default function PerformanceForm({
     );
     setTouched(false);
     setFailure(null);
+    setConfirmDelete(false);
   };
+
+  const removeExisting = async () => {
+    if (!existing || saving) return;
+    if (!confirmDelete) return setConfirmDelete(true);
+    setSaving(true);
+    try {
+      await onDelete(existing);
+      onClose();
+    } catch (err) {
+      setFailure(err instanceof Error ? err.message : String(err));
+      setSaving(false);
+    }
+  };
+
+  // Ouverts aussi quand un chiffre facultatif est déjà rempli ou en erreur.
+  const showMore = moreOpen || OPTIONAL.some((f) => form[f] || (touched && check.errors[f]));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -139,7 +163,7 @@ export default function PerformanceForm({
   const field = (
     name: FormField,
     label: string,
-    options: { hint?: string; inputMode?: "numeric" | "decimal"; type?: "date"; required?: boolean; first?: boolean } = {},
+    options: { hint?: string; inputMode?: "numeric" | "decimal"; type?: "date"; required?: boolean; first?: boolean; placeholder?: string } = {},
   ) => {
     const error = errorOf(name);
     const id = `perf-${name}`;
@@ -156,6 +180,7 @@ export default function PerformanceForm({
           inputMode={options.inputMode}
           autoComplete="off"
           value={form[name]}
+          placeholder={options.placeholder}
           onChange={set(name)}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : options.hint ? `${id}-hint` : undefined}
@@ -206,18 +231,13 @@ export default function PerformanceForm({
         </h2>
         <p className="mt-0.5 truncate text-[13px] text-muted" title={s.label}>
           {s.label}
-          <span className="text-subtle">
-            {" · "}
-            {s.projectTitle} · {formatTime(s.duration, false)}
-            {s.score && ` · ${tp.scoreOf(s.score.score)}`}
-          </span>
+          <span className="text-subtle"> · {s.projectTitle}</span>
         </p>
 
         <form onSubmit={submit} noValidate className="mt-4 space-y-4">
           <div>
-            <p className={`${fieldLabel} mb-1`}>{tp.form.platform}</p>
             <Segmented
-              label={tp.form.platform}
+              label={tp.platformLabel}
               options={PLATFORMS.map((p) => ({ value: p, label: tp.platforms[p] }))}
               value={form.platform}
               onChange={choosePlatform}
@@ -225,25 +245,26 @@ export default function PerformanceForm({
             <p className="mt-1.5 text-[11px] leading-snug text-subtle">{tp.where[form.platform]}</p>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {field("views", tp.form.views, { inputMode: "numeric", required: true, first: true, placeholder: "12 400" })}
             {field("publishedOn", tp.form.publishedOn, { type: "date", required: true })}
             {field("measuredOn", tp.form.measuredOn, { type: "date", required: true, hint: tp.form.measuredHint(ADVISED_AGE_DAYS) })}
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {field("views", tp.metrics.views, { inputMode: "numeric", required: true, first: true })}
-            {field("likes", tp.form.likes, { inputMode: "numeric" })}
-            {field("comments", tp.form.comments, { inputMode: "numeric" })}
-            {field("shares", tp.form.shares, { inputMode: "numeric" })}
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {field("avgWatch", tp.form.avgWatch, { inputMode: "decimal", hint: tp.form.avgWatchHint })}
-            {field("retention", tp.form.retention, { inputMode: "decimal", hint: tp.form.retentionHint })}
-            {field("completion", tp.form.completion, { inputMode: "decimal", hint: tp.form.completionHint })}
-          </div>
-
-          <p className="text-[11px] leading-snug text-subtle">{tp.form.countsHint}</p>
+          <details open={showMore} onToggle={(e) => setMoreOpen(e.currentTarget.open)} className="group rounded-xl border border-line">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 text-[13px] font-medium text-muted hover:text-fg [&::-webkit-details-marker]:hidden">
+              {tp.form.more}
+              <IconChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="grid grid-cols-2 gap-3 border-t border-line p-3 sm:grid-cols-3">
+              {field("likes", tp.form.likes, { inputMode: "numeric" })}
+              {field("comments", tp.form.comments, { inputMode: "numeric" })}
+              {field("shares", tp.form.shares, { inputMode: "numeric" })}
+              {field("avgWatch", tp.form.avgWatch, { inputMode: "decimal" })}
+              {field("retention", tp.form.retention, { inputMode: "decimal" })}
+              {field("completion", tp.form.completion, { inputMode: "decimal" })}
+            </div>
+          </details>
 
           {check.warnings.length > 0 && (
             <ul className="space-y-1 rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-fg" aria-live="polite">
@@ -268,7 +289,11 @@ export default function PerformanceForm({
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <p className="text-[11px] text-subtle">{tp.form.privacy}</p>
+            {existing && (
+              <button type="button" onClick={() => void removeExisting()} disabled={saving} className={button("danger", "md")}>
+                {confirmDelete ? tp.form.confirmDelete : tp.form.delete}
+              </button>
+            )}
             <div className="ml-auto flex gap-2">
               <button type="button" onClick={onClose} className={button("ghost", "md")}>
                 {t.common.cancel}

@@ -305,6 +305,9 @@ function AiSettings() {
             })}
           </div>
         </Row>
+        <Row compact label={a.learn} hint={a.learnHint}>
+          <Switch label={a.learn} checked={s.get("learnFromResults")} onChange={(on) => s.set("learnFromResults", on)} />
+        </Row>
       </Group>
       <Group id="prefs-ai-hook" title={a.hook}>
         <Row label={a.tone} wide>

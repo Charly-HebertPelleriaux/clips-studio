@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Fenêtre « Préférences de montage » (bouton à côté de « + Importer » sur l'accueil, et
+ * Fenêtre « Préférences de montage » (bouton à côté de « + » sur l'accueil, et
  * Paramètres › Montage). Catégories (Cadrage, IA, Brand Kit, Audio, Contenu) en onglets. Les
  * réglages valent pour les prochaines vidéos (un projet déjà ouvert garde les siens). Tout est appliqué dès le changement (aucun bouton Enregistrer).
  *

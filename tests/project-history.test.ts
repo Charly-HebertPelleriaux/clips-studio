@@ -120,3 +120,17 @@ test("renommer un projet : nom affiché propre, retour au nom du fichier si vide
   const base = fromRow({ ...toRow({ id: "a", name: "v.mp4", title: "Mon podcast", size: 1, duration: 2, language: "auto", defaultAspect: "9:16", resolution: "1080p", clips: [], exportedCount: 0, createdAt: 0, updatedAt: 0 }) });
   assert.equal(base.title, "Mon podcast"); // le nom choisi fait l'aller-retour vers le compte
 });
+
+test("Performances : seuls les clips exportés sont proposés", async () => {
+  const { exportedClips, mergeIds } = await import("../src/lib/project-history");
+  const { toRow, fromRow } = await import("../src/lib/cloud-projects-mapping");
+  const clips = ["c1", "c2", "c3"].map((id) => ({ id }) as ProjectRecord["clips"][number]);
+  assert.deepEqual(mergeIds(["c2"], "c1,c2"), ["c2", "c1"]);
+  assert.deepEqual(mergeIds(undefined, ""), []);
+  const p = record("a", 1, { clips, exportedCount: 1, exportedClipIds: ["c2"] });
+  assert.deepEqual(exportedClips(p).map((c) => c.id), ["c2"]);
+  assert.deepEqual(fromRow(toRow(p)).exportedClipIds, ["c2"]); // la liste fait l'aller-retour vers le compte
+  // Anciens projets sans liste : tous les clips si tout a été exporté, sinon aucun.
+  assert.equal(exportedClips(record("b", 1, { clips, exportedCount: 3 })).length, 3);
+  assert.equal(exportedClips(record("c", 1, { clips, exportedCount: 1 })).length, 0);
+});

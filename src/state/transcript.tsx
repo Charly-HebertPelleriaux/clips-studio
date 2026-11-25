@@ -19,6 +19,7 @@ import { soundFilesPresent } from "@/lib/audio/sound-classifier";
 import { detectReactions, reactionFilesPresent } from "@/lib/video/reaction-detection";
 import { buildCues, dropHallucinatedWords, hasSpeech, type Transcript } from "@/lib/ai/transcript";
 import type { SubtitleCue } from "@/lib/edit-plan";
+import { learnedWeights } from "@/lib/cloud-performances";
 import { aiHintsKey, aiHintsOf, clipSecondsOf } from "@/lib/preferences";
 import { useEditingPreferences } from "./useEditingPreferences";
 import { loadTranscript, loadValue, pruneCache, saveTranscript, saveValue, transcriptKey } from "@/lib/storage/transcripts";
@@ -399,6 +400,9 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
             candidatePayload(transcript.words, fitted, momentCount(duration, fitted), transcript.loudness, transcript.sounds, transcript.reactions),
           );
           if (ctrl.signal.aborted) return;
+          // Préférences › IA « Noter selon vos résultats » : grille standard si l'étude n'a rien de prouvé.
+          const weights = editingRef.current.learnFromResults ? await learnedWeights() : null;
+          if (ctrl.signal.aborted) return;
           ({ moments, video, focus: focusApplied } = await findMoments(transcript.words, {
             duration,
             language: transcript.language,
@@ -410,6 +414,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
             focus,
             ...(Object.keys(hints).length ? { hints } : {}),
             ...(visual ? { visual } : {}),
+            ...(weights ? { weights } : {}),
           }));
           if (ctrl.signal.aborted) return;
         }

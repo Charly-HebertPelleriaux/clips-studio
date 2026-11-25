@@ -15,6 +15,7 @@ export interface ProjectRow {
     resolution?: ProjectRecord["resolution"];
     clips?: ProjectRecord["clips"];
     exportedCount?: number;
+    exportedClipIds?: string[];
     /** Réglages de montage propres à cette vidéo. */
     preferences?: ProjectRecord["preferences"];
   };
@@ -35,6 +36,7 @@ export function toRow(p: ProjectRecord): ProjectRow {
       resolution: p.resolution,
       clips: p.clips,
       exportedCount: p.exportedCount,
+      ...(p.exportedClipIds ? { exportedClipIds: p.exportedClipIds } : {}),
       ...(p.preferences ? { preferences: p.preferences } : {}),
     },
     created_at: new Date(p.createdAt).toISOString(),
@@ -55,6 +57,9 @@ export function fromRow(r: ProjectRow): ProjectRecord {
     resolution: d.resolution ?? "1080p",
     clips: Array.isArray(d.clips) ? d.clips : [],
     exportedCount: d.exportedCount ?? 0,
+    ...(Array.isArray(d.exportedClipIds)
+      ? { exportedClipIds: d.exportedClipIds.filter((id): id is string => typeof id === "string") }
+      : {}),
     ...(d.preferences && Object.keys(cleanEditing(d.preferences, { overrideOnly: true })).length
       ? { preferences: cleanEditing(d.preferences, { overrideOnly: true }) }
       : {}),

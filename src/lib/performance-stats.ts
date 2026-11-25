@@ -14,15 +14,15 @@
  *   on finit toujours par trouver un « lien » dû au hasard.
  * - Une corrélation n'est pas une cause : un critère qui va avec plus de vues peut simplement
  *   accompagner autre chose (le sujet de la vidéo, l'heure de publication, la croissance du compte).
- * - Les pondérations ne sont JAMAIS modifiées automatiquement. proposeWeights() étudie un
- *   ajustement prudent (borné, rétréci quand il y a peu de données) et vérifie qu'il aurait mieux
- *   classé les clips de vidéos qu'il n'avait pas vues (validation croisée par vidéo) ; sinon, il ne
- *   propose rien.
+ * - Pondérations personnelles : studyAllPlatforms() étudie un ajustement prudent (borné, rétréci
+ *   quand il y a peu de données) et ne le retient que s'il aurait mieux classé les clips de vidéos
+ *   qu'il n'avait pas vues (validation croisée par vidéo). Il ne sert à noter que si l'utilisateur
+ *   l'active (Préférences › IA, désactivé par défaut).
  *
  * Calculs purs (tests/performance.test.ts).
  */
 import { CRITERIA, type CriterionId } from "./ai/editorial";
-import { ageDays, metricValue, MIN_AGE_DAYS, type MetricId, type PerformanceEntry, type Platform } from "./performance";
+import { ageDays, metricValue, MIN_AGE_DAYS, PLATFORMS, type MetricId, type PerformanceEntry, type Platform } from "./performance";
 
 // ---------- Seuils ----------
 
@@ -444,4 +444,29 @@ export function studyWeights(entries: readonly PerformanceEntry[], platform: Pla
       : { status: "not-better" as const }),
     validation,
   };
+}
+
+/**
+ * Étude sur toutes les plateformes à la fois : les vues de chaque clip sont divisées par la médiane
+ * de sa plateforme (TikTok et Shorts ne comptent pas pareil), puis moyennées quand un clip est publié
+ * sur plusieurs plateformes (un clip = une ligne). Plus de clips qu'avec une plateforme seule, et des
+ * pondérations valables quelle que soit la plateforme visée.
+ */
+export function studyAllPlatforms(entries: readonly PerformanceEntry[]): WeightStudy {
+  const byClip = new Map<string, { entry: PerformanceEntry; sum: number; n: number }>();
+  for (const platform of PLATFORMS) {
+    const pool = comparable(entries, platform, "views");
+    const med = median(pool.map((e) => e.views));
+    if (pool.length < 3 || !med) continue;
+    for (const e of pool) {
+      const key = `${e.projectId}|${e.clipId}`;
+      const row = byClip.get(key) ?? { entry: e, sum: 0, n: 0 };
+      row.sum += e.views / med;
+      row.n++;
+      byClip.set(key, row);
+    }
+  }
+  // Une seule « plateforme » : les vues relatives remplacent les vues brutes.
+  const pooled = [...byClip.values()].map(({ entry, sum, n }) => ({ ...entry, platform: "other" as const, views: sum / n }));
+  return studyWeights(pooled, "other", "views");
 }

@@ -84,7 +84,7 @@ const fr: HelpContent = {
           blocks: [
             {
               list: [
-                "**+ Importer**, en bas à gauche du cadre, propose : **Fichiers vidéo**, **Dossier** (Chrome et Edge) et **Depuis un drive** (voir ci-dessous). Vous pouvez aussi **glisser-déposer** un ou plusieurs fichiers (ou un dossier entier) dans le cadre, ou coller un fichier ([[Ctrl]] + [[V]]).",
+                "Le bouton **+**, en bas à gauche du cadre, propose : **Fichiers vidéo**, **Dossier** (Chrome et Edge) et **Depuis un drive** (voir ci-dessous). Vous pouvez aussi **glisser-déposer** un ou plusieurs fichiers (ou un dossier entier) dans le cadre, ou coller un fichier ([[Ctrl]] + [[V]]).",
                 "Les vidéos ajoutées s'affichent en haut du cadre ; **×** en retire une.",
                 "Jusqu'à 20 vidéos par analyse. Formats conseillés : **MP4**, **MOV** ou **WebM**.",
                 "Écrivez dans le cadre ce que vous voulez retrouver (facultatif : « les moments les plus drôles »…), puis cliquez sur la **flèche** ou appuyez sur [[Entrée]] pour lancer l'analyse ([[Maj]] + [[Entrée]] va à la ligne). [[/]] place le curseur dans le cadre depuis n'importe où sur l'accueil.",
@@ -266,7 +266,7 @@ const fr: HelpContent = {
             },
             {
               list: [
-                "**Activer** : bouton **Préférences**, à côté de **+ Importer** sur l'accueil, onglet **Contenu**, avant d'importer. Elle est désactivée au départ. Pour un clip créé sans l'option : **Ajouter des B-Roll** dans le studio.",
+                "**Activer** : bouton **Préférences**, à côté du bouton **+** sur l'accueil, onglet **Contenu**, avant d'importer. Elle est désactivée au départ. Pour un clip créé sans l'option : **Ajouter des B-Roll** dans le studio.",
                 "Le studio montre chaque B-Roll dans l'aperçu, avec l'accroche et les sous-titres par-dessus ; le son reste celui du clip. Le panneau **B-Roll** les liste : toucher la vignette fait aller au passage, **Plus tôt / Plus tard** le déplacent, **− / +** changent sa durée, **Changer** propose d'autres vidéos, **×** le retire.",
                 "À l'export, les vidéos sont téléchargées en haute qualité directement depuis Pixabay, puis intégrées au clip. Si l'une d'elles ne peut pas être téléchargée, le passage est exporté sans illustration et un message l'indique.",
                 "Seul le texte des clips est relu par l'IA pour choisir les passages et les mots-clés ; votre vidéo ne quitte pas votre ordinateur.",
@@ -477,50 +477,39 @@ const fr: HelpContent = {
     {
       id: "performances",
       title: "Performances",
-      intro: "Après publication, comparez la note de vos clips à ce qu'ils ont réellement obtenu.",
+      intro: "Ajoutez les vues de vos clips publiés pour voir lesquels marchent le mieux.",
       articles: [
         {
           id: "saisir",
-          title: "Enregistrer les résultats d'un clip",
+          title: "Ajouter les résultats d'un clip",
           blocks: [
             {
               steps: [
-                "Ouvrez **Performances** dans la barre latérale (ou l'icône en forme de graphique au survol d'un projet, ou le lien **Résultats publiés** sous un clip).",
-                "Dans **À renseigner**, cliquez sur **Saisir** à côté du clip publié.",
-                "Choisissez la plateforme, la date de publication et la date du relevé, puis recopiez les chiffres affichés par la plateforme. Seules les **vues** sont obligatoires.",
+                "Ouvrez **Performances** dans la barre latérale.",
+                "Choisissez la plateforme, puis cliquez sur **Ajouter** à côté du clip dans **À remplir**.",
+                "Recopiez les vues et la date de publication. Les autres chiffres sont facultatifs.",
               ],
             },
             {
-              tip: "Relevez vos chiffres au même âge pour tous vos clips, idéalement **7 jours** après la publication : les vues d'un clip récent changent encore beaucoup. Un relevé de moins de 3 jours est gardé, mais pas encore comparé.",
+              tip: "Relevez vos chiffres **7 jours** après la publication pour tous vos clips : les vues d'un clip récent changent encore beaucoup.",
             },
             {
-              p: "Aucune connexion à TikTok, Instagram ou YouTube n'est demandée : vous recopiez les chiffres vous-même. Seuls ces chiffres, les dates et la note du clip sont gardés, sur votre compte.",
+              p: "Aucune connexion à TikTok, Instagram ou YouTube n'est demandée. Seuls ces chiffres, les dates et la note du clip sont gardés, sur votre compte.",
             },
           ],
         },
         {
           id: "comprendre",
-          title: "Lire les comparaisons",
+          title: "Lire le classement",
           blocks: [
             {
-              list: [
-                "**Par rapport à d'habitude** : le clip divisé par la médiane de vos clips de la même plateforme (×2 = deux fois plus que d'habitude).",
-                "**Note initiale** : le lien entre la note donnée par Clips Studio et les résultats, mesuré sur les rangs, avec une marge d'incertitude.",
-                "**Critères** : chaque critère de la note, comparé aux résultats. Le seuil est corrigé car les 7 critères sont testés ensemble.",
-                "**Comparer** : cochez 2 ou 3 clips pour voir côte à côte leurs critères et leurs résultats.",
-              ],
+              p: "Vos clips sont classés du plus vu au moins vu. **vs d'habitude** compare les vues d'un clip à celles de vos autres clips sur la même plateforme : ×2 veut dire deux fois plus que d'habitude. Cliquez sur un clip pour modifier ou supprimer ses chiffres.",
             },
             {
-              tip: "Une corrélation n'est pas une preuve : un clip peut faire plus de vues grâce à son sujet, à l'heure de publication ou à la croissance de votre compte. Rien n'est conclu avec moins de 8 clips (15 pour les critères).",
+              p: "Sous le classement, une phrase dit si les clips les mieux notés font plus de vues. Elle apparaît à partir de 8 clips publiés depuis au moins 3 jours.",
             },
-          ],
-        },
-        {
-          id: "ponderations",
-          title: "Pondérations personnalisées",
-          blocks: [
             {
-              p: "À partir de 30 clips issus d'au moins 3 vidéos différentes, Clips Studio étudie si le poids des critères pourrait être adapté à votre public. Il ne propose un ajustement (30 % au plus par critère) que s'il aurait mieux classé les clips de vidéos qu'il n'avait pas vues. La note n'est jamais modifiée automatiquement.",
+              p: "L'onglet **Étude** cherche quels critères de la note vont avec vos vues, à partir de 30 clips issus de 3 vidéos. Avec l'option **Noter selon vos résultats** (Préférences › IA, désactivée par défaut), vos prochaines analyses donnent plus de poids à ces critères, seulement si l'étude a vérifié que cela classe mieux vos clips.",
             },
           ],
         },
@@ -673,7 +662,7 @@ const en: HelpContent = {
           blocks: [
             {
               list: [
-                "**+ Import**, at the bottom left of the box, offers **Video files**, **Folder** (Chrome and Edge) and **From a cloud drive** (see below). You can also **drag and drop** one or more files (or a whole folder) into the box, or paste a file ([[Ctrl]] + [[V]]).",
+                "The **+** button, at the bottom left of the box, offers **Video files**, **Folder** (Chrome and Edge) and **From a cloud drive** (see below). You can also **drag and drop** one or more files (or a whole folder) into the box, or paste a file ([[Ctrl]] + [[V]]).",
                 "Added videos show at the top of the box; **×** removes one.",
                 "Up to 20 videos per analysis. Recommended formats: **MP4**, **MOV** or **WebM**.",
                 "Type what you want to find in the box (optional: “the funniest moments”…), then click the **arrow** or press [[Enter]] to start the analysis ([[Shift]] + [[Enter]] adds a new line). [[/]] puts the cursor in the box from anywhere on the home page.",
@@ -855,7 +844,7 @@ const en: HelpContent = {
             },
             {
               list: [
-                "**Turn it on**: the **Preferences** button, next to **+ Import** on the home page, **Content** tab, before importing. It starts off. For a clip created without it: **Add B-roll** in the editor.",
+                "**Turn it on**: the **Preferences** button, next to the **+** button on the home page, **Content** tab, before importing. It starts off. For a clip created without it: **Add B-roll** in the editor.",
                 "The editor shows each B-roll in the preview, with the hook and captions on top; the sound stays the clip's. The **B-roll** panel lists them: tap the thumbnail to jump to the part, **Earlier / Later** move it, **− / +** change its length, **Change** offers other footage, **×** removes it.",
                 "On export, the footage is downloaded in high quality straight from Pixabay, then built into the clip. If one can't be downloaded, that part is exported without footage and a message says so.",
                 "Only the clips' text is read by the AI to choose the parts and keywords; your video never leaves your computer.",
@@ -1066,50 +1055,39 @@ const en: HelpContent = {
     {
       id: "performances",
       title: "Performance",
-      intro: "After publishing, compare your clips' score with what they actually achieved.",
+      intro: "Add your posted clips' views to see which ones work best.",
       articles: [
         {
           id: "saisir",
-          title: "Saving a clip's results",
+          title: "Adding a clip's results",
           blocks: [
             {
               steps: [
-                "Open **Performance** in the sidebar (or the chart icon when hovering a project, or the **Published results** link below a clip).",
-                "In **To fill in**, click **Enter** next to the published clip.",
-                "Choose the platform, the publishing date and the reading date, then copy the numbers shown by the platform. Only **views** are required.",
+                "Open **Performance** in the sidebar.",
+                "Pick the platform, then click **Add** next to the clip in **To fill in**.",
+                "Copy the views and the posting date. The other numbers are optional.",
               ],
             },
             {
-              tip: "Read all your clips at the same age, ideally **7 days** after publishing: a recent clip's views still change a lot. A reading less than 3 days old is saved but not compared yet.",
+              tip: "Read your numbers **7 days** after posting for all your clips: a recent clip's views still change a lot.",
             },
             {
-              p: "No TikTok, Instagram or YouTube connection is needed: you copy the numbers yourself. Only these numbers, the dates and the clip's score are kept, on your account.",
+              p: "No TikTok, Instagram or YouTube connection is needed. Only these numbers, the dates and the clip's score are kept, on your account.",
             },
           ],
         },
         {
           id: "comprendre",
-          title: "Reading the comparisons",
+          title: "Reading the ranking",
           blocks: [
             {
-              list: [
-                "**Vs usual**: the clip divided by the median of your clips on the same platform (×2 = twice as much as usual).",
-                "**Initial score**: the link between Clips Studio's score and the results, measured on ranks, with a margin of uncertainty.",
-                "**Criteria**: each criterion of the score, compared with the results. The threshold is corrected because the 7 criteria are tested together.",
-                "**Compare**: tick 2 or 3 clips to see their criteria and results side by side.",
-              ],
+              p: "Your clips are ranked from most to least viewed. **vs usual** compares a clip's views with your other clips on the same platform: ×2 means twice as many as usual. Click a clip to edit or delete its numbers.",
             },
             {
-              tip: "Correlation is not proof: a clip may get more views thanks to its topic, posting time or your account's growth. Nothing is concluded with fewer than 8 clips (15 for criteria).",
+              p: "Below the ranking, one sentence says whether your higher-scored clips get more views. It shows up from 8 clips posted at least 3 days ago.",
             },
-          ],
-        },
-        {
-          id: "ponderations",
-          title: "Personalized weights",
-          blocks: [
             {
-              p: "From 30 clips taken from at least 3 different videos, Clips Studio studies whether the criteria weights could be tuned to your audience. It only proposes an adjustment (30% at most per criterion) if it would have ranked clips from unseen videos better. The score is never changed automatically.",
+              p: "The **Study** tab looks for the score criteria that go with your views, from 30 clips across 3 videos. With **Score from your results** on (Preferences › AI, off by default), your next analyses give those criteria more weight, only if the study checked that it ranks your clips better.",
             },
           ],
         },

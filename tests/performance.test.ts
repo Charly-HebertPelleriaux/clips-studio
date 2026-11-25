@@ -43,6 +43,7 @@ import {
   scoreAssociation,
   spearman,
   standing,
+  studyAllPlatforms,
   studyWeights,
   unevenAges,
 } from "../src/lib/performance-stats";
@@ -382,4 +383,22 @@ test("étude des pondérations : prudente, validée sur des vidéos non vues, ja
 test("dates : âge calculé au jour près", () => {
   assert.equal(ageDays(entry({ publishedOn: "2026-11-17", measuredAt: NOW.getTime() })), 0);
   assert.equal(ageDays(entry({ publishedOn: "2026-11-10", measuredAt: NOW.getTime() + 0.4 * DAY })), 7);
+});
+
+test("étude toutes plateformes : vues ramenées à chaque plateforme, un clip compté une fois", async () => {
+  const { finalScore } = await import("../src/lib/ai/editorial");
+  // 50 clips : la moitié sur TikTok, l'autre sur Shorts où les vues sont 10 fois plus nombreuses.
+  const mixed = criteriaDataset(50, 5).map((e, i) => (i % 2 ? { ...e, platform: "youtube" as const, views: e.views * 10 } : e));
+  assert.equal(studyWeights(mixed, "tiktok", "views").status, "not-enough", "25 clips par plateforme : pas assez seule");
+  const pooled = studyAllPlatforms(mixed);
+  assert.equal(pooled.clips, 50);
+  assert.equal(pooled.status, "proposal");
+  assert.ok(pooled.proposed!.hook > DEFAULT_WEIGHTS.hook);
+  // Le même clip publié aussi sur Reels ne compte pas deux fois.
+  const twice = [...mixed, ...mixed.map((e) => ({ ...e, platform: "instagram" as const }))];
+  assert.equal(studyAllPlatforms(twice).clips, 50);
+  // Note calculée avec ces poids : l'accroche forte rapporte plus qu'avec la grille standard.
+  const sub = fullCriteria({ hook: 10 });
+  assert.ok(finalScore(sub, [], pooled.proposed!) > finalScore(sub, []));
+  assert.equal(finalScore(sub, [], DEFAULT_WEIGHTS), finalScore(sub, []));
 });
