@@ -4,7 +4,7 @@
  * valeurs relues sans confiance (navigateur, compte), et place du logo sur l'image.
  *
  * - Gardées dans le navigateur (state/brand.ts) et, avec un compte, dans la table brand_kits.
- * - L'identité utilisée est une préférence de montage (`brandKit`) : générale, ou propre à une vidéo.
+ * - L'identité utilisée est une préférence de montage (`brandKit`), figée pour chaque projet à son ouverture.
  * - Le logo est une petite image (BRAND_LOGO_MAX px au plus) en « data URL » PNG ou WebP, préparée par
  *   lib/brand/logo.ts ; aucune autre forme (SVG, lien vers un autre site) n'est acceptée.
  * - Étape 5b : police (liste fournie avec le site, BRAND_FONTS), couleur principale sur le bandeau de

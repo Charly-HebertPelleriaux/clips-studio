@@ -31,7 +31,7 @@ export interface ProjectRecord {
   clips: Clip[];
   /** Nombre de clips exportés au total pour ce projet. */
   exportedCount: number;
-  /** Réglages de montage propres à cette vidéo (lib/video-preferences.ts) ; absent : préférences générales. */
+  /** Réglages de montage figés pour ce projet ; absent (anciens projets) : préférences du moment. */
   preferences?: EditingOverride;
   createdAt: number;
   updatedAt: number;

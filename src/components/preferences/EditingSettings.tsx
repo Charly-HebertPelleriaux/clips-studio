@@ -2,8 +2,8 @@
 
 /**
  * Réglages de montage de la fenêtre Préférences, rangés par catégorie (Audio, Contenu). Chacun lit
- * et écrit par la portée en cours (scope.tsx) : préférences générales, ou réglages propres à une
- * vidéo. Seul endroit où ces réglages se changent (Paramètres › Montage ouvre cette fenêtre).
+ * et écrit les préférences générales (scope.tsx), appliquées aux
+ * prochaines vidéos seulement. Seul endroit où ces réglages se changent (Paramètres › Montage ouvre cette fenêtre).
  *
  * Effet de chaque réglage (à la création des clips, state/useMomentClips.ts) :
  * - silences et intensité, volume : lib/journey.ts › clipFromMoment, puis useAutoTighten ;
@@ -15,7 +15,6 @@
  *   moments forts (state/transcript.tsx) ; la durée y est imposée, le reste est une indication.
  */
 import Link from "next/link";
-import type { ReactNode } from "react";
 import KaraokeColorPicker from "@/components/ui/KaraokeColorPicker";
 import HookDurationField from "@/components/ui/HookDurationField";
 import Segmented from "@/components/ui/Segmented";
@@ -29,7 +28,6 @@ import {
   HOOK_TONES,
   hookSeconds,
   type ClipPacePreference,
-  type EditingKey,
   type HookTonePreference,
   type VoiceCleanupPreference,
 } from "@/lib/preferences";
@@ -39,36 +37,6 @@ import FramingSettings from "./FramingSettings";
 import { useEditingScope } from "./scope";
 
 export type PrefsSection = "framing" | "ai" | "brand" | "audio" | "content";
-
-/** « Propre à cette vidéo · Rétablir » sous un réglage changé pour une seule vidéo. */
-export function Scoped({ keys }: { keys: EditingKey[] }) {
-  const scope = useEditingScope();
-  if (!scope.video || !keys.some(scope.changed)) return null;
-  return (
-    <Note tone="subtle">
-      <span className="inline-flex items-center gap-1.5">
-        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
-        {t.prefs.changed}
-        <span aria-hidden="true">·</span>
-        <button
-          type="button"
-          onClick={() => keys.forEach(scope.reset)}
-          className="font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
-        >
-          {t.prefs.reset}
-        </button>
-      </span>
-    </Note>
-  );
-}
-
-const hint = (text: ReactNode, keys: EditingKey[], extra?: ReactNode) => (
-  <>
-    {text}
-    {extra}
-    <Scoped keys={keys} />
-  </>
-);
 
 export default function EditingSettings({ section }: { section: PrefsSection }) {
   if (section === "framing") return <FramingSettings />;
@@ -107,7 +75,7 @@ function NoiseSetting() {
   const p = t.prefs;
   const value = s.get("voiceCleanup");
   return (
-    <Row label={p.noise} wide hint={hint(null, ["voiceCleanup"])}>
+    <Row label={p.noise} wide>
       <div className="w-full max-w-sm @2xl:w-72">
         <Segmented<VoiceCleanupPreference>
           label={p.noise}
@@ -127,7 +95,7 @@ function SilencesSetting() {
     <Row
       compact
       label={e.silences}
-      hint={hint(null, ["removeSilences", "tightenMode"])}
+     
       below={
         s.get("removeSilences") && (
           <SubRow label={e.silencesMode} id="prefs-silences-mode">
@@ -152,7 +120,7 @@ function LevelSetting() {
   const s = useEditingScope();
   const e = t.settings.editing;
   return (
-    <Row compact label={e.level} hint={hint(null, ["normalizeAudio"])}>
+    <Row compact label={e.level}>
       <Switch label={e.level} checked={s.get("normalizeAudio")} onChange={(on) => s.set("normalizeAudio", on)} />
     </Row>
   );
@@ -169,7 +137,7 @@ function SubtitleSetting() {
     <Row
       label={e.subtitles}
       wide
-      hint={hint(null, ["subtitleStyle", "karaokeColor"], !allowed && <Note tone="subtle">{e.karaokeLocked}</Note>)}
+      hint={!allowed && <Note tone="subtle">{e.karaokeLocked}</Note>}
       below={
         style === "karaoke" && (
           <SubRow label={e.color} id="prefs-karaoke-color">
@@ -206,7 +174,7 @@ function HookSetting() {
     <Row
       compact
       label={p.hook}
-      hint={hint(null, ["hookEnabled", "hookDuration"])}
+     
       below={
         s.get("hookEnabled") && (
           <SubRow label={p.hookDuration} id="prefs-hook-duration">
@@ -236,7 +204,12 @@ function BrollSetting() {
     <Row
       compact
       label={e.broll}
-      hint={hint(e.brollHint, ["brollAuto"], !allowed && <Note tone="subtle">{e.brollLocked}</Note>)}
+      hint={
+        <>
+          {e.brollHint}
+          {!allowed && <Note tone="subtle">{e.brollLocked}</Note>}
+        </>
+      }
     >
       <Switch label={e.broll} checked={allowed && s.get("brollAuto")} disabled={!allowed} onChange={(on) => s.set("brollAuto", on)} />
     </Row>
@@ -260,7 +233,6 @@ function VisualSetting() {
             {t.composer.visualConsentMore}
           </Link>
           {!allowed && <Note tone="subtle">{e.visualLocked}</Note>}
-          {s.video && <Note tone="subtle">{t.prefs.accountOnly}</Note>}
         </>
       }
     >
@@ -268,7 +240,7 @@ function VisualSetting() {
       <Switch
         label={e.visual}
         checked={allowed && s.get("visualAnalysis") === "on"}
-        disabled={!allowed || s.video}
+        disabled={!allowed}
         onChange={(on) => s.set("visualAnalysis", on ? "on" : "off")}
       />
     </Row>
@@ -290,7 +262,7 @@ function AiSettings() {
   return (
     <>
       <Group id="prefs-ai-moments" title={a.moments}>
-        <Row label={a.length} wide hint={hint(null, ["clipLength"])}>
+        <Row label={a.length} wide>
           <div className="w-full max-w-md">
             <Segmented<ClipLength>
               label={a.length}
@@ -301,7 +273,7 @@ function AiSettings() {
             />
           </div>
         </Row>
-        <Row label={a.pace} wide hint={hint(a.paceHints[pace], ["clipPace"])}>
+        <Row label={a.pace} wide hint={a.paceHints[pace]}>
           <div className="w-full max-w-sm @2xl:w-72">
             <Segmented<ClipPacePreference>
               label={a.pace}
@@ -311,7 +283,7 @@ function AiSettings() {
             />
           </div>
         </Row>
-        <Row label={a.formats} wide hint={hint(null, ["favoriteFormats"])}>
+        <Row label={a.formats} wide>
           <div role="group" aria-label={a.formats} className="flex w-full max-w-md flex-wrap gap-1.5">
             {AI_FORMATS.map((id) => {
               const on = favorites.includes(id);
@@ -335,7 +307,7 @@ function AiSettings() {
         </Row>
       </Group>
       <Group id="prefs-ai-hook" title={a.hook}>
-        <Row label={a.tone} wide hint={hint(null, ["hookTone"])}>
+        <Row label={a.tone} wide>
           <div className="w-full max-w-md">
             <Segmented<HookTonePreference>
               label={a.tone}
@@ -346,7 +318,7 @@ function AiSettings() {
             />
           </div>
         </Row>
-        <Row compact label={a.emojis} hint={hint(null, ["hookEmojis"])}>
+        <Row compact label={a.emojis}>
           <Switch label={a.emojis} checked={s.get("hookEmojis")} onChange={(on) => s.set("hookEmojis", on)} />
         </Row>
       </Group>

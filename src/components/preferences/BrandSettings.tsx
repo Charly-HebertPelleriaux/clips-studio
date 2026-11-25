@@ -3,9 +3,9 @@
 /**
  * Onglet « Brand Kit » de la fenêtre Préférences (étape 5a, 24/11).
  *
- * - Identité utilisée : préférence de montage `brandKit`, générale ou propre à une vidéo (portée en
- *   cours, scope.tsx). Son logo est posé sur les clips (aperçus et export, lib/brand/logo.ts).
- * - Mes identités (préférences générales seulement) : créer, renommer, logo, place / taille / opacité
+ * - Identité utilisée : préférence de montage `brandKit`, pour les prochaines vidéos
+ *   (scope.tsx). Son logo est posé sur les clips (aperçus et export, lib/brand/logo.ts).
+ * - Mes identités : créer, renommer, logo, place / taille / opacité
  *   du logo, police, couleurs, filigrane, cartons d'introduction et de conclusion, supprimer ; aperçu immédiat sur un clip 9:16, dessiné par
  *   la même fonction que l'export (drawOverlays).
  * Les identités sont gardées par state/brand.ts (navigateur et compte).
@@ -39,7 +39,6 @@ import type { Clip } from "@/lib/edit-plan";
 import { drawOverlays } from "@/lib/video/overlays";
 import { createBrandKit, removeBrandKit, updateBrandKit, useBrandKits } from "@/state/brand";
 import { useKitMark, useKitOverlay, useOverlayFace } from "@/state/useBrandMark";
-import { Scoped } from "./EditingSettings";
 import { useEditingScope } from "./scope";
 
 /** Damier sous les logos (on voit la transparence). */
@@ -52,7 +51,7 @@ export default function BrandSettings() {
   const chosen = s.get("brandKit");
   const selected = kits.some((k) => k.id === chosen) ? chosen : "";
   const [editId, setEditId] = useState<string | null>(null);
-  const editing = s.video ? null : (kits.find((k) => k.id === (editId ?? selected)) ?? kits[0] ?? null);
+  const editing = kits.find((k) => k.id === (editId ?? selected)) ?? kits[0] ?? null;
 
   const create = () => {
     const kit = createBrandKit(b.defaultName(kits.length + 1));
@@ -74,7 +73,7 @@ export default function BrandSettings() {
     <>
 
       <Group id="prefs-brand-use">
-        <Row label={b.use} stack hint={<Scoped keys={["brandKit"]} />}>
+        <Row label={b.use} stack>
           <div role="radiogroup" aria-label={b.use} onKeyDown={onRadioGroupKeyDown} className="flex flex-wrap gap-2">
             {options.map(({ id, kit }, i) => {
               const on = selected === id;
@@ -106,33 +105,29 @@ export default function BrandSettings() {
         </Row>
       </Group>
 
-      {s.video ? (
-        <p className="mt-4 text-[13px] leading-relaxed text-subtle">{b.videoNote}</p>
-      ) : (
-        <Group id="prefs-brand-mine" title={b.mine}>
-          <div className="flex flex-wrap items-center gap-2 py-4">
-            {kits.map((kit, i) => (
-              <button
-                key={kit.id}
-                type="button"
-                aria-pressed={editing?.id === kit.id}
-                onClick={() => setEditId(kit.id)}
-                className={`inline-flex h-8 max-w-[12rem] items-center rounded-full border px-3 text-[13px] font-medium transition-colors ${
-                  editing?.id === kit.id ? "border-fg/40 bg-raised text-fg" : "border-line-strong text-muted hover:border-fg/30 hover:text-fg"
-                }`}
-              >
-                <span className="truncate">{kit.name || b.defaultName(i + 1)}</span>
-              </button>
-            ))}
-            <button type="button" onClick={create} disabled={kits.length >= BRAND_KITS_MAX} className={button("secondary", "sm", "gap-1.5")}>
-              <IconPlus className="h-3.5 w-3.5" />
-              {b.create}
+      <Group id="prefs-brand-mine" title={b.mine}>
+        <div className="flex flex-wrap items-center gap-2 py-4">
+          {kits.map((kit, i) => (
+            <button
+              key={kit.id}
+              type="button"
+              aria-pressed={editing?.id === kit.id}
+              onClick={() => setEditId(kit.id)}
+              className={`inline-flex h-8 max-w-[12rem] items-center rounded-full border px-3 text-[13px] font-medium transition-colors ${
+                editing?.id === kit.id ? "border-fg/40 bg-raised text-fg" : "border-line-strong text-muted hover:border-fg/30 hover:text-fg"
+              }`}
+            >
+              <span className="truncate">{kit.name || b.defaultName(i + 1)}</span>
             </button>
-            {kits.length >= BRAND_KITS_MAX && <span className="text-[12px] text-subtle">{b.limit(BRAND_KITS_MAX)}</span>}
-          </div>
-          {editing && <KitEditor key={editing.id} kit={editing} onRemove={() => remove(editing)} />}
-        </Group>
-      )}
+          ))}
+          <button type="button" onClick={create} disabled={kits.length >= BRAND_KITS_MAX} className={button("secondary", "sm", "gap-1.5")}>
+            <IconPlus className="h-3.5 w-3.5" />
+            {b.create}
+          </button>
+          {kits.length >= BRAND_KITS_MAX && <span className="text-[12px] text-subtle">{b.limit(BRAND_KITS_MAX)}</span>}
+        </div>
+        {editing && <KitEditor key={editing.id} kit={editing} onRemove={() => remove(editing)} />}
+      </Group>
     </>
   );
 }

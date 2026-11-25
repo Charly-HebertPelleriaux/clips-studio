@@ -11,7 +11,7 @@
  */
 import { useState } from "react";
 import { IconCheck, IconClose } from "@/components/ui/icons";
-import { Group, Note } from "@/components/ui/SettingRow";
+import { Group } from "@/components/ui/SettingRow";
 import { onRadioGroupKeyDown, radioTabIndex } from "@/components/ui/radio-group";
 import { t } from "@/i18n";
 import { canExclude, FRAMING_STYLES, type FramingDefault, type FramingStyle } from "@/lib/montage/framing";
@@ -22,7 +22,6 @@ export default function FramingSettings() {
   const f = t.prefs.framing;
   const excluded = s.get("framingExcluded");
   const preferred = s.get("framingPreferred");
-  const changed = s.video && (s.changed("framingExcluded") || s.changed("framingPreferred"));
 
   const toggleExcluded = (style: FramingStyle) => {
     const on = excluded.includes(style);
@@ -122,25 +121,6 @@ export default function FramingSettings() {
           {f.summary(excluded.length)}
         </p>
         <p className="mt-1 text-[12px] text-subtle">{f.newClips}</p>
-        {changed && (
-          <Note tone="subtle">
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
-              {t.prefs.changed}
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={() => {
-                  s.reset("framingExcluded");
-                  s.reset("framingPreferred");
-                }}
-                className="font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
-              >
-                {t.prefs.reset}
-              </button>
-            </span>
-          </Note>
-        )}
       </div>
     </Group>
   );

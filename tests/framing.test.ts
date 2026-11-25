@@ -12,7 +12,6 @@ import { decide, peopleOf } from "../src/lib/montage/decide";
 import { canExclude, cleanExcluded, cleanFraming, framingKey, styleOfMode, type FramingPrefs } from "../src/lib/montage/framing";
 import { PEOPLE_CELLS, withSegmentMode } from "../src/lib/montage/geometry";
 import { cleanEditing } from "../src/lib/preferences";
-import { changeOverride } from "../src/lib/video-preferences";
 
 const face = (cx: number, cy: number, h: number): FaceBox => ({ cx, cy, h, w: (h * 1080) / 1920, score: 0.9 });
 const still = () => {
@@ -68,8 +67,6 @@ test("préférences nettoyées : jamais Fill et Fit exclus ensemble, préféré 
     framingExcluded: ["fill", "four"],
   });
   assert.deepEqual(cleanEditing({ framingPreferred: "zoom" }), {});
-  // Réglage d'une vidéo identique au général (liste dans un autre ordre) : rien de gardé.
-  assert.equal(changeOverride(null, "framingExcluded", ["four", "split"], ["split", "four"]), null);
 });
 
 test("cases des compositions à plusieurs personnes : toute l'image, sans chevauchement", () => {

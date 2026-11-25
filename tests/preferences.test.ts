@@ -1,6 +1,6 @@
 /**
- * Préférences de montage : valeurs contrôlées, réglages propres à une vidéo (sans toucher aux
- * préférences générales), synchronisation avec le compte, effet sur les nouveaux clips, et
+ * Préférences de montage : valeurs contrôlées, réglages figés pour chaque projet (les changer
+ * ne vaut que pour les prochaines vidéos), synchronisation avec le compte, effet sur les nouveaux clips, et
  * conservation avec le projet dans le compte.
  */
 import assert from "node:assert/strict";
@@ -18,7 +18,6 @@ import {
   withOverride,
 } from "../src/lib/preferences";
 import type { ProjectRecord } from "../src/lib/project-history";
-import { changeOverride } from "../src/lib/video-preferences";
 
 test("valeurs par défaut pour un nouvel utilisateur : rien d'imposé de coûteux ni d'intrusif", () => {
   assert.equal(DEFAULT_PREFERENCES.brollAuto, false);
@@ -62,15 +61,12 @@ test("réglages d'une vidéo : appliqués par-dessus, sans toucher aux préfére
   assert.equal(withOverride(general, null), general);
 });
 
-test("réglage changé pour une vidéo : gardé s'il diffère, retiré s'il redevient comme les générales", () => {
-  let o = changeOverride(null, "tightenMode", "strong", "balanced");
-  assert.deepEqual(o, { tightenMode: "strong" });
-  o = changeOverride(o, "removeSilences", false, true);
-  assert.deepEqual(o, { tightenMode: "strong", removeSilences: false });
-  o = changeOverride(o, "tightenMode", "balanced", "balanced");
-  assert.deepEqual(o, { removeSilences: false });
-  assert.equal(changeOverride(o, "removeSilences", true, true), null);
-  assert.equal(changeOverride(null, "visualAnalysis", "on", "ask"), null);
+test("préférences figées à l'ouverture : les changer ensuite ne touche pas le projet ouvert", () => {
+  const frozen = cleanEditing(editingOf(DEFAULT_PREFERENCES), { overrideOnly: true });
+  const later = { ...DEFAULT_PREFERENCES, removeSilences: !DEFAULT_PREFERENCES.removeSilences, hookDuration: "3" as const };
+  const effective = withOverride(later, frozen);
+  assert.equal(effective.removeSilences, DEFAULT_PREFERENCES.removeSilences);
+  assert.equal(effective.hookDuration, DEFAULT_PREFERENCES.hookDuration);
 });
 
 test("connexion : le compte fait foi ; compte vide → les préférences du navigateur y sont envoyées", () => {

@@ -766,7 +766,7 @@ export default function Composer() {
           </div>
 
           {/* Préférences de montage (générales, ou pour les vidéos ajoutées) : à côté de l'import. */}
-          <PreferencesButton files={files} />
+          <PreferencesButton />
           </div>
 
           <div className="flex min-w-0 items-center gap-3">
