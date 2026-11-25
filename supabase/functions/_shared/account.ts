@@ -118,6 +118,16 @@ export const reserveAnalysis = (userId: string) => reserve("reserver_analyse", {
 /** Réserve une recherche IA (refus « searches » au plafond du mois, « daily-limit » sur 24 h). */
 export const reserveSearch = (userId: string) => reserve("reserver_recherche", { uid: userId, par_jour: DAILY_SEARCHES });
 
+/** Réserve des clips de B-Roll sur 24 h glissantes (refus « daily-limit »), rendus par releaseBroll si la demande échoue. */
+export const reserveBroll = (userId: string, clips: number, perDay: number) =>
+  reserve("reserver_broll", { uid: userId, nb_clips: clips, par_jour: perDay });
+
+/** Annule une réservation de B-Roll (Gemini n'a rien proposé). */
+export async function releaseBroll(id: number, userId: string): Promise<void> {
+  const { error } = await createAdminClient().from("broll_requests").delete().eq("id", id).eq("user_id", userId);
+  if (error) console.error("broll_requests (annulation)", error.message);
+}
+
 /** Réserve une analyse visuelle (refus « visual » au plafond du mois, « daily-limit » sur 24 h). */
 export const reserveVision = (userId: string) => reserve("reserver_vision", { uid: userId, par_jour: DAILY_VISION });
 

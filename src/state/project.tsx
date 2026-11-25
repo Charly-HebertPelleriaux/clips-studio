@@ -440,9 +440,13 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         (p) => !list.some((q) => q.id === p.id && q.updatedAt >= p.updatedAt),
       );
       if (local.length > 0) {
-        await saveProjects(userId, local);
+        let merged = list;
+        for (const p of local) merged = upsertProject(merged, p);
+        // Plafond atteint : les plus anciens quittent le compte AVANT l'envoi (sinon la base refuse les nouveaux).
+        await deleteProjects(list.filter((p) => !merged.some((q) => q.id === p.id)).map((p) => p.id));
+        await saveProjects(userId, local.filter((p) => merged.some((q) => q.id === p.id)));
         clearLocalProjects(userId);
-        for (const p of local) list = upsertProject(list, p);
+        list = merged;
       } else {
         clearLocalProjects(userId);
       }
@@ -525,8 +529,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       historyRef.current = next; // à jour tout de suite pour la vidéo ouverte juste après
       setHistory(next);
       sync(userId, async () => {
-        await saveProjects(userId, [record]);
+        // Retrait d'abord : au plafond de la base, un nouveau projet serait refusé sinon.
         await deleteProjects(dropped);
+        await saveProjects(userId, [record]);
       });
     };
     pendingSave.current = save;

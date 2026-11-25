@@ -11,7 +11,7 @@ Confronter la note /100 et ses critères aux résultats réels après publicatio
 - « Photo » de la note au premier relevé du clip (figée ensuite) : note, sous-notes des 7 critères, grille utilisée, pénalités, bonus, format, angle d'accroche, titre du clip et du projet, durée exportée.
 - Rien d'autre : pas de lien, pas de nom de compte, pas de texte libre.
 - RLS : chacun ne voit/modifie que ses lignes ; rien pour les visiteurs. 3 000 relevés max par compte. Contrôles en base (pourcentages 0–100, relevé ≥ publication…).
-- **Pas de suppression avec le projet** : l'historique ne garde que 30 projets (les plus anciens retirés automatiquement), l'apprentissage a besoin de durée. Suppression : avec le compte, ou une à une sur la page. *Choix à confirmer par le porteur.*
+- **Pas de suppression avec le projet** : l'historique ne garde que 100 projets (les plus anciens retirés automatiquement), l'apprentissage a besoin de durée. Suppression : avec le compte, ou une à une sur la page. *Choix à confirmer par le porteur.*
 - Migration testée sur un PostgreSQL 16 local imitant Supabase (rejouable ; `verifier-rls.sql` : 4 tests ajoutés).
 
 ## Interface

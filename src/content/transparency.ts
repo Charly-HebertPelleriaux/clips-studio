@@ -312,7 +312,7 @@ const fr: TransparencyContent = {
         { h: "Combien de temps" },
         {
           list: [
-            "Historique : vos 30 projets les plus récents.",
+            "Historique : vos 100 projets les plus récents.",
             "Profil, registre de consommation, performances : tant que le compte existe.",
             "Données du navigateur : 30 ou 120 jours sans usage, voir plus haut.",
             "Aucune durée plus courte n'est encore fixée pour les comptes inactifs : ce sera fait avant l'ouverture au public.",
@@ -696,7 +696,7 @@ const en: TransparencyContent = {
         { h: "How long" },
         {
           list: [
-            "History: your 30 most recent projects.",
+            "History: your 100 most recent projects.",
             "Profile, usage log, performance figures: as long as the account exists.",
             "Browser data: 30 or 120 days without use, see above.",
             "No shorter period has been set yet for inactive accounts: this will be done before the public launch.",

@@ -10,6 +10,11 @@ quelles migrations ont été lancées ; celles marquées « à confirmer » ont 
 (le 17/11 vers 14 h, la migration de la recherche IA a été tentée, et a révélé que celle du 15/11
 manquait). Toutes les migrations se relancent sans danger : en cas de doute, les relancer dans l'ordre.
 
+## 0 decies. Corrections de l'audit (25/11)
+Code enregistré. Côté Supabase, deux actions (gratuites) pour qu'elles prennent effet :
+1. SQL Editor : `supabase/migrations/20261125090000_broll_reservation.sql` (dernière ligne : `executable_par_le_site = false`).
+2. `bash scripts/deployer-fonctions.sh` (analyze, search, broll et vision changent). **Dans cet ordre** : la nouvelle fonction broll a besoin de la migration.
+
 ## 0 nonies. Paiement Stripe et programme créateur (24/11) — pas encore enregistré
 Détail : `clipia-34-programme-createur.md`. Tout se fait en **mode test Stripe** (gratuit, sans carte
 bancaire, aucun argent réel). Tant que ces étapes ne sont pas faites, le site reste comme avant.

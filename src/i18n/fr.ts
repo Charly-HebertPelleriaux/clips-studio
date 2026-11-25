@@ -1649,7 +1649,7 @@ export const fr = {
         "La durée analysée correspond au son réellement transcrit, mesuré par le service de transcription. Une vidéo déjà transcrite et rouverte ne compte qu'une fois.",
         "Le nombre de moments forts n'est enregistré que depuis le 17 novembre 2026 : les analyses plus anciennes ne le connaissent pas.",
         "Temps gagné : la durée de vidéo analysée (il aurait fallu la regarder en entier pour repérer les passages), plus 5 minutes par moment fort (l'isoler, le recadrer et le sous-titrer à la main). C'est une hypothèse volontairement prudente, pas une mesure.",
-        "Les clips exportés sont comptés dans votre historique, qui garde vos 30 projets les plus récents : l'export se fait dans votre navigateur et nos serveurs n'en savent rien.",
+        "Les clips exportés sont comptés dans votre historique, qui garde vos 100 projets les plus récents : l'export se fait dans votre navigateur et nos serveurs n'en savent rien.",
         "Les jours sont comptés à l'heure de Paris.",
       ],
     },

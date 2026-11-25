@@ -1643,7 +1643,7 @@ export const en: UiTexts = {
         "The duration analysed is the audio actually transcribed, measured by the transcription service. A video that was already transcribed and is reopened only counts once.",
         "The number of highlights has only been recorded since 17 November 2026: older analyses do not have it.",
         "Time saved: the duration of video analysed (you would have had to watch it in full to find the passages), plus 5 minutes per highlight (to isolate, reframe and subtitle it by hand). It is a deliberately cautious assumption, not a measurement.",
-        "Exported clips are counted in your history, which keeps your 30 most recent projects: exporting happens in your browser, so our servers know nothing about it.",
+        "Exported clips are counted in your history, which keeps your 100 most recent projects: exporting happens in your browser, so our servers know nothing about it.",
         "Days are counted on Paris time.",
       ],
     },

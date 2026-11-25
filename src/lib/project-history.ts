@@ -37,8 +37,11 @@ export interface ProjectRecord {
   updatedAt: number;
 }
 
-/** Nombre maximal de projets gardés (les plus anciens sont oubliés). */
-export const MAX_PROJECTS = 30;
+/**
+ * Projets gardés sur le compte et affichés : même plafond que la base (déclencheur limiter_projets).
+ * Au-delà, les plus anciens sont retirés du compte.
+ */
+export const MAX_PROJECTS = 100;
 const STORE_KEY = `${PRODUCT.fileSlug}:projects`;
 
 // ---------- Fonctions pures ----------

@@ -25,6 +25,7 @@
  */
 import { connectedUser, DAILY_SEARCHES, LimitReached, offerOf, planLabel, reserveSearch, settleUsage, type Offer } from "../_shared/account.ts";
 import { bodyTooLarge, corsHeaders, json, precheck, tooManyForUser } from "../_shared/http.ts";
+import { askGemini, GEMINI_BUDGET_MS } from "../_shared/gemini.ts";
 
 const MODEL = Deno.env.get("GEMINI_SEARCH_MODEL") ?? Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
 const FALLBACK_SETTING = Deno.env.get("GEMINI_FALLBACK_MODEL") ?? "gemini-3.1-flash-lite";
@@ -32,7 +33,6 @@ const FALLBACK_MODEL = FALLBACK_SETTING && FALLBACK_SETTING !== "none" && FALLBA
 const THINKING_LEVELS = ["minimal", "low", "medium", "high"];
 const THINKING_SETTING = Deno.env.get("GEMINI_SEARCH_THINKING") ?? Deno.env.get("GEMINI_THINKING") ?? "";
 const THINKING = THINKING_LEVELS.includes(THINKING_SETTING) ? THINKING_SETTING : null;
-const RETRY_WITH_FALLBACK = new Set([429, 500, 502, 503, 504]);
 
 /** Lignes acceptées (paroles regroupées + sons repérés) et texte total. */
 const MAX_LINES = 9000;
@@ -163,6 +163,7 @@ Règles :
 8. why : 100 caractères au plus, dans la langue indiquée par « Langue des explications ». Dis ce qui se passe dans le passage, fidèlement, sans longue citation, sans rien ajouter, sans dire qui parle.`;
 
 Deno.serve(async (req) => {
+  const deadline = Date.now() + GEMINI_BUDGET_MS;
   const headers = corsHeaders(req.headers.get("Origin"));
   const tooMany = "Trop de recherches en peu de temps. Réessayez dans une minute.";
   const refused = precheck(req, headers, { maxPerMinute: PER_MINUTE, tooManyMessage: tooMany });
@@ -261,31 +262,8 @@ Deno.serve(async (req) => {
       ...(THINKING ? { thinkingConfig: { thinkingLevel: THINKING } } : {}),
     },
   });
-  const ask = async (model: string): Promise<Response | null> => {
-    try {
-      return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: request,
-      });
-    } catch {
-      return null;
-    }
-  };
 
-  let model = MODEL;
-  let res = await ask(model);
-  if (FALLBACK_MODEL && (!res || RETRY_WITH_FALLBACK.has(res.status))) {
-    if (res) console.warn("Gemini", model, res.status, "→", FALLBACK_MODEL);
-    const second = await ask(FALLBACK_MODEL);
-    if (second?.ok) {
-      await res?.body?.cancel();
-      res = second;
-      model = FALLBACK_MODEL;
-    } else if (second) {
-      console.error("Gemini (secours)", FALLBACK_MODEL, second.status, (await second.text()).slice(0, 300));
-    }
-  }
+  const { res, model } = await askGemini(key, [MODEL, ...(FALLBACK_MODEL ? [FALLBACK_MODEL] : [])].map((m) => ({ model: m, body: request })), deadline);
   if (!res) return refund(json({ error: "Le service de recherche est injoignable." }, 502, headers));
   if (res.status === 429) {
     return refund(json({ error: "Quota du service de recherche atteint pour le moment. Réessayez plus tard." }, 429, headers));

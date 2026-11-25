@@ -45,6 +45,7 @@
  */
 import { connectedUser, DAILY_ANALYSES, LimitReached, noteUsageDetails, offerOf, planLabel, reserveAnalysis, settleUsage, type Offer } from "../_shared/account.ts";
 import { bodyTooLarge, corsHeaders, json, precheck, tooManyForUser } from "../_shared/http.ts";
+import { askGemini, GEMINI_BUDGET_MS } from "../_shared/gemini.ts";
 
 const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
 const FALLBACK_SETTING = Deno.env.get("GEMINI_FALLBACK_MODEL") ?? "gemini-3.1-flash-lite";
@@ -56,8 +57,6 @@ const THINKING = THINKING_LEVELS.includes(THINKING_SETTING) ? THINKING_SETTING :
 const DEEP_MODEL = Deno.env.get("GEMINI_DEEP_MODEL") ?? "gemini-3.5-flash";
 const DEEP_THINKING_SETTING = Deno.env.get("GEMINI_DEEP_THINKING") ?? "low";
 const DEEP_THINKING = THINKING_LEVELS.includes(DEEP_THINKING_SETTING) ? DEEP_THINKING_SETTING : null;
-/** Réponses qui justifient d'essayer le modèle de secours (quota, surcharge, panne passagère). */
-const RETRY_WITH_FALLBACK = new Set([429, 500, 502, 503, 504]);
 const MAX_LINES = 8000;
 const MAX_CHARS = 600_000;
 /**
@@ -481,6 +480,7 @@ function validBody(v: unknown): v is Body {
 }
 
 Deno.serve(async (req) => {
+  const deadline = Date.now() + GEMINI_BUDGET_MS;
   const headers = corsHeaders(req.headers.get("Origin"));
   const tooMany = "Trop d'analyses en peu de temps. Réessayez dans une minute.";
   const refused = precheck(req, headers, { maxPerMinute: PER_MINUTE, tooManyMessage: tooMany });
@@ -591,18 +591,6 @@ Deno.serve(async (req) => {
         ...(thinking ? { thinkingConfig: { thinkingLevel: thinking } } : {}),
       },
     });
-  const ask = async (model: string, thinking: string | null): Promise<Response | null> => {
-    try {
-      return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: request(thinking),
-      });
-    } catch {
-      return null;
-    }
-  };
-
   // Analyse approfondie (Ultra) : modèle puissant, puis l'analyse standard en secours.
   // Analyse standard : modèle standard, puis le modèle de secours.
   const deep = offer.deepAnalysis && DEEP_MODEL !== MODEL;
@@ -610,21 +598,7 @@ Deno.serve(async (req) => {
     ? [{ model: DEEP_MODEL, thinking: DEEP_THINKING }, { model: MODEL, thinking: THINKING }]
     : [{ model: MODEL, thinking: THINKING }, ...(FALLBACK_MODEL ? [{ model: FALLBACK_MODEL, thinking: THINKING }] : [])];
 
-  let model = chain[0].model;
-  let res = await ask(model, chain[0].thinking);
-  if (chain[1] && (!res || RETRY_WITH_FALLBACK.has(res.status))) {
-    // Modèle principal saturé ou injoignable : un essai avec le suivant. S'il échoue aussi,
-    // c'est la réponse du modèle principal qui est rapportée.
-    if (res) console.warn("Gemini", model, res.status, "→", chain[1].model);
-    const second = await ask(chain[1].model, chain[1].thinking);
-    if (second?.ok) {
-      await res?.body?.cancel();
-      res = second;
-      model = chain[1].model;
-    } else {
-      if (second) console.error("Gemini (secours)", chain[1].model, second.status, (await second.text()).slice(0, 300));
-    }
-  }
+  const { res, model } = await askGemini(key, chain.map((c) => ({ model: c.model, body: request(c.thinking) })), deadline);
   if (!res) return refund(json({ error: "Le service d'analyse est injoignable." }, 502, headers));
   if (res.status === 429) {
     return refund(json({ error: "Quota d'analyse atteint pour le moment. Réessayez plus tard." }, 429, headers));

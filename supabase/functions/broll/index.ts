@@ -28,8 +28,9 @@
  * Secrets : GEMINI_API_KEY, PIXABAY_API_KEY ; modèle GEMINI_BROLL_MODEL (sinon GEMINI_MODEL).
  */
 import { createAdminClient } from "npm:@supabase/server@1.9.2/core";
-import { connectedUser, offerOf, planLabel, type Offer } from "../_shared/account.ts";
+import { connectedUser, LimitReached, offerOf, planLabel, releaseBroll, reserveBroll, type Offer } from "../_shared/account.ts";
 import { bodyTooLarge, corsHeaders, json, precheck, tooManyForUser } from "../_shared/http.ts";
+import { askGemini, GEMINI_BUDGET_MS } from "../_shared/gemini.ts";
 
 const MODEL = Deno.env.get("GEMINI_BROLL_MODEL") ?? Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
 const FALLBACK_SETTING = Deno.env.get("GEMINI_FALLBACK_MODEL") ?? "gemini-3.1-flash-lite";
@@ -37,7 +38,6 @@ const FALLBACK_MODEL = FALLBACK_SETTING && FALLBACK_SETTING !== "none" && FALLBA
 const THINKING_LEVELS = ["minimal", "low", "medium", "high"];
 const THINKING_SETTING = Deno.env.get("GEMINI_THINKING") ?? "";
 const THINKING = THINKING_LEVELS.includes(THINKING_SETTING) ? THINKING_SETTING : null;
-const RETRY_WITH_FALLBACK = new Set([429, 500, 502, 503, 504]);
 /** Prix ($ par million de jetons, novembre 2026) : coût renvoyé à l'application et noté au journal. */
 const PRICES: Record<string, { input: number; output: number }> = {
   "gemini-3.5-flash-lite": { input: 0.3, output: 2.5 },
@@ -346,14 +346,6 @@ async function sweep(): Promise<void> {
   await admin.from("broll_requests").delete().lt("at", old);
 }
 
-/** Clips traités pour ce compte sur les dernières 24 h. */
-async function clipsToday(userId: string): Promise<number> {
-  const since = new Date(Date.now() - 24 * 3600_000).toISOString();
-  const { data, error } = await createAdminClient().from("broll_requests").select("clips").eq("user_id", userId).gte("at", since);
-  if (error) throw new Error(`broll_requests : ${error.message}`);
-  return ((data ?? []) as { clips: number }[]).reduce((n, r) => n + Number(r.clips), 0);
-}
-
 async function pool<T, R>(items: T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
@@ -371,6 +363,7 @@ async function pool<T, R>(items: T[], limit: number, run: (item: T) => Promise<R
 const allowedPlan = (offer: Offer) => offer.developer || offer.plan === "pro" || offer.plan === "ultra";
 
 Deno.serve(async (req) => {
+  const deadline = Date.now() + GEMINI_BUDGET_MS;
   const headers = corsHeaders(req.headers.get("Origin"));
   const tooMany = "Trop de demandes de B-Roll en peu de temps. Réessayez dans une minute.";
   const refused = precheck(req, headers, { maxPerMinute: PER_MINUTE * 2, tooManyMessage: tooMany });
@@ -421,18 +414,25 @@ Deno.serve(async (req) => {
     .join("\n\n");
   if (text.length > MAX_CHARS) return json({ error: "Texte des clips trop long." }, 413, headers);
 
+  // Clips réservés maintenant, sous verrou (garde-fou sur 24 h), rendus si Gemini échoue.
+  let reservation: number;
   try {
-    if ((await clipsToday(userId)) + clips.length > DAILY_CLIPS) {
+    reservation = await reserveBroll(userId, clips.length, DAILY_CLIPS);
+  } catch (e) {
+    if (e instanceof LimitReached) {
       return json(
         { error: `Limite atteinte : B-Roll pour ${DAILY_CLIPS} clips sur les dernières 24 h. Réessayez plus tard.`, code: "daily-limit" },
         429,
         headers,
       );
     }
-  } catch (e) {
     console.error(e);
     return json({ error: "Le service de comptes ne répond pas. Réessayez dans un instant." }, 503, headers);
   }
+  const refund = async (response: Response) => {
+    await releaseBroll(reservation, userId);
+    return response;
+  };
 
   // 1. Passages à illustrer (Gemini, appel court).
   const request = JSON.stringify({
@@ -445,35 +445,12 @@ Deno.serve(async (req) => {
       ...(THINKING ? { thinkingConfig: { thinkingLevel: THINKING } } : {}),
     },
   });
-  const ask = async (model: string): Promise<Response | null> => {
-    try {
-      return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
-        body: request,
-      });
-    } catch {
-      return null;
-    }
-  };
-  let model = MODEL;
-  let res = await ask(model);
-  if (FALLBACK_MODEL && (!res || RETRY_WITH_FALLBACK.has(res.status))) {
-    if (res) console.warn("Gemini", model, res.status, "→", FALLBACK_MODEL);
-    const second = await ask(FALLBACK_MODEL);
-    if (second?.ok) {
-      await res?.body?.cancel();
-      res = second;
-      model = FALLBACK_MODEL;
-    } else if (second) {
-      console.error("Gemini (secours)", FALLBACK_MODEL, second.status, (await second.text()).slice(0, 300));
-    }
-  }
-  if (!res) return json({ error: "Le service d'analyse est injoignable." }, 502, headers);
-  if (res.status === 429) return json({ error: "Service d'analyse saturé pour le moment. Réessayez plus tard." }, 429, headers);
+  const { res, model } = await askGemini(geminiKey, [MODEL, ...(FALLBACK_MODEL ? [FALLBACK_MODEL] : [])].map((m) => ({ model: m, body: request })), deadline);
+  if (!res) return refund(json({ error: "Le service d'analyse est injoignable." }, 502, headers));
+  if (res.status === 429) return refund(json({ error: "Service d'analyse saturé pour le moment. Réessayez plus tard." }, 429, headers));
   if (!res.ok) {
     console.error("Gemini", model, res.status, (await res.text()).slice(0, 500));
-    return json({ error: `Le service d'analyse a refusé la demande (${res.status}).` }, 502, headers);
+    return refund(json({ error: `Le service d'analyse a refusé la demande (${res.status}).` }, 502, headers));
   }
   const data = (await res.json().catch(() => ({}))) as {
     candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
@@ -491,7 +468,7 @@ Deno.serve(async (req) => {
     proposed = new Map((parsed.clips ?? []).map((c) => [String(c?.id ?? ""), c?.broll]));
   } catch {
     console.error("Réponse Gemini illisible", model, data.candidates?.[0]?.finishReason, answer.slice(0, 300));
-    return json({ error: "La réponse du service d'analyse est illisible. Réessayez." }, 502, headers);
+    return refund(json({ error: "La réponse du service d'analyse est illisible. Réessayez." }, 502, headers));
   }
   const seen = new Set<string>();
   const planned = clips.map((c) => ({ id: c.id, slots: checkSlots(proposed.get(c.id), c, seen) }));
@@ -511,9 +488,6 @@ Deno.serve(async (req) => {
   });
   await writeCache(fresh);
 
-  // Demande réussie : elle compte dans le garde-fou sur 24 h.
-  const { error: countError } = await createAdminClient().from("broll_requests").insert({ user_id: userId, clips: clips.length });
-  if (countError) console.error("broll_requests", countError.message);
   void sweep();
 
   const slots = planned.reduce((n, p) => n + p.slots.length, 0);

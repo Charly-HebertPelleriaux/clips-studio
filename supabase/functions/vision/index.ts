@@ -39,6 +39,7 @@ import {
   type Offer,
 } from "../_shared/account.ts";
 import { bodyTooLarge, corsHeaders, json, precheck, tooManyForUser } from "../_shared/http.ts";
+import { askGemini, GEMINI_BUDGET_MS } from "../_shared/gemini.ts";
 
 const MODEL = Deno.env.get("GEMINI_VISION_MODEL") ?? Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
 const DEEP_MODEL = Deno.env.get("GEMINI_VISION_DEEP_MODEL") ?? MODEL;
@@ -47,7 +48,6 @@ const FALLBACK_MODEL = FALLBACK_SETTING && FALLBACK_SETTING !== "none" ? FALLBAC
 const THINKING_LEVELS = ["minimal", "low", "medium", "high"];
 const THINKING_SETTING = Deno.env.get("GEMINI_VISION_THINKING") ?? "";
 const THINKING = THINKING_LEVELS.includes(THINKING_SETTING) ? THINKING_SETTING : null;
-const RETRY_WITH_FALLBACK = new Set([429, 500, 502, 503, 504]);
 
 /** Résolution des images pour Gemini (jetons comptés par image, Gemini 3). */
 const RESOLUTIONS: Record<string, { setting: string; tokens: number }> = {
@@ -229,6 +229,7 @@ function fitBudget(candidates: Candidate[], budget: number, model: string) {
 }
 
 Deno.serve(async (req) => {
+  const deadline = Date.now() + GEMINI_BUDGET_MS;
   const headers = corsHeaders(req.headers.get("Origin"));
   const tooMany = "Trop d'analyses visuelles en peu de temps. Réessayez dans une minute.";
   const refused = precheck(req, headers, { maxPerMinute: PER_MINUTE, tooManyMessage: tooMany });
@@ -316,33 +317,11 @@ Deno.serve(async (req) => {
       ...(THINKING ? { thinkingConfig: { thinkingLevel: THINKING } } : {}),
     },
   });
-  const ask = async (model: string): Promise<Response | null> => {
-    try {
-      return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: request,
-        signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
-      });
-    } catch {
-      return null;
-    }
-  };
-
   const started = Date.now();
-  let model = chain[0];
-  let res = await ask(model);
-  if (chain[1] && (!res || RETRY_WITH_FALLBACK.has(res.status))) {
-    if (res) console.warn("Gemini vision", model, res.status, "→", chain[1]);
-    const second = await ask(chain[1]);
-    if (second?.ok) {
-      await res?.body?.cancel();
-      res = second;
-      model = chain[1];
-    } else if (second) {
-      console.error("Gemini vision (secours)", chain[1], second.status, (await second.text()).slice(0, 300));
-    }
-  }
+  const { res, model } = await askGemini(key, chain.map((m) => ({ model: m, body: request })), deadline, {
+    label: "Gemini vision",
+    maxAttemptMs: GEMINI_TIMEOUT_MS,
+  });
   if (!res) return refund(json({ error: "Le service d'analyse visuelle est injoignable." }, 502, headers));
   if (!res.ok) {
     console.error("Gemini vision", model, res.status, (await res.text()).slice(0, 500));
