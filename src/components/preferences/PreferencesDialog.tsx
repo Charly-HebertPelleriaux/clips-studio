@@ -127,7 +127,6 @@ export function PreferencesDialog({
             <IconSliders className="h-[18px] w-[18px] text-muted" />
             {p.title}
           </h2>
-          <p className="mt-1 text-[13px] leading-relaxed text-muted">{p.intro}</p>
 
           {target && (
             <div className="mt-4 max-w-sm">

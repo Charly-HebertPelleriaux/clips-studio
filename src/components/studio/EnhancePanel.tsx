@@ -92,7 +92,6 @@ function EnhancePanel({ clip, disabled }: { clip: Clip; disabled: boolean }) {
                 <>
                   <p className="text-[13px] text-fg">
                     <span className="font-semibold">{t.enhance.methods[plan.method]}</span>
-                    <span className="text-muted"> — {t.enhance.methodHint[plan.method]}</span>
                   </p>
                   {traits.length > 0 && <p>{t.enhance.quality(traits.join(", "))}</p>}
                   {plan.reasons.includes("ai-locked") && <p>{t.enhance.aiLocked}</p>}

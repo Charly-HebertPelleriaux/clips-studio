@@ -136,9 +136,9 @@ function useItems(creatorVisible: boolean): Item[] {
       text: words(s.general.language, s.general.languageHint, s.general.auto, ...UI_LANGUAGES.map((l) => l.label)),
       node: <LanguageSetting />,
     },
-    { id: "motion", section: "general", group: "accessibility", text: words(s.general.motion, s.general.motionHint), node: <MotionSetting /> },
-    { id: "contrast", section: "general", group: "accessibility", text: words(s.general.contrast, s.general.contrastHint), node: <ContrastSetting /> },
-    { id: "notify", section: "general", group: "notifications", text: words(s.editing.notify, s.editing.notifyHint), node: <NotifySetting /> },
+    { id: "motion", section: "general", group: "accessibility", text: words(s.general.motion), node: <MotionSetting /> },
+    { id: "contrast", section: "general", group: "accessibility", text: words(s.general.contrast), node: <ContrastSetting /> },
+    { id: "notify", section: "general", group: "notifications", text: words(s.editing.notify), node: <NotifySetting /> },
 
     // Montage : un seul endroit, la fenêtre Préférences (ouverte d'ici).
     {
@@ -147,7 +147,6 @@ function useItems(creatorVisible: boolean): Item[] {
       group: "preferences",
       text: words(
         s.editing.link,
-        s.editing.linkHint,
         s.editing.silences,
         s.editing.silencesMode,
         ...modes,
@@ -176,8 +175,8 @@ function useItems(creatorVisible: boolean): Item[] {
       text: words(s.account.signedOutTitle, s.account.signedOutText, t.common.signIn),
       node: <SignedOutCard />,
     },
-    signedIn && { id: "email", section: "account", group: "identity", text: words(s.account.email, s.account.emailHint), node: <EmailRow /> },
-    signedIn && { id: "profile", section: "account", group: "identity", text: words(s.account.profile, s.account.profileHint), node: <ProfileRow /> },
+    signedIn && { id: "email", section: "account", group: "identity", text: words(s.account.email), node: <EmailRow /> },
+    signedIn && { id: "profile", section: "account", group: "identity", text: words(s.account.profile), node: <ProfileRow /> },
     signedIn && {
       id: "sign-out",
       section: "account",
@@ -238,7 +237,7 @@ function useItems(creatorVisible: boolean): Item[] {
       id: "transparency",
       section: "data",
       group: "privacy",
-      text: words(s.data.transparency, s.data.transparencyHint, t.menu.transparency),
+      text: words(s.data.transparency, t.menu.transparency),
       node: <TransparencyRow />,
     },
   ];
@@ -432,10 +431,6 @@ export default function Settings() {
               })}
             </div>
 
-            <p className={`${searching ? "hidden md:flex" : "flex"} mt-5 items-start gap-1.5 px-1 text-xs leading-relaxed text-subtle md:px-2.5`}>
-              <IconCheck className="mt-px h-3.5 w-3.5 shrink-0" />
-              {t.settings.autosave}
-            </p>
           </div>
 
           {/* ---------- Partie choisie, ou résultats de la recherche ---------- */}
@@ -470,7 +465,6 @@ export default function Settings() {
                 <h2 ref={panelTitle} tabIndex={-1} className="font-display text-2xl font-bold tracking-tight outline-none md:pt-1">
                   {titleOf(current)}
                 </h2>
-                {current === "editing" && <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{t.settings.editing.intro}</p>}
                 {sectionItems.length === 0 ? (
                   <p className="mt-8 flex items-center gap-2 text-sm text-muted">
                     <IconSpinner className="h-4 w-4" />
@@ -667,7 +661,7 @@ function MotionSetting() {
   const system = useSystemReducedMotion();
   const g = t.settings.general;
   return (
-    <Row compact label={g.motion} hint={<>{g.motionHint}{system && <Note tone="subtle">{g.systemOn}</Note>}</>}>
+    <Row compact label={g.motion} hint={system && <Note tone="subtle">{g.systemOn}</Note>}>
       <Switch
         label={g.motion}
         checked={system || preferences.motion === "reduce"}
@@ -682,7 +676,7 @@ function ContrastSetting() {
   const { preferences, setPreference, systemContrast } = usePreferences();
   const g = t.settings.general;
   return (
-    <Row compact label={g.contrast} hint={<>{g.contrastHint}{systemContrast && <Note tone="subtle">{g.systemOn}</Note>}</>}>
+    <Row compact label={g.contrast} hint={systemContrast && <Note tone="subtle">{g.systemOn}</Note>}>
       <Switch
         label={g.contrast}
         checked={systemContrast || preferences.contrast === "more"}
@@ -717,7 +711,6 @@ function NotifySetting() {
       label={e.notify}
       hint={
         <>
-          {e.notifyHint}
           {permission === "denied" && <Note tone="warning">{e.notifyDenied}</Note>}
           {permission === "unsupported" && <Note tone="subtle">{e.notifyUnsupported}</Note>}
         </>
@@ -741,7 +734,7 @@ function EditingLinkRow() {
   const presence = usePresence(open);
   const e = t.settings.editing;
   return (
-    <Row label={e.link} hint={e.linkHint}>
+    <Row label={e.link}>
       <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className={button("secondary", "sm")}>
         <IconSliders className="h-3.5 w-3.5" />
         {e.open}
@@ -780,7 +773,7 @@ function EmailRow() {
   const { user } = useAuth();
   const a = t.settings.account;
   return (
-    <Row label={a.email} hint={a.emailHint}>
+    <Row label={a.email}>
       <span className="block max-w-[260px] truncate text-sm text-muted" title={user?.email}>
         {user?.email}
       </span>
@@ -791,7 +784,7 @@ function EmailRow() {
 function ProfileRow() {
   const a = t.settings.account;
   return (
-    <Row label={a.profile} hint={a.profileHint}>
+    <Row label={a.profile}>
       <Link href="/profil" className={button("secondary", "sm")}>
         {a.editProfile}
       </Link>
@@ -1045,7 +1038,7 @@ function ResetSetting() {
 function TransparencyRow() {
   const d = t.settings.data;
   return (
-    <Row label={d.transparency} hint={d.transparencyHint}>
+    <Row label={d.transparency}>
       <Link href="/transparence" className={button("secondary", "sm")}>
         {d.open}
       </Link>

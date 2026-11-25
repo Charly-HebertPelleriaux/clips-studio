@@ -585,7 +585,7 @@ export default function Composer() {
     </div>
   );
 
-  const menuItem = (icon: ReactNode, label: string, sub: string, onClick: () => void) => (
+  const menuItem = (icon: ReactNode, label: string, onClick: () => void) => (
     <button
       type="button"
       role="menuitem"
@@ -599,7 +599,6 @@ export default function Composer() {
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-raised text-muted">{icon}</span>
       <span className="min-w-0">
         <span className="block text-sm font-semibold text-fg">{label}</span>
-        {sub && <span className={`block text-xs ${c.dim}`}>{sub}</span>}
       </span>
     </button>
   );
@@ -759,8 +758,8 @@ export default function Composer() {
                   menu.leaving ? "pointer-events-none animate-pop-out" : "animate-pop-in"
                 } ${c.menu}`}
               >
-                {menuItem(<IconFilm className="h-5 w-5" />, tx.addFiles, tx.addFilesHint, () => void chooseFiles())}
-                {canPickFolder && menuItem(<IconFolder />, tx.addFolder, tx.addFolderHint, () => void chooseFolder())}
+                {menuItem(<IconFilm className="h-5 w-5" />, tx.addFiles, () => void chooseFiles())}
+                {canPickFolder && menuItem(<IconFolder />, tx.addFolder, () => void chooseFolder())}
                 {MENU_PROVIDERS.length > 0 && driveItem}
               </div>
             )}

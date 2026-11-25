@@ -185,7 +185,6 @@ export default function Offers() {
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
             <div className="max-w-xl">
               <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{t.offers.title}</h1>
-              <p className="mt-2 text-[15px] leading-relaxed text-muted">{t.offers.intro}</p>
             </div>
             <div className="flex items-center gap-3">
               <div className="w-56">
@@ -256,7 +255,6 @@ export default function Offers() {
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-1 min-h-10 text-[13px] leading-snug text-muted">{t.offers.taglines[p.id] ?? ""}</p>
 
                   <p className="mt-4 flex items-baseline gap-1.5">
                     <span className="font-display text-4xl font-extrabold tracking-tight tabular-nums">
@@ -294,7 +292,6 @@ export default function Offers() {
                       <button
                         type="button"
                         disabled
-                        title={t.offers.soonHint}
                         className={`${button(isPro ? "primary" : "inverse", "lg", "w-full")} disabled:opacity-60`}
                       >
                         {t.offers.soon}

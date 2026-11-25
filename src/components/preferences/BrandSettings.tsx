@@ -72,10 +72,9 @@ export default function BrandSettings() {
 
   return (
     <>
-      <p className="mt-5 max-w-xl text-[13px] leading-relaxed text-muted">{b.intro}</p>
 
       <Group id="prefs-brand-use">
-        <Row label={b.use} stack hint={<>{b.useHint}<Scoped keys={["brandKit"]} /></>}>
+        <Row label={b.use} stack hint={<Scoped keys={["brandKit"]} />}>
           <div role="radiogroup" aria-label={b.use} onKeyDown={onRadioGroupKeyDown} className="flex flex-wrap gap-2">
             {options.map(({ id, kit }, i) => {
               const on = selected === id;
@@ -134,7 +133,6 @@ export default function BrandSettings() {
           {editing && <KitEditor key={editing.id} kit={editing} onRemove={() => remove(editing)} />}
         </Group>
       )}
-      <p className="mt-6 text-[12px] leading-relaxed text-subtle">{b.savedNote}</p>
     </>
   );
 }
@@ -279,7 +277,6 @@ function KitEditor({ kit, onRemove }: { kit: BrandKit; onRemove: () => void }) {
         <Row
           label={b.watermark}
           wide
-          hint={b.watermarkHint}
           below={
             kit.watermark.enabled ? (
               <input

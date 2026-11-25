@@ -125,10 +125,10 @@ export default function Help() {
   );
 
   const quick = [
-    { id: content.sections[0]?.id, icon: <IconPlay className="h-5 w-5" />, title: t.help.quick.start, text: t.help.quick.startText },
-    { id: "studio", icon: <IconScissors className="h-5 w-5" />, title: t.help.quick.edit, text: t.help.quick.editText },
-    { id: "export", icon: <IconDownload className="h-5 w-5" />, title: t.help.quick.export, text: t.help.quick.exportText },
-    { id: SHORTCUTS_ID, icon: <IconKeyboard className="h-5 w-5" />, title: t.help.quick.keys, text: t.help.quick.keysText },
+    { id: content.sections[0]?.id, icon: <IconPlay className="h-5 w-5" />, title: t.help.quick.start },
+    { id: "studio", icon: <IconScissors className="h-5 w-5" />, title: t.help.quick.edit },
+    { id: "export", icon: <IconDownload className="h-5 w-5" />, title: t.help.quick.export },
+    { id: SHORTCUTS_ID, icon: <IconKeyboard className="h-5 w-5" />, title: t.help.quick.keys },
   ];
 
   return (
@@ -138,7 +138,6 @@ export default function Help() {
           {/* ---------- En-tête et recherche ---------- */}
           <div className="max-w-2xl">
             <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{t.help.title}</h1>
-            <p className="mt-2 text-[15px] leading-relaxed text-muted">{t.help.subtitle}</p>
           </div>
 
           <div role="search" className="relative mt-6 max-w-2xl">
@@ -198,7 +197,6 @@ export default function Help() {
                       {q.title}
                       <IconArrowRight className="h-3.5 w-3.5 text-subtle transition-transform group-hover:translate-x-0.5" />
                     </span>
-                    <span className="mt-0.5 text-xs leading-snug text-muted">{q.text}</span>
                   </a>
                 </li>
               ))}
@@ -208,7 +206,6 @@ export default function Help() {
           {resultCount === 0 ? (
             <div className="mt-10 rounded-2xl border border-dashed border-line p-8 text-center">
               <p className="font-display text-base font-bold">{t.help.noResults(query.trim())}</p>
-              <p className="mt-1 text-[13px] text-muted">{t.help.noResultsHint}</p>
             </div>
           ) : (
             <div className="mt-10 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-12">

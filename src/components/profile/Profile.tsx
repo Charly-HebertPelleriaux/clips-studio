@@ -269,7 +269,7 @@ export default function ProfilePage() {
                   <span className="text-sm text-muted">{longDate(joinedAt)}</span>
                 </Row>
               )}
-              <Row label={tp.account.settings} hint={tp.account.settingsHint}>
+              <Row label={tp.account.settings}>
                 <Link href="/parametres" className={button("secondary", "sm")}>
                   {tp.account.openSettings}
                 </Link>
@@ -392,7 +392,7 @@ function StatsSection({ data, exported }: { data: ProfileStats; exported: number
 
   return (
     <section id="statistiques" aria-labelledby="stats-title" className="mt-14 scroll-mt-8">
-      <SectionTitle id="stats-title" title={ts.title} hint={ts.intro} />
+      <SectionTitle id="stats-title" title={ts.title} />
 
       <dl className="mt-6 grid grid-cols-2 border-y border-line lg:grid-cols-4">
         {big.map((s, i) => (
@@ -470,7 +470,7 @@ function BadgesSection({ badges, accent }: { badges: Badge[]; accent: string | n
   const earned = badges.filter((b) => b.achievedAt !== null).length;
   return (
     <section id="distinctions" aria-labelledby="badges-title" className="mt-16 scroll-mt-8">
-      <SectionTitle id="badges-title" title={tb.title} aside={tb.count(earned, badges.length)} hint={tb.intro} />
+      <SectionTitle id="badges-title" title={tb.title} aside={tb.count(earned, badges.length)} />
       <ul className="mt-6 grid grid-cols-2 gap-x-6 gap-y-7 sm:grid-cols-3 lg:grid-cols-5">
         {badges.map((b) => {
           const got = b.achievedAt !== null;

@@ -432,9 +432,6 @@ export default function ResultsBoard() {
     status = (
       <div className="rounded-2xl border border-line bg-surface p-5">
         <p className="font-display text-base font-bold tracking-tight">{t.results.promoTitle}</p>
-        <p className="mt-1 text-[13px] leading-relaxed text-muted">
-          {t.results.promoText}
-        </p>
         <div className="mt-3">
           <SignInPrompt text={t.results.freeAccount} reason={t.results.signInDetect} />
         </div>
@@ -512,7 +509,6 @@ export default function ResultsBoard() {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              title={t.search.openTitle}
               aria-haspopup="dialog"
               aria-expanded={searchOpen}
               className={button("secondary", "sm")}
@@ -1021,7 +1017,7 @@ function ClipCard({
                 onClick={onSubtitles}
                 disabled={srt === "pending"}
                 aria-label={t.results.srtLabel(rank)}
-                title={srt === "pending" ? t.studio.srtPending : t.studio.srtTitle}
+                title={srt === "pending" ? t.studio.srtPending : undefined}
                 className="font-semibold text-fg underline-offset-4 hover:underline disabled:cursor-wait disabled:text-subtle disabled:no-underline"
               >
                 {t.results.srt}
@@ -1092,7 +1088,6 @@ function ClipCard({
             type="button"
             onClick={() => togglePanel("share")}
             aria-expanded={panel === "share"}
-            title={t.share.openTitle}
             className={button("secondary", "sm", "px-2")}
           >
             {t.share.open}
@@ -1101,7 +1096,7 @@ function ClipCard({
             type="button"
             onClick={onEdit}
             disabled={running}
-            title={locked ? t.results.editLocked : t.results.editTitle}
+            title={locked ? t.results.editLocked : undefined}
             className={button("secondary", "sm", "px-2")}
           >
             {t.results.edit}

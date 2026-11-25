@@ -292,7 +292,7 @@ export default function Performances() {
           ) : (
             <>
               {/* ---------- Clips publiés ---------- */}
-              <Section title={tp.published.title} hint={tp.published.hint(MIN_AGE_DAYS)}>
+              <Section title={tp.published.title} hint={tp.published.hint}>
                 {shown.length === 0 ? (
                   <p className="text-sm text-subtle">{tp.published.empty(tp.platforms[platform])}</p>
                 ) : (
@@ -410,7 +410,7 @@ export default function Performances() {
               </Section>
 
               {/* ---------- Clips à renseigner ---------- */}
-              <Section title={tp.todo.title} hint={tp.todo.hint}>
+              <Section title={tp.todo.title}>
                 {todo.length === 0 ? (
                   <p className="text-sm text-subtle">
                     {history.length === 0 ? tp.todo.noHistory : tp.todo.allDone(tp.platforms[platform])}

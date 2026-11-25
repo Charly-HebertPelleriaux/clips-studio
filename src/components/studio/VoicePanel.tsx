@@ -110,7 +110,6 @@ function VoicePanel({ clip, disabled }: { clip: Clip; disabled: boolean }) {
                 value={strength}
                 onChange={(v) => set({ strength: v })}
               />
-              <p>{t.voice.strengthHint}</p>
               {file && <Listen clip={clip} file={file} strength={strength} />}
             </div>
           )}

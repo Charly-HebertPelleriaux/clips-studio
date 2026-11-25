@@ -138,7 +138,7 @@ function ExportPanel({ clip }: { clip: Clip }) {
           type="button"
           onClick={() => downloadSubtitles(clip, sourceName, clipNumber)}
           disabled={srt === "pending"}
-          title={srt === "pending" ? t.studio.srtPending : t.studio.srtTitle}
+          title={srt === "pending" ? t.studio.srtPending : undefined}
           data-testid="srt-download"
           className={button("ghost", "sm", "mt-2 w-full")}
         >

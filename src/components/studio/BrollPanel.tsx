@@ -68,7 +68,6 @@ function BrollPanel({
       </div>
 
       <div aria-live="polite">
-        {!broll && <p className="mt-0.5 text-xs leading-snug text-subtle">{t.broll.addHint}</p>}
         {broll?.status === "pending" && (
           <p className="mt-1 flex items-center gap-2 text-xs text-muted">
             <IconSpinner className="h-3.5 w-3.5" />

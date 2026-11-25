@@ -42,13 +42,12 @@ export default function FramingSettings() {
   return (
     <Group id="prefs-framing" title={f.title}>
       <div className="py-4">
-        <p className="max-w-xl text-[13px] leading-relaxed text-muted">{f.intro}</p>
         <div
           role="radiogroup"
           aria-label={f.title}
           onKeyDown={onRadioGroupKeyDown}
           onMouseLeave={() => setShown(null)}
-          className="mt-4 grid grid-cols-5 gap-2 @2xl:grid-cols-9"
+          className="grid grid-cols-5 gap-2 @2xl:grid-cols-9"
         >
           {options.map((option, i) => {
             const style = option === "auto" ? null : option;
@@ -120,7 +119,7 @@ export default function FramingSettings() {
           <span className="text-muted"> — {describedStyle ? f.styles[describedStyle].hint : f.autoHint}</span>
         </p>
         <p className="mt-2 text-[12px] text-subtle">
-          {f.summary(excluded.length)} {preferred !== "auto" && f.preferredHint}
+          {f.summary(excluded.length)}
         </p>
         <p className="mt-1 text-[12px] text-subtle">{f.newClips}</p>
         {changed && (

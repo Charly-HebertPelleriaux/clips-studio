@@ -338,7 +338,6 @@ export default function ProfileEditor({
             <p id={`${ids}-accent`} className="text-sm font-semibold text-fg">
               {tp.fields.accent}
             </p>
-            <p className="mt-0.5 text-[13px] text-muted">{tp.fields.accentHint}</p>
           </div>
           <div role="radiogroup" aria-labelledby={`${ids}-accent`} onKeyDown={onRadioGroupKeyDown} className="flex shrink-0 flex-wrap gap-2">
             {ACCENTS.map((a, i) => {

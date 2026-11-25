@@ -168,7 +168,7 @@ export default function SharePanel({
             {copied ? t.share.textCopied : t.share.copyText}
           </button>
           <p className="text-[11px] leading-snug text-subtle" aria-live="polite">
-            {copyFailed ? <span className="text-danger">{t.publish.copyFailed}</span> : t.share.textHint}
+            {copyFailed && <span className="text-danger">{t.publish.copyFailed}</span>}
           </p>
         </section>
       )}
@@ -226,7 +226,7 @@ export default function SharePanel({
               <IconDownload className="h-4 w-4" />
               {t.share.download}
             </a>
-            <p className="text-[11px] leading-snug text-subtle">{support?.ok ? t.share.tipMissing : where}</p>
+            {!support?.ok && <p className="text-[11px] leading-snug text-subtle">{where}</p>}
           </>
         ) : (
           <>
@@ -236,7 +236,6 @@ export default function SharePanel({
                 {ex.message}
               </p>
             )}
-            <p className="text-[12px] leading-snug text-muted">{t.share.prepareHint}</p>
             <button
               type="button"
               onClick={() => {

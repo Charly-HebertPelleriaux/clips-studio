@@ -241,7 +241,7 @@ export default function AccountMenu({
       : planName
         ? t.menu.planLine(planName)
         : null
-    : t.menu.guestHint;
+    : null;
 
   const triggerButton = compact ? (
     <button
@@ -331,9 +331,11 @@ export default function AccountMenu({
               placement.from === "below" ? "origin-bottom" : "origin-bottom-left"
             } ${presence.leaving ? "pointer-events-none animate-pop-out" : "animate-pop-in"}`}
           >
-            <p className="truncate px-2.5 pb-1.5 pt-2 text-xs text-subtle" title={signedIn ? user.email : undefined}>
-              {signedIn ? user.email : t.menu.guestHint}
-            </p>
+            {signedIn && (
+              <p className="truncate px-2.5 pb-1.5 pt-2 text-xs text-subtle" title={user.email}>
+                {user.email}
+              </p>
+            )}
 
             {signedIn && (
               <MenuItem icon={<IconUser />} onSelect={() => go("/profil")} onHover={() => setLanguagesOpen(false)}>

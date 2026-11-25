@@ -259,7 +259,6 @@ export default function SmartSearch({
               <button
                 key={ex}
                 type="button"
-                title={t.smartSearch.exampleTitle}
                 onClick={() => {
                   setQuery(ex);
                   inputRef.current?.focus();

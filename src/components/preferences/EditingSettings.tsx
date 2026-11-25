@@ -106,7 +106,7 @@ function NoiseSetting() {
   const p = t.prefs;
   const value = s.get("voiceCleanup");
   return (
-    <Row label={p.noise} wide hint={hint(p.noiseHint, ["voiceCleanup"], value !== "off" && <Note tone="subtle">{p.noiseLight}</Note>)}>
+    <Row label={p.noise} wide hint={hint(null, ["voiceCleanup"])}>
       <div className="w-full max-w-sm @2xl:w-72">
         <Segmented<VoiceCleanupPreference>
           label={p.noise}
@@ -126,7 +126,7 @@ function SilencesSetting() {
     <Row
       compact
       label={e.silences}
-      hint={hint(e.silencesHint, ["removeSilences", "tightenMode"])}
+      hint={hint(null, ["removeSilences", "tightenMode"])}
       below={
         s.get("removeSilences") && (
           <SubRow label={e.silencesMode} id="prefs-silences-mode">
@@ -151,7 +151,7 @@ function LevelSetting() {
   const s = useEditingScope();
   const e = t.settings.editing;
   return (
-    <Row compact label={e.level} hint={hint(e.levelHint, ["normalizeAudio"])}>
+    <Row compact label={e.level} hint={hint(null, ["normalizeAudio"])}>
       <Switch label={e.level} checked={s.get("normalizeAudio")} onChange={(on) => s.set("normalizeAudio", on)} />
     </Row>
   );
@@ -168,10 +168,10 @@ function SubtitleSetting() {
     <Row
       label={e.subtitles}
       wide
-      hint={hint(e.subtitlesHint, ["subtitleStyle", "karaokeColor"], !allowed && <Note tone="subtle">{e.karaokeLocked}</Note>)}
+      hint={hint(null, ["subtitleStyle", "karaokeColor"], !allowed && <Note tone="subtle">{e.karaokeLocked}</Note>)}
       below={
         style === "karaoke" && (
-          <SubRow label={e.color} hint={e.colorHint} id="prefs-karaoke-color">
+          <SubRow label={e.color} id="prefs-karaoke-color">
             <KaraokeColorPicker
               value={color}
               labelledBy="prefs-karaoke-color"
@@ -205,7 +205,7 @@ function HookSetting() {
     <Row
       compact
       label={p.hook}
-      hint={hint(p.hookHint, ["hookEnabled", "hookDuration"])}
+      hint={hint(null, ["hookEnabled", "hookDuration"])}
       below={
         s.get("hookEnabled") && (
           <SubRow label={p.hookDuration} id="prefs-hook-duration">
@@ -236,19 +236,7 @@ function BrollSetting() {
     <Row
       compact
       label={e.broll}
-      hint={hint(
-        e.brollHint,
-        ["brollAuto"],
-        <>
-          <Note tone="subtle">
-            <span>
-              <span className="font-semibold uppercase tracking-wide text-warning">{t.composer.brollRecommendationLabel}</span>{" "}
-              {t.composer.brollRecommendation}
-            </span>
-          </Note>
-          {!allowed && <Note tone="subtle">{e.brollLocked}</Note>}
-        </>,
-      )}
+      hint={hint(e.brollHint, ["brollAuto"], !allowed && <Note tone="subtle">{e.brollLocked}</Note>)}
     >
       <Switch label={e.broll} checked={allowed && s.get("brollAuto")} disabled={!allowed} onChange={(on) => s.set("brollAuto", on)} />
     </Row>
@@ -301,9 +289,8 @@ function AiSettings() {
     s.set("favoriteFormats", favorites.includes(id) ? favorites.filter((f) => f !== id) : AI_FORMATS.filter((f) => f === id || favorites.includes(f)));
   return (
     <>
-      <p className="mt-5 max-w-xl text-[13px] leading-relaxed text-muted">{a.intro}</p>
       <Group id="prefs-ai-moments" title={a.moments}>
-        <Row label={a.length} wide hint={hint(a.lengthHint, ["clipLength"])}>
+        <Row label={a.length} wide hint={hint(null, ["clipLength"])}>
           <div className="w-full max-w-md">
             <Segmented<ClipLength>
               label={a.length}
@@ -314,7 +301,7 @@ function AiSettings() {
             />
           </div>
         </Row>
-        <Row label={a.pace} wide hint={hint(<>{a.paceHint} <span className="text-fg/80">{a.paceHints[pace]}</span></>, ["clipPace"])}>
+        <Row label={a.pace} wide hint={hint(a.paceHints[pace], ["clipPace"])}>
           <div className="w-full max-w-sm @2xl:w-72">
             <Segmented<ClipPacePreference>
               label={a.pace}
@@ -324,7 +311,7 @@ function AiSettings() {
             />
           </div>
         </Row>
-        <Row label={a.formats} wide hint={hint(<>{a.formatsHint} <span className="text-fg/80">{a.formatsCount(favorites.length)}.</span></>, ["favoriteFormats"])}>
+        <Row label={a.formats} wide hint={hint(null, ["favoriteFormats"])}>
           <div role="group" aria-label={a.formats} className="flex w-full max-w-md flex-wrap gap-1.5">
             {AI_FORMATS.map((id) => {
               const on = favorites.includes(id);
@@ -348,7 +335,7 @@ function AiSettings() {
         </Row>
       </Group>
       <Group id="prefs-ai-hook" title={a.hook}>
-        <Row label={a.tone} wide hint={hint(a.toneHint, ["hookTone"])}>
+        <Row label={a.tone} wide hint={hint(null, ["hookTone"])}>
           <div className="w-full max-w-md">
             <Segmented<HookTonePreference>
               label={a.tone}
@@ -359,7 +346,7 @@ function AiSettings() {
             />
           </div>
         </Row>
-        <Row compact label={a.emojis} hint={hint(a.emojisHint, ["hookEmojis"])}>
+        <Row compact label={a.emojis} hint={hint(null, ["hookEmojis"])}>
           <Switch label={a.emojis} checked={s.get("hookEmojis")} onChange={(on) => s.set("hookEmojis", on)} />
         </Row>
       </Group>

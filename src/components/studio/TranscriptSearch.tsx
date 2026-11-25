@@ -186,7 +186,7 @@ function KeywordSearch({
       </div>
       <p id={statusId} aria-live="polite" className="mt-2 text-xs text-subtle">
         {!query.trim()
-          ? t.search.hint
+          ? null
           : !result.query
             ? t.search.tooShort(MIN_QUERY_CHARS)
             : result.total === 0
