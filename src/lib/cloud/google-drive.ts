@@ -64,6 +64,7 @@ interface GoogleWindow {
         initTokenClient(config: {
           client_id: string;
           scope: string;
+          include_granted_scopes?: boolean;
           callback: (response: TokenResponse) => void;
           error_callback?: (error: { type?: string }) => void;
         }): TokenClient;
@@ -109,6 +110,9 @@ function getToken(): Promise<string | null> {
     const client = win().google!.accounts!.oauth2.initTokenClient({
       client_id: CLOUD_ENV.googleClientId,
       scope: SCOPE,
+      // Sinon Google rajoute les autorisations déjà données à ce client (ex. YouTube),
+      // et refuse le mélange : « scopes that cannot be requested together ».
+      include_granted_scopes: false,
       callback: (r) => {
         if (!r.access_token) {
           // Refus de l'utilisateur : simple annulation. Autre erreur : on l'explique.
