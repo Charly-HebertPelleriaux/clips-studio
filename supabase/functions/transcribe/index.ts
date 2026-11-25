@@ -136,7 +136,8 @@ Deno.serve(async (req) => {
 
   let res: Response;
   try {
-    res = await fetch(GROQ_URL, { method: "POST", headers: { Authorization: `Bearer ${key}` }, body });
+    // Limite sous les 150 s de Supabase : la réservation est rendue même si Groq ne répond pas.
+    res = await fetch(GROQ_URL, { method: "POST", headers: { Authorization: `Bearer ${key}` }, body, signal: AbortSignal.timeout(120_000) });
   } catch {
     return refund(json({ error: "Le service de transcription est injoignable." }, 502, headers));
   }
@@ -148,7 +149,7 @@ Deno.serve(async (req) => {
     ));
   }
   if (!res.ok) {
-    console.error("Groq", model, res.status, (await res.text()).slice(0, 500));
+    console.error("Groq", model, res.status, (await res.text().catch(() => "")).slice(0, 500));
     return refund(json({ error: `Le service de transcription a refusé la demande (${res.status}).` }, 502, headers));
   }
 
