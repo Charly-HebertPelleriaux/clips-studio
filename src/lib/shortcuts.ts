@@ -19,11 +19,27 @@ import { t } from "../i18n";
  * - Touche maintenue : seules les flèches se répètent ; une répétition d'Espace est avalée (sans
  *   relancer la lecture… ni faire défiler la page).
  *
- * Studio (un clip à la fois, depuis le 12 novembre 2026) : lecture, déplacement, et
- * Ctrl/⌘ + Entrée pour exporter le clip. Plus de raccourcis de début, de fin ni d'ajout.
+ * Studio (un clip à la fois, depuis le 12 novembre 2026) : lecture, déplacement, début/fin
+ * (Début, Fin), zoom de la timeline (+, −), onglets du clip (1 à 5), liste des raccourcis (?),
+ * retrait du B-Roll sélectionné, annuler/rétablir, et Ctrl/⌘ + Entrée pour exporter le clip.
  */
 
-export type ShortcutId = "playPause" | "seekBack" | "seekForward" | "exportClip" | "focusImport" | "leaveField" | "deleteSelection" | "undo" | "redo";
+export type ShortcutId =
+  | "playPause"
+  | "seekBack"
+  | "seekForward"
+  | "seekStart"
+  | "seekEnd"
+  | "zoomIn"
+  | "zoomOut"
+  | "openTab"
+  | "showShortcuts"
+  | "exportClip"
+  | "focusImport"
+  | "leaveField"
+  | "deleteSelection"
+  | "undo"
+  | "redo";
 
 /** Ce qu'il faut savoir d'un événement clavier (sous-ensemble de KeyboardEvent, pour les tests). */
 export interface KeyInput {
@@ -33,6 +49,8 @@ export interface KeyInput {
   altKey: boolean;
   shiftKey: boolean;
   repeat?: boolean;
+  /** Touche physique (« Digit1 ») : les chiffres sans Maj sur un clavier AZERTY. */
+  code?: string;
 }
 
 /**
@@ -103,6 +121,20 @@ export const SHORTCUTS: Record<ShortcutId, ShortcutDef> = {
     uses: "arrows",
     repeat: true,
   },
+  // Studio : début et fin du clip (convention des logiciels de montage).
+  seekStart: { keys: ["Home"], aria: () => "Home", match: (e) => noModifier(e) && !e.shiftKey && e.key === "Home", uses: "arrows" },
+  seekEnd: { keys: ["End"], aria: () => "End", match: (e) => noModifier(e) && !e.shiftKey && e.key === "End", uses: "arrows" },
+  // Studio : zoom de la timeline. « + » demande Maj sur la plupart des claviers : « = » est accepté aussi.
+  zoomIn: { keys: ["+"], aria: () => "+", match: (e) => noModifier(e) && (e.key === "+" || e.key === "="), repeat: true },
+  zoomOut: { keys: ["−"], aria: () => "-", match: (e) => noModifier(e) && e.key === "-", repeat: true },
+  // Studio : 1 à 5 ouvrent les onglets du clip, dans l'ordre affiché (AZERTY : touche physique, sans Maj).
+  openTab: {
+    keys: ["1–5"],
+    aria: () => "1 2 3 4 5",
+    match: (e) => noModifier(e) && (/^[1-9]$/.test(e.key) || /^(Digit|Numpad)[1-9]$/.test(e.code ?? "")),
+  },
+  // « ? » : liste des raccourcis (convention GitHub, Gmail…). AZERTY : Maj + « , ».
+  showShortcuts: { keys: ["?"], aria: () => "?", match: (e) => noModifier(e) && e.key === "?" },
   // Studio : exporter le clip ouvert (même fonction que le bouton « Exporter le clip »).
   exportClip: {
     keys: ["Mod", "Enter"],
@@ -202,7 +234,16 @@ export function describeFocus(el: FocusTarget | null | undefined, pointerFocus =
 
 /** Nom affiché d'une touche, dans la langue choisie. */
 function keyName(k: string): string {
-  return k === "Space" ? t.keys.space : k === "Enter" ? t.keys.enter : k === "Escape" ? t.keys.escape : k === "Shift" ? t.keys.shift : k;
+  const names: Record<string, string> = {
+    Space: t.keys.space,
+    Enter: t.keys.enter,
+    Escape: t.keys.escape,
+    Shift: t.keys.shift,
+    Home: t.keys.home,
+    End: t.keys.end,
+    Delete: t.keys.delete,
+  };
+  return names[k] ?? k;
 }
 
 /** Notation du système : « Ctrl+Entrée » sous Windows/Linux, « ⌘ Entrée » sous macOS. */

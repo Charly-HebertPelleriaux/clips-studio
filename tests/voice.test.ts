@@ -109,14 +109,18 @@ test("son propre (bruit inaudible) : rendu à l'identique, entrée non modifiée
 });
 
 test("bruit de fond constant : baissé entre les mots, sans dépasser la limite, voix gardée", async () => {
-  for (const strength of ["light", "normal"] as const) {
+  const got: Partial<Record<keyof typeof MAX_REDUCTION, number>> = {};
+  for (const strength of ["light", "normal", "strong"] as const) {
     const clean = voice(8);
     const noisy = add(clean, white(8 * R, 0.004));
     const r = await denoise([noisy], R, { strength });
     const before = parts(noisy);
     const after = parts(r.planes[0]);
     const reduction = dB(before.pause / after.pause);
-    assert.ok(reduction > MAX_REDUCTION[strength] - 4, `${strength} : bruit baissé de ${reduction.toFixed(1)} dB`);
+    got[strength] = reduction;
+    // Forte : pauses de 0,34 s trop courtes pour atteindre sa limite ; nettement plus que Normale.
+    if (strength === "strong") assert.ok(reduction > got.normal! + 2, `strong : ${reduction.toFixed(1)} dB contre ${got.normal!.toFixed(1)} dB`);
+    else assert.ok(reduction > MAX_REDUCTION[strength] - 4, `${strength} : bruit baissé de ${reduction.toFixed(1)} dB`);
     assert.ok(reduction < MAX_REDUCTION[strength] + 1.5, `${strength} : jamais plus que la limite (${reduction.toFixed(1)} dB)`);
     const vowel = dB(after.vowel / parts(clean).vowel);
     assert.ok(Math.abs(vowel) < 1, `${strength} : voix ${vowel.toFixed(2)} dB`);

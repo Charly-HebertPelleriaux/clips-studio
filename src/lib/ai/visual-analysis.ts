@@ -106,6 +106,8 @@ export interface VisionRequest {
   ui: "fr" | "en";
   duration: number;
   candidates: { id: string; start: number; end: number; text: string; signals: string; frames: { t: number; data: string }[] }[];
+  /** Gemini Flash au lieu de Flash-Lite (Ultra seulement, vérifié par le serveur). */
+  deep?: boolean;
 }
 
 /** Appel à la fonction serveur « vision ». */
@@ -145,6 +147,8 @@ export async function runVisualAnalysis(input: {
   duration: number;
   language: LanguageCode | null;
   tier: VisualTier;
+  /** Gemini Flash (Réflexion Auto ou Supérieur, en Ultra) : moins d'images dans le même budget. */
+  deep?: boolean;
   sounds?: SoundTrack;
   reactions?: ReactionTrack;
   cached?: VisualTrack | null;
@@ -154,7 +158,11 @@ export async function runVisualAnalysis(input: {
   request?: typeof requestVision;
 }): Promise<VisualRun> {
   const startedAt = Date.now();
-  const plan = planVisualAnalysis(input.candidates, input.words, input.tier, { sounds: input.sounds, reactions: input.reactions });
+  const plan = planVisualAnalysis(input.candidates, input.words, input.tier, {
+    sounds: input.sounds,
+    reactions: input.reactions,
+    ...(input.deep ? { model: "gemini-3.5-flash" } : {}),
+  });
   const todo = missingCandidates(plan, input.cached);
   const stats: VisualRun["stats"] = {
     planned: plan.candidates.length,
@@ -196,6 +204,7 @@ export async function runVisualAnalysis(input: {
         signals: c.signals,
         frames: c.frames.map((f) => ({ t: f.t, data: f.data })),
       })),
+      ...(input.deep ? { deep: true } : {}),
     },
     input.signal,
   );

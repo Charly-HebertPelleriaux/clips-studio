@@ -210,3 +210,20 @@ test("extrait créé depuis un moment : formulation adaptée au format, autres p
   const old = clipFromMoment({ start: 0, end: 20, hook: "Citation exacte" }, "9:16", null);
   assert.deepEqual(old.hook, { text: "Citation exacte", duration: null }, "ancienne analyse : inchangé");
 });
+
+test("l'IA ne voit pas l'intérêt d'une accroche : pas de texte à l'écran, raison et idées gardées, pas un défaut", () => {
+  const p = parseHookPlan(plan({ useful: false, skipReason: "Le but est visible dès la première seconde." }), ctx)!;
+  assert.equal(p.skip, "Le but est visible dès la première seconde.");
+  assert.equal(p.hooks.length, 3, "formulations toujours proposées");
+  assert.equal(parseHookPlan(plan({ useful: true, skipReason: "" }), ctx)!.skip, null);
+  assert.equal(parseHookPlan(plan(), ctx)!.skip, null, "ancienne réponse sans le champ : accroche voulue");
+
+  const [m] = buildEditorialMoments([aiMoment({ hookPlan: plan({ useful: false, skipReason: "Le but est visible dès la première seconde." }) })], ectx);
+  assert.equal(m.hookSkip, "Le but est visible dès la première seconde.");
+  assert.equal(m.editorial!.hookRejected, false);
+  const clip = clipFromMoment(m, "9:16", null);
+  assert.equal(clip.hook?.text, "", "rien d'affiché");
+  assert.deepEqual(clip.hook?.ideas, m.hooks, "idées gardées pour l'ajouter d'un clic");
+  // Sans aucune formulation retenue : pas d'accroche du tout.
+  assert.equal(clipFromMoment({ start: 0, end: 20, hook: "", hookSkip: "" }, "9:16", null).hook, undefined);
+});

@@ -15,7 +15,7 @@
  *    laisse la voix telle quelle. Rapport estimé dans les DEUX sens du temps (le clip entier est
  *    connu) : le début des mots et les consonnes ne sont pas rognés, la fin des phrases non plus.
  * 4. Garde-fous contre un traitement trop fort :
- *    - le bruit n'est jamais retiré à plus de 8 dB (léger) ou 13 dB (normal) : il reste un fond
+ *    - le bruit n'est jamais retiré à plus de 8 dB (léger), 13 dB (normal) ou 20 dB (fort) : il reste un fond
  *      naturel, aucun « vide » entre les mots ;
  *    - rien n'est retiré sous un plancher inaudible (-66 dBFS) : un clip propre reste intact ;
  *    - gain lissé là où il n'y a que du bruit (pas de « gazouillis » métalliques), montée rapide
@@ -37,15 +37,15 @@
  */
 export const VOICE_ENGINE = 1;
 
-export type VoiceStrength = "light" | "normal";
+export type VoiceStrength = "light" | "normal" | "strong";
 
 /** Baisse maximale du bruit (dB) selon l'intensité choisie. */
-export const MAX_REDUCTION: Record<VoiceStrength, number> = { light: 8, normal: 13 };
+export const MAX_REDUCTION: Record<VoiceStrength, number> = { light: 8, normal: 13, strong: 20 };
 /** Le bruit n'est jamais descendu sous ce niveau (dBFS) : inutile, et un silence total sonne faux. */
 const FLOOR_DBFS = -66;
 
 /** Atténuation des graves pendant une bouffée de vent (dB) selon l'intensité. */
-const WIND_DB: Record<VoiceStrength, number> = { light: 9, normal: 14 };
+const WIND_DB: Record<VoiceStrength, number> = { light: 9, normal: 14, strong: 20 };
 /** Graves concernés par le vent (Hz) : atténuation pleine sous WIND_LOW, nulle au-dessus de WIND_HIGH. */
 const WIND_LOW = 300;
 const WIND_HIGH = 500;
@@ -66,7 +66,8 @@ const Q_HIGH = -5;
 const Q_MAX = 0.95;
 /** Montée du gain avant un mot et descente après (dB/s). */
 const ATTACK_DB_S = 150;
-const RELEASE_DB_S = 35;
+/** Forte : descente plus rapide, le bruit baisse aussi dans les courtes pauses entre les mots. */
+const RELEASE_DB_S: Record<VoiceStrength, number> = { light: 35, normal: 35, strong: 100 };
 
 /** Bruit : blocs de 0,25 s, minimum cherché sur ±4 blocs (≈ ±1,1 s). */
 const BLOCK_S = 0.25;
@@ -820,7 +821,7 @@ export async function denoise(planes: readonly Float32Array[], rate: number, opt
   // 5. Montée avant les mots et descente lente après : aucune syllabe ni fin de phrase coupée.
   {
     const attack = (ATTACK_DB_S * H) / rate;
-    const release = (RELEASE_DB_S * H) / rate;
+    const release = (RELEASE_DB_S[strength] * H) / rate;
     for (let k = 0; k < K; k++) {
       for (let t = 1; t < frames; t++) {
         const o = t * K + k;

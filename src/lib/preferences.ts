@@ -12,6 +12,7 @@
  */
 import { PRODUCT } from "@/config/product";
 import { isUiLanguage, type UiLanguage } from "@/i18n";
+import { DEFAULT_LEVEL, isAnalysisLevel, type AnalysisLevel } from "@/lib/ai/level";
 import { NORMALIZE_DEFAULT } from "@/lib/audio/level";
 import { isBrandKitId } from "@/lib/brand/kit";
 import { CLIP_LENGTHS, KARAOKE_DEFAULT_COLOR, validHexColor, type ClipLength, type SubtitleStyle, type TightenMode } from "@/lib/edit-plan";
@@ -77,6 +78,8 @@ export interface Preferences {
   karaokeColor: string;
   /** Notification du navigateur quand un export se termine, onglet en arrière-plan. */
   notifyExport: boolean;
+  /** Bouton « Réflexion » du cadre de saisie : modèles de l'analyse (lib/ai/level.ts), ramenés selon l'offre. */
+  analysisLevel: AnalysisLevel;
   /** Analyse visuelle des moments forts : accord de l'utilisateur (voir VisualPreference). */
   visualAnalysis: VisualPreference;
   /**
@@ -120,6 +123,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   subtitleStyle: "karaoke",
   karaokeColor: KARAOKE_DEFAULT_COLOR,
   notifyExport: false,
+  analysisLevel: DEFAULT_LEVEL,
   visualAnalysis: "ask",
   brollAuto: false,
   hookEnabled: true,
@@ -301,6 +305,7 @@ export function readPreferences(): Preferences {
       // Ancien réglage « karaoke » oui/non (relu une fois).
       subtitleStyle: editingValue("subtitleStyle", s.subtitleStyle) ?? (s.karaoke === false ? "classic" : DEFAULT_PREFERENCES.subtitleStyle),
       notifyExport: typeof s.notifyExport === "boolean" ? s.notifyExport : DEFAULT_PREFERENCES.notifyExport,
+      analysisLevel: isAnalysisLevel(s.analysisLevel) ? s.analysisLevel : DEFAULT_PREFERENCES.analysisLevel,
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };

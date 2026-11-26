@@ -11,8 +11,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { button, iconButton } from "@/components/ui/button";
 import { IconAlert, IconCheck, IconClose, IconSpinner } from "@/components/ui/icons";
-import { previewCode, ProgramError, startCheckout, type CodePreview } from "@/lib/cloud-creator";
-import { formatEuros, formatPercent, normalizeCode } from "@/lib/creator-program";
+import { fetchConditions, previewCode, ProgramError, startCheckout, type CodePreview } from "@/lib/cloud-creator";
+import { DEFAULT_CONDITIONS, formatEuros, formatPercent, normalizeCode } from "@/lib/creator-program";
 import { t } from "@/i18n";
 import { usePreferences } from "@/state/preferences";
 import { useDismiss } from "@/state/useShortcuts";
@@ -48,6 +48,7 @@ export default function CheckoutDialog({
   const [codeError, setCodeError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
+  const [conditions, setConditions] = useState(DEFAULT_CONDITIONS);
   const dialog = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   const { theme } = usePreferences();
@@ -99,9 +100,10 @@ export default function CheckoutDialog({
     }
   };
 
-  // Code reçu par un lien de créateur : vérifié dès l'ouverture.
+  // Code reçu par un lien de créateur : vérifié dès l'ouverture. Conditions réelles pour l'accroche.
   useEffect(() => {
     if (initialCode) void apply();
+    fetchConditions().then(setConditions, () => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -118,6 +120,11 @@ export default function CheckoutDialog({
   };
 
   const due = preview ? preview.discountedCents : priceCents;
+  const teaser = conditions.open && conditions.discountBps > 0 && conditions.eligiblePlans.includes(plan);
+  const pct = formatPercent(conditions.discountBps);
+  // Arrondi vers le bas : l'accroche ne promet jamais plus que ce que Stripe accordera.
+  const periods = yearly ? Math.ceil(conditions.discountMonths / 12) : conditions.discountMonths;
+  const saved = Math.floor((priceCents * conditions.discountBps) / 10000) * periods;
 
   return (
     <div data-theme={theme} className={`fixed inset-0 z-50 grid place-items-center p-4 ${leaving ? "pointer-events-none" : ""}`}>
@@ -199,11 +206,15 @@ export default function CheckoutDialog({
               </button>
             )}
           </div>
-          {codeError && (
+          {codeError ? (
             <p role="alert" className="mt-2 flex items-start gap-1.5 text-xs text-danger">
               <IconAlert className="mt-px h-3.5 w-3.5 shrink-0" />
               {codeError}
             </p>
+          ) : (
+            teaser &&
+            !preview &&
+            saved > 0 && <p className="mt-2 text-xs font-medium text-accent">{c.codeHint(pct, conditions.discountMonths, formatEuros(saved))}</p>
           )}
         </form>
 

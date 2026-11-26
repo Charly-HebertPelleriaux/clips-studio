@@ -1,5 +1,5 @@
 /**
- * Textes de publication de chaque clip (titre, description, hashtags), une version par réseau :
+ * Textes de publication de chaque clip (titre, 5 hashtags), une version par réseau :
  * TikTok, Instagram Reels et YouTube Shorts.
  *
  * Rédigés par l'IA dans le MÊME appel que l'analyse (fonction serveur « analyze », champ
@@ -7,8 +7,8 @@
  * Comme pour les accroches, on ne leur fait pas confiance telles quelles :
  * - aucun chiffre absent du passage, aucun nom propre absent de la vidéo (pas de fait inventé) ;
  * - pas de formule passe-partout (« Vous n'allez pas y croire », « Attendez la fin »…) ;
- * - longueurs adaptées à chaque réseau, hashtags propres (3 à 5, sans doublon).
- * Un titre ou une description écartés sont remplacés par ceux d'un autre réseau (déjà contrôlés),
+ * - longueurs adaptées à chaque réseau, 5 hashtags propres (sans doublon ni #fyp, #viral…).
+ * Un titre écarté est remplacé par celui d'un autre réseau (déjà contrôlé),
  * sinon par l'accroche contrôlée du clip ; un hashtag écarté n'est jamais remplacé par un inventé.
  * Fonctions pures (tests/publish.test.ts).
  */
@@ -22,23 +22,25 @@ export type Platform = (typeof PLATFORMS)[number];
 /** Textes prêts à publier sur un réseau. */
 export interface PublishText {
   title: string;
-  description: string;
-  /** Avec le « # », dans l'ordre proposé (3 à 5 si l'IA en a proposé assez de valables). */
+  /** Avec le « # » : 2 sur le sujet exact, 2 sur la niche, 1 large (5 si l'IA en a proposé assez de valables). */
   hashtags: string[];
 }
 
 export type PublishTexts = Record<Platform, PublishText>;
 
-/** Longueurs retenues par réseau (caractères). */
-export const PUBLISH_LIMITS: Record<Platform, { title: number; description: number }> = {
+/** Longueur maximale du titre par réseau (caractères). */
+export const PUBLISH_LIMITS: Record<Platform, { title: number }> = {
   // Légende courte : la vidéo occupe l'écran, seule la première ligne est lue.
-  tiktok: { title: 80, description: 200 },
+  tiktok: { title: 80 },
   // Première ligne visible avant « plus » ≈ 125 caractères.
-  reels: { title: 100, description: 300 },
-  // Titre YouTube limité à 100 caractères ; la description sert surtout à la recherche.
-  shorts: { title: 100, description: 300 },
+  reels: { title: 100 },
+  // Titre YouTube limité à 100 caractères.
+  shorts: { title: 100 },
 };
+// 5 : plafond d'Instagram ; 2 sujet exact, 2 niche, 1 large.
 const HASHTAGS_MAX = 5;
+/** Hashtags sans sujet : ils prendraient une des 5 places pour rien. */
+const EMPTY_HASHTAGS = new Set(["fyp", "foryou", "foryoupage", "pourtoi", "viral", "trending", "explore", "explorepage"]);
 const HASHTAG_LENGTH = 30;
 
 const oneLine = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
@@ -54,30 +56,6 @@ export function tidyTitle(v: unknown, max: number): string {
     .trim();
   if (!t || t.length > max) return "";
   return t.charAt(0).toUpperCase() + t.slice(1);
-}
-
-/** Phrases d'un texte (la ponctuation finale reste attachée). */
-const sentences = (text: string) => text.match(/[^.!?…]+(?:[.!?…]+|$)/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
-
-/**
- * Description : sans hashtags (ils sont à part), une seule ligne, raccourcie à la dernière phrase
- * entière qui tient (jamais coupée au milieu d'un mot).
- */
-export function tidyDescription(v: unknown, max: number): string {
-  const t = oneLine(v)
-    .replace(/(^|\s)#[\p{L}\p{N}_]+/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (t.length <= max) return t;
-  let out = "";
-  for (const s of sentences(t)) {
-    const next = out ? `${out} ${s}` : s;
-    if (next.length > max) break;
-    out = next;
-  }
-  if (out) return out;
-  const cut = t.slice(0, max - 1);
-  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 1)).trim()}…`;
 }
 
 /** Hashtag propre (« #MotClé ») ou vide : lettres, chiffres et « _ » seulement, 2 à 30 caractères. */
@@ -117,17 +95,6 @@ function textIssue(text: string, passage: string, known: string): string | null 
   return facts.ok ? null : facts.reason;
 }
 
-/** Description contrôlée phrase par phrase : une phrase douteuse est retirée, le reste gardé. */
-function vetDescription(text: string, passage: string, known: string, issues: string[]): string {
-  const kept: string[] = [];
-  for (const s of sentences(text)) {
-    const issue = textIssue(s, passage, known);
-    if (issue) issues.push(issue);
-    else kept.push(s);
-  }
-  return kept.join(" ");
-}
-
 export interface PublishContext {
   words: TranscriptWord[];
   start: number;
@@ -153,8 +120,7 @@ export function parsePublish(raw: unknown, ctx: PublishContext): { texts: Publis
   const draft = {} as Record<Platform, PublishText>;
   for (const p of PLATFORMS) {
     const v = (r[p] ?? {}) as Record<string, unknown>;
-    const limits = PUBLISH_LIMITS[p];
-    let title = tidyTitle(v.title, limits.title);
+    let title = tidyTitle(v.title, PUBLISH_LIMITS[p].title);
     if (title) {
       const issue = textIssue(title, passage, known);
       if (issue) {
@@ -162,17 +128,16 @@ export function parsePublish(raw: unknown, ctx: PublishContext): { texts: Publis
         title = "";
       }
     }
-    const description = vetDescription(tidyDescription(v.description, limits.description), passage, known, issues);
     const hashtags: string[] = [];
     for (const h of Array.isArray(v.hashtags) ? v.hashtags : []) {
       const tag = tidyHashtag(h);
-      if (!tag || hashtags.some((x) => x.toLowerCase() === tag.toLowerCase())) continue;
+      if (!tag || EMPTY_HASHTAGS.has(tag.slice(1).toLowerCase()) || hashtags.some((x) => x.toLowerCase() === tag.toLowerCase())) continue;
       const issue = hashtagIssue(tag, passage, known);
       if (issue) issues.push(issue);
       else hashtags.push(tag);
       if (hashtags.length === HASHTAGS_MAX) break;
     }
-    draft[p] = { title, description, hashtags };
+    draft[p] = { title, hashtags };
   }
 
   // Repli : ce qui a été écarté sur un réseau est repris d'un autre réseau (déjà contrôlé).
@@ -180,38 +145,38 @@ export function parsePublish(raw: unknown, ctx: PublishContext): { texts: Publis
   const texts = {} as PublishTexts;
   for (const p of PLATFORMS) {
     const others = PLATFORMS.filter((o) => o !== p).map((o) => draft[o]);
-    const limits = PUBLISH_LIMITS[p];
     const title =
-      draft[p].title || others.map((o) => o.title).find((t) => t && t.length <= limits.title) || fallbackTitle;
-    const description =
-      draft[p].description || others.map((o) => o.description).find((d) => d && d.length <= limits.description) || "";
+      draft[p].title || others.map((o) => o.title).find((t) => t && t.length <= PUBLISH_LIMITS[p].title) || fallbackTitle;
     let hashtags = draft[p].hashtags;
-    if (hashtags.length < 3) {
+    if (hashtags.length < HASHTAGS_MAX) {
       const extra = others.flatMap((o) => o.hashtags).filter((h) => !hashtags.some((x) => x.toLowerCase() === h.toLowerCase()));
       hashtags = [...hashtags, ...extra.filter((h, i) => extra.findIndex((x) => x.toLowerCase() === h.toLowerCase()) === i)].slice(0, HASHTAGS_MAX);
     }
-    texts[p] = { title, description, hashtags };
+    texts[p] = { title, hashtags };
   }
-  if (PLATFORMS.every((p) => !texts[p].title && !texts[p].description && texts[p].hashtags.length === 0)) return null;
+  if (PLATFORMS.every((p) => !texts[p].title && texts[p].hashtags.length === 0)) return null;
   return { texts, issues: [...new Set(issues)] };
 }
 
-/** Tout le texte d'un réseau, prêt à coller : titre, description, puis hashtags. */
+/** Hashtags prêts à coller, sur une ligne. */
+export const publishHashtags = (text: PublishText) => text.hashtags.slice(0, HASHTAGS_MAX).join(" ");
+
+/** Tout le texte d'un réseau, prêt à coller : titre, puis hashtags. */
 export function publishBlock(text: PublishText): string {
-  return [text.title, text.description, text.hashtags.join(" ")].filter(Boolean).join("\n\n");
+  return [text.title, publishHashtags(text)].filter(Boolean).join("\n\n");
 }
 
-/** Textes gardés avec une analyse : relus tels quels, mais en refusant ce qui n'a pas la bonne forme. */
+/** Clip analysé avant les textes de publication : l'accroche contrôlée en titre, aucun hashtag (jamais inventé). */
+export function fallbackPublish(title: string): PublishTexts {
+  const text = { title: tidyTitle(title, 100) || oneLine(title), hashtags: [] };
+  return { tiktok: text, reels: text, shorts: text };
+}
+
+/** Textes gardés avec une analyse : relus tels quels (une description ancienne est ignorée), en refusant ce qui n'a pas la bonne forme. */
 export function isPublishTexts(v: unknown): v is PublishTexts {
   if (!v || typeof v !== "object") return false;
   return PLATFORMS.every((p) => {
     const x = (v as Record<string, unknown>)[p] as Record<string, unknown> | undefined;
-    return (
-      !!x &&
-      typeof x.title === "string" &&
-      typeof x.description === "string" &&
-      Array.isArray(x.hashtags) &&
-      x.hashtags.every((h) => typeof h === "string")
-    );
+    return !!x && typeof x.title === "string" && Array.isArray(x.hashtags) && x.hashtags.every((h) => typeof h === "string");
   });
 }

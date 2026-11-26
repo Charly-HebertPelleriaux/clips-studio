@@ -68,11 +68,6 @@ export function stepLock(
   return null;
 }
 
-/** Après « Analyser » : la reprise d'un projet retourne au montage, sinon on montre les résultats. */
-export function destinationAfterImport(resumingProject: boolean): "/studio" | "/resultats" {
-  return resumingProject ? "/studio" : "/resultats";
-}
-
 /**
  * Lancer la détection des clips automatiquement sur la page Résultats ?
  * Une seule fois par vidéo, avec un compte, quand les résultats déjà enregistrés ont été cherchés
@@ -103,6 +98,8 @@ export interface MomentLike {
   hook: string;
   /** Accroches rédigées par l'IA (de la meilleure à la moins bonne). */
   hooks?: string[];
+  /** Défini : l'IA ne veut pas d'accroche à l'écran sur ce passage (Moment.hookSkip). */
+  hookSkip?: string;
 }
 
 /** Même passage qu'un extrait existant (à 50 ms près). */
@@ -160,10 +157,13 @@ export function clipFromMoment(
   // Émojis refusés (Préférences › IA) : retirés ici, à coup sûr, même d'une analyse plus ancienne.
   const tidy = (h: string) => (hookPrefs.emojis === false ? stripEmojis(h) : h).trim().slice(0, HOOK_MAX_LENGTH);
   const ideas = [...new Set((m.hooks?.length ? m.hooks : [m.hook]).map(tidy).filter(Boolean))];
+  // L'IA juge qu'aucun texte ne doit être affiché (`hookSkip`) : pas d'accroche, idées gardées.
+  const skip = m.hookSkip !== undefined;
   if (ideas.length) {
-    clip.hook = hookPrefs.enabled
-      ? { text: pickHook(ideas, aspect), duration: hookPrefs.duration, ...(ideas.length > 1 ? { ideas } : {}) }
-      : { text: "", duration: hookPrefs.duration, ideas };
+    clip.hook =
+      hookPrefs.enabled && !skip
+        ? { text: pickHook(ideas, aspect), duration: hookPrefs.duration, ...(ideas.length > 1 ? { ideas } : {}) }
+        : { text: "", duration: hookPrefs.duration, ideas };
   }
   // Karaoké et viral : avec un compte (vérifié par l'appelant) ; sinon sous-titres classiques.
   if (cues) {

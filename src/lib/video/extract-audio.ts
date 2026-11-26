@@ -13,6 +13,7 @@
  */
 import type { SampleSink } from "./loudness";
 import { t } from "../../i18n";
+import { repairAacTrack } from "./aac-config";
 
 export class AudioExtractError extends Error {}
 
@@ -76,6 +77,7 @@ export async function extractAudioChunks(file: File, options: ExtractAudioOption
   try {
     const audioTrack = await input.getPrimaryAudioTrack();
     if (!audioTrack) throw new AudioExtractError(t.errors.noAudio);
+    repairAacTrack(audioTrack);
     const duration = await input.computeDuration();
 
     // Opus (léger, 16 kHz suffisent pour la voix) ; sinon AAC, que tous les navigateurs savent produire.

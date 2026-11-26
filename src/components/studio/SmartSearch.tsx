@@ -211,7 +211,6 @@ export default function SmartSearch({
 
   return (
     <div>
-      <p className="mb-2.5 text-xs leading-relaxed text-muted">{t.smartSearch.intro}</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();

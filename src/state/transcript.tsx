@@ -7,7 +7,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { aiConfigured } from "@/lib/ai/config";
-import { analysisFocus, focusPriority } from "@/lib/ai/focus";
+import { analysisFocus, analysisSpeaker, focusPriority } from "@/lib/ai/focus";
 import { candidatePayload, findMoments, momentCount, reactionPlan, type Moment, type VideoInsight } from "@/lib/ai/moments";
 import { rankWithVisual, validVisual, type VisualTrack } from "@/lib/ai/visual";
 import { runVisualAnalysis, soundCandidates, VisualError, type VisualStatus } from "@/lib/ai/visual-analysis";
@@ -24,6 +24,8 @@ import { aiHintsKey, aiHintsOf, clipSecondsOf } from "@/lib/preferences";
 import { useEditingPreferences } from "./useEditingPreferences";
 import { loadTranscript, loadValue, pruneCache, saveTranscript, saveValue, transcriptKey } from "@/lib/storage/transcripts";
 import { fitMoments } from "@/lib/journey";
+import { remainingTime } from "@/lib/time";
+import { analysisModels, type LevelModel } from "@/lib/ai/level";
 import { analysisBlocker, OfferLimitError, remainingVisual, transcriptionBlocker, visualAllowed, visualTier, type Offer } from "@/lib/offer";
 import { useAuth } from "./auth";
 import { useProject } from "./project";
@@ -32,7 +34,8 @@ import { t } from "@/i18n";
 export type TranscriptState =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "running"; progress: TranscriptionProgress }
+  /** left : temps restant estimé de l'étape en cours (s), null tant qu'on ne le connaît pas. */
+  | { status: "running"; progress: TranscriptionProgress; left?: number | null }
   | { status: "done"; transcript: Transcript; cues: SubtitleCue[] }
   /** offer : refus lié à l'offre (crédits, durée) ; l'écran propose alors « Voir les offres ». */
   | { status: "error"; message: string; offer: boolean };
@@ -78,12 +81,19 @@ interface SavedMoments {
   hints?: string;
 }
 
+/** Modèles de cette analyse : bouton « Réflexion », ramené selon l'offre et l'accord pour les images. */
+function modelsFor(offer: Offer | null) {
+  const p = readPreferences();
+  return analysisModels(p.analysisLevel, offer, p.visualAnalysis);
+}
+
 /**
- * Analyse visuelle à faire pour cette analyse ? Offre Pro ou Ultra ET accord de l'utilisateur
- * (sans accord explicite, aucune image n'est envoyée). « quota » : plus d'analyse visuelle ce mois-ci.
+ * Analyse visuelle (« Analyse approfondie ») à faire pour cette analyse ? Comprise dans l'offre (Pro, Ultra)
+ * ET accord de l'utilisateur (sans accord explicite, aucune image n'est envoyée). « quota » : plus
+ * d'analyse visuelle ce mois-ci.
  */
-function visualWanted(offer: Offer | null): "yes" | "no" | "quota" {
-  if (!offer || !visualAllowed(offer) || readPreferences().visualAnalysis !== "on") return "no";
+function visualWanted(offer: Offer | null, vision: LevelModel | null): "yes" | "no" | "quota" {
+  if (!offer || !vision || !visualAllowed(offer)) return "no";
   return remainingVisual(offer) > 0 ? "yes" : "quota";
 }
 
@@ -221,6 +231,8 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     // La progression arrive des dizaines de fois par seconde : on ne redessine qu'à chaque pour-cent,
     // sinon l'affichage ralentit l'extraction du son.
     let last = "";
+    let stepName = "";
+    let stepStart = 0;
     const videoSeconds = source.info.duration;
     // Crédits du mois et durée maximale de l'offre : vérifiés avant d'extraire le son.
     const job = refreshOffer()
@@ -234,7 +246,11 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         const mark = `${progress.step}:${Math.floor(progress.progress * 100)}:${"chunk" in progress ? progress.chunk : 0}`;
         if (ctrl.signal.aborted || mark === last) return;
         last = mark;
-        setState({ status: "running", progress });
+        if (progress.step !== stepName) {
+          stepName = progress.step;
+          stepStart = Date.now();
+        }
+        setState({ status: "running", progress, left: remainingTime((Date.now() - stepStart) / 1000, progress.progress) });
       },
     }))
       .then(async (transcript) => {
@@ -357,11 +373,14 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         // Analyse visuelle (Pro, Ultra, avec l'accord de l'utilisateur) : quelques images des
         // meilleurs passages candidats, une seule fois par analyse. Les passages déjà vus pour
         // cette vidéo sont réutilisés sans nouvel envoi. En cas d'échec : analyse comme avant.
-        const wanted = visualWanted(offer);
+        const models = modelsFor(offer);
+        const wanted = visualWanted(offer, models.vision);
+        const visionDeep = models.vision === "flash";
         // (« as » : ces deux valeurs sont modifiées par seeCandidates, que TypeScript ne suit pas.)
         let visual = undefined as VisualTrack | undefined;
         let visualStatus = (wanted === "quota" ? "quota" : undefined) as VisualStatus | undefined;
-        const visualKey = `${key}|visual`;
+        // Lectures Flash gardées à part : passer à Flash refait l'analyse visuelle au lieu de relire Flash-Lite.
+        const visualKey = `${key}|visual${visionDeep ? "|flash" : ""}`;
         const seeCandidates = async (candidates: { id: string; start: number; end: number; signals?: string }[]) => {
           if (wanted !== "yes" || !offer || visualStatus || candidates.length === 0) return;
           setAnalysis({ status: "running", step: "visual" });
@@ -374,6 +393,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
               duration,
               language: transcript.language,
               tier: visualTier(offer),
+              deep: visionDeep,
               sounds: transcript.sounds,
               reactions: transcript.reactions,
               cached: validVisual(stored) ? stored : null,
@@ -412,6 +432,8 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
             reactions: transcript.reactions,
             signal: ctrl.signal,
             focus,
+            speaker: analysisSpeaker(source.file),
+            deep: models.text === "flash",
             ...(Object.keys(hints).length ? { hints } : {}),
             ...(visual ? { visual } : {}),
             ...(weights ? { weights } : {}),
@@ -481,6 +503,15 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+
+  // L'analyse continue d'une page à l'autre du site, mais pas si l'onglet est fermé ou rechargé.
+  const analysing = analysis.status === "running";
+  useEffect(() => {
+    if (!analysing) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [analysing]);
 
   // Nettoyage du cache du navigateur (montages périmés, valeurs trop anciennes), une fois par
   // visite, quand la page est au repos : il ne retarde ni l'affichage ni l'analyse.

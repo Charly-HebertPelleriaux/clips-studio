@@ -399,6 +399,16 @@ export function IconArrowUp({ className = "h-4 w-4" }: IconProps) {
   );
 }
 
+/** Saisie vocale : un micro. */
+export function IconMic({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+    </svg>
+  );
+}
+
 /** Préférences de montage : des curseurs de réglage. */
 export function IconSliders({ className = "h-4 w-4" }: IconProps) {
   return (

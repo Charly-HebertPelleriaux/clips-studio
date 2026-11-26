@@ -10,6 +10,7 @@
  */
 import type { LevelMeter } from "../audio/level";
 import type { Pcm } from "./quality";
+import { repairAacTrack } from "../video/aac-config";
 
 const aborted = () => new DOMException("Analyse annulée", "AbortError");
 
@@ -22,6 +23,7 @@ export async function readClipAudio(file: Blob, start: number, end: number, sign
   const input = new m.Input({ formats: m.ALL_FORMATS, source: new m.BlobSource(file) });
   try {
     const track = await input.getPrimaryAudioTrack();
+    repairAacTrack(track);
     if (!track || !(await track.canDecode())) return null;
     const sink = new m.AudioSampleSink(track);
     const from = Math.max(0, start);

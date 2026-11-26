@@ -49,6 +49,7 @@ import { t } from "@/i18n";
 import { FORMATS } from "@/lib/ai/editorial";
 import type { Moment } from "@/lib/ai/moments";
 import { isPublishTexts } from "@/lib/ai/publish";
+import { stripEmojis } from "@/lib/emoji";
 import { framingAt, type Clip, type Composition, type Tighten } from "@/lib/edit-plan";
 import { autoMontage } from "@/lib/montage/engine";
 import { autoTighten } from "@/lib/speech/engine";
@@ -381,8 +382,9 @@ export default function ResultsBoard() {
   } else if (!available) {
     status = <StatusLine icon={<IconAlert className="h-4 w-4 text-warning" />} text={t.results.notConfigured} />;
   } else if (analysis.status === "running") {
-    const p = transcript.state.status === "running" ? transcript.state.progress : null;
-    const step =
+    const running = transcript.state.status === "running" ? transcript.state : null;
+    const p = running?.progress ?? null;
+    const label =
       analysis.step === "analysis"
         ? t.results.selecting
         : analysis.step === "visual"
@@ -392,9 +394,11 @@ export default function ResultsBoard() {
           : p
             ? t.results.extracting(Math.round(p.progress * 100))
             : t.results.preparing;
+    const left = analysis.step === "transcription" && running?.left != null ? running.left : null;
+    const step = left === null ? label : `${label} · ${t.results.timeLeft(left)}`;
     status = (
       <div className="flex flex-wrap items-center gap-3" aria-live="polite">
-        <StatusLine icon={<IconSpinner className="h-4 w-4 text-accent" />} text={`${step} ${t.results.stayHere}`} />
+        <StatusLine icon={<IconSpinner className="h-4 w-4 text-accent" />} text={step} />
         <button type="button" onClick={cancelAnalysis} className={button("ghost", "sm")}>
           {t.common.cancel}
         </button>
@@ -1039,7 +1043,7 @@ function ClipCard({
             <SharePanel
               ex={ex}
               texts={publish}
-              title={m.title}
+              fallback={{ title: stripEmojis(m.hook) || m.title }}
               waiting={waiting}
               exportDisabled={exportDisabled}
               onPrepare={onPrepareShare}

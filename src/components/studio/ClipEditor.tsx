@@ -1,8 +1,7 @@
 "use client";
 
 import HookDurationField from "@/components/ui/HookDurationField";
-import { fieldLabel } from "@/components/ui/button";
-import { IconAlert, IconSpinner } from "@/components/ui/icons";
+import { IconAlert } from "@/components/ui/icons";
 import { brollAllowed } from "@/lib/offer";
 import { useAuth } from "@/state/auth";
 import BrollPanel from "./BrollPanel";
@@ -10,11 +9,16 @@ import LevelPanel from "./LevelPanel";
 import MontagePanel from "./MontagePanel";
 import SubtitlesPanel from "./SubtitlesPanel";
 import TightenPanel from "./TightenPanel";
+import VoicePanel from "./VoicePanel";
 import { HOOK_MAX_LENGTH, type Clip, type Hook } from "@/lib/edit-plan";
 import type { VideoInfo } from "@/lib/video/probe";
 import { formatTime } from "@/lib/time";
-import { outputDuration } from "@/lib/tighten";
+import { displayClip, outputDuration } from "@/lib/tighten";
+import { hiddenAutoHook } from "@/lib/video/overlays";
+import { useActiveOverlayFace } from "@/state/useBrandMark";
+import { useState } from "react";
 import { t } from "@/i18n";
+import { useShortcuts } from "@/state/useShortcuts";
 
 interface Props {
   clip: Clip;
@@ -35,37 +39,49 @@ interface Props {
   onTab: (tab: ClipTab) => void;
 }
 
-export type ClipTab = "settings" | "broll";
+export type ClipTab = "settings" | "broll" | "sound" | "captions" | "text";
 
 const DEFAULT_HOOK: Hook = { text: "", duration: null };
 
 /**
- * Réglages du clip ouvert, en deux onglets : « Réglages » (montage intelligent, silences et
- * hésitations, volume harmonisé, accroche, sous-titres) et « B-Roll » (Pro, Ultra), à part car
- * la liste s'allonge vite sur un clip long. Le Studio choisit l'onglet (voir selectFromTimeline).
- * Début, fin et durée ne se règlent plus (refonte du 12 novembre 2026) : le clip garde les
- * bornes choisies par l'analyse (15 à 45 s). Le recadrage à la main est masqué (FramingPanel).
+ * Réglages du clip ouvert, un onglet par piste de la timeline : Réglages (montage intelligent),
+ * Son (silences, volume, voix), Légende (sous-titres), Texte (accroche), B-Roll (Pro, Ultra).
+ * Le Studio tient l'onglet ouvert : cliquer une piste de la timeline ouvre le sien.
  */
 export default function ClipEditor({ clip, title, info, time, errors, onChange, onSeek, onListen, selectedBroll, onSelectBroll, tab, onTab }: Props) {
   const hook = clip.hook ?? DEFAULT_HOOK;
   const setHook = (patch: Partial<Hook>) => onChange({ hook: { ...hook, ...patch } });
+  // Accroche automatique masquée (aucune place fixe ne convient) : même calcul que l'aperçu et l'export (1080 × 1920).
+  const family = useActiveOverlayFace();
+  const [measure] = useState(() => (typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d")));
+  const hidden = measure && family && clip.composition?.segments.length ? hiddenAutoHook(measure, 1080, 1920, displayClip(clip), family) : null;
 
   const { offer } = useAuth();
   // Même condition que BrollPanel : pas d'onglet si le clip n'a pas de B-Roll et que l'offre ne les comprend pas.
   const hasBroll = !!clip.broll || brollAllowed(offer);
-  const current = hasBroll ? tab : "settings";
+  const current = hasBroll || tab !== "broll" ? tab : "settings";
 
-  const broll = clip.broll;
-  const thumbs =
-    broll?.status === "ready" ? broll.slots.filter((s) => s.choice).sort((a, b) => a.start - b.start) : [];
-  const tabs = [
-    { id: "settings" as const, label: t.studio.settingsTab },
+  const tabs: { id: ClipTab; label: string }[] = [
+    { id: "settings", label: t.studio.settingsTab },
+    { id: "sound", label: t.studio.soundTab },
+    { id: "captions", label: t.studio.captionsTab },
+    { id: "text", label: t.studio.textTab },
+    // En dernier : présent ou non selon l'offre, il ne décale pas les autres onglets ni leurs raccourcis.
     ...(hasBroll ? [{ id: "broll" as const, label: t.broll.title }] : []),
   ];
 
+  // 1 à 5 : l'onglet du même rang (AZERTY : la touche physique, « & » donne Digit1).
+  useShortcuts({
+    openTab: (e) => {
+      const tab = tabs[(Number(e.code.slice(-1)) || Number(e.key)) - 1];
+      if (!tab) return false;
+      onTab(tab.id);
+    },
+  });
+
   return (
     <section className="rounded-2xl border border-line bg-surface">
-      <div className={`border-b border-line px-4 ${hasBroll ? "pt-3" : "py-3"}`}>
+      <div className="border-b border-line px-4 pt-3">
         <div className="flex items-center justify-between gap-3">
           <h2 className="min-w-0 truncate font-display text-base font-bold tracking-tight" title={title ?? undefined}>
             {title || t.studio.yourClip}
@@ -75,9 +91,8 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
           </span>
         </div>
 
-        {hasBroll && (
-          <div role="tablist" aria-label={title || t.studio.yourClip} className="-mb-px mt-2.5 flex gap-5">
-            {tabs.map(({ id, label }) => {
+        <div role="tablist" aria-label={title || t.studio.yourClip} className="-mx-4 -mb-px mt-2.5 flex gap-4 overflow-x-auto px-4 [scrollbar-width:none]">
+            {tabs.map(({ id, label }, i) => {
               const selected = current === id;
               return (
                 <button
@@ -87,73 +102,72 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
                   role="tab"
                   aria-selected={selected}
                   aria-controls="clip-tabpanel"
+                  aria-keyshortcuts={String(i + 1)}
+                  title={`${label} (${i + 1})`}
                   onClick={() => onTab(id)}
-                  className={`flex h-9 items-center gap-2 border-b-2 text-sm font-semibold transition-colors ${
+                  className={`flex h-9 shrink-0 items-center gap-2 border-b-2 text-sm font-semibold transition-colors ${
                     selected ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg"
                   }`}
                 >
                   {label}
-                  {id === "broll" && broll?.status === "pending" && <IconSpinner className="h-3.5 w-3.5" />}
-                  {id === "broll" && thumbs.length > 0 && (
-                    // Les premières vidéos en vignettes empilées : on voit ce que contient l'onglet sans l'ouvrir.
-                    <span className="flex items-center gap-1.5" aria-hidden>
-                      <span className="flex -space-x-1">
-                        {thumbs.slice(0, 3).map((s, i) => (
-                          <img
-                            key={s.id}
-                            src={s.choice!.thumb}
-                            alt=""
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            className={`h-6 w-4 rounded-[4px] object-cover ring-2 ring-surface ${["-rotate-6", "", "rotate-6"][i]}`}
-                          />
-                        ))}
-                      </span>
-                      <span className="text-xs font-semibold tabular-nums text-subtle">{thumbs.length}</span>
-                    </span>
-                  )}
                 </button>
               );
             })}
-          </div>
-        )}
+        </div>
       </div>
 
       {/* Une section par réglage, séparées d'un filet : plus lisible qu'un empilement. */}
       <div
         key={current}
         id="clip-tabpanel"
-        role={hasBroll ? "tabpanel" : undefined}
-        aria-labelledby={hasBroll ? `clip-tab-${current}` : undefined}
+        role="tabpanel"
+        aria-labelledby={`clip-tab-${current}`}
         className="animate-fade-in divide-y divide-line px-4 [&>*]:py-4"
       >
-        {current === "broll" ? (
+        {current === "broll" && (
           <BrollPanel clip={clip} onChange={onChange} onSeek={onSeek} selected={selectedBroll} onSelect={onSelectBroll} />
-        ) : (
+        )}
+        {current === "settings" && <MontagePanel clip={clip} info={info} time={time} onChange={onChange} onSeek={onSeek} />}
+        {current === "sound" && (
           <>
-            <MontagePanel clip={clip} info={info} time={time} onChange={onChange} onSeek={onSeek} />
-
             <TightenPanel clip={clip} onChange={onChange} onListen={onListen ?? onSeek} />
-
             <LevelPanel clip={clip} onChange={onChange} />
-
+            <VoicePanel clip={clip} disabled={false} />
+          </>
+        )}
+        {current === "captions" && <SubtitlesPanel clip={clip} time={time} onChange={onChange} onSeek={onSeek} />}
+        {current === "text" && (
             <div>
-              <label htmlFor="hook-text" className={`mb-2 flex items-baseline justify-between ${fieldLabel}`}>
+              <label htmlFor="hook-text" className="sr-only">
                 {t.studio.hook}
-                <span className="text-xs font-normal tabular-nums text-subtle">
-                  {hook.text.length}/{HOOK_MAX_LENGTH}
-                </span>
               </label>
+              <div className="relative">
               <textarea
                 id="hook-text"
-                rows={2}
+                rows={3}
                 maxLength={HOOK_MAX_LENGTH}
                 value={hook.text}
                 onChange={(e) => setHook({ text: e.target.value })}
                 placeholder={t.studio.hookPlaceholder}
-                className="block w-full resize-none rounded-xl border border-line bg-raised/60 px-3 py-2.5 text-[15px] leading-snug text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent focus:bg-raised"
+                className="block w-full resize-none rounded-xl border border-line bg-raised/60 px-3 pb-6 pt-2.5 text-[15px] leading-snug text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent focus:bg-raised"
               />
-              {hook.ideas && hook.ideas.length > 1 && (
+                <span className="pointer-events-none absolute bottom-2 right-3 text-[11px] tabular-nums text-subtle">
+                  {hook.text.length}/{HOOK_MAX_LENGTH}
+                </span>
+              </div>
+              {hidden && (
+                <div role="status" className="mt-2 rounded-xl border border-line bg-raised/60 px-3 py-2 text-xs leading-relaxed text-muted">
+                  <p>{t.studio.hookHidden}</p>
+                  <button
+                    type="button"
+                    onClick={() => setHook({ place: hidden.place })}
+                    className="mt-1.5 rounded font-semibold text-fg underline-offset-2 hover:underline"
+                  >
+                    {t.studio.showHookAnyway}
+                  </button>
+                </div>
+              )}
+              {hook.ideas && (hook.ideas.length > 1 || (hook.ideas.length === 1 && !hook.text.trim())) && (
                 <div className="mt-2.5">
                   <p id="hook-ideas" className="mb-1.5 text-xs text-subtle">
                     {t.studio.hookIdeas}
@@ -197,9 +211,6 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
                 </div>
               )}
             </div>
-
-            <SubtitlesPanel clip={clip} time={time} onChange={onChange} onSeek={onSeek} />
-          </>
         )}
 
         {errors.length > 0 && (

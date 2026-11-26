@@ -48,13 +48,14 @@ test("offres : trois paliers, chacun au moins aussi généreux que le précéden
   }
 });
 
-test("offres : durée maximale d'une vidéo 20 min (Gratuit), 3 h (Pro), 3 h 30 (Ultra)", () => {
-  assert.deepEqual(KNOWN_PLANS.map((p) => p.maxVideoMinutes), [20, 180, 210]);
+test("offres : durée maximale d'une vidéo 20 min (Gratuit), 1 h 30 (Pro), 3 h (Ultra)", () => {
+  assert.deepEqual(KNOWN_PLANS.map((p) => p.maxVideoMinutes), [20, 90, 180]);
   assert.equal(transcriptionBlocker(row("free"), 20 * 60), null);
   assert.match(transcriptionBlocker(row("free"), 21 * 60) ?? "", /trop longue pour l'offre Gratuit.*20 min/);
-  assert.equal(transcriptionBlocker(row("pro"), 180 * 60), null);
-  assert.ok(transcriptionBlocker(row("pro"), 181 * 60));
-  assert.equal(transcriptionBlocker(row("ultra"), 210 * 60), null);
+  assert.equal(transcriptionBlocker(row("pro"), 90 * 60), null);
+  assert.ok(transcriptionBlocker(row("pro"), 91 * 60));
+  assert.equal(transcriptionBlocker(row("ultra"), 180 * 60), null);
+  assert.ok(transcriptionBlocker(row("ultra"), 181 * 60));
 });
 
 test("offres : les deux fonctions les plus coûteuses sont réservées à Ultra", () => {
@@ -93,7 +94,7 @@ test("rang des offres et offre la plus complète (développeur = Ultra)", () => 
 });
 
 test("lecture de la table plans : colonnes manquantes complétées par les valeurs connues", () => {
-  const p = planFromRow({ id: "ultra", name: "Ultra", monthly_minutes: 2400, max_video_minutes: 210, moments_per_analysis: 10 });
+  const p = planFromRow({ id: "ultra", name: "Ultra", monthly_minutes: 2400, max_video_minutes: 180, moments_per_analysis: 10 });
   assert.equal(p.priceMonthCents, 2900);
   assert.equal(p.deepAnalysis, true);
   const changed = planFromRow({ id: "pro", name: "Pro", price_month_cents: 990, monthly_minutes: 900, ai_enhance: false });

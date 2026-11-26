@@ -3,7 +3,6 @@
 import { useRef, useState } from "react";
 import { PRODUCT } from "@/config/product";
 import { fileKey } from "@/lib/video-files";
-import { destinationAfterImport } from "@/lib/journey";
 import { probeVideo, VideoReadError } from "@/lib/video/probe";
 import { useProject, type ImportedVideo } from "./project";
 import { t } from "@/i18n";
@@ -20,8 +19,8 @@ export async function loadSampleFile(): Promise<File> {
 
 export type AnalysisResult =
   | { status: "error"; message: string }
-  /** Une vidéo est ouverte : on va aux résultats (ou au montage pour reprendre un projet). */
-  | { status: "done"; destination: "/studio" | "/resultats" };
+  /** Une vidéo est ouverte : on va aux résultats. */
+  | { status: "done"; destination: "/resultats" };
 
 function newId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -92,7 +91,7 @@ export function useVideoAnalysis() {
     // fichiers illisibles, avec la raison) sont dans la barre latérale, « Importées pendant cette visite ».
     const direct = ok.find((v) => matchesResume(v.file)) ?? ok[0];
     open({ file: direct.file, info: direct.info });
-    return { status: "done", destination: destinationAfterImport(matchesResume(direct.file)) };
+    return { status: "done", destination: "/resultats" };
   };
 
   return { analyze, running: progress !== null, progress };

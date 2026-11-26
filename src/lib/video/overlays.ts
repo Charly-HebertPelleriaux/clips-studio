@@ -20,10 +20,10 @@
  */
 import type { BrandFont } from "../brand/kit";
 import { drawBrandMark, type BrandOverlay } from "../brand/logo";
-import { isCamMode, isPeopleMode, validHexColor, type Clip, type CompositionSegment, type Hook, type SubtitleCue, type Subtitles, type SubtitleStyle } from "../edit-plan";
+import { isCamMode, validHexColor, type Clip, type Hook, type Rect, type SubtitleCue, type Subtitles, type SubtitleStyle } from "../edit-plan";
 import { emojiOnly } from "../emoji";
 import { CAM_FACE_BOTTOM_DEFAULT, camBand, fadesIn, GLIDING, segmentIndexAt, TRANSITION_SECONDS } from "../montage/geometry";
-import { skipTarget } from "../tighten";
+import { autoHookPlacement, HOOK_FACE_GAP, hookUsualTop, type HookPlacement } from "./hook-placement";
 import { t as ui } from "../../i18n";
 import { TONE_COLORS, viralPageMarks } from "./viral";
 
@@ -136,12 +136,6 @@ export function activeCue(subtitles: Subtitles | undefined, t: number): Subtitle
 
 // ---------- Accroche en écran partagé ----------
 
-/** Écart minimal entre le bas du visage du streamer et l'accroche (part de la hauteur). */
-const HOOK_FACE_GAP = 0.02;
-
-/** Secondes pendant lesquelles l'accroche est lue (début du clip, miniature) : elles fixent sa place. */
-const HOOK_READ_SECONDS = 3;
-
 export interface SplitHookLayout {
   /** Part de l'écran partagé à cet instant (0 → 1 pendant le fondu d'entrée, 1 → 0 à la sortie). */
   weight: number;
@@ -156,7 +150,7 @@ const smoothstep = (p: number) => p * p * (3 - 2 * p);
 /**
  * Écran partagé affiché à l'instant `t` (null sinon). Suit exactement la composition dessinée :
  * même segment, même fondu de transition. Sert aux repères d'alignement (ce qui est à l'image
- * pendant qu'on déplace un élément) ; la place de l'accroche, elle, est fixée par `hookSplitLayout`.
+ * pendant qu'on déplace un élément) ; la place de l'accroche, elle, est choisie par `autoHookPlacement` (hook-placement.ts).
  */
 export function splitHookLayout(clip: Clip, t: number): SplitHookLayout | null {
   const c = clip.composition;
@@ -180,61 +174,6 @@ export function splitHookLayout(clip: Clip, t: number): SplitHookLayout | null {
   const shown = isCamMode(seg.mode) ? seg : prev;
   const inCam = Math.min(1, Math.max(0, shown?.camFaceBottom ?? c.camFaceBottom ?? CAM_FACE_BOTTOM_DEFAULT));
   return { weight, sep: share, faceBottom: share * inCam };
-}
-
-/**
- * Disposition qui fixe la place automatique de l'accroche : celle qui est le PLUS LONGTEMPS à
- * l'image pendant ses premières secondes d'affichage (HOOK_READ_SECONDS, à partir du premier
- * instant gardé, après les silences retirés). Un plan d'une seconde en plein écran au début ne la
- * laisse plus en haut, sur la webcam des plans suivants. Elle reste à cet endroit pendant tout son
- * affichage : elle ne saute pas.
- * - surtout en écran partagé : sur la jonction webcam / écran, sous le visage ;
- * - surtout avec plusieurs personnes (duo, trio, quad) : sur le trait du milieu, entre les
- *   personnes du haut et celles du bas (jamais sur un visage) ;
- * - sinon (ou sans montage) : null, position habituelle en haut.
- */
-export function hookSplitLayout(clip: Clip): SplitHookLayout | null {
-  const c = clip.composition;
-  if (!c?.segments.length) return null;
-  const first = skipTarget(clip, clip.start) ?? clip.start;
-  const shown = clip.hook?.duration == null ? clip.end : Math.min(clip.end, clip.start + clip.hook.duration);
-  const last = Math.min(shown, first + HOOK_READ_SECONDS);
-  // Temps passé dans chaque disposition pendant l'affichage (le plan de la première image d'abord : il gagne les égalités).
-  // shortcut: compté en temps de la source (silences retirés compris), à affiner si l'accroche hésite sur des clips très coupés.
-  const kindOf = (mode: CompositionSegment["mode"]) => (isCamMode(mode) ? "cam" : isPeopleMode(mode) ? "people" : "other");
-  const startSeg = c.segments[segmentIndexAt(c, first)];
-  const time = new Map<string, number>([[kindOf(startSeg.mode), 0]]);
-  let seg = startSeg;
-  let camLongest = -1;
-  for (const s of c.segments) {
-    const d = Math.min(last, s.end) - Math.max(first, s.start);
-    if (d <= 0) continue;
-    const k = kindOf(s.mode);
-    time.set(k, (time.get(k) ?? 0) + d);
-    if (k === "cam" && d > camLongest) [camLongest, seg] = [d, s];
-  }
-  const kind = [...time].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
-  if (kind === "people") return { weight: 1, sep: 0.5, faceBottom: 0 };
-  if (kind !== "cam") return null;
-  const share = camBand(seg).height;
-  const inCam = Math.min(1, Math.max(0, seg.camFaceBottom ?? c.camFaceBottom ?? CAM_FACE_BOTTOM_DEFAULT));
-  return { weight: 1, sep: share, faceBottom: share * inCam };
-}
-
-/**
- * Haut de l'accroche placée automatiquement (pixels), pour un bloc de `total` pixels de haut.
- * - Habituellement : en haut (12 % de la hauteur ; 8 % en paysage).
- * - En écran partagé : centrée sur la jonction webcam / écran, et toujours SOUS le visage du
- *   streamer (jamais sur sa tête) ; `weight` < 1 donne une position intermédiaire.
- * Toujours centrée horizontalement (dessin). Les sous-titres ne sont pas concernés.
- */
-export function hookTop(total: number, W: number, H: number, split: SplitHookLayout | null): number {
-  const usual = H * (W < H ? 0.12 : 0.08);
-  if (!split) return usual;
-  const below = (split.faceBottom + HOOK_FACE_GAP) * H;
-  const centered = split.sep * H - total / 2;
-  const target = Math.max(centered, below);
-  return usual + (target - usual) * split.weight;
 }
 
 // ---------- Nettoyage des mots ----------
@@ -518,22 +457,11 @@ const HOOK_EDGE_MARGIN = 0.02;
 export const HOOK_TEXT_SIZE = 0.066;
 export const hookMaxWidth = (W: number, H: number) => W * (W < H ? 0.8 : 0.64);
 
-/**
- * Mise en page de l'accroche sur une image W × H : même calcul pour le dessin (aperçu, export)
- * et pour la saisie à la souris dans l'aperçu.
- * - position choisie à la souris (`hook.place`) : le bloc y est centré ;
- * - sinon automatique (`hookTop`) : en haut, ou sur la jonction si le clip commence en écran
- *   partagé (`hookSplitLayout`) ; même place pendant tout le clip.
- * Le bloc reste toujours entièrement dans l'image.
- */
-export function layoutHook(ctx: Ctx, W: number, H: number, hook: Hook, family: string, split: SplitHookLayout | null): HookLayout | null {
-  const unit = Math.min(W, H);
-  const words = parseHook(hook.text);
-  if (!words.length) return null;
+/** Lignes et taille du bloc de l'accroche, à `scale` fois la taille normale du texte (le texte rapetisse aussi s'il ne tient pas). */
+function measureHook(ctx: Ctx, W: number, H: number, words: string[], family: string, scale: number) {
   const maxW = hookMaxWidth(W, H);
-
   // Taille réduite si besoin : 4 lignes au plus, aucun mot plus large que le bandeau.
-  let size = unit * HOOK_TEXT_SIZE;
+  let size = Math.min(W, H) * HOOK_TEXT_SIZE * scale;
   let lines: string[][] = [];
   for (let attempt = 0; attempt < 6; attempt++) {
     ctx.font = fontOf(size, family);
@@ -544,23 +472,78 @@ export function layoutHook(ctx: Ctx, W: number, H: number, hook: Hook, family: s
     size *= 0.9;
   }
   ctx.font = fontOf(size, family);
-
   const space = ctx.measureText(" ").width;
   const boxH = size * 1.4;
-  const padX = size * 0.55;
-  const total = lines.length * boxH;
   const widths = lines.map((l) => l.reduce((s, w, j) => s + ctx.measureText(w).width + (j ? space : 0), 0));
-  const blockW = Math.max(...widths) + padX * 2;
-  const m = unit * HOOK_EDGE_MARGIN;
+  return { size, lines, widths, space, boxH, total: lines.length * boxH, blockW: Math.max(...widths) + size * 0.55 * 2 };
+}
+
+/** Zone des sous-titres (fractions de l'image), pour que l'accroche automatique les évite. */
+function captionZone(subtitles: Subtitles | undefined, W: number, H: number): Rect | null {
+  if (!subtitles?.cues.length) return null;
+  const size = Math.min(W, H) * CAPTION_SIZE[subtitles.style];
+  const text = (subtitles.style === "classic" ? 2 : 1) * size * 1.22;
+  const room = subtitles.style === "viral" ? size * EMOJI_ROOM : 0;
+  const cy = captionCenterY(subtitles, W, H);
+  return { x: 0.08, y: (cy - text / 2 - room) / H, w: 0.84, h: (text + room) / H };
+}
+
+/** Place automatique déjà calculée, par clip (le calcul parcourt tout l'affichage : une fois, pas à chaque image). */
+const placementCache = new WeakMap<Clip, Map<string, HookPlacement>>();
+
+function autoPlacement(ctx: Ctx, W: number, H: number, clip: Clip, words: string[], family: string, edge: number): HookPlacement {
+  const key = `${W}x${H}|${family}|${words.join(" ")}`;
+  const cached = placementCache.get(clip)?.get(key);
+  if (cached) return cached;
+  const block = (scale: number) => {
+    const b = measureHook(ctx, W, H, words, family, scale);
+    return { w: b.blockW / W, h: b.total / H };
+  };
+  const placed = autoHookPlacement(clip, W, H, block, captionZone(clip.subtitles, W, H), edge);
+  if (!placementCache.has(clip)) placementCache.set(clip, new Map());
+  placementCache.get(clip)!.set(key, placed);
+  return placed;
+}
+
+/**
+ * Accroche automatique masquée parce qu'aucune place fixe ne convient à tout le clip (cadrages
+ * trop différents) : `place` est la moins mauvaise, pour l'afficher quand même à la main.
+ * null : rien de masqué (pas d'accroche, place choisie à la souris, ou place automatique trouvée).
+ */
+export function hiddenAutoHook(ctx: Ctx, W: number, H: number, clip: Clip, family: string): { place: { x: number; y: number } } | null {
+  const words = clip.hook ? parseHook(clip.hook.text) : [];
+  if (!clip.hook || !words.length || clip.hook.place) return null;
+  const auto = autoPlacement(ctx, W, H, clip, words, family, (Math.min(W, H) * HOOK_EDGE_MARGIN) / H);
+  return auto.stable ? null : { place: { x: 0.5, y: auto.cy } };
+}
+
+/**
+ * Mise en page de l'accroche sur une image W × H : même calcul pour le dessin (aperçu, export)
+ * et pour la saisie à la souris dans l'aperçu.
+ * - position choisie à la souris (`hook.place`) : le bloc y est centré, texte à sa taille normale ;
+ * - sinon automatique (`autoHookPlacement`, d'après tout l'affichage de `clip`) : sur la jonction
+ *   en Gameplay / Screen Share, sinon hauteur et taille du texte qui évitent visages, action et
+ *   sous-titres ; TOUJOURS la même place pendant tout le clip. null (rien à dessiner) si aucune
+ *   place fixe ne convient (`hiddenAutoHook`).
+ * Le bloc reste toujours entièrement dans l'image.
+ */
+export function layoutHook(ctx: Ctx, W: number, H: number, hook: Hook, family: string, clip: Clip | null): HookLayout | null {
+  const words = parseHook(hook.text);
+  if (!words.length) return null;
+  const m = Math.min(W, H) * HOOK_EDGE_MARGIN;
+  const auto = hook.place || !clip ? null : autoPlacement(ctx, W, H, clip, words, family, m / H);
+  if (auto && !auto.stable) return null;
+  const { size, lines, widths, space, boxH, total, blockW } = measureHook(ctx, W, H, words, family, auto?.scale ?? 1);
   const fit = (v: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
   const cx = fit(hook.place ? hook.place.x * W : W / 2, blockW / 2 + m, W - blockW / 2 - m);
-  const top = fit(hook.place ? hook.place.y * H - total / 2 : hookTop(total, W, H, split), m, H - total - m);
+  const cy = hook.place ? hook.place.y * H : auto ? auto.cy * H : H * hookUsualTop(W, H) + total / 2;
+  const top = fit(cy - total / 2, m, H - total - m);
   return { size, lines, widths, boxH, space, cx, rect: { x: cx - blockW / 2, y: top, w: blockW, h: total } };
 }
 
 /** Accroche : bandeau blanc arrondi (une ligne par bandeau, lignes jointes), texte noir. */
-function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, family: string, split: SplitHookLayout | null, box: string = STYLE.hookBox) {
-  const layout = layoutHook(ctx, W, H, hook, family, split);
+function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, family: string, clip: Clip, box: string = STYLE.hookBox) {
+  const layout = layoutHook(ctx, W, H, hook, family, clip);
   if (!layout) return;
   const { size, lines, widths, boxH, space, cx, rect } = layout;
   const padX = size * 0.55;
@@ -599,7 +582,7 @@ function drawHook(ctx: Ctx, W: number, H: number, hook: Hook, alpha: number, fam
 /** Bloc de l'accroche affichée à l'instant `t` (pixels d'une image W × H), ou null si elle n'est pas visible. */
 export function hookRectAt(ctx: Ctx, W: number, H: number, clip: Clip, t: number, family: string) {
   if (!clip.hook || hookOpacity(clip.hook, clip.start, clip.end, t) <= 0) return null;
-  return layoutHook(ctx, W, H, clip.hook, family, hookSplitLayout(clip))?.rect ?? null;
+  return layoutHook(ctx, W, H, clip.hook, family, clip)?.rect ?? null;
 }
 
 // ---------- Repères pour placer l'accroche à la souris ----------
@@ -631,7 +614,7 @@ export function hookGuides(clip: Clip, t: number, W: number, H: number): { x: Ho
   ];
   const y: HookGuide[] = [
     { at: H / 2, anchor: "center" },
-    { at: H * (W < H ? 0.12 : 0.08), anchor: "start", label: ui.guides.top },
+    { at: H * hookUsualTop(W, H), anchor: "start", label: ui.guides.top },
   ];
   const split = splitHookLayout(clip, t);
   if (split && split.weight >= 1) {
@@ -1039,7 +1022,7 @@ export function drawOverlays(ctx: Ctx, W: number, H: number, clip: Clip, t: numb
   if (brand?.mark) drawBrandMark(ctx, W, H, brand.mark);
   if (brand?.watermark) drawWatermark(ctx, W, H, brand.watermark, family);
   const alpha = hookOpacity(clip.hook, clip.start, clip.end, t);
-  if (alpha > 0 && clip.hook) drawHook(ctx, W, H, clip.hook, alpha, family, hookSplitLayout(clip), validHexColor(brand?.hookBox) ?? STYLE.hookBox);
+  if (alpha > 0 && clip.hook) drawHook(ctx, W, H, clip.hook, alpha, family, clip, validHexColor(brand?.hookBox) ?? STYLE.hookBox);
   const frame = clip.subtitles ? captionFrame(clip.subtitles, t) : null;
   if (frame && clip.subtitles && frame.alpha > 0) drawCaption(ctx, W, H, frame, clip.subtitles, t, family, brand?.accent);
 }

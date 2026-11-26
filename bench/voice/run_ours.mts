@@ -10,7 +10,7 @@ for (const name of readdirSync(root).sort()) {
   if (only && !name.includes(only)) continue;
   const buf = readFileSync(join(root, name, "noisy.f32"));
   const x = new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
-  for (const strength of ["light", "normal"] as VoiceStrength[]) {
+  for (const strength of ["light", "normal", "strong"] as VoiceStrength[]) {
     const t0 = performance.now();
     const r = await denoise([x], 48000, { strength });
     ms += performance.now() - t0; secs += x.length / 48000;

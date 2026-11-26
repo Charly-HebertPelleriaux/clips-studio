@@ -29,7 +29,7 @@ L'analyse visuelle **enrichit** le moteur actuel, elle ne le remplace pas. La vi
 
 ## Confidentialité et accord
 - Accord explicite : préférence `visualAnalysis` (`ask` / `on` / `off`, défaut `ask`). Tant qu'elle n'est pas `on`, aucune image n'est envoyée.
-- Question posée une fois sur l'accueil, sous le champ de consigne, aux comptes Pro/Ultra (« Analyse visuelle… Activer / Non merci / En savoir plus ») ; réglage dans Paramètres › Montage ; article d'aide `/aide#analyse-visuelle`.
+- Question posée une fois sur l'accueil, sous le champ de consigne, aux comptes Pro/Ultra (« Analyse approfondie… Activer / Non merci / En savoir plus ») ; depuis le 26/11, nommée « Analyse approfondie » et réglée dans le menu « Réflexion » du cadre de saisie (plus dans Préférences › Contenu) ; en Ultra, Réflexion Auto ou Supérieur, les images passent par Gemini Flash (même budget) ; article d'aide `/aide#analyse-visuelle`.
 - Personnes jamais identifiées (consignes : actions et expressions neutres, aucun nom tiré d'un visage).
 - **Point à régler avant l'ouverture** : sur l'offre GRATUITE de l'API Gemini, Google peut utiliser les contenus envoyés ; pas sur l'offre payante (de toute façon obligatoire dans l'EEE).
 

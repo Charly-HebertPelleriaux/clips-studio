@@ -17,7 +17,7 @@ préférences gardées dans le compte et modifiables pour une seule vidéo ; pui
 - **Fenêtre** `src/components/preferences/PreferencesDialog.tsx` : bouton « Préférences » à côté
   de « + Importer » (cadre de l'accueil) et dans Paramètres › Montage. Onglets Audio (silences et
   intensité, volume harmonisé) et Contenu (sous-titres et couleur du karaoké, accroche affichée et
-  durée Tout le clip / 3 s / 5 s, B-Roll, analyse visuelle). Tout s'applique dès le changement.
+  durée Tout le clip / 3 s / 5 s, B-Roll ; l'analyse visuelle est passée le 26/11 dans le menu « Réflexion » du cadre de saisie). Tout s'applique dès le changement.
   Lignes partagées avec Paramètres : `src/components/ui/SettingRow.tsx`.
 - **B-Roll** : l'interrupteur sous le cadre de l'accueil est retiré (fichier BrollToggle supprimé) ;
   le réglage est dans Préférences › Contenu, avec la recommandation ; fonctionnement inchangé
@@ -66,7 +66,7 @@ préférences gardées dans le compte et modifiables pour une seule vidéo ; pui
 - **Partout où un montage est lancé** : clips (useAutoMontage), page Résultats, export (si le clip
   n'est pas encore monté), recalcul du studio : préférences de la vidéo (générales + propres).
 - **Rendu** (`render.ts`, aperçu et export) : cases `PEOPLE_CELLS` (`geometry.ts`), traits fins entre
-  elles ; accroche automatique sur le trait du milieu (`overlays.ts` › `hookSplitLayout`).
+  elles ; accroche automatique sur le trait du milieu (`hook-placement.ts` › `autoHookPlacement`).
   **Vérifié dans le navigateur** (page d'essai temporaire, supprimée) sur des images réelles.
 - **Studio** : le plan propose Split / Three / Four quand le moteur y a repéré ce nombre de
   personnes (`retarget` garde les personnes pour pouvoir y revenir) ; pictogrammes dans `VerticalFrame`.

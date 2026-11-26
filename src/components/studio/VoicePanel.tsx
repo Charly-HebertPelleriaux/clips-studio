@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * « Améliorer la voix » (onglet Exportation, juste sous « Améliorer la qualité »). Un interrupteur,
+ * « Améliorer la voix » (onglet Son du studio). Un interrupteur,
  * désactivé par défaut : rien n'est lu ni calculé tant que l'utilisateur ne l'a pas activé.
  * Activé : le son du clip est analysé et débruité dans le navigateur (lib/audio/denoise.ts), puis
  * le panneau dit ce qui a été entendu (ventilation, souffle, vent…) et de combien le bruit baisse.
@@ -70,7 +70,7 @@ function VoicePanel({ clip, disabled }: { clip: Clip; disabled: boolean }) {
   const decibels = (db: number) => String(Math.max(1, Math.round(db)));
 
   return (
-    <div className="mb-3 rounded-xl border border-line bg-raised/40 px-3 py-2.5">
+    <div>
       <div className="flex items-center justify-between gap-3">
         <p className={fieldLabel}>{t.voice.title}</p>
         <Switch checked={enabled} onChange={toggle} disabled={disabled} label={t.voice.label} />
@@ -106,7 +106,7 @@ function VoicePanel({ clip, disabled }: { clip: Clip; disabled: boolean }) {
             <div className="space-y-2.5 pt-1">
               <Segmented<VoiceStrength>
                 label={t.voice.strength}
-                options={(["light", "normal"] as const).map((v) => ({ value: v, label: t.voice.strengths[v] }))}
+                options={(["light", "normal", "strong"] as const).map((v) => ({ value: v, label: t.voice.strengths[v] }))}
                 value={strength}
                 onChange={(v) => set({ strength: v })}
               />
@@ -251,7 +251,6 @@ function Listen({ clip, file, strength }: { clip: Clip; file: File; strength: Vo
       </div>
       {status === "busy" && <p>{t.voice.preparing}</p>}
       {status === "error" && <p className="text-warning">{t.voice.listenFailed}</p>}
-      <p className="text-[11px] text-subtle">{t.voice.listenHint}</p>
     </div>
   );
 }

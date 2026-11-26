@@ -259,7 +259,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
         ) : history.length === 0 && historySync === "loading" ? (
           <p className="px-2.5 text-xs text-subtle">{t.sidebar.loadingProjects}</p>
         ) : history.length === 0 ? (
-          account === "signed-in" && (
+          account === "signed-in" && session.length === 0 && (
             <div className="mx-1 rounded-xl border border-dashed border-line px-3 py-4">
               <p className="text-[13px] text-subtle">{t.sidebar.noProjects}</p>
             </div>

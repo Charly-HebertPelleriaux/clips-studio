@@ -4,7 +4,7 @@
  * Reprendre un montage depuis l'historique, sans réimporter la vidéo quand c'est possible.
  *
  * Dans l'ordre :
- * 1. la vidéo est déjà ouverte → on y retourne ;
+ * 1. la vidéo est déjà ouverte → on va à ses résultats ;
  * 2. elle a été importée pendant cette visite → on la rouvre (fichier encore en mémoire) ;
  * 3. c'est la vidéo de test du site → on la recharge ;
  * 4. le navigateur a retenu l'accès au fichier (Chrome, Edge) → on le relit, avec son accord ;
@@ -42,13 +42,13 @@ export function useResume(onNavigate?: () => void) {
   const resume = useCallback(
     async (p: ProjectRecord) => {
       // 1. Déjà ouverte.
-      if (state.source && (state.projectId === p.id || sameFile(state.source.file, p))) return go("/studio");
+      if (state.source && (state.projectId === p.id || sameFile(state.source.file, p))) return go("/resultats");
 
       // 2. Importée pendant cette visite.
       const inMemory = imports.find((v) => v.status === "ok" && sameFile(v.file, p));
       if (inMemory && inMemory.status === "ok") {
         open({ file: inMemory.file, info: inMemory.info });
-        return go("/studio");
+        return go("/resultats");
       }
 
       setOpening(p.id);
@@ -81,7 +81,7 @@ export function useResume(onNavigate?: () => void) {
         if (file) {
           try {
             open({ file, info: await probeVideo(file) });
-            return go("/studio");
+            return go("/resultats");
           } catch (e) {
             if (!(e instanceof VideoReadError)) console.error(e);
             reason = t.errors.unreadable;

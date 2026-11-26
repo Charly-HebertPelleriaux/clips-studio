@@ -4,16 +4,17 @@
  * Onglet « Exportation » du studio (remplace la liste des extraits et l'ancienne page Exporter) :
  * le clip ouvert s'exporte en un clic, en MP4 1080 × 1920, et se télécharge tout seul.
  * L'export continue si l'on change de page (il vit dans l'état partagé du projet).
- * Avant le bouton : « Améliorer la qualité » (EnhancePanel) et « Améliorer la voix » (VoicePanel),
- * désactivés par défaut.
- * Une fois exporté, sur un appareil qui sait partager des vidéos (téléphone surtout) : « Partager
- * la vidéo » ouvre le menu de partage (TikTok, Instagram, YouTube, messageries ; lib/share.ts).
+ * Avant le bouton : « Améliorer la qualité » (EnhancePanel), désactivé par défaut. La voix se
+ * règle dans l'onglet Son.
+ * Une fois exporté : le partage s'ouvre en fenêtre (SharePanel, mode « déjà téléchargé ») — texte de
+ * publication par réseau, puis le réseau (menu de partage du téléphone, ou sa page d'envoi sur
+ * ordinateur), « Partager autrement », « Exporter à nouveau ». Le bouton « Partager » la rouvre.
  * En bas, discret : « Sous-titres (.srt) », les sous-titres seuls, minutés comme la vidéo montée
  * (lib/srt.ts) ; absent si le clip n'a pas de sous-titres.
  */
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { button } from "@/components/ui/button";
-import { IconAlert, IconCheck, IconDownload } from "@/components/ui/icons";
+import { IconAlert, IconCheck, IconDownload, IconShare } from "@/components/ui/icons";
 import ProgressBar from "@/components/ui/ProgressBar";
 import { t } from "@/i18n";
 import type { Clip } from "@/lib/edit-plan";
@@ -25,12 +26,16 @@ import { checkCapabilities, type Capabilities } from "@/lib/video/capabilities";
 import { isExportSupported } from "@/lib/video/export-clip";
 import { useProject } from "@/state/project";
 import { useIsMac, useShortcuts } from "@/state/useShortcuts";
-import { ShareVideoButton } from "@/components/results/SharePanel";
+import SharePanel from "@/components/results/SharePanel";
+import { isPublishTexts } from "@/lib/ai/publish";
+import type { Moment } from "@/lib/ai/moments";
+import { stripEmojis } from "@/lib/emoji";
 import { downloadSubtitles, useClipExport } from "@/state/useClipExport";
+import { usePresence } from "@/state/usePresence";
 import EnhancePanel from "./EnhancePanel";
-import VoicePanel from "./VoicePanel";
+import { MomentDialog } from "./MomentsPanel";
 
-function ExportPanel({ clip }: { clip: Clip }) {
+function ExportPanel({ clip, moment }: { clip: Clip; moment?: Moment }) {
   const { state, busy, cancelExport } = useProject();
   const { exportAndDownload } = useClipExport();
   const ex = state.exports[clip.id];
@@ -52,6 +57,16 @@ function ExportPanel({ clip }: { clip: Clip }) {
   const srt = useMemo(() => srtStatus(clip), [clip]);
   const sourceName = state.source?.file.name ?? "video";
   const clipNumber = Math.max(1, state.clips.findIndex((c) => c.id === clip.id) + 1);
+
+  // Fin d'un export lancé ici : le partage s'ouvre en fenêtre.
+  const [shareOpen, setShareOpen] = useState(false);
+  const presence = usePresence(shareOpen && ex?.status === "done");
+  const lastStatus = useRef(ex?.status);
+  useEffect(() => {
+    if (lastStatus.current === "running" && ex?.status === "done") setShareOpen(true);
+    if (ex?.status !== "done") setShareOpen(false);
+    lastStatus.current = ex?.status;
+  }, [ex?.status]);
 
   // Ctrl/⌘ + Entrée : même fonction que le bouton, seulement quand il est actif.
   useShortcuts({ exportClip: () => (canExport ? run() : false) });
@@ -89,23 +104,28 @@ function ExportPanel({ clip }: { clip: Clip }) {
               {w}
             </p>
           ))}
-          <ShareVideoButton ex={ex} className="mt-3" />
-          <a
-            href={ex.url}
-            download={ex.fileName}
-            data-testid="download-link"
-            data-width={ex.width}
-            data-height={ex.height}
-            className={button("inverse", "md", "mt-3 w-full")}
-          >
-            <IconDownload />
-            {t.studio.downloadAgain}
-          </a>
+          <button type="button" onClick={() => setShareOpen(true)} aria-haspopup="dialog" className={button("primary", "md", "mt-3 w-full")}>
+            <IconShare />
+            {t.share.open}
+          </button>
+          {presence.mounted && (
+            <MomentDialog moment={moment} title={t.share.title} leaving={presence.leaving} onClose={() => setShareOpen(false)}>
+              <SharePanel
+                ex={ex}
+                texts={isPublishTexts(moment?.publish) ? moment.publish : null}
+                fallback={{ title: (moment && (stripEmojis(moment.hook) || moment.title)) || "" }}
+                waiting={false}
+                exportDisabled={busy}
+                onPrepare={run}
+                onCancel={() => cancelExport(clip.id)}
+                downloaded
+              />
+            </MomentDialog>
+          )}
         </div>
       ) : (
         <div className="mt-3">
           <EnhancePanel clip={clip} disabled={blocked} />
-          <VoicePanel clip={clip} disabled={blocked} />
           {ex?.status === "error" && (
             <p role="alert" className="mb-3 flex items-start gap-2 text-[13px] text-danger">
               <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />

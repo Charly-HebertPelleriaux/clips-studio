@@ -3,7 +3,8 @@
  *
  * Chaque affirmation de cette page doit être vraie dans le code au moment où on l'écrit : en cas
  * de changement d'un service, d'un modèle, d'une limite ou d'une donnée gardée, mettre cette page
- * à jour en même temps (et la date « updated »). Vérifiée le 17 novembre 2026 dans :
+ * à jour en même temps (et la date « updated »). Vérifiée le 17 novembre 2026, complétée le 26 novembre
+ * (préférences, Brand Kit, Stripe, Pixabay, durées des clips) dans :
  *   supabase/functions (transcribe, analyze, search, vision), supabase/migrations, lib/ai, lib/video,
  *   lib/montage, lib/storage, lib/cloud, lib/project-history.ts, lib/offer.ts, public/_headers.
  * Les conditions des services d'IA (Groq, Google) ont été lues sur leurs sites en novembre 2026.
@@ -50,7 +51,7 @@ export interface TransparencyContent {
 const fr: TransparencyContent = {
   intro:
     "Clips Studio transforme une longue vidéo en clips courts. Cette page raconte ce qui se passe vraiment entre le moment où vous ajoutez une vidéo et celui où vous téléchargez un clip : ce que fait l'IA, ce qui reste chez vous, ce qui part ailleurs, et ce que le service ne sait pas encore bien faire.",
-  updated: "17 novembre 2026",
+  updated: "26 novembre 2026",
   sections: [
     {
       id: "en-bref",
@@ -74,7 +75,7 @@ const fr: TransparencyContent = {
               items: [
                 "Le son compressé, pour la transcription",
                 "Le texte transcrit, pour repérer les moments forts",
-                "Quelques images réduites, seulement si vous activez l'analyse visuelle",
+                "Quelques images réduites, seulement si vous activez l'analyse approfondie",
               ],
             },
             {
@@ -83,6 +84,7 @@ const fr: TransparencyContent = {
               items: [
                 "Votre adresse e-mail et votre profil",
                 "L'historique de vos projets : noms, réglages, textes des clips",
+                "Vos préférences de montage et votre Brand Kit",
                 "Le registre de votre consommation d'IA",
               ],
             },
@@ -128,17 +130,17 @@ const fr: TransparencyContent = {
             {
               title: "Vérification et classement",
               where: "local",
-              text: "La réponse de l'IA n'est pas prise pour argent comptant. L'application vérifie que chaque accroche s'appuie sur une phrase réellement dite, que les chiffres et les noms ont bien été prononcés, impose une durée de 15 à 45 secondes en coupant de préférence à la fin d'une phrase, écarte les passages qui se chevauchent, puis calcule une note sur 100.",
+              text: "La réponse de l'IA n'est pas prise pour argent comptant. L'application vérifie que chaque accroche s'appuie sur une phrase réellement dite, que les chiffres et les noms ont bien été prononcés, impose la durée choisie (15 à 45 secondes par défaut, jusqu'à 90 selon vos préférences) en coupant de préférence à la fin d'une phrase, écarte les passages qui se chevauchent, puis calcule une note sur 100.",
             },
             {
               title: "Vos clips proposés",
               where: "local",
-              text: "Chaque clip s'affiche avec un aperçu fidèle à l'export et sa note. Leur nombre dépend de la durée de la vidéo (environ un par tranche de 5 minutes) et de votre offre. Il peut y en avoir moins, voire aucun, s'il n'y a pas assez de bons passages.",
+              text: "Chaque clip s'affiche avec un aperçu fidèle à l'export et sa note. Leur nombre dépend de la durée de la vidéo (environ un par tranche de 5 minutes) et de votre offre (3 au plus avec Gratuit, 10 avec Pro et Ultra). Au-delà des 3 premiers, les passages trop faibles face au meilleur sont écartés : il peut y en avoir moins, voire aucun, s'il n'y a pas assez de bons passages.",
             },
             {
               title: "Montage automatique, puis à votre main",
               where: "local",
-              text: "Clips Studio repère les changements de plan et de scène, cherche les visages pour cadrer chaque plan à la verticale, retire les silences, les hésitations et les prises ratées, harmonise le volume, puis place l'accroche et les sous-titres. Tout reste modifiable dans le studio : bornes, cadrage, découpage des scènes, textes, style des sous-titres.",
+              text: "Clips Studio repère les changements de plan et de scène, cherche les visages pour cadrer chaque plan à la verticale (et, quand plusieurs personnes sont à l'image, celle qui parle), retire les silences, les hésitations et les prises ratées, harmonise le volume, puis place l'accroche et les sous-titres. Tout reste modifiable dans le studio : bornes, cadrage, découpage des scènes, textes, style des sous-titres.",
             },
             {
               title: "Export",
@@ -164,7 +166,7 @@ const fr: TransparencyContent = {
             },
             {
               term: "Décidé par un modèle d'IA",
-              text: "La transcription (Whisper). Le choix des passages, leurs notes par critère, les accroches et les textes de publication (Gemini). La description des images si vous activez l'analyse visuelle, et les réponses de la recherche IA.",
+              text: "La transcription (Whisper). Le choix des passages, leurs notes par critère, les accroches et les textes de publication (Gemini). La description des images si vous activez l'analyse approfondie, et les réponses de la recherche IA.",
               where: "ai",
             },
             {
@@ -239,13 +241,23 @@ const fr: TransparencyContent = {
             },
             {
               term: "Google · Gemini",
-              text: "Analyse de la transcription, choix et notes des passages, accroches, textes de publication, recherche IA et analyse visuelle : Gemini 3.5 Flash-Lite, ou Gemini 3.5 Flash, plus approfondi, avec l'offre Ultra. Un modèle de secours prend le relais si le premier est saturé.",
+              text: "Analyse de la transcription, choix et notes des passages, accroches, textes de publication, recherche IA et analyse approfondie : Gemini 3.5 Flash-Lite (Réflexion Standard), ou Gemini 3.5 Flash (Réflexion Supérieur, offre Ultra). En Auto, le meilleur des deux selon votre offre. Un modèle de secours prend le relais si le premier est saturé.",
               where: "ai",
             },
             {
               term: "Supabase",
-              text: "Comptes et connexion par lien e-mail, base de données (profil, historique, consommation), fonctions serveur qui appellent les IA en gardant les clés secrètes, et stockage de votre photo de profil.",
+              text: "Comptes et connexion par lien e-mail, base de données (profil, historique, préférences de montage, Brand Kit, consommation), fonctions serveur qui appellent les IA en gardant les clés secrètes, et stockage de votre photo de profil.",
               where: "server",
+            },
+            {
+              term: "Pixabay",
+              text: "Banque de vidéos libres de droits, seulement si vous activez les B-Roll automatiques (Pro, Ultra). Elle reçoit des mots-clés en anglais, jamais votre texte ni votre vidéo.",
+              where: "external",
+            },
+            {
+              term: "Stripe",
+              text: "Paiement des offres Pro et Ultra et versements du programme créateur, quand ils seront ouverts. Votre carte est saisie chez Stripe : Clips Studio ne voit jamais son numéro.",
+              where: "external",
             },
             {
               term: "Cloudflare Pages",
@@ -276,15 +288,16 @@ const fr: TransparencyContent = {
         {
           list: [
             "**Profil** : adresse e-mail, offre, date de création, et ce que vous choisissez d'y mettre (pseudo, nom, biographie, couleur, photo).",
-            "**Historique des projets** (30 au plus, les plus anciens sont retirés automatiquement) : nom, taille et durée du fichier, et les réglages de chaque clip, y compris ses textes (accroche, sous-titres). Jamais la vidéo.",
-            "**Registre de consommation** : pour chaque transcription, analyse, recherche ou analyse visuelle, sa date, sa quantité et quelques chiffres techniques (nombre de moments forts, durée de la vidéo, coût). Il sert à appliquer les quotas de votre offre et à calculer vos statistiques. Il ne contient ni texte, ni image, ni nom de fichier.",
+            "**Historique des projets** (100 au plus, les plus anciens sont retirés automatiquement) : nom, taille et durée du fichier, et les réglages de chaque clip, y compris ses textes (accroche, sous-titres). Jamais la vidéo.",
+            "**Préférences de montage et Brand Kit** : vos réglages pour les prochaines vidéos, et vos identités (nom, couleurs, police, textes, logo réduit à 512 pixels au plus).",
+            "**Registre de consommation** : pour chaque transcription, analyse, recherche ou analyse approfondie, sa date, sa quantité et quelques chiffres techniques (nombre de moments forts, durée de la vidéo, coût). Il sert à appliquer les quotas de votre offre et à calculer vos statistiques. Il ne contient ni texte, ni image, ni nom de fichier.",
             "**Performances** que vous saisissez vous-même sur la page Performances.",
           ],
         },
         { h: "Ce qui reste dans votre navigateur" },
         {
           list: [
-            "Vos préférences : langue, apparence, réglages de montage.",
+            "Vos préférences d'affichage (langue, apparence, accessibilité), et une copie de vos préférences de montage et de votre Brand Kit.",
             "Les transcriptions, analyses et montages déjà calculés, pour rouvrir une vidéo sans tout refaire. Ils s'effacent d'eux-mêmes quand ils ne servent plus (30 jours pour les montages, 120 jours pour le reste), ou d'un clic dans Paramètres › Données et confidentialité.",
             "L'accès aux fichiers que vous avez ouverts (Chrome et Edge), pour les retrouver à la reprise d'un projet.",
             "Votre session de connexion.",
@@ -304,6 +317,10 @@ const fr: TransparencyContent = {
         },
         {
           note: "Pendant la phase de test, Clips Studio utilise un accès gratuit à Gemini. Les conditions de Google pour les accès gratuits peuvent lui permettre d'utiliser les contenus envoyés pour améliorer ses produits. C'est l'une des raisons pour lesquelles le passage à l'offre payante est prévu avant toute ouverture au public.",
+        },
+        { h: "Paiements" },
+        {
+          p: "Le paiement n'est pas encore ouvert. Quand il le sera, il passera par Stripe : la carte est saisie sur la page de Stripe, et Clips Studio ne voit jamais son numéro. Seuls l'état de votre abonnement, les montants et les dates sont gardés. Les traces de paiement que la loi oblige à conserver restent après la suppression du compte, détachées de celui-ci. Les commissions du programme créateur sont versées par Stripe Connect.",
         },
         { h: "Où sont stockées les données" },
         {
@@ -325,7 +342,7 @@ const fr: TransparencyContent = {
             "Effacer les données gardées dans ce navigateur (Paramètres › Données et confidentialité).",
             "Modifier ou réinitialiser votre profil, retirer votre photo (Profil).",
             "Vous déconnecter de tous vos appareils (Paramètres › Compte).",
-            "Supprimer votre compte (Profil › Compte) : profil, photo, historique, consommation et performances sont effacés immédiatement et définitivement.",
+            "Supprimer votre compte (Profil › Compte) : profil, photo, historique, préférences, Brand Kit, consommation et performances sont effacés immédiatement et définitivement.",
           ],
         },
         { h: "Ce qui reste à faire" },
@@ -348,7 +365,7 @@ const fr: TransparencyContent = {
         { h: "L'IA" },
         {
           list: [
-            "Elle juge surtout à partir de ce qui est dit. Un moment fort avant tout visuel (un geste, une action de jeu, une réaction muette) peut lui échapper. Les indices sonores, les réactions repérées sur les visages et l'analyse visuelle réduisent ce risque sans le supprimer.",
+            "Elle juge surtout à partir de ce qui est dit. Un moment fort avant tout visuel (un geste, une action de jeu, une réaction muette) peut lui échapper. Les indices sonores, les réactions repérées sur les visages et l'analyse approfondie réduisent ce risque sans le supprimer.",
             "Elle peut mal comprendre l'ironie, une référence de niche ou un contexte que la vidéo ne donne pas.",
             "Deux analyses de la même vidéo ne donnent pas forcément exactement les mêmes passages.",
             "Les notes sont des estimations argumentées, pas des mesures.",
@@ -368,7 +385,7 @@ const fr: TransparencyContent = {
             "Tout se fait sur votre appareil : s'il est peu puissant, une longue vidéo prend du temps, et la super-résolution IA peut être trop lente pour être proposée.",
             "L'export demande un navigateur qui sait encoder la vidéo en 1080p : Chrome ou Edge. Firefox ne le permet pas aujourd'hui.",
             "Le cadrage suit les visages. Sans visage (écran de jeu, diapositives), il s'appuie sur des repères moins sûrs et peut viser la mauvaise zone : vérifiez-le dans le studio.",
-            "Les clips durent de 15 à 45 secondes, au format vertical 9:16 uniquement.",
+            "Les clips durent de 15 à 45 secondes (jusqu'à 90 secondes si vous le choisissez), au format vertical 9:16 uniquement.",
           ],
         },
         { h: "Durées et volumes" },
@@ -402,7 +419,7 @@ const fr: TransparencyContent = {
               where: "ai",
             },
             {
-              term: "Analyse visuelle",
+              term: "Analyse approfondie",
               text: "Chaque image envoyée est facturée : leur nombre est plafonné à chaque analyse, avec un budget fixé à l'avance.",
               where: "ai",
             },
@@ -413,7 +430,7 @@ const fr: TransparencyContent = {
             },
             {
               term: "Modèles les plus précis",
-              text: "L'analyse approfondie et la transcription haute précision coûtent plusieurs fois plus cher que les versions standard.",
+              text: "La Réflexion Supérieur et la transcription haute précision coûtent plusieurs fois plus cher que les versions standard.",
               where: "ai",
             },
             {
@@ -432,8 +449,8 @@ const fr: TransparencyContent = {
         {
           list: [
             "**Gratuit** : de quoi traiter des vidéos courtes chaque mois, avec toutes les fonctions de montage et l'export 1080p sans filigrane.",
-            "**Pro** : des vidéos longues, davantage de clips par vidéo, plus de minutes et de recherches, l'analyse visuelle et la super-résolution IA.",
-            "**Ultra** : les quotas les plus larges et les modèles les plus précis pour la transcription et l'analyse.",
+            "**Pro** : des vidéos longues, davantage de clips par vidéo, plus de minutes et de recherches, l'analyse approfondie, les B-Roll automatiques et la super-résolution IA.",
+            "**Ultra** : les quotas les plus larges, les modèles les plus précis pour la transcription et l'analyse, et le programme créateur.",
           ],
         },
         {
@@ -448,7 +465,7 @@ const fr: TransparencyContent = {
 const en: TransparencyContent = {
   intro:
     "Clips Studio turns a long video into short clips. This page tells you what really happens between the moment you add a video and the moment you download a clip: what the AI does, what stays with you, what goes elsewhere, and what the service still does not do well.",
-  updated: "17 November 2026",
+  updated: "26 November 2026",
   sections: [
     {
       id: "en-bref",
@@ -468,13 +485,13 @@ const en: TransparencyContent = {
               items: [
                 "The compressed audio, for transcription",
                 "The transcript text, to find the highlights",
-                "A few reduced images, only if you turn on visual analysis",
+                "A few reduced images, only if you turn on deep analysis",
               ],
             },
             {
               title: "Is kept on your account",
               where: "server",
-              items: ["Your email address and profile", "Your project history: names, settings, clip texts", "Your AI usage log"],
+              items: ["Your email address and profile", "Your project history: names, settings, clip texts", "Your editing preferences and Brand Kit", "Your AI usage log"],
             },
           ],
         },
@@ -518,17 +535,17 @@ const en: TransparencyContent = {
             {
               title: "Checking and ranking",
               where: "local",
-              text: "The AI's answer is not taken at face value. The app checks that each hook is based on a sentence that was actually said, that numbers and names were really spoken, enforces a length of 15 to 45 seconds, preferably cutting at the end of a sentence, drops overlapping passages, then computes a score out of 100.",
+              text: "The AI's answer is not taken at face value. The app checks that each hook is based on a sentence that was actually said, that numbers and names were really spoken, enforces the chosen length (15 to 45 seconds by default, up to 90 depending on your preferences), preferably cutting at the end of a sentence, drops overlapping passages, then computes a score out of 100.",
             },
             {
               title: "Your suggested clips",
               where: "local",
-              text: "Each clip comes with a preview identical to the export and its score. How many you get depends on the video's length (about one per 5-minute stretch) and on your plan. There may be fewer, or none, if there are not enough good passages.",
+              text: "Each clip comes with a preview identical to the export and its score. How many you get depends on the video's length (about one per 5-minute stretch) and on your plan (3 at most on Free, 10 on Pro and Ultra). Beyond the top 3, passages too weak next to the best one are dropped: there may be fewer, or none, if there are not enough good passages.",
             },
             {
               title: "Automatic editing, then yours",
               where: "local",
-              text: "Clips Studio spots shot and scene changes, looks for faces to frame each shot vertically, removes silences, hesitations and failed takes, evens out the volume, then places the hook and subtitles. Everything stays editable in the studio: boundaries, framing, scene splits, texts, subtitle style.",
+              text: "Clips Studio spots shot and scene changes, looks for faces to frame each shot vertically (and, when several people are on screen, the one speaking), removes silences, hesitations and failed takes, evens out the volume, then places the hook and subtitles. Everything stays editable in the studio: boundaries, framing, scene splits, texts, subtitle style.",
             },
             {
               title: "Export",
@@ -553,7 +570,7 @@ const en: TransparencyContent = {
             },
             {
               term: "Decided by an AI model",
-              text: "Transcription (Whisper). Choosing passages, their scores per criterion, hooks and publishing texts (Gemini). Describing images if you turn on visual analysis, and the answers of the AI search.",
+              text: "Transcription (Whisper). Choosing passages, their scores per criterion, hooks and publishing texts (Gemini). Describing images if you turn on deep analysis, and the answers of the AI search.",
               where: "ai",
             },
             {
@@ -624,13 +641,23 @@ const en: TransparencyContent = {
             },
             {
               term: "Google · Gemini",
-              text: "Transcript analysis, choosing and scoring passages, hooks, publishing texts, AI search and visual analysis: Gemini 3.5 Flash-Lite, or the more thorough Gemini 3.5 Flash with the Ultra plan. A fallback model takes over if the first one is overloaded.",
+              text: "Transcript analysis, choosing and scoring passages, hooks, publishing texts, AI search and deep analysis: Gemini 3.5 Flash-Lite (Standard reasoning), or Gemini 3.5 Flash (Superior reasoning, Ultra plan). Auto picks the better of the two for your plan. A fallback model takes over if the first one is overloaded.",
               where: "ai",
             },
             {
               term: "Supabase",
-              text: "Accounts and email-link sign-in, database (profile, history, usage), server functions that call the AIs while keeping keys secret, and storage for your profile photo.",
+              text: "Accounts and email-link sign-in, database (profile, history, editing preferences, Brand Kit, usage), server functions that call the AIs while keeping keys secret, and storage for your profile photo.",
               where: "server",
+            },
+            {
+              term: "Pixabay",
+              text: "Royalty-free video library, only if you turn on automatic B-roll (Pro, Ultra). It receives English keywords, never your text or your video.",
+              where: "external",
+            },
+            {
+              term: "Stripe",
+              text: "Payment for the Pro and Ultra plans and creator program payouts, once they open. Your card is entered on Stripe's side: Clips Studio never sees its number.",
+              where: "external",
             },
             {
               term: "Cloudflare Pages",
@@ -660,15 +687,16 @@ const en: TransparencyContent = {
         {
           list: [
             "**Profile**: email address, plan, creation date, and whatever you choose to add (username, name, bio, colour, photo).",
-            "**Project history** (30 at most, older ones are removed automatically): file name, size and length, and each clip's settings, including its texts (hook, subtitles). Never the video.",
-            "**Usage log**: for each transcription, analysis, search or visual analysis, its date, amount and a few technical figures (number of highlights, video length, cost). It enforces your plan's quotas and computes your statistics. It holds no text, no image and no file name.",
+            "**Project history** (100 at most, older ones are removed automatically): file name, size and length, and each clip's settings, including its texts (hook, subtitles). Never the video.",
+            "**Editing preferences and Brand Kit**: your settings for future videos, and your identities (name, colours, font, texts, logo downscaled to 512 pixels at most).",
+            "**Usage log**: for each transcription, analysis, search or deep analysis, its date, amount and a few technical figures (number of highlights, video length, cost). It enforces your plan's quotas and computes your statistics. It holds no text, no image and no file name.",
             "**Performance figures** you enter yourself on the Performance page.",
           ],
         },
         { h: "What stays in your browser" },
         {
           list: [
-            "Your preferences: language, appearance, editing settings.",
+            "Your display preferences (language, appearance, accessibility), and a copy of your editing preferences and Brand Kit.",
             "Transcripts, analyses and edits already computed, so a video can be reopened without redoing everything. They clear themselves when unused (30 days for edits, 120 days for the rest), or with one click in Settings › Data and privacy.",
             "Access to the files you opened (Chrome and Edge), to find them again when you resume a project.",
             "Your sign-in session.",
@@ -688,6 +716,10 @@ const en: TransparencyContent = {
         },
         {
           note: "During the test phase, Clips Studio uses free access to Gemini. Google's terms for free access may allow it to use submitted content to improve its products. This is one of the reasons why moving to the paid tier is planned before any public launch.",
+        },
+        { h: "Payments" },
+        {
+          p: "Payment isn't open yet. Once it is, it will go through Stripe: your card is entered on Stripe's page, and Clips Studio never sees its number. Only your subscription status, amounts and dates are kept. Payment records the law requires us to keep remain after the account is deleted, detached from it. Creator program commissions are paid out through Stripe Connect.",
         },
         { h: "Where data is stored" },
         {
@@ -709,7 +741,7 @@ const en: TransparencyContent = {
             "Clear the data kept in this browser (Settings › Data and privacy).",
             "Edit or reset your profile, remove your photo (Profile).",
             "Sign out of all your devices (Settings › Account).",
-            "Delete your account (Profile › Account): profile, photo, history, usage and performance figures are erased immediately and permanently.",
+            "Delete your account (Profile › Account): profile, photo, history, preferences, Brand Kit, usage and performance figures are erased immediately and permanently.",
           ],
         },
         { h: "Still to do" },
@@ -732,7 +764,7 @@ const en: TransparencyContent = {
         { h: "The AI" },
         {
           list: [
-            "It mostly judges from what is said. A highlight that is above all visual (a gesture, a game action, a silent reaction) can slip past it. Sound cues, reactions read from faces and visual analysis reduce this risk without removing it.",
+            "It mostly judges from what is said. A highlight that is above all visual (a gesture, a game action, a silent reaction) can slip past it. Sound cues, reactions read from faces and deep analysis reduce this risk without removing it.",
             "It can misread irony, a niche reference or context the video does not give.",
             "Two analyses of the same video do not always return exactly the same passages.",
             "Scores are reasoned estimates, not measurements.",
@@ -752,7 +784,7 @@ const en: TransparencyContent = {
             "Everything runs on your device: if it is not very powerful, a long video takes time, and AI super-resolution can be too slow to offer.",
             "Exporting needs a browser that can encode 1080p video: Chrome or Edge. Firefox cannot today.",
             "Framing follows faces. Without a face (game screen, slides), it relies on weaker cues and may aim at the wrong area: check it in the studio.",
-            "Clips last 15 to 45 seconds, in vertical 9:16 format only.",
+            "Clips last 15 to 45 seconds (up to 90 seconds if you choose), in vertical 9:16 format only.",
           ],
         },
         { h: "Lengths and volumes" },
@@ -780,13 +812,13 @@ const en: TransparencyContent = {
               text: "Billed by how much text the AI reads and writes: a long video costs more to analyse. Hence a number of videos and searches per month, and a maximum length per video.",
               where: "ai",
             },
-            { term: "Visual analysis", text: "Each image sent is billed: their number is capped for each analysis, with a budget set in advance.", where: "ai" },
+            { term: "Deep analysis", text: "Each image sent is billed: their number is capped for each analysis, with a budget set in advance.", where: "ai" },
             {
               term: "Automatic B-roll",
               text: "The Pixabay video library is free; only choosing the parts to illustrate is billed (a short text read by the AI, under one cent per video). Hence a limit of 100 clips per day per account.",
               where: "ai",
             },
-            { term: "Most accurate models", text: "Thorough analysis and high-accuracy transcription cost several times more than the standard versions.", where: "ai" },
+            { term: "Most accurate models", text: "Superior reasoning and high-accuracy transcription cost several times more than the standard versions.", where: "ai" },
             { term: "Editing, subtitles, export", text: "Computed by your device: they cost the service nothing and are open to every plan.", where: "local" },
             { term: "Accounts, database, hosting, emails", text: "Fixed costs, small per user, which grow with the number of accounts.", where: "server" },
           ],
@@ -795,8 +827,8 @@ const en: TransparencyContent = {
         {
           list: [
             "**Free**: enough to process short videos each month, with every editing feature and 1080p export without a watermark.",
-            "**Pro**: long videos, more clips per video, more minutes and searches, visual analysis and AI super-resolution.",
-            "**Ultra**: the largest quotas and the most accurate models for transcription and analysis.",
+            "**Pro**: long videos, more clips per video, more minutes and searches, deep analysis, automatic B-roll and AI super-resolution.",
+            "**Ultra**: the largest quotas, the most accurate models for transcription and analysis, and the creator program.",
           ],
         },
         {

@@ -88,6 +88,8 @@ const fr: HelpContent = {
                 "Les vidéos ajoutées s'affichent en haut du cadre ; **×** en retire une.",
                 "Jusqu'à 20 vidéos par analyse. Formats conseillés : **MP4**, **MOV** ou **WebM**.",
                 "Écrivez dans le cadre ce que vous voulez retrouver (facultatif : « les moments les plus drôles »…), puis cliquez sur la **flèche** ou appuyez sur [[Entrée]] pour lancer l'analyse ([[Maj]] + [[Entrée]] va à la ligne). [[/]] place le curseur dans le cadre depuis n'importe où sur l'accueil.",
+                "À gauche de la flèche, **Réflexion** choisit le modèle d'IA de l'analyse : **Auto** (le meilleur de votre offre, par défaut), **Standard** ou **Supérieur** (plus fin, offre Ultra). Le même menu active l'**Analyse approfondie** (Pro, Ultra ; voir **Clips détectés**).",
+                "Le **micro** dicte la consigne au lieu de la taper (Chrome, Edge, Safari) : un clic lance la dictée, un autre l'arrête. Le navigateur demande l'accès au micro la première fois.",
               ],
             },
           ],
@@ -132,6 +134,52 @@ const fr: HelpContent = {
       ],
     },
     {
+      id: "preferences",
+      title: "Préférences de montage",
+      intro: "Le bouton Préférences, à côté du + de l'accueil, règle à l'avance comment vos prochaines vidéos seront montées.",
+      articles: [
+        {
+          id: "onglets",
+          title: "Les cinq onglets",
+          blocks: [
+            {
+              list: [
+                "**Cadrage** : les huit styles de cadrage, avec un style préféré (favorisé quand il convient) et des styles exclus (jamais utilisés). Plein écran et Image entière ne peuvent pas être exclus tous les deux.",
+                "**IA** : durée des clips (automatique 15 à 45 s, courts, longs ou très longs jusqu'à 90 s), rythme, formats favoris, ton de l'accroche, émojis, et **Noter selon vos résultats** (voir Performances).",
+                "**Brand Kit** : votre identité visuelle sur les clips (voir ci-dessous).",
+                "**Audio** : réduire les bruits parasites, retirer les silences et les hésitations (et leur intensité), harmoniser le volume.",
+                "**Contenu** : style des sous-titres et couleur du karaoké, accroche affichée et sa durée, B-Roll automatiques (Pro, Ultra).",
+              ],
+            },
+            {
+              p: "Connecté, vos préférences sont gardées dans votre compte et vous suivent sur tous vos appareils. Elles valent pour les **prochaines vidéos** : un projet déjà ouvert garde ses réglages, et chaque clip reste modifiable dans le studio. Vous pouvez aussi changer les préférences d'une seule vidéo sans toucher aux autres.",
+            },
+          ],
+        },
+        {
+          id: "brand-kit",
+          title: "Brand Kit : votre identité sur les clips",
+          blocks: [
+            {
+              p: "Une identité regroupe ce qui rend vos clips reconnaissables. Créez-la dans **Préférences › Brand Kit**, puis choisissez-la dans **Identité utilisée** : elle s'applique à toutes vos vidéos, ou à une seule.",
+            },
+            {
+              list: [
+                "**Logo** : image PNG, WebP ou JPEG (fond transparent conseillé), placée dans un coin, en petit, moyen ou grand, avec l'opacité de votre choix.",
+                "**Couleurs** : la principale colore le bandeau de l'accroche et le mot prononcé du karaoké (une couleur choisie pour un clip reste prioritaire).",
+                "**Police** : huit polices fournies avec le site, pour les sous-titres, l'accroche et le filigrane.",
+                "**Filigrane** : un texte fixe en bas du clip (« @votrechaine »). Facultatif : Clips Studio n'ajoute jamais le sien.",
+                "**Cartons** d'introduction et de conclusion : votre logo et un texte sur la couleur principale, de 1 à 2 s, ajoutés à l'export seulement, sans son. Désactivés par défaut.",
+              ],
+            },
+            {
+              tip: "Une introduction retarde l'accroche : beaucoup de gens font défiler dès la première seconde. Préférez un carton de conclusion.",
+            },
+          ],
+        },
+      ],
+    },
+    {
       id: "resultats",
       title: "Clips détectés",
       intro: "La page Résultats rassemble les passages que l'IA juge les plus forts, prêts à être exportés.",
@@ -150,7 +198,13 @@ const fr: HelpContent = {
               ],
             },
             {
-              p: "Chaque clip dure entre **15 et 45 secondes**. Une vidéo sans parole reste possible : les passages sont alors choisis d'après le son (intensité et réactions reconnues), sans accroche ni sous-titres.",
+              p: "Chaque clip dure entre **15 et 45 secondes** par défaut ; **Préférences › IA › Durée des clips** propose aussi des clips courts (15 à 30 s), longs (30 à 45 s) ou très longs (45 à 90 s). Une vidéo sans parole reste possible : les passages sont alors choisis d'après le son (intensité et réactions reconnues), sans accroche ni sous-titres.",
+            },
+            {
+              p: "La pertinence passe avant la quantité : l'IA parcourt toute la vidéo, écarte les doublons, puis les passages trop faibles face au meilleur sont retirés (au-delà des 3 premiers). Vous obtenez jusqu'à 3 clips par vidéo avec l'offre Gratuite, jusqu'à 10 avec Pro et Ultra. Dès 4 clips, la page les classe par note, avec l'aperçu du clip choisi.",
+            },
+            {
+              p: "Vos **Préférences › IA** orientent le choix : rythme (posé ou dynamique), formats favoris (histoire, débat, révélation, humour…), ton de l'accroche et émojis. Après un changement, **Relancer avec mes préférences** apparaît sur les résultats d'une vidéo déjà analysée.",
             },
             {
               tip: "Les résultats sont gardés dans ce navigateur : rouvrir la même vidéo plus tard ne consomme pas de nouvelles minutes d'IA.",
@@ -159,7 +213,7 @@ const fr: HelpContent = {
         },
         {
           id: "analyse-visuelle",
-          title: "Analyse visuelle (Pro et Ultra)",
+          title: "Analyse approfondie (Pro et Ultra)",
           blocks: [
             {
               p: "Avec les offres **Pro** et **Ultra**, l'IA peut aussi regarder ce qui se passe à l'image pour mieux choisir et classer les clips : une action (un but marqué sans être commenté, une victoire, une chute), un changement de scène, la réaction d'une personne ou du public, un objet montré, un texte important affiché à l'écran, et le lien entre ce qui est dit et ce qui est montré.",
@@ -173,7 +227,7 @@ const fr: HelpContent = {
               ],
             },
             {
-              p: "L'analyse visuelle ne démarre qu'avec votre accord (question posée une fois sur l'accueil, réglage dans **Paramètres › Montage**). Une analyse visuelle est décomptée par vidéo analysée ; rouvrir la même vidéo ou relancer l'analyse avec une autre consigne réutilise ce qui a déjà été vu, sans nouvel envoi. Si elle échoue, les clips sont choisis comme d'habitude et un message l'indique.",
+              p: "L'analyse approfondie ne démarre qu'avec votre accord : activez-la dans le menu **Réflexion** du cadre de saisie (ou à la question posée une fois sur l'accueil). Elle utilise le modèle choisi dans ce menu. Une analyse approfondie est décomptée par vidéo analysée ; rouvrir la même vidéo ou relancer l'analyse avec une autre consigne réutilise ce qui a déjà été vu, sans nouvel envoi. Si elle échoue, les clips sont choisis comme d'habitude et un message l'indique.",
             },
             {
               tip: "Les personnes ne sont jamais identifiées : l'IA décrit seulement des actions et des expressions (« sourit », « lève les bras »).",
@@ -219,16 +273,17 @@ const fr: HelpContent = {
             },
             {
               list: [
-                "**Plein écran** : un cadre 9:16 qui suit le sujet.",
-                "**Carré flouté** : une zone carrée nette sur un fond flouté.",
-                "**Image entière** : toute l'image, à pleine largeur, sur fond flouté.",
-                "**Écran partagé** : webcam en haut, écran en bas (lives et tutoriels).",
-                "**Deux, trois ou quatre personnes** : une case par personne (styles Split, Three et Four), seulement quand le plan montre exactement ce nombre de personnes.",
+                "**Plein écran** : remplit tout l'écran vertical, cadré sur le sujet.",
+                "**Image entière** : toute l'image, à pleine largeur, sur un fond flouté.",
+                "**Carré flouté** : une zone carrée nette, centrée sur l'action, sur un fond flouté.",
+                "**Deux, Trois ou Quatre personnes** : une case par personne, seulement quand le plan montre exactement ce nombre de personnes. Quand plusieurs personnes sont à l'image, celle qui parle est repérée (sa bouche bouge pendant que la voix est entendue) : en Trois personnes, elle passe dans la case du haut ; en plein écran, le cadre la suit.",
+                "**Partage d'écran** : la webcam en haut, l'écran en bas (tutoriels, présentations).",
+                "**Jeu vidéo** : la webcam en haut sur un tiers de l'écran, le jeu en bas (lives).",
                 "Les styles que l'IA peut utiliser se règlent dans **Préférences › Cadrage** : un style exclu n'est jamais choisi ; le style préféré est favorisé quand il convient au plan.",
               ],
             },
             {
-              p: "La timeline montre les scènes (bandes) et, à l'intérieur, les plans (traits pointillés). Le panneau **Montage intelligent** montre chaque scène avec ses plans en vignettes verticales : chaque vignette est l'image du plan telle qu'elle sera exportée, avec sa durée. Touchez une vignette (ou lisez le clip) pour ouvrir ce plan : ses quatre cadrages possibles sont montrés sur sa propre image, il suffit de choisir. Le bouton « … pour toute la scène » donne ce cadrage à tous les plans de la scène. Des corrections qui s'annulent (une image à droite puis une à gauche) ramènent le découpage automatique : rien n'est compté comme modifié. Il n'y a pas de transition : le cadrage change net, pile au changement de plan.",
+              p: "La timeline montre le clip tel qu'il sera exporté, avec une piste par élément : accroche, sous-titres, B-Roll, plans et son. Cliquer une piste y place la lecture et ouvre son onglet à droite (**Réglages**, **Son**, **Légende**, **Texte**, **B-Roll** ; touches [[1]] à [[5]]). **−** et **+** (ou [[Ctrl]] + molette) zooment la timeline ; [[?]] affiche la liste des raccourcis. Sur la piste des plans, chaque plan est un bloc avec sa miniature et un écart plus large sépare les scènes. Cliquez un plan (ou lisez le clip) pour l'ouvrir dans **Réglages** : les huit cadrages sont montrés sur sa propre image, il suffit de choisir. Un cadrage impossible reste visible, grisé, avec sa raison (« Aucune webcam repérée », « 2 personnes repérées dans ce plan (il en faut 4) »). Le bouton « … pour toute la scène » donne ce cadrage à tous les plans de la scène. Des corrections qui s'annulent (une image à droite puis une à gauche) ramènent le découpage automatique : rien n'est compté comme modifié. Il n'y a pas de transition : le cadrage change net, pile au changement de plan.",
             },
             {
               p: "**Corriger le découpage** : sous un plan ouvert, **Corriger la coupure** permet de la déplacer d'une image (**‹ 1 image**, **1 image ›**), de la retirer (le plan rejoint le précédent) ou de réunir deux scènes. Une vignette marquée d'un point jaune est une coupure incertaine, « à vérifier ». Vos corrections sont gardées : une **Nouvelle analyse** refait tout le découpage et demande d'abord votre accord avant de les remplacer. **Rétablir** revient au découpage automatique.",
@@ -252,7 +307,7 @@ const fr: HelpContent = {
                 "**Respirations** et **pauses expressives** (phrase en suspens, silence avant une chute) : gardées par défaut.",
                 "**Prises ratées** : une phrase recommencée (« Bonjour, aujourd'hui nous allons… Bonjour, aujourd'hui je vais »), une erreur de diction corrigée aussitôt ou des mots répétés sans le vouloir sont repérés. Une répétition voulue (« très très », « On ne lâche rien. On ne lâche rien ! ») n'est jamais retirée. Les cas certains sont coupés, les autres marqués « à vérifier » : chacun est listé sous le titre, **Garder** ou **Couper** change d'avis, et toucher le texte fait écouter le passage.",
                 "Dans le doute, le son d'origine est gardé : mieux vaut une pause un peu longue qu'un mot abîmé. Chaque raccord est vérifié puis fondu (ni clic, ni trou dans le bruit de fond), et l'image reste synchronisée avec le son.",
-                "L'intensité de départ se change dans **Paramètres › Montage** ; tout le reste se règle clip par clip (bouton **Réglages**).",
+                "L'intensité de départ se change dans **Préférences › Audio** ; tout le reste se règle clip par clip (onglet **Son** du studio).",
               ],
             },
           ],
@@ -287,7 +342,7 @@ const fr: HelpContent = {
                 "Un **même gain** pour tout le clip : les nuances (chuchotement, rire, emphase, respirations) gardent leur place. Seul un passage nettement plus fort ou plus faible que le reste est un peu rapproché, en douceur.",
                 "Les **crêtes** sont retenues juste sous le maximum (-1 dBTP) par un limiteur qui anticipe : ni saturation, ni distorsion.",
                 "**Bruit de fond** : le gain est réduit s'il le rendrait gênant. Un clip **presque muet** est laissé tel quel.",
-                "Activé par défaut ; à couper dans **Paramètres › Montage** pour les nouveaux clips, ou clip par clip dans le studio.",
+                "Activé par défaut ; à couper dans **Préférences › Audio** pour les nouveaux clips, ou clip par clip dans l'onglet **Son** du studio.",
               ],
             },
           ],
@@ -298,8 +353,9 @@ const fr: HelpContent = {
           blocks: [
             {
               list: [
-                "Modifiez le texte librement, ou choisissez l'une des **accroches proposées par l'IA**.",
-                "Durée d'affichage : **tout le clip** ou les **3 premières secondes**.",
+                "Dans l'onglet **Texte** du studio, modifiez le texte librement, ou choisissez l'une des **accroches proposées par l'IA**.",
+                "Durée d'affichage : **tout le clip**, ou le nombre de secondes de votre choix (de 0,5 à 120 s ; 3 s proposées). Pour les prochaines vidéos : **Préférences › Contenu › Accroche**, où vous pouvez aussi ne pas l'afficher du tout.",
+                "Le ton de l'accroche (curiosité, information, humour, émotion, percutant) et les émojis se choisissent dans **Préférences › IA**. Le texte reste toujours fidèle à ce qui est dit.",
                 "**Glissez-la** dans l'aperçu pour la déplacer : elle s'aimante aux repères (centre, marges, sous la webcam…).",
                 "Maintenez [[Alt]] pour la placer librement ; les flèches la déplacent au pixel près ([[Maj]] : 10 pixels).",
                 "**Replacer automatiquement** la remet à sa place d'origine.",
@@ -313,7 +369,7 @@ const fr: HelpContent = {
           blocks: [
             {
               list: [
-                "Style **Classique**, **Karaoké** (le mot prononcé s'allume, dans la couleur de votre choix : **Couleur du mot prononcé**), **Viral** (les mots apparaissent un à un, en couleur selon leur sens — rouge pour le négatif, vert pour le positif, jaune pour les chiffres et les mots forts — avec un émoji au-dessus des mots importants) ou **Aucun**. Karaoké et Viral : toutes les offres.",
+                "Dans l'onglet **Légende** du studio : style **Classique**, **Karaoké** (le mot prononcé s'allume, dans la couleur de votre choix : **Couleur du mot prononcé**), **Viral** (en majuscules, les mots apparaissent un à un ; jusqu'à deux mots par ligne s'allument en couleur néon selon leur sens — rouge pour le négatif, vert pour le positif, jaune pour les chiffres et les mots forts —, avec un émoji au-dessus des mots importants) ou **Aucun**. Karaoké et Viral : toutes les offres. Le style des prochaines vidéos se choisit dans **Préférences › Contenu**.",
                 "**Modifier le texte** déroule la liste des sous-titres du clip : corrigez un mot, l'aperçu suit. Un sous-titre vide est masqué. **Rétablir l'original** reprend la transcription.",
                 "Pour les déplacer, mettez la lecture en pause pendant qu'un sous-titre est affiché, puis glissez-le.",
               ],
@@ -325,7 +381,7 @@ const fr: HelpContent = {
           title: "Changer de clip",
           blocks: [
             {
-              p: "Sous l'aperçu, le panneau **Moments forts** reprend tous les passages proposés. **Sélectionner** ouvre un autre clip dans le studio ; **Exporter** l'exporte directement.",
+              p: "Sous l'aperçu, le panneau **Moments forts** reprend tous les passages proposés, en liste. **Sélectionner** ouvre un autre clip dans le studio ; **Exporter** l'exporte directement. Une ligne se déplie pour le détail : format, raison du choix, accroche, détail de la note.",
             },
           ],
         },
@@ -334,14 +390,14 @@ const fr: HelpContent = {
           title: "Rechercher dans la vidéo",
           blocks: [
             {
-              p: "Retrouvez n'importe quel passage d'une vidéo déjà analysée en tapant un mot, une expression ou une phrase prononcés. La recherche se trouve sous la timeline du studio, et derrière le bouton **Rechercher** de la page Clips détectés.",
+              p: "Retrouvez n'importe quel passage d'une vidéo déjà analysée en tapant un mot, une expression ou une phrase prononcés. Le bouton **Rechercher** l'ouvre, en haut du studio et de la page Clips détectés.",
             },
             {
               list: [
                 "Les accents, les majuscules et la ponctuation sont ignorés : « deja » trouve « déjà ».",
                 "Chaque passage trouvé affiche son extrait, son heure de début et, si elle est connue, sa fin (heures de la vidéo d'origine). S'il fait partie d'un clip, sa position dans le clip monté est indiquée, ou la mention « retiré au montage » s'il tombe dans un silence ou une hésitation retirés.",
                 "**Retrouver** lit le clip ouvert à partir de ce passage, ou ouvre un petit aperçu s'il est ailleurs dans la vidéo. Les flèches [[↑]] [[↓]] et [[Entrée]] marchent depuis le champ de recherche.",
-                "**Ouvrir le clip** ouvre le clip qui contient le passage, placé dessus. **Créer un clip** en crée un nouveau (15 à 45 s, à partir du début de la phrase) sans chevaucher les autres.",
+                "**Ouvrir le clip** ouvre le clip qui contient le passage, placé dessus. **Créer un clip** en crée un nouveau (à la durée de vos préférences, 15 à 45 s par défaut, à partir du début de la phrase) sans chevaucher les autres.",
               ],
             },
             {
@@ -419,7 +475,7 @@ const fr: HelpContent = {
           title: "Améliorer la voix",
           blocks: [
             {
-              p: "Dans l'onglet **Exportation**, sous « Améliorer la qualité », l'interrupteur **Améliorer la voix** (désactivé par défaut ; à activer pour toutes vos nouvelles vidéos dans **Préférences › Audio › Réduire les bruits parasites**) baisse les bruits autour de la voix : ventilation, souffle du micro, vent, ronflement électrique, fond constant, petits parasites. Tout se fait dans votre navigateur : la vidéo n'est envoyée nulle part, et rien n'est à installer ni à payer.",
+              p: "Dans l'onglet **Son** du studio, l'interrupteur **Améliorer la voix** (désactivé par défaut ; à activer pour toutes vos nouvelles vidéos dans **Préférences › Audio › Réduire les bruits parasites**) baisse les bruits autour de la voix : ventilation, souffle du micro, vent, ronflement électrique, fond constant, petits parasites. Tout se fait dans votre navigateur : la vidéo n'est envoyée nulle part, et rien n'est à installer ni à payer.",
             },
             {
               list: [
@@ -538,13 +594,32 @@ const fr: HelpContent = {
           blocks: [
             {
               list: [
-                "**Gratuit** : 3 h 30 d'IA et 15 vidéos par mois, vidéos jusqu'à 20 min, jusqu'à 3 clips par vidéo, sous-titres animés, montage intelligent, netteté HD.",
-                "**Pro** (12 €/mois) : 10 h d'IA et 60 vidéos par mois, vidéos jusqu'à 3 h, jusqu'à 10 clips par vidéo, amélioration de la qualité par IA.",
-                "**Ultra** (29 €/mois) : 40 h d'IA et 120 vidéos par mois, vidéos jusqu'à 3 h 30, transcription haute précision et analyse approfondie des moments forts (modèles d'IA plus puissants).",
+                "**Gratuit** : 3 h 30 d'IA, 15 vidéos et 20 recherches IA par mois, vidéos jusqu'à 20 min, jusqu'à 3 clips par vidéo. Montage intelligent, sous-titres animés, Brand Kit, voix débruitée, netteté HD.",
+                "**Pro** (12 €/mois, ou 120 €/an) : 10 h d'IA, 60 vidéos, 150 recherches IA et 60 analyses approfondies par mois, vidéos jusqu'à 1 h 30, jusqu'à 10 clips par vidéo, B-Roll automatiques, amélioration de la qualité par IA.",
+                "**Ultra** (29 €/mois, ou 290 €/an) : 40 h d'IA, 120 vidéos, 300 recherches IA et 120 analyses approfondies par mois, vidéos jusqu'à 3 h, transcription haute précision et Réflexion **Supérieur** (modèle d'IA plus puissant), programme créateur.",
               ],
             },
             {
-              p: "Pro et Ultra ne sont pas encore en vente : **Mettre à niveau le forfait**, dans le menu du profil, mène à la page des offres.",
+              p: "Toutes les offres exportent en 1080p, sans filigrane et sans limite de montage ni d'export. Pro et Ultra ne sont pas encore en vente : **Mettre à niveau le forfait**, dans le menu du profil, mène à la page des offres. Le paiement passera par Stripe : Clips Studio ne voit jamais votre numéro de carte.",
+            },
+          ],
+        },
+        {
+          id: "programme-createur",
+          title: "Programme créateur (Ultra)",
+          blocks: [
+            {
+              p: "Abonné Ultra, vous pouvez créer votre code dans **Paramètres › Programme créateur** et le partager (le lien ouvre la page des offres avec votre code déjà saisi).",
+            },
+            {
+              list: [
+                "Un nouveau client qui utilise votre code obtient une réduction sur son abonnement Pro ou Ultra pendant ses premiers mois.",
+                "Vous touchez une commission sur ce qu'il paie réellement, pendant ses premiers mois d'abonnement.",
+                "Chaque commission est validée après un délai de sécurité, puis versée sur votre compte bancaire à partir d'un seuil minimum.",
+              ],
+            },
+            {
+              p: "Les taux, durées et seuils exacts sont affichés dans Paramètres › Programme créateur et dans les conditions du programme. Les gains dépendent des abonnements réellement payés : ils ne sont pas garantis. Le programme s'ouvrira en même temps que le paiement.",
             },
           ],
         },
@@ -561,8 +636,8 @@ const fr: HelpContent = {
     },
     {
       id: "parametres",
-      title: "Paramètres",
-      intro: "Cliquez sur votre profil, en bas de la barre latérale, puis sur Paramètres.",
+      title: "Paramètres et profil",
+      intro: "Cliquez sur votre profil, en bas de la barre latérale, puis sur Paramètres ou Profil.",
       articles: [
         {
           id: "general",
@@ -574,13 +649,29 @@ const fr: HelpContent = {
                 "**Thème** : sombre, clair ou celui du système.",
                 "**Accessibilité** : réduire les animations, renforcer le contraste.",
                 "**Notification** à la fin d'un export.",
-                "**Montage** : ouvre les **Préférences de montage** (aussi accessibles par le bouton **Préférences** de l'accueil) : styles de cadrage (préféré, exclus), bruits parasites, silences et hésitations et leur intensité, volume harmonisé, style des sous-titres et couleur du karaoké, accroche affichée et sa durée, B-Roll, analyse visuelle. Connecté, elles sont gardées dans votre compte. Elles valent pour les prochaines vidéos : un projet déjà ouvert garde ses réglages.",
-                "**Offre et utilisation** : votre offre, vos compteurs du mois et ce qu'elle comprend.",
+                "**Montage** : ouvre les **Préférences de montage** (voir **Préférences de montage**, plus haut).",
+                "**Compte** : adresse e-mail, profil, se déconnecter (ou partout), supprimer le compte.",
+                "**Offre et utilisation** : votre offre, vos compteurs du mois, leur date de remise à zéro et ce que l'offre comprend.",
                 "**Données et confidentialité** : effacer les transcriptions et analyses gardées ici, réinitialiser les préférences.",
+                "**Programme créateur** (Ultra) : votre code et vos commissions.",
                 "Le champ **Rechercher** trouve n'importe quel réglage et permet de le changer sur place.",
               ],
             },
-            { tip: "Les préférences de montage suivent votre compte, sur tous vos appareils. L'affichage (langue, thème, animations, contraste) reste propre à chaque appareil." },
+            { tip: "Les préférences de montage et le Brand Kit suivent votre compte, sur tous vos appareils. L'affichage (langue, thème, animations, contraste) reste propre à chaque appareil." },
+          ],
+        },
+        {
+          id: "profil",
+          title: "Votre profil",
+          blocks: [
+            {
+              list: [
+                "Menu du profil › **Profil** : pseudo, nom affiché, biographie, couleur et photo, tous facultatifs sauf le pseudo.",
+                "**Statistiques** : vidéos analysées, moments forts repérés, durée de vidéo analysée, temps gagné (estimation prudente), clips exportés, et votre parcours (série de jours, record, mois le plus productif…).",
+                "**Distinctions** : dix étapes à débloquer (première vidéo, 10 vidéos, 50 moments forts, une consigne donnée à l'IA…), qui font monter votre niveau, de Spectateur à Réalisateur.",
+                "**Supprimer mon compte**, en bas de la page : profil, photo, historique, préférences, Brand Kit, consommation et performances sont effacés immédiatement et définitivement. Un abonnement actif doit d'abord être résilié.",
+              ],
+            },
           ],
         },
       ],
@@ -666,6 +757,8 @@ const en: HelpContent = {
                 "Added videos show at the top of the box; **×** removes one.",
                 "Up to 20 videos per analysis. Recommended formats: **MP4**, **MOV** or **WebM**.",
                 "Type what you want to find in the box (optional: “the funniest moments”…), then click the **arrow** or press [[Enter]] to start the analysis ([[Shift]] + [[Enter]] adds a new line). [[/]] puts the cursor in the box from anywhere on the home page.",
+                "Left of the arrow, **Reasoning** picks the AI model for the analysis: **Auto** (the best one in your plan, by default), **Standard** or **Superior** (finer, Ultra plan). The same menu turns on **Deep analysis** (Pro, Ultra; see **Detected clips**).",
+                "The **microphone** dictates the request instead of typing it (Chrome, Edge, Safari): one click starts dictation, another stops it. The browser asks for microphone access the first time.",
               ],
             },
           ],
@@ -710,6 +803,52 @@ const en: HelpContent = {
       ],
     },
     {
+      id: "preferences",
+      title: "Editing preferences",
+      intro: "The Preferences button, next to the + on the home page, sets in advance how your next videos are edited.",
+      articles: [
+        {
+          id: "onglets",
+          title: "The five tabs",
+          blocks: [
+            {
+              list: [
+                "**Framing**: the eight framing styles, with a preferred style (favoured when it fits) and excluded styles (never used). Fill and Fit can't both be excluded.",
+                "**AI**: clip length (automatic 15 to 45 s, short, long or very long up to 90 s), pace, favourite formats, hook tone, emojis, and **Score from your results** (see Performance).",
+                "**Brand Kit**: your visual identity on clips (see below).",
+                "**Audio**: reduce background noise, remove silences and filler words (and how strongly), even out the volume.",
+                "**Content**: caption style and karaoke colour, whether the hook is shown and for how long, automatic B-roll (Pro, Ultra).",
+              ],
+            },
+            {
+              p: "Signed in, your preferences are kept in your account and follow you on every device. They apply to **your next videos**: a project that's already open keeps its settings, and every clip stays editable in the editor. You can also change the preferences of a single video without touching the others.",
+            },
+          ],
+        },
+        {
+          id: "brand-kit",
+          title: "Brand Kit: your identity on clips",
+          blocks: [
+            {
+              p: "An identity gathers what makes your clips recognisable. Create it in **Preferences › Brand Kit**, then pick it under **Identity in use**: it applies to all your videos, or to just one.",
+            },
+            {
+              list: [
+                "**Logo**: a PNG, WebP or JPEG image (transparent background recommended), placed in a corner, small, medium or large, at the opacity you choose.",
+                "**Colours**: the primary one colours the hook banner and the karaoke's spoken word (a colour chosen for a clip still wins).",
+                "**Font**: eight fonts shipped with the site, for captions, the hook and the watermark.",
+                "**Watermark**: a fixed text at the bottom of the clip (“@yourchannel”). Optional: Clips Studio never adds its own.",
+                "Intro and outro **cards**: your logo and a text on the primary colour, 1 to 2 s, added on export only, without sound. Off by default.",
+              ],
+            },
+            {
+              tip: "An intro delays the hook: many people scroll away in the first second. An outro card is usually the better choice.",
+            },
+          ],
+        },
+      ],
+    },
+    {
       id: "resultats",
       title: "Detected clips",
       intro: "The Results page gathers the sections the AI rates as the strongest, ready to export.",
@@ -728,7 +867,13 @@ const en: HelpContent = {
               ],
             },
             {
-              p: "Each clip lasts **15 to 45 seconds**. Videos without speech work too: sections are then picked by sound (intensity and recognized reactions), without a hook or captions.",
+              p: "Each clip lasts **15 to 45 seconds** by default; **Preferences › AI › Clip length** also offers short (15 to 30 s), long (30 to 45 s) or very long clips (45 to 90 s). Videos without speech work too: sections are then picked by sound (intensity and recognized reactions), without a hook or captions.",
+            },
+            {
+              p: "Relevance comes before quantity: the AI scans the whole video and drops duplicates, then sections that are too weak next to the best one are removed (beyond the top 3). You get up to 3 clips per video on the Free plan, up to 10 on Pro and Ultra. From 4 clips on, the page ranks them by score, with a preview of the selected clip.",
+            },
+            {
+              p: "Your **Preferences › AI** steer the choice: pace (calm or dynamic), favourite formats (storytelling, debate, reveal, humour…), hook tone and emojis. After a change, **Re-run with my preferences** appears on the results of an already analyzed video.",
             },
             {
               tip: "Results are kept in this browser: reopening the same video later doesn't use AI minutes again.",
@@ -737,7 +882,7 @@ const en: HelpContent = {
         },
         {
           id: "analyse-visuelle",
-          title: "Visual analysis (Pro and Ultra)",
+          title: "Deep analysis (Pro and Ultra)",
           blocks: [
             {
               p: "With the **Pro** and **Ultra** plans, the AI can also look at what happens on screen to pick and rank clips better: an action (a goal scored without commentary, a win, a fall), a scene change, a person's or the audience's reaction, an object being shown, important on-screen text, and how what is said relates to what is shown.",
@@ -751,7 +896,7 @@ const en: HelpContent = {
               ],
             },
             {
-              p: "Visual analysis only starts with your consent (asked once on the home page, setting in **Settings › Editing**). One visual analysis is counted per analyzed video; reopening the same video or running the analysis again with another request reuses what has already been seen, with nothing sent again. If it fails, clips are picked as usual and a message says so.",
+              p: "Deep analysis only starts with your consent: turn it on in the **Reasoning** menu of the input box (or when asked once on the home page). It uses the model picked in that menu. One deep analysis is counted per analyzed video; reopening the same video or running the analysis again with another request reuses what has already been seen, with nothing sent again. If it fails, clips are picked as usual and a message says so.",
             },
             {
               tip: "People are never identified: the AI only describes actions and expressions (“smiles”, “raises their arms”).",
@@ -797,16 +942,17 @@ const en: HelpContent = {
             },
             {
               list: [
-                "**Full screen**: a 9:16 frame that follows the subject.",
-                "**Blurred square**: a sharp square area on a blurred background.",
-                "**Whole image**: the whole image, full width, on a blurred background.",
-                "**Split screen**: webcam on top, screen below (live streams and tutorials).",
-                "**Two, three or four people**: one box per person (Split, Three and Four styles), only when the shot shows exactly that many people.",
+                "**Fill**: fills the whole vertical screen, framed on the subject.",
+                "**Fit**: the whole image, full width, on a blurred background.",
+                "**Square**: a sharp square area, centred on the action, on a blurred background.",
+                "**Split, Three or Four**: one box per person, only when the shot shows exactly that many people. When several people are on screen, the one speaking is detected (their mouth moves while the voice is heard): in Three, they move to the top box; in Fill, the frame follows them.",
+                "**Screen Share**: webcam on top, screen below (tutorials, presentations).",
+                "**Gameplay**: webcam on the top third, game below (live streams).",
                 "The styles the AI may use are set in **Preferences › Framing**: an excluded style is never chosen; the preferred style is favoured when it suits the shot.",
               ],
             },
             {
-              p: "The timeline shows the scenes (bands) and, inside them, the shots (dotted lines). The **Smart editing** panel shows each scene with its shots as vertical thumbnails: each thumbnail is the shot's image as it will be exported, with its duration. Tap a thumbnail (or play the clip) to open that shot: its four possible framings are shown on its own image, just pick one. The “… for the whole scene” button gives that framing to every shot of the scene. Fixes that cancel out (one frame right, then one frame left) bring back the automatic split: nothing counts as edited. There are no transitions: the framing switches at once, right on the shot change.",
+              p: "The timeline shows the clip as it will be exported, with one track per element: hook, captions, B-roll, shots and sound. Clicking a track moves playback there and opens its tab on the right (**Settings**, **Sound**, **Captions**, **Text**, **B-roll**; keys [[1]] to [[5]]). **−** and **+** (or [[Ctrl]] + scroll wheel) zoom the timeline; [[?]] shows the list of shortcuts. On the shots track, each shot is a block with its thumbnail, and a wider gap separates scenes. Click a shot (or play the clip) to open it in **Settings**: all eight framings are shown on its own image, just pick one. An impossible framing stays visible, greyed out, with its reason (“No webcam detected”, “2 people detected in this shot (4 needed)”). The “… for the whole scene” button gives that framing to every shot of the scene. Fixes that cancel out (one frame right, then one frame left) bring back the automatic split: nothing counts as edited. There are no transitions: the framing switches at once, right on the shot change.",
             },
             {
               p: "**Fixing the split**: under an open shot, **Fix the cut** moves it by one frame (**‹ 1 frame**, **1 frame ›**), removes it (the shot joins the previous one) or joins two scenes. A thumbnail with a yellow dot is an uncertain cut, to check. Your fixes are kept: a **New analysis** redoes the whole split and asks before replacing them. **Restore** goes back to the automatic split.",
@@ -830,7 +976,7 @@ const en: HelpContent = {
                 "**Breaths** and **expressive pauses** (trailing sentences, a beat before a punchline): kept by default.",
                 "**Flubbed takes**: a restarted sentence (“Today we are going to… Today I'll show you”), a slip corrected right away or words repeated by accident are found. A deliberate repetition (“very very”, “We never give up. We never give up!”) is never removed. Clear cases are removed, the others are marked “to check”: each one is listed under the title, **Keep** or **Remove** changes your mind, and tapping the text plays the passage.",
                 "When in doubt, the original audio is kept: a slightly long pause is better than a damaged word. Every join is checked and crossfaded (no click, no gap in the background noise), and the picture stays in sync with the sound.",
-                "The starting strength is set in **Settings › Editing**; everything else is adjusted clip by clip (**Settings** button).",
+                "The starting strength is set in **Preferences › Audio**; everything else is adjusted clip by clip (**Sound** tab in the editor).",
               ],
             },
           ],
@@ -865,7 +1011,7 @@ const en: HelpContent = {
                 "**One gain** for the whole clip: nuances (whispers, laughs, emphasis, breaths) keep their place. Only a passage that is clearly louder or quieter than the rest is gently brought closer.",
                 "**Peaks** are held just below the maximum (-1 dBTP) by a look-ahead limiter: no clipping, no distortion.",
                 "**Background noise**: the gain is reduced if it would make the noise bothersome. An **almost silent** clip is left as is.",
-                "On by default; turn it off in **Settings › Editing** for new clips, or clip by clip in the editor.",
+                "On by default; turn it off in **Preferences › Audio** for new clips, or clip by clip in the **Sound** tab of the editor.",
               ],
             },
           ],
@@ -876,8 +1022,9 @@ const en: HelpContent = {
           blocks: [
             {
               list: [
-                "Edit the text freely, or pick one of the **hooks suggested by the AI**.",
-                "Display time: the **whole clip** or the **first 3 seconds**.",
+                "In the editor's **Text** tab, edit the text freely, or pick one of the **hooks suggested by the AI**.",
+                "Display time: the **whole clip**, or any number of seconds (0.5 to 120 s; 3 s suggested). For future videos: **Preferences › Content › Hook**, where you can also hide it entirely.",
+                "The hook's tone (curiosity, information, humour, emotion, punchy) and emojis are set in **Preferences › AI**. The text always stays true to what is said.",
                 "**Drag it** in the preview to move it: it snaps to guides (center, margins, below the webcam…).",
                 "Hold [[Alt]] to place it freely; arrow keys nudge it pixel by pixel ([[Shift]]: 10 pixels).",
                 "**Place automatically** puts it back where it started.",
@@ -891,7 +1038,7 @@ const en: HelpContent = {
           blocks: [
             {
               list: [
-                "Style: **Classic**, **Karaoke** (the spoken word lights up, in the color of your choice: **Spoken word color**), **Viral** (words pop in one by one, colored by meaning — red for negative, green for positive, yellow for numbers and strong words — with an emoji above key words) or **None**. Karaoke and Viral: every plan.",
+                "In the editor's **Captions** tab: style **Classic**, **Karaoke** (the spoken word lights up, in the color of your choice: **Spoken word color**), **Viral** (in capitals, words pop in one by one; up to two words per line light up in neon colour by meaning — red for negative, green for positive, yellow for numbers and strong words —, with an emoji above key words) or **None**. Karaoke and Viral: every plan. The style for future videos is set in **Preferences › Content**.",
                 "**Edit text** opens the list of the clip's captions: fix a word and the preview follows. An empty caption is hidden. **Restore original** brings back the transcript.",
                 "To move them, pause while a caption is showing, then drag it.",
               ],
@@ -903,7 +1050,7 @@ const en: HelpContent = {
           title: "Switching clips",
           blocks: [
             {
-              p: "Below the preview, the **Highlights** panel lists every suggested section. **Select** opens another clip in the editor; **Export** exports it straight away.",
+              p: "Below the preview, the **Highlights** panel lists every suggested section. **Select** opens another clip in the editor; **Export** exports it straight away. A row expands for the details: format, why it was picked, hook, score breakdown.",
             },
           ],
         },
@@ -912,14 +1059,14 @@ const en: HelpContent = {
           title: "Searching the video",
           blocks: [
             {
-              p: "Find any passage of an analysed video by typing a word, phrase or sentence that is spoken in it. Search sits below the editor's timeline, and behind the **Search** button on the Detected clips page.",
+              p: "Find any passage of an analysed video by typing a word, phrase or sentence that is spoken in it. The **Search** button opens it, at the top of the editor and of the Detected clips page.",
             },
             {
               list: [
                 "Accents, capitals and punctuation are ignored: “deja” finds “déjà”.",
                 "Each passage found shows its excerpt, its start time and, when known, its end time (times of the original video). If it belongs to a clip, its position in the edited clip is shown, or “removed in the edit” when it falls in a removed silence or hesitation.",
                 "**Go to passage** plays the open clip from that point, or opens a small preview when it is elsewhere in the video. [[↑]] [[↓]] and [[Enter]] work from the search field.",
-                "**Open clip** opens the clip containing the passage, positioned on it. **Create a clip** makes a new one (15 to 45 s, from the start of the sentence) without overlapping the others.",
+                "**Open clip** opens the clip containing the passage, positioned on it. **Create a clip** makes a new one (at the length set in your preferences, 15 to 45 s by default, from the start of the sentence) without overlapping the others.",
               ],
             },
             {
@@ -997,7 +1144,7 @@ const en: HelpContent = {
           title: "Enhancing the voice",
           blocks: [
             {
-              p: "In the **Export** tab, under “Enhance quality”, the **Enhance voice** switch (off by default; turn it on for all your new videos in **Preferences › Audio › Reduce background noise**) lowers the noise around the voice: fans, mic hiss, wind, electrical hum, constant background, small clicks. Everything happens in your browser: the video is never uploaded, and there is nothing to install or pay for.",
+              p: "In the studio's **Sound** tab, the **Enhance voice** switch (off by default; turn it on for all your new videos in **Preferences › Audio › Reduce background noise**) lowers the noise around the voice: fans, mic hiss, wind, electrical hum, constant background, small clicks. Everything happens in your browser: the video is never uploaded, and there is nothing to install or pay for.",
             },
             {
               list: [
@@ -1116,13 +1263,32 @@ const en: HelpContent = {
           blocks: [
             {
               list: [
-                "**Free**: 3 h 30 of AI and 15 videos per month, videos up to 20 min, up to 3 clips per video, animated captions, smart editing, HD sharpening.",
-                "**Pro** (€12/month): 10 h of AI and 60 videos per month, videos up to 3 h, up to 10 clips per video, AI quality enhancement.",
-                "**Ultra** (€29/month): 40 h of AI and 120 videos per month, videos up to 3 h 30, high-accuracy transcription and in-depth highlight analysis (more powerful AI models).",
+                "**Free**: 3 h 30 of AI, 15 videos and 20 AI searches per month, videos up to 20 min, up to 3 clips per video. Smart editing, animated captions, Brand Kit, voice cleanup, HD sharpening.",
+                "**Pro** (€12/month, or €120/year): 10 h of AI, 60 videos, 150 AI searches and 60 deep analyses per month, videos up to 1 h 30, up to 10 clips per video, automatic B-roll, AI quality enhancement.",
+                "**Ultra** (€29/month, or €290/year): 40 h of AI, 120 videos, 300 AI searches and 120 deep analyses per month, videos up to 3 h, high-accuracy transcription and **Superior** reasoning (more powerful AI model), creator program.",
               ],
             },
             {
-              p: "Pro and Ultra aren't on sale yet: **Upgrade plan**, in the profile menu, leads to the plans page.",
+              p: "Every plan exports in 1080p, with no watermark and no limit on editing or exports. Pro and Ultra aren't on sale yet: **Upgrade plan**, in the profile menu, leads to the plans page. Payment will go through Stripe: Clips Studio never sees your card number.",
+            },
+          ],
+        },
+        {
+          id: "programme-createur",
+          title: "Creator program (Ultra)",
+          blocks: [
+            {
+              p: "As an Ultra subscriber, you can create your code in **Settings › Creator program** and share it (the link opens the plans page with your code already filled in).",
+            },
+            {
+              list: [
+                "A new customer who uses your code gets a discount on their Pro or Ultra subscription for their first months.",
+                "You earn a commission on what they actually pay, during their first months of subscription.",
+                "Each commission is confirmed after a safety period, then paid to your bank account once a minimum amount is reached.",
+              ],
+            },
+            {
+              p: "The exact rates, durations and thresholds are shown in Settings › Creator program and in the program terms. Earnings depend on subscriptions actually paid: they aren't guaranteed. The program will open at the same time as payments.",
             },
           ],
         },
@@ -1139,8 +1305,8 @@ const en: HelpContent = {
     },
     {
       id: "parametres",
-      title: "Settings",
-      intro: "Click your profile at the bottom of the sidebar, then Settings.",
+      title: "Settings and profile",
+      intro: "Click your profile at the bottom of the sidebar, then Settings or Profile.",
       articles: [
         {
           id: "general",
@@ -1152,13 +1318,29 @@ const en: HelpContent = {
                 "**Theme**: dark, light or your system's.",
                 "**Accessibility**: reduce motion, increase contrast.",
                 "**Notification** when an export finishes.",
-                "**Editing**: opens the **Editing preferences** (also from the **Preferences** button on the home page): framing styles (preferred, excluded), background noise, silences and filler words and how strongly, even volume, caption style and karaoke color, hook shown and its length, B-roll, visual analysis. Signed in, they are kept in your account. They apply to your next videos: a project already open keeps its settings.",
-                "**Plan and usage**: your plan, this month's counters and what it includes.",
+                "**Editing**: opens the **Editing preferences** (see **Editing preferences**, above).",
+                "**Account**: email address, profile, sign out (or everywhere), delete the account.",
+                "**Plan and usage**: your plan, this month's counters, when they reset and what the plan includes.",
                 "**Data and privacy**: clear the transcripts and analyses kept here, reset preferences.",
+                "**Creator program** (Ultra): your code and your commissions.",
                 "The **Search** field finds any setting and lets you change it in place.",
               ],
             },
-            { tip: "Editing preferences follow your account, on all your devices. Display settings (language, theme, motion, contrast) stay specific to each device." },
+            { tip: "Editing preferences and the Brand Kit follow your account, on all your devices. Display settings (language, theme, motion, contrast) stay specific to each device." },
+          ],
+        },
+        {
+          id: "profil",
+          title: "Your profile",
+          blocks: [
+            {
+              list: [
+                "Profile menu › **Profile**: username, display name, bio, colour and photo, all optional except the username.",
+                "**Stats**: videos analysed, highlights found, video length analysed, time saved (a cautious estimate), clips exported, and your journey (day streak, record, most productive month…).",
+                "**Badges**: ten milestones to unlock (first video, 10 videos, 50 highlights, guiding the AI with a request…), which raise your level, from Spectator to Director.",
+                "**Delete my account**, at the bottom of the page: profile, photo, history, preferences, Brand Kit, usage and performance are erased immediately and for good. An active subscription must be cancelled first.",
+              ],
+            },
           ],
         },
       ],

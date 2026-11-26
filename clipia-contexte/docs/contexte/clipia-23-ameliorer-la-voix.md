@@ -18,7 +18,7 @@ Réduire ventilation, souffle, vent, fond constant, ronflement, petits parasites
 
 ## Choix technique (comparaison complète : `bench/voice/README.md` du paquet)
 - **Retenu : moteur maison en JavaScript** (`src/lib/audio/denoise.ts`), 0 octet de modèle, 13 Ko de code : soustraction spectrale douce type OM-LSA (Cohen) + gain Ephraim-Malah ; bruit suivi par ses minimums (±1,1 s) ; rapport voix/bruit estimé dans les deux sens du temps (clip entier connu) ; absence de parole estimée case par case.
-- Garde-fous : bruit baissé de 8 dB (Légère) ou 13 dB (Normale) au plus, jamais sous -66 dBFS ; gain lissé là où il n'y a que du bruit ; montée 150 dB/s avant les mots, descente 35 dB/s après ; même gain sur tous les canaux ; aucun retard.
+- Garde-fous : bruit baissé de 8 dB (Légère), 13 dB (Normale) ou 20 dB (Forte, 26/11) au plus, jamais sous -66 dBFS ; gain lissé là où il n'y a que du bruit ; montée 150 dB/s avant les mots, descente 35 dB/s après (100 dB/s en Forte : le bruit baisse aussi dans les courtes pauses) ; même gain sur tous les canaux ; aucun retard.
 - Bruits particuliers : vent (énergie sous 55 Hz en bouffées, graves ≪ 300 Hz atténués seulement pendant la bouffée) ; grondement < 60 Hz ; clics < 2 ms bouchés par prédiction autorégressive.
 - Écartés : RNNoise WASM (BSD-3, léger, mais aucun réglage d'agressivité, consonnes rognées ; non mesurable : paquets non installables dans l'espace de Claude) ; DeepFilterNet3 (MIT/Apache, meilleur sur bruits variables mais modèle 8–16 Mo, ≈ 9 s pour 45 s) ; GTCRN (16 kHz seulement) ; Speex ; noiseSuppression du navigateur (micro seulement) ; FFmpeg afftdn/anlmdn (mesurés, moins bons).
 
@@ -30,7 +30,7 @@ Moyenne des 96 cas bruités, intensité Normale : bruit -9,2 dB (Légère -7,0),
 - `lib/audio/voice-audio.ts` : lecture de tous les canaux (même décodeur que l'export), son traité gardé en mémoire (2 derniers), partagé entre diagnostic, écoute et export ; `fillProcessed` REMPLACE chaque morceau du son exporté (jamais retraité) ; `VoiceComparison` (écoute avant/après, bascule sans arrêt, voix au même niveau).
 - Export (`export-clip.ts`) : débruitage avant le gain ; échec → son d'origine + avertissement ; message « Voix améliorée (bruit baissé d'environ N dB) ».
 - **Volume harmonisé** réglé sur le son débruité (`levelAfterVoice`, `effectiveLevel`) : bruit -réduction, voix +variation ; crêtes inchangées. Même calcul à l'export, dans l'aperçu et le panneau Volume.
-- Interface : onglet Exportation, **Améliorer la voix** sous « Améliorer la qualité » (`VoicePanel.tsx`) : diagnostic (bruits reconnus, baisse en dB, avertissement si bruit très fort), Réglages : intensité Légère/Normale, écoute avant/après. Le lecteur du studio joue le son d'origine. Textes FR/EN, article d'aide « Améliorer la voix ».
+- Interface : onglet Son du studio (26/11, avant : onglet Exportation), **Améliorer la voix** (`VoicePanel.tsx`) : diagnostic (bruits reconnus, baisse en dB, avertissement si bruit très fort), Réglages : intensité Légère/Normale/Forte, écoute avant/après. Activé et diagnostiqué, le lecteur du studio joue le son traité (celui de l'export, déjà en mémoire, recalé sur la lecture : `lib/audio/preview.ts`) ; le couper rend aussitôt le son d'origine. Textes FR/EN, article d'aide « Améliorer la voix ».
 - Cache d'export : le diagnostic n'entre pas dans la signature (réglage et intensité seulement).
 
 ## Vérifié / pas vérifié

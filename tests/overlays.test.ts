@@ -211,8 +211,8 @@ test("accroche : mots sans mise en valeur, anciens astérisques retirés", () =>
 
 // ---------- Accroche en écran partagé ----------
 
-test("accroche en écran partagé : centrée sur la jonction, jamais sur le visage du streamer", async () => {
-  const { hookTop, splitHookLayout } = await import("../src/lib/video/overlays");
+test("écran partagé affiché à un instant (repères) : jonction et bas du visage du streamer", async () => {
+  const { splitHookLayout } = await import("../src/lib/video/overlays");
   const seg = (start: number, end: number, mode: "full" | "split") => ({
     start,
     end,
@@ -226,31 +226,14 @@ test("accroche en écran partagé : centrée sur la jonction, jamais sur le visa
     hook: { text: "Il ne s'attendait pas à ça", duration: 4 },
     composition: { version: 1 as const, kind: "live-webcam" as const, auto: true, camFaceBottom: 0.6, segments: [seg(10, 20, "split"), seg(20, 30, "full")] },
   };
-  const W = 1080;
-  const H = 1920;
-  const total = 220;
-
-  // Sans écran partagé : position habituelle, inchangée.
-  assert.equal(hookTop(total, W, H, null), H * 0.12);
-  assert.equal(hookTop(total, 1920, 1080, null), 1080 * 0.08, "paysage");
   assert.equal(splitHookLayout({ ...clip, composition: undefined }, 12), null);
   assert.equal(splitHookLayout({ ...clip, composition: null }, 12), null);
 
-  // Écran partagé : centrée sur la jonction (42 % de la hauteur), sous le visage.
+  // Écran partagé : jonction à 42 % de la hauteur, bas du visage dans la webcam.
   const layout = splitHookLayout(clip, 12)!;
   assert.equal(layout.weight, 1);
   assert.equal(layout.sep, 0.42);
   assert.ok(Math.abs(layout.faceBottom - 0.42 * 0.6) < 1e-9);
-  const top = hookTop(total, W, H, layout);
-  assert.ok(Math.abs(top + total / 2 - 0.42 * H) < 1e-6, "centrée sur la jonction");
-
-  // Visage bas dans la webcam ou accroche très haute : l'accroche descend sous le visage.
-  for (const faceBottom of [0, 0.5, 0.8, 1])
-    for (const t of [80, 220, 400]) {
-      const l = { weight: 1, sep: 0.42, faceBottom: 0.42 * faceBottom };
-      assert.ok(hookTop(t, W, H, l) >= l.faceBottom * H + 0.02 * H - 1e-6, `visage ${faceBottom}, accroche ${t}px`);
-    }
-
   // Après l'écran partagé : position habituelle tout de suite (changement de cadrage net, comme l'image).
   assert.equal(splitHookLayout(clip, 19.99)?.weight, 1);
   assert.equal(splitHookLayout(clip, 20.1), null);
@@ -327,60 +310,126 @@ test("accroche à position libre : centrée sur le point choisi, toujours entiè
   assert.ok(Math.abs(small.y * 2 - r.y) < 1e-6 && Math.abs(small.x * 2 - r.x) < 1e-6);
 });
 
-test("accroche automatique : garde sa place du début à la fin du clip, quels que soient les cadrages suivants", async () => {
-  const { hookRectAt, hookSplitLayout } = await import("../src/lib/video/overlays");
+type HookMode = "full" | "split" | "square" | "fit" | "duo";
+const hookSeg = (start: number, end: number, mode: HookMode, extra: Record<string, unknown> = {}) => ({
+  start,
+  end,
+  mode,
+  main: { x: 0.3, y: 0, w: 0.55, h: 1 },
+  ...(mode === "split" ? { cam: { x: 0, y: 0.6, w: 0.27, h: 0.36 }, camShare: 0.42 } : {}),
+  reason: "",
+  ...extra,
+});
+const withSegments = (segments: ReturnType<typeof hookSeg>[], extra: Record<string, unknown> = {}) => {
+  const clip = splitClip();
+  return { ...clip, composition: { ...clip.composition, segments }, ...extra } as ReturnType<typeof splitClip>;
+};
+/** Bloc de l'accroche automatique, en fractions de l'image 1080 × 1920. */
+const autoHook = async (clip: ReturnType<typeof splitClip>, t = 12) => {
+  const { hookRectAt } = await import("../src/lib/video/overlays");
+  const r = hookRectAt(measuringCtx(), 1080, 1920, clip, t, "x")!;
+  return { x: r.x / 1080, top: r.y / 1920, bottom: (r.y + r.h) / 1920, h: r.h / 1920 };
+};
+const LONG_HOOK = "Personne ne s'attendait à ce qui allait se passer juste après dans cette partie 😱";
+
+test("accroche automatique : même place pendant tout l'affichage, quels que soient les cadrages", async () => {
   const { TIGHTEN_ENGINE } = await import("../src/lib/tighten");
+  const clip = withSegments([hookSeg(10, 15, "split"), hookSeg(15, 20, "full"), hookSeg(20, 25, "square", { cut: true }), hookSeg(25, 30, "fit")]);
+  const first = await autoHook(clip, 10);
+  for (const t of [12, 15.1, 20.2, 25.1, 29.9]) assert.deepEqual(await autoHook(clip, t), first, `t = ${t}`);
+  // Clip très coupé (silences retirés) : toujours entière dans l'image, même place.
+  const cut = { ...clip, tighten: { enabled: true, cuts: [{ start: 10, end: 14, kind: "silence" as const }], engine: TIGHTEN_ENGINE, basis: "audio" as const } };
+  const a = await autoHook(cut, 14.5);
+  assert.deepEqual(await autoHook(cut, 28), a);
+  assert.ok(a.top >= 0 && a.bottom <= 1);
+});
+
+test("accroche automatique : analyse TOUT le clip (un début en plein écran ne la laisse pas en haut, sur le streamer)", async () => {
+  const seam = 0.42;
+  const faceBottom = 0.42 * 0.6 + 0.02;
+  // 5 s de plein écran puis 15 s de Gameplay : sur la jonction, sous le visage du streamer.
+  const r = await autoHook(withSegments([hookSeg(10, 15, "full"), hookSeg(15, 30, "split")]));
+  assert.ok(Math.abs((r.top + r.bottom) / 2 - seam) < 1e-6, JSON.stringify(r));
+  assert.ok(r.top >= faceBottom - 1e-6);
+  // Tout en plein écran, sujet au centre : position habituelle en haut.
+  const full = await autoHook(withSegments([hookSeg(10, 30, "full")]));
+  assert.ok(Math.abs(full.top - 0.12) < 1e-6, JSON.stringify(full));
+  // Sans montage : position habituelle aussi.
+  assert.ok(Math.abs((await autoHook({ ...splitClip(), composition: null } as never)).top - 0.12) < 1e-6);
+});
+
+test("accroche automatique en Gameplay : jamais sur le visage du streamer, même longue ; plus petite si elle ne tient pas", async () => {
+  const normal = await autoHook({ ...splitClip(), hook: { text: LONG_HOOK, duration: null } } as never);
+  for (const inCam of [0.6, 0.8, 0.95]) {
+    const clip = withSegments([hookSeg(10, 30, "split")], { hook: { text: LONG_HOOK, duration: null } });
+    const r = await autoHook({ ...clip, composition: { ...clip.composition, camFaceBottom: inCam } });
+    assert.ok(r.top >= 0.42 * inCam + 0.02 - 0.005, `visage à ${inCam} : ${JSON.stringify(r)}`);
+    // Toujours SUR la jonction : le bloc touche le trait (centré dessus, ou posé juste dessous).
+    assert.ok(r.top <= 0.42 + 0.02 + 1e-6 && r.bottom >= 0.42 - 0.02 - 1e-6, `jonction, visage à ${inCam} : ${JSON.stringify(r)}`);
+  }
+  // Visage très bas dans la webcam : le texte rapetisse plutôt que de couvrir le jeu.
+  const low = withSegments([hookSeg(10, 30, "split")], { hook: { text: LONG_HOOK, duration: null } });
+  const small = await autoHook({ ...low, composition: { ...low.composition, camFaceBottom: 0.95 } });
+  assert.ok(small.h <= normal.h + 1e-9, JSON.stringify({ small, normal }));
+});
+
+test("accroche automatique en Screen Share : sur SA jonction (webcam plus haute) ; Gameplay et Screen Share mêlés : touche les deux traits, ou rien", async () => {
+  const screen = (start: number, end: number) => ({ ...hookSeg(start, end, "split"), mode: "screen" as const, camShare: 0.45 });
+  const s = await autoHook(withSegments([screen(10, 30)] as never));
+  assert.ok(Math.abs((s.top + s.bottom) / 2 - 0.45) < 1e-6, JSON.stringify(s));
+  const { hookRectAt } = await import("../src/lib/video/overlays");
+  const mixed = withSegments([hookSeg(10, 20, "split"), screen(20, 30)] as never);
+  const r = hookRectAt(measuringCtx(), 1080, 1920, mixed, 12, "x");
+  if (r) {
+    const [top, bottom] = [r.y / 1920, (r.y + r.h) / 1920];
+    assert.ok(top <= 0.42 + 0.02 && bottom >= 0.45 - 0.02, JSON.stringify({ top, bottom }));
+  }
+});
+
+test("pas d'accroche automatique quand aucune place fixe ne convient : cadrages qui changent sans cesse, sous-titres sur la jonction", async () => {
+  const { hookRectAt, hiddenAutoHook, drawOverlays } = await import("../src/lib/video/overlays");
   const ctx = measuringCtx();
-  type Mode = "full" | "split" | "square" | "fit";
-  const seg = (start: number, end: number, mode: Mode, cut = false) => ({
-    start,
-    end,
-    mode,
-    cut,
-    main: { x: 0.3, y: 0, w: 0.55, h: 1 },
-    ...(mode === "split" ? { cam: { x: 0, y: 0.6, w: 0.27, h: 0.36 }, camShare: 0.42 } : {}),
-    reason: "",
-  });
-  const withSegments = (segments: ReturnType<typeof seg>[]) => {
-    const clip = splitClip();
-    return { ...clip, composition: { ...clip.composition, segments } } as ReturnType<typeof splitClip>;
-  };
-  const times = [10, 12, 15.05, 15.1, 15.2, 16, 20.1, 20.2, 22, 25.1, 29.9];
-  const rects = (clip: ReturnType<typeof splitClip>) => times.map((t) => hookRectAt(ctx, 1080, 1920, clip, t, "x")!);
-  const same = (list: { x: number; y: number }[], msg: string) =>
-    list.forEach((r, k) => assert.ok(Math.abs(r.y - list[0].y) < 1e-9 && Math.abs(r.x - list[0].x) < 1e-9, `${msg} (t = ${times[k]})`));
+  // Gameplay et plein écran en alternance, visage du plein écran à la hauteur de la jonction.
+  const face = { persons: [{ cx: 0.575, cy: 0.42, w: 0.1, h: 0.16, presence: 1 }] };
+  const segments = [10, 12, 14, 16, 18, 20, 22, 24, 26, 28].map((s, i) => (i % 2 ? hookSeg(s, s + 2, "full", face) : hookSeg(s, s + 2, "split")));
+  const shaky = withSegments(segments);
+  for (const t of [10, 13, 20, 29]) assert.equal(hookRectAt(ctx, 1080, 1920, shaky, t, "x"), null, `t = ${t}`);
+  const hidden = hiddenAutoHook(ctx, 1080, 1920, shaky, "x");
+  assert.ok(hidden && hidden.place.x === 0.5 && hidden.place.y > 0 && hidden.place.y < 1);
+  // Rien n'est dessiné (aperçu et export partagent drawOverlays).
+  let drawn = 0;
+  const draw = Object.assign(ctx, { save() {}, restore() {}, beginPath() {}, fill() { drawn++; }, fillText() { drawn++; }, moveTo() {}, arcTo() {}, closePath() {} });
+  drawOverlays(draw, 1080, 1920, shaky, 12, "x");
+  assert.equal(drawn, 0);
+  // Placée à la main (« Afficher quand même ») : affichée, à cette place, tout le clip.
+  const placed = { ...shaky, hook: { ...shaky.hook, place: hidden!.place } };
+  assert.ok(hookRectAt(ctx, 1080, 1920, placed, 13, "x"));
+  assert.equal(hiddenAutoHook(ctx, 1080, 1920, placed, "x"), null);
+  // Sous-titres placés sur la jonction en Gameplay : jamais d'accroche par-dessus.
+  const subtitles = { style: "karaoke" as const, place: { x: 0.5, y: 0.42 }, cues: [{ start: 10, end: 30, text: "salut" }] };
+  assert.equal(hookRectAt(ctx, 1080, 1920, withSegments([hookSeg(10, 30, "split")], { subtitles }), 12, "x"), null);
+  // Clip stable : rien de masqué.
+  assert.equal(hiddenAutoHook(ctx, 1080, 1920, splitClip(), "x"), null);
+});
 
-  // Commence en écran partagé, puis plein écran, carré flouté, image entière : reste sur la jonction.
-  const fromSplit = withSegments([seg(10, 15, "split"), seg(15, 20, "full"), seg(20, 25, "square", true), seg(25, 30, "fit")]);
-  const a = rects(fromSplit);
-  same(a, "commence en écran partagé");
-  assert.ok(Math.abs(a[0].y + a[0].h / 2 - 0.42 * 1920) < 1e-6, "sur la jonction webcam / écran");
-
-  // Commence en plein écran (plus de 3 s), puis écran partagé : reste en haut.
-  const fromFull = withSegments([seg(10, 15, "full"), seg(15, 22, "split"), seg(22, 30, "split", true)]);
-  const b = rects(fromFull);
-  same(b, "commence en plein écran");
-  assert.ok(Math.abs(b[0].y - 0.12 * 1920) < 1e-6, "position habituelle en haut");
-
-  // Plein écran d'une seconde au début, puis écran partagé : sur la jonction (pas en haut, sur la webcam).
-  const briefFull = withSegments([seg(10, 11.2, "full"), seg(11.2, 30, "split")]);
-  const d = rects(briefFull);
-  same(d, "plein écran bref au début");
-  assert.ok(Math.abs(d[0].y + d[0].h / 2 - 0.42 * 1920) < 1e-6, "écran partagé surtout pendant la lecture : sur la jonction");
-
-  // Accroche « 3 s » : même règle.
-  const short = { ...fromSplit, hook: { ...fromSplit.hook, duration: 3 } };
-  assert.equal(hookRectAt(ctx, 1080, 1920, short, 12.9, "x")!.y, a[0].y);
-
-  // Début du clip retiré (silence) : la première image montrée décide, ici déjà en plein écran.
-  const trimmed = { ...withSegments([seg(10, 10.5, "split"), seg(10.5, 30, "full")]), tighten: { enabled: true, cuts: [{ start: 10, end: 11, kind: "silence" as const }], engine: TIGHTEN_ENGINE, basis: "audio" as const } };
-  assert.equal(hookSplitLayout(trimmed), null);
-  const untrimmed = { ...trimmed, tighten: { ...trimmed.tighten, enabled: false } };
-  assert.equal(hookSplitLayout(untrimmed), null, "sans coupe : 0,5 s d'écran partagé puis plein écran → en haut");
-  assert.equal(hookSplitLayout({ ...untrimmed, hook: { ...untrimmed.hook, duration: 0.4 } })?.sep, 0.42, "accroche de 0,4 s : affichée sur l'écran partagé");
-
-  // Sans montage : position habituelle.
-  assert.equal(hookSplitLayout({ ...fromSplit, composition: undefined }), null);
+test("accroche automatique : évite le visage en plein écran, le centre des B-Roll ; sur le trait en duo", async () => {
+  const overlaps = (r: { top: number; bottom: number }, top: number, bottom: number) => r.bottom > top + 1e-6 && r.top < bottom - 1e-6;
+  // Visage haut dans le cadre (tête de 0,068 à 0,264 de la hauteur) : l'accroche passe dessous.
+  const face = await autoHook(withSegments([hookSeg(10, 30, "full", { persons: [{ cx: 0.575, cy: 0.18, w: 0.08, h: 0.14, presence: 1 }] })]));
+  assert.ok(!overlaps(face, 0.18 - 0.8 * 0.14, 0.18 + 0.6 * 0.14), JSON.stringify(face));
+  // Sous-titres à leur place habituelle (70 %) : l'accroche ne les couvre pas.
+  const subtitles = { style: "karaoke" as const, cues: [{ start: 10, end: 30, text: "salut" }] };
+  const subs = await autoHook(withSegments([hookSeg(10, 30, "split")], { subtitles }));
+  const capHalf = (1080 * 0.084 * 1.22) / 2 / 1920;
+  assert.ok(!overlaps(subs, 0.7 - capHalf, 0.7 + capHalf), JSON.stringify(subs));
+  // B-Roll sur presque tout le clip : l'accroche ne remonte pas sur le visage du streamer du début.
+  const broll = { status: "ready", slots: [{ id: "b", start: 12, end: 28, query: "", why: "", choice: { id: "m" }, alternatives: [] }] };
+  const b = await autoHook(withSegments([hookSeg(10, 30, "split")], { broll }));
+  assert.ok(b.top >= 0.42 * 0.6 + 0.02 - 1e-6, JSON.stringify(b));
+  // Duo : sur le trait du milieu, entre les deux personnes.
+  const people = [{ x: 0, y: 0, w: 0.5, h: 0.5 }, { x: 0.5, y: 0, w: 0.5, h: 0.5 }];
+  const duo = await autoHook(withSegments([hookSeg(10, 30, "duo", { people })]));
+  assert.ok(Math.abs((duo.top + duo.bottom) / 2 - 0.5) < 1e-6, JSON.stringify(duo));
 });
 
 test("repères : centre et marges ; en écran partagé, la jonction, juste sous la webcam et sous le visage ; au-dessus des sous-titres", async () => {

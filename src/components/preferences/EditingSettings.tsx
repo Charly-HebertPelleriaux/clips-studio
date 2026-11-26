@@ -10,11 +10,10 @@
  * - sous-titres et couleur du karaoké : clipFromMoment (style limité à l'offre) ;
  * - accroche affichée et durée : clipFromMoment (`hookPrefs`) ;
  * - B-Roll : clip marqué « à illustrer », puis useAutoBroll (Pro, Ultra) ;
- * - analyse visuelle : accord du compte, lu par l'analyse (state/transcript.tsx) ;
+ * - analyse approfondie (analyse visuelle) : plus ici, dans le bouton « Réflexion » du cadre de saisie ;
  * - onglet IA (durée, rythme, formats favoris, ton et émojis de l'accroche) : lus par l'analyse des
  *   moments forts (state/transcript.tsx) ; la durée y est imposée, le reste est une indication.
  */
-import Link from "next/link";
 import KaraokeColorPicker from "@/components/ui/KaraokeColorPicker";
 import HookDurationField from "@/components/ui/HookDurationField";
 import Segmented from "@/components/ui/Segmented";
@@ -22,7 +21,7 @@ import { Group, Note, Row, SubRow } from "@/components/ui/SettingRow";
 import Switch from "@/components/ui/Switch";
 import { t } from "@/i18n";
 import { KARAOKE_DEFAULT_COLOR, validHexColor } from "@/lib/edit-plan";
-import { brollAllowed, karaokeAllowed, visualAllowed } from "@/lib/offer";
+import { brollAllowed, karaokeAllowed } from "@/lib/offer";
 import {
   AI_FORMATS,
   HOOK_TONES,
@@ -61,9 +60,6 @@ export default function EditingSettings({ section }: { section: PrefsSection }) 
       </Group>
       <Group id="prefs-illustrations" title={t.prefs.groups.illustrations}>
         <BrollSetting />
-      </Group>
-      <Group id="prefs-analysis" title={t.prefs.groups.analysis}>
-        <VisualSetting />
       </Group>
     </>
   );
@@ -212,37 +208,6 @@ function BrollSetting() {
       }
     >
       <Switch label={e.broll} checked={allowed && s.get("brollAuto")} disabled={!allowed} onChange={(on) => s.set("brollAuto", on)} />
-    </Row>
-  );
-}
-
-/** Analyse visuelle : accord donné une fois pour le compte (jamais pour une seule vidéo). */
-function VisualSetting() {
-  const s = useEditingScope();
-  const { offer } = useAuth();
-  const e = t.settings.editing;
-  const allowed = visualAllowed(offer);
-  return (
-    <Row
-      compact
-      label={e.visual}
-      hint={
-        <>
-          {e.visualHint}{" "}
-          <Link href="/aide#analyse-visuelle" className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
-            {t.composer.visualConsentMore}
-          </Link>
-          {!allowed && <Note tone="subtle">{e.visualLocked}</Note>}
-        </>
-      }
-    >
-      {/* Accord explicite : « on » seulement quand l'utilisateur l'active (jamais par défaut). */}
-      <Switch
-        label={e.visual}
-        checked={allowed && s.get("visualAnalysis") === "on"}
-        disabled={!allowed}
-        onChange={(on) => s.set("visualAnalysis", on ? "on" : "off")}
-      />
     </Row>
   );
 }

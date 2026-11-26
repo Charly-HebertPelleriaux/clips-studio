@@ -1,12 +1,13 @@
 "use client";
 
-import { memo, useEffect, useId, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { button, iconButton } from "@/components/ui/button";
 import {
   IconAlert,
   IconCheck,
+  IconChevronDown,
   IconChevronRight,
   IconClose,
   IconDownload,
@@ -20,10 +21,7 @@ import { useDismiss } from "@/state/useShortcuts";
 import ProgressBar from "@/components/ui/ProgressBar";
 import { HOOK_ANGLES } from "@/lib/ai/hooks";
 import type { Moment, VideoInsight } from "@/lib/ai/moments";
-import { FORMATS } from "@/lib/ai/editorial";
 import ScoreExplanation from "./ScoreExplanation";
-import PublishPanel from "@/components/results/PublishPanel";
-import { isPublishTexts } from "@/lib/ai/publish";
 import type { Transcript } from "@/lib/ai/transcript";
 import { formatTime } from "@/lib/time";
 import SignInPrompt from "@/components/auth/SignInPrompt";
@@ -40,10 +38,9 @@ function scoreColor(score: number): string {
 }
 
 /**
- * Moments forts proposés par le moteur éditorial : note sur 100, format, public visé,
- * raison du choix, accroche, et le détail de la note (mesuré / estimé).
- * Pour chaque moment : « Exporter » (le clip tel quel, téléchargé) ou « Sélectionner » (l'ouvrir
- * dans le studio, monté, pour le modifier). Clips de 15 à 45 s, sans choix de durée.
+ * Moments forts proposés par le moteur éditorial, en liste : note, titre, passage, et deux actions
+ * (exporter, ouvrir dans le studio). Une ligne se déplie pour le reste : format, raison, accroche,
+ * détail de la note.
  */
 function MomentsPanel({
   onSelect,
@@ -117,98 +114,19 @@ function MomentsPanel({
       ) : (
         <>
         {analysis.video && <VideoSummary video={analysis.video} />}
-        <ol className="grid gap-2 sm:grid-cols-2">
-          {analysis.moments.map((m) => {
-            const current = isCurrent(m);
-            const ex = exportOf(m);
-            return (
-              <li
-                key={`${m.start}-${m.end}`}
-                aria-current={current ? "true" : undefined}
-                className={`flex flex-col rounded-xl border p-3 animate-fade-in ${current ? "border-accent/60 bg-accent/[0.05]" : "border-line bg-raised/30"}`}
-              >
-                <div className="flex items-start gap-2.5">
-                  <span
-                    title={t.moments.scoreTitle}
-                    className={`grid h-7 min-w-9 shrink-0 place-items-center rounded-lg px-1.5 text-[13px] font-bold tabular-nums ${scoreColor(m.score)}`}
-                  >
-                    {m.score}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold leading-snug text-fg">{m.title || t.moments.untitled}</p>
-                    <p className="text-xs tabular-nums text-subtle">
-                      {formatTime(m.start, false)} – {formatTime(m.end, false)} · {Math.round(m.end - m.start)} s
-                    </p>
-                  </div>
-                </div>
-                {m.editorial && <MomentTags moment={m} />}
-                {m.reason && <p className="mt-2 text-[13px] leading-snug text-muted">{m.reason}</p>}
-                {m.hook &&
-                  (m.hooks?.length ? (
-                    <p className="mt-1.5 text-[13px] leading-snug text-fg">
-                      <span className="mr-1.5 rounded bg-raised px-1 py-px text-[11px] font-semibold text-muted">
-                        {t.moments.hookTag}
-                        {m.hookAngle ? ` · ${HOOK_ANGLES[m.hookAngle]}` : ""}
-                      </span>
-                      {m.hook}
-                    </p>
-                  ) : (
-                    <p className="mt-1.5 text-[13px] leading-snug text-fg">{t.moments.quoted(m.hook)}</p>
-                  ))}
-                <MomentDetails moment={m} transcript={transcript} />
-                {isPublishTexts(m.publish) && (
-                  <details className="mt-1.5 text-xs text-muted">
-                    <summary className="cursor-pointer select-none font-semibold text-fg underline-offset-4 hover:underline">
-                      {t.publish.open}
-                    </summary>
-                    <div className="mt-2">
-                      <PublishPanel texts={m.publish} />
-                    </div>
-                  </details>
-                )}
-                <div className="mt-auto pt-3">
-                  {ex?.status === "running" && (
-                    <div className="mb-2 flex items-center gap-2" aria-live="polite">
-                      <ProgressBar className="flex-1" value={ex.progress} />
-                      <span className="text-[11px] tabular-nums text-muted">{Math.round(ex.progress * 100)} %</span>
-                    </div>
-                  )}
-                  {ex?.status === "error" && (
-                    <p role="alert" className="mb-2 line-clamp-2 text-[11px] text-danger" title={ex.message}>
-                      {ex.message}
-                    </p>
-                  )}
-                  <div className="flex gap-1.5">
-                    {ex?.status === "done" ? (
-                      <a href={ex.url} download={ex.fileName} className={button("inverse", "sm")}>
-                        <IconDownload className="h-3.5 w-3.5" />
-                        {t.results.download}
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onExport(m)}
-                        disabled={exportDisabled}
-                        className={button("primary", "sm")}
-                      >
-                        {ex?.status === "running" ? <IconSpinner className="h-3.5 w-3.5" /> : <IconDownload className="h-3.5 w-3.5" />}
-                        {ex?.status === "running" ? t.moments.exporting : t.results.export}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={current}
-                      onClick={() => onSelect(m)}
-                      className={button(current ? "ghost" : "secondary", "sm")}
-                    >
-                      {current ? <IconCheck className="h-3.5 w-3.5" /> : <IconPencil className="h-3.5 w-3.5" />}
-                      {current ? t.moments.selected : t.moments.select}
-                    </button>
-                  </div>
-                </div>
-              </li>
-            );
-          })}
+        <ol className="space-y-1.5">
+          {analysis.moments.map((m) => (
+            <MomentRow
+              key={`${m.start}-${m.end}`}
+              moment={m}
+              transcript={transcript}
+              current={isCurrent(m)}
+              ex={exportOf(m)}
+              exportDisabled={exportDisabled}
+              onSelect={onSelect}
+              onExport={onExport}
+            />
+          ))}
         </ol>
         </>
       );
@@ -250,44 +168,128 @@ function MomentsPanel({
   );
 }
 
-/** Ce que l'IA a compris de la vidéo, au-dessus des moments. */
+/** Sujet de la vidéo selon l'IA, au-dessus des moments. */
 function VideoSummary({ video }: { video: VideoInsight }) {
   return (
-    <div className="mb-3 text-[13px] leading-snug text-muted">
-      <p>
-        <span className="font-semibold text-fg">{video.topic}</span>
-        {video.summary && <> · {video.summary}</>}
-      </p>
-      {video.recentTopics.length > 0 && (
-        <p className="mt-1 text-xs text-subtle">{t.moments.news(video.recentTopics.join(", "))}</p>
-      )}
-    </div>
-  );
-}
-
-const CONFIDENCE_STYLE = { faible: "text-warning", moyenne: "text-muted", élevée: "text-success" } as const;
-
-/** Format retenu (ou hybride) et confiance. */
-function MomentTags({ moment }: { moment: Moment }) {
-  const e = moment.editorial!;
-  const shown = e.hybrid ? e.formats.slice(0, 2) : e.formats.slice(0, 1);
-  return (
-    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-      {shown.length > 0 && (
-        <span
-          className="rounded-full border border-line px-2 py-0.5 font-semibold text-fg"
-          title={shown.map((f) => FORMATS[f.id].hint).join(" + ")}
-        >
-          {shown.map((f) => FORMATS[f.id].label).join(" + ")}
-        </span>
-      )}
-      <span className={CONFIDENCE_STYLE[e.confidence]}>{t.moments.confidence(t.moments.confidenceLevels[e.confidence] ?? e.confidence)}</span>
+    <p className="mb-3 truncate text-[13px] font-semibold text-fg" title={video.summary || video.topic}>
+      {video.topic}
     </p>
   );
 }
 
-/** « Pourquoi cette note ? » sur chaque moment : ouvre l'explication dans une fenêtre, la carte garde sa taille. */
-function MomentDetails({ moment, transcript }: { moment: Moment; transcript: Transcript | null }) {
+/** Un moment : ligne compacte, dépliable. */
+function MomentRow({
+  moment: m,
+  transcript,
+  current,
+  ex,
+  exportDisabled,
+  onSelect,
+  onExport,
+}: {
+  moment: Moment;
+  transcript: Transcript | null;
+  current: boolean;
+  ex: ExportState | undefined;
+  exportDisabled: boolean;
+  onSelect: (m: Moment) => void;
+  onExport: (m: Moment) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const detailsId = useId();
+  const running = ex?.status === "running";
+  return (
+    <li
+      aria-current={current ? "true" : undefined}
+      className={`rounded-xl border transition-colors ${current ? "border-accent/60 bg-accent/[0.05]" : "border-line bg-raised/30 hover:border-line-strong"}`}
+    >
+      <div className="flex items-center gap-1 py-1.5 pl-1.5 pr-2">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={detailsId}
+          onClick={() => setOpen((o) => !o)}
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1.5 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <span
+            title={t.moments.scoreTitle}
+            className={`grid h-8 min-w-9 shrink-0 place-items-center rounded-lg px-1.5 text-[13px] font-bold tabular-nums ${scoreColor(m.score)}`}
+          >
+            {m.score}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold text-fg">{m.title || t.moments.untitled}</span>
+            <span className="block text-xs tabular-nums text-subtle">
+              {formatTime(m.start, false)} – {formatTime(m.end, false)} · {Math.round(m.end - m.start)} s
+            </span>
+          </span>
+          <IconChevronDown className={`h-4 w-4 shrink-0 text-subtle transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+        {ex?.status === "done" ? (
+          <a href={ex.url} download={ex.fileName} aria-label={t.results.download} title={t.results.download} className={iconButton("md", "text-success")}>
+            <IconDownload className="h-4 w-4" />
+          </a>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onExport(m)}
+            disabled={exportDisabled}
+            aria-label={running ? t.moments.exporting : t.results.export}
+            title={ex?.status === "error" ? ex.message : running ? `${Math.round(ex.progress * 100)} %` : t.results.export}
+            className={iconButton("md", ex?.status === "error" ? "text-danger" : "text-accent")}
+          >
+            {running ? (
+              <span className="text-[11px] font-semibold tabular-nums">{Math.round(ex.progress * 100)}</span>
+            ) : ex?.status === "error" ? (
+              <IconAlert className="h-4 w-4" />
+            ) : (
+              <IconDownload className="h-4 w-4" />
+            )}
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={current}
+          onClick={() => onSelect(m)}
+          aria-label={current ? t.moments.selected : t.moments.select}
+          title={current ? t.moments.selected : t.moments.select}
+          className={iconButton("md", current ? "disabled:opacity-100 text-accent" : "")}
+        >
+          {current ? <IconCheck className="h-4 w-4" /> : <IconPencil className="h-4 w-4" />}
+        </button>
+      </div>
+      {running && <ProgressBar className="mx-3 mb-2" value={ex.progress} />}
+      {open && (
+        <div id={detailsId} className="animate-fade-in px-3 pb-3 sm:pl-[3.75rem]">
+          {m.reason && <p className="mt-2 text-[13px] leading-snug text-muted">{m.reason}</p>}
+          {m.hook &&
+            (m.hooks?.length ? (
+              <p className="mt-1.5 text-[13px] leading-snug text-fg">
+                <span className="mr-1.5 rounded bg-raised px-1 py-px text-[11px] font-semibold text-muted">
+                  {t.moments.hookTag}
+                  {m.hookAngle ? ` · ${HOOK_ANGLES[m.hookAngle]}` : ""}
+                </span>
+                {m.hook}
+              </p>
+            ) : (
+              <p className="mt-1.5 text-[13px] leading-snug text-fg">{t.moments.quoted(m.hook)}</p>
+            ))}
+          {ex?.status === "error" && (
+            <p role="alert" className="mt-2 text-xs text-danger">
+              {ex.message}
+            </p>
+          )}
+          <MomentDialogLink moment={m} label={t.results.why}>
+            <ScoreExplanation moment={m} transcript={transcript} />
+          </MomentDialogLink>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Lien du moment (« Pourquoi cette note ? ») : ouvre une fenêtre, la carte garde sa taille. */
+function MomentDialogLink({ moment, label, children }: { moment: Moment; label: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const presence = usePresence(open);
   return (
@@ -298,29 +300,36 @@ function MomentDetails({ moment, transcript }: { moment: Moment; transcript: Tra
         aria-haspopup="dialog"
         className="group mt-2 inline-flex items-center gap-1 self-start text-xs font-semibold text-fg underline-offset-4 hover:underline"
       >
-        {t.results.why}
+        {label}
         <IconChevronRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
       </button>
       {presence.mounted && (
-        <ScoreDialog moment={moment} transcript={transcript} leaving={presence.leaving} onClose={() => setOpen(false)} />
+        <MomentDialog moment={moment} title={label} leaving={presence.leaving} onClose={() => setOpen(false)}>
+          {children}
+        </MomentDialog>
       )}
     </>
   );
 }
 
-/** Fenêtre modale (comme les Préférences) : Échap, un clic à côté ou ✕ la ferment, le focus revient ensuite au lien. */
-function ScoreDialog({
+const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Fenêtre modale (comme les Préférences) : Échap, un clic à côté ou ✕ la ferment, le focus revient ensuite au lien. Sert aussi au partage après export (ExportPanel). */
+export function MomentDialog({
   moment,
-  transcript,
+  title,
   leaving,
   onClose,
+  children,
 }: {
-  moment: Moment;
-  transcript: Transcript | null;
+  moment?: Moment;
+  title: string;
   leaving: boolean;
   onClose: () => void;
+  children: ReactNode;
 }) {
   const { theme } = usePreferences();
+  const dialog = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   useDismiss(!leaving, onClose, { modal: true });
@@ -328,11 +337,21 @@ function ScoreDialog({
   useEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     close.current?.focus({ preventScroll: true });
-    // Seul élément focalisable de la fenêtre : Tab y reste.
+    // Tab et Maj+Tab tournent dans la fenêtre.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Tab") {
+      const box = dialog.current;
+      if (e.key !== "Tab" || !box) return;
+      const items = Array.from(box.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const inside = box.contains(document.activeElement);
+      if (e.shiftKey && (document.activeElement === first || !inside)) {
         e.preventDefault();
-        close.current?.focus();
+        last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
+        e.preventDefault();
+        first.focus();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -353,6 +372,7 @@ function ScoreDialog({
         className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${leaving ? "animate-fade-out" : "animate-fade-in"}`}
       />
       <div
+        ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -361,24 +381,26 @@ function ScoreDialog({
         }`}
       >
         <div className="flex items-start gap-3 border-b border-line px-5 py-4 pr-12">
-          <span className={`grid h-10 min-w-12 shrink-0 place-items-center rounded-xl px-2 text-lg font-bold tabular-nums ${scoreColor(moment.score)}`}>
-            {moment.score}
-          </span>
+          {moment && (
+            <span className={`grid h-10 min-w-12 shrink-0 place-items-center rounded-xl px-2 text-lg font-bold tabular-nums ${scoreColor(moment.score)}`}>
+              {moment.score}
+            </span>
+          )}
           <div className="min-w-0">
             <h2 id={titleId} className="font-display text-base font-bold leading-snug tracking-tight">
-              {t.results.why}
+              {title}
             </h2>
-            <p className="truncate text-xs text-subtle">
-              {moment.title || t.moments.untitled} · {formatTime(moment.start, false)} – {formatTime(moment.end, false)}
-            </p>
+            {moment && (
+              <p className="truncate text-xs text-subtle">
+                {moment.title || t.moments.untitled} · {formatTime(moment.start, false)} – {formatTime(moment.end, false)}
+              </p>
+            )}
           </div>
           <button ref={close} type="button" aria-label={t.common.close} onClick={onClose} className={iconButton("sm", "absolute right-3 top-3")}>
             <IconClose className="h-3.5 w-3.5" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-[13px] text-muted">
-          <ScoreExplanation moment={moment} transcript={transcript} />
-        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-[13px] text-muted">{children}</div>
       </div>
     </div>,
     document.body,

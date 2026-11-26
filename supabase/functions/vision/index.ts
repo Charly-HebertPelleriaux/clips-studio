@@ -19,8 +19,9 @@
  * - BUDGET par analyse (TIERS.budgetUsd) estimé AVANT l'appel : au-delà, des images puis des
  *   passages sont retirés (les moins bien classés d'abord) ;
  * - réponse courte imposée (schéma, textes bornés), plafond de jetons en sortie ;
- * - modèle : Gemini Flash-Lite par défaut (GEMINI_VISION_MODEL), Ultra : GEMINI_VISION_DEEP_MODEL
- *   (par défaut le même : Gemini Flash coûte 5 fois plus, à n'activer que si les mesures le justifient) ;
+ * - modèle : Gemini Flash-Lite par défaut (GEMINI_VISION_MODEL) ; Gemini Flash (GEMINI_VISION_DEEP_MODEL)
+ *   si l'application le demande (bouton « Réflexion » : Auto ou Supérieur), en Ultra seulement. Même
+ *   budget : Flash coûte 5 fois plus, il voit donc moins d'images ;
  * - chaque analyse visuelle est RÉSERVÉE avant l'appel (plafond du mois selon l'offre, garde-fou sur
  *   24 h, sous verrou dans la base), puis rendue si Gemini échoue ;
  * - COÛT RÉEL mesuré à chaque appel (jetons image / texte / réponse comptés par Gemini) : renvoyé à
@@ -42,7 +43,7 @@ import { bodyTooLarge, corsHeaders, json, precheck, tooManyForUser } from "../_s
 import { askGemini, GEMINI_BUDGET_MS } from "../_shared/gemini.ts";
 
 const MODEL = Deno.env.get("GEMINI_VISION_MODEL") ?? Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
-const DEEP_MODEL = Deno.env.get("GEMINI_VISION_DEEP_MODEL") ?? MODEL;
+const DEEP_MODEL = Deno.env.get("GEMINI_VISION_DEEP_MODEL") ?? "gemini-3.5-flash";
 const FALLBACK_SETTING = Deno.env.get("GEMINI_FALLBACK_MODEL") ?? "gemini-3.1-flash-lite";
 const FALLBACK_MODEL = FALLBACK_SETTING && FALLBACK_SETTING !== "none" ? FALLBACK_SETTING : null;
 const THINKING_LEVELS = ["minimal", "low", "medium", "high"];
@@ -100,6 +101,8 @@ interface Body {
   ui: "fr" | "en";
   duration: number;
   candidates: Candidate[];
+  /** Bouton « Réflexion » (Auto, Supérieur) : Gemini Flash, accordé seulement en Ultra et aux développeurs. */
+  deep?: boolean;
 }
 
 const KINDS = ["action", "scene_change", "reaction", "object", "text", "sport", "gaming", "audience"];
@@ -266,7 +269,9 @@ Deno.serve(async (req) => {
     return json({ error: `Vidéo trop longue pour l'offre ${planLabel(offer.plan)}.`, code: "video-too-long" }, 403, headers);
   }
 
-  const chain = [deep ? DEEP_MODEL : MODEL, ...(FALLBACK_MODEL && FALLBACK_MODEL !== (deep ? DEEP_MODEL : MODEL) ? [FALLBACK_MODEL] : [])];
+  // Modèle Flash sur demande seulement (les anciennes versions de l'application gardent Flash-Lite).
+  const first = deep && body.deep === true ? DEEP_MODEL : MODEL;
+  const chain = [first, ...(FALLBACK_MODEL && FALLBACK_MODEL !== first ? [FALLBACK_MODEL] : [])];
   const { list, trimmed, estimateUsd } = fitBudget(body.candidates, tier.budgetUsd, chain[0]);
 
   // Analyse visuelle réservée maintenant (plafond du mois et garde-fou sur 24 h), rendue si Gemini échoue.

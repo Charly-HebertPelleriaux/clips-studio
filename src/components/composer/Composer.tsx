@@ -13,11 +13,14 @@ import {
   IconFolder,
   IconLink,
   IconPlus,
+  IconCheck,
   IconSpinner,
 } from "@/components/ui/icons";
 import PreferencesButton from "@/components/preferences/PreferencesDialog";
+import ReasoningButton from "./ReasoningButton";
+import VoiceButton from "./VoiceButton";
 import { section, t } from "@/i18n";
-import { FOCUS_MAX_LENGTH, setAnalysisFocus } from "@/lib/ai/focus";
+import { FOCUS_MAX_LENGTH, setAnalysisFocus, setAnalysisSpeaker, type Speaker } from "@/lib/ai/focus";
 import {
   CLOUD_PROVIDERS,
   CloudError,
@@ -119,6 +122,8 @@ export default function Composer() {
   const [megaMode, setMegaMode] = useState(false);
   /** Consigne facultative pour l'IA (« Que souhaitez-vous retrouver ? »). */
   const [focus, setFocus] = useState("");
+  /** Question « C'est vous dans la vidéo ? » affichée (après l'envoi, avant l'analyse). */
+  const [asking, setAsking] = useState(false);
   const focusInputId = useId();
   const focusHintId = useId();
   const focusInput = useRef<HTMLTextAreaElement>(null);
@@ -416,6 +421,20 @@ export default function Composer() {
 
   const hasFiles = files.length > 0;
   const canSubmit = hasFiles && !running && !busy && !cloud;
+  const focusPlaceholder = megaMode ? tx.megaPlaceholder : hasFiles ? tx.focusPlaceholderFiles(files.length) : tx.focusPlaceholder;
+
+  // Safari iOS ignore field-sizing : sans ça, le texte d'aide sur deux lignes déborde et le champ défile.
+  useEffect(() => {
+    const el = focusInput.current;
+    if (!el || CSS.supports("field-sizing", "content")) return;
+    const fit = () => {
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [focus, focusPlaceholder]);
   /** Le cadre contient un lien MEGA : l'envoi l'importe (au lieu de lancer l'analyse). */
   const megaText = looksLikeMegaLink(focus) ? focus.trim() : null;
   const canImportLink = megaText !== null && !running && !cloud;
@@ -423,16 +442,22 @@ export default function Composer() {
   const send = () => {
     if (megaText) {
       if (canImportLink) fromMegaLink(megaText);
-    } else if (hasFiles) void submit();
+    } else if (hasFiles) ask();
     else setNotice({ kind: "info", text: tx.needVideo });
   };
+  /** Avant l'analyse : « C'est vous dans la vidéo ? » (la réponse lance l'analyse). */
+  const ask = () => canSubmit && setAsking(true);
 
-  const submit = async () => {
+  const submit = async (speaker: Speaker) => {
+    setAsking(false);
     if (!canSubmit || submitting.current) return;
     submitting.current = true;
     setNotice(null);
     // Consigne retenue pour chaque vidéo de cet envoi (vide : analyse habituelle).
-    for (const f of files) setAnalysisFocus(f, focus);
+    for (const f of files) {
+      setAnalysisFocus(f, focus);
+      setAnalysisSpeaker(f, speaker);
+    }
     let result: Awaited<ReturnType<typeof analyze>>;
     try {
       result = await analyze(files);
@@ -451,8 +476,8 @@ export default function Composer() {
 
 
   // Entrée sur la page (après avoir choisi un fichier) : lance aussi l'analyse.
-  const submitRef = useRef(submit);
-  submitRef.current = submit;
+  const submitRef = useRef(ask);
+  submitRef.current = ask;
   useEffect(() => {
     if (!canSubmit || menuOpen) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -463,7 +488,7 @@ export default function Composer() {
       if (!onPage && el !== plusButton.current) return;
       if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
       e.preventDefault();
-      void submitRef.current();
+      submitRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -728,7 +753,7 @@ export default function Composer() {
           }}
           disabled={running}
           aria-describedby={focusHintId}
-          placeholder={megaMode ? tx.megaPlaceholder : hasFiles ? tx.focusPlaceholderFiles(files.length) : tx.focusPlaceholder}
+          placeholder={focusPlaceholder}
           className="block max-h-48 min-h-[3.75rem] w-full resize-none bg-transparent px-5 pb-1 pt-4 text-[15px] leading-relaxed text-fg outline-none [field-sizing:content] placeholder:text-subtle disabled:opacity-60"
         />
         <p id={focusHintId} className="sr-only">
@@ -770,12 +795,19 @@ export default function Composer() {
           <PreferencesButton />
           </div>
 
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-1.5">
             {hasFiles && (
-              <span className={`hidden truncate text-[13px] tabular-nums sm:block ${c.dim}`}>
+              <span className={`mr-1.5 hidden truncate text-[13px] tabular-nums sm:block ${c.dim}`}>
                 {tx.videoCount(files.length)} · {formatBytes(totalBytes)}
               </span>
             )}
+            {/* Discrets, à gauche de l'envoi : niveau de réflexion de l'IA, puis saisie vocale. */}
+            <ReasoningButton disabled={running} />
+            <VoiceButton
+              disabled={running}
+              onText={(text) => setFocus((f) => (f.trim() ? `${f.trimEnd()} ${text}` : text).slice(0, FOCUS_MAX_LENGTH))}
+              onError={(text) => setNotice({ kind: "error", text })}
+            />
             <button
               ref={mainButton}
               type="button"
@@ -795,7 +827,16 @@ export default function Composer() {
         </div>
       </div>
 
-      {hasFiles && !cloud && !running && <VisualConsent />}
+      <SpeakerAsk
+        open={asking && canSubmit}
+        onChoose={(s) => void submit(s)}
+        onCancel={() => {
+          setAsking(false);
+          mainButton.current?.focus();
+        }}
+      />
+
+      {hasFiles && !cloud && !running && !asking && <VisualConsent />}
 
       {status && <div className="mt-3 flex w-full justify-center">{status}</div>}
 
@@ -822,6 +863,71 @@ export default function Composer() {
           }}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * « C'est vous dans la vidéo ? », posé à chaque envoi : l'IA sait si elle peut dire « je » au nom de
+ * l'utilisateur dans les accroches et textes de publication. Le choix s'allume, puis l'analyse part.
+ */
+function SpeakerAsk({ open, onChoose, onCancel }: { open: boolean; onChoose: (s: Speaker) => void; onCancel: () => void }) {
+  const { mounted, leaving } = usePresence(open);
+  const [chosen, setChosen] = useState<Speaker | null>(null);
+  const first = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    setChosen(null);
+    requestAnimationFrame(() => first.current?.focus({ preventScroll: true }));
+  }, [open]);
+
+  if (!mounted) return null;
+  const choose = (s: Speaker) => {
+    if (chosen) return;
+    setChosen(s);
+    // Le temps de voir le choix s'allumer avant que le panneau ne s'efface.
+    setTimeout(() => onChoose(s), 220);
+  };
+  const option = (s: Speaker, label: string, index: number) => (
+    <button
+      ref={index === 0 ? first : undefined}
+      type="button"
+      onClick={() => choose(s)}
+      aria-pressed={chosen === s}
+      className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold outline-none transition-[background-color,border-color,color,opacity,transform] duration-200 focus-visible:ring-4 focus-visible:ring-accent/25 active:scale-95 ${
+        chosen === s
+          ? "border-accent bg-accent text-on-accent"
+          : chosen
+            ? "border-line-strong bg-surface text-fg opacity-35"
+            : "border-line-strong bg-surface text-fg hover:border-accent hover:text-accent"
+      }`}
+    >
+      {chosen === s && <IconCheck className="h-4 w-4 animate-pop-in" />}
+      {label}
+    </button>
+  );
+
+  // Tiroir glissé sous le cadre de saisie (z-20) : il en sort, puis y rentre une fois le choix fait.
+  return (
+    <div
+      role="group"
+      aria-labelledby={titleId}
+      onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), onCancel())}
+      className={`relative z-10 -mt-7 w-[calc(100%-2.5rem)] rounded-b-[22px] border border-t-0 border-line-strong bg-raised px-4 pb-3 pt-10 text-left sm:px-5 ${
+        leaving ? "pointer-events-none animate-tray-out" : "animate-tray-in"
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+        <p id={titleId} className="text-[15px] font-medium text-fg">
+          {tx.speakerTitle}
+        </p>
+        <div className="flex gap-2">
+          {option("self", tx.speakerSelf, 0)}
+          {option("other", tx.speakerOther, 1)}
+        </div>
+      </div>
     </div>
   );
 }

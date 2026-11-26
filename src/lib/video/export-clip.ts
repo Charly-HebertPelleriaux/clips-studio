@@ -67,6 +67,7 @@ import type { BrandOverlay } from "../brand/logo";
 import { drawOverlays, loadOverlayFont } from "./overlays";
 import { t } from "../../i18n";
 import { ExportError } from "./export-error";
+import { repairAacTrack } from "./aac-config";
 
 export { ExportError };
 
@@ -148,6 +149,7 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
       input.getPrimaryAudioTrack(),
     ]);
 
+    repairAacTrack(audioTrack);
     const problems = validateClip(clip, duration);
     if (problems.length > 0) throw new ExportError(problems.join(" "));
 

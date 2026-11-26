@@ -39,7 +39,7 @@ export interface PlanInfo {
 }
 
 /**
- * Offres connues à la mise en ligne (migration 20261115120000) : la page Offres s'affiche tout de
+ * Offres connues à la mise en ligne (migrations 20261115120000 et 20261126090000) : la page Offres s'affiche tout de
  * suite, puis les chiffres de la base les remplacent (identiques en temps normal).
  */
 export const KNOWN_PLANS: readonly PlanInfo[] = [
@@ -49,12 +49,12 @@ export const KNOWN_PLANS: readonly PlanInfo[] = [
     aiSearchesPerMonth: 20, visualAnalysesPerMonth: 0,
   },
   {
-    id: "pro", name: "Pro", priceMonthCents: 1200, priceYearCents: 12000, monthlyMinutes: 600, maxVideoMinutes: 180,
+    id: "pro", name: "Pro", priceMonthCents: 1200, priceYearCents: 12000, monthlyMinutes: 600, maxVideoMinutes: 90,
     momentsPerAnalysis: 10, analysesPerMonth: 60, karaoke: true, aiEnhance: true, hqTranscription: false, deepAnalysis: false,
     aiSearchesPerMonth: 150, visualAnalysesPerMonth: 60,
   },
   {
-    id: "ultra", name: "Ultra", priceMonthCents: 2900, priceYearCents: 29000, monthlyMinutes: 2400, maxVideoMinutes: 210,
+    id: "ultra", name: "Ultra", priceMonthCents: 2900, priceYearCents: 29000, monthlyMinutes: 2400, maxVideoMinutes: 180,
     momentsPerAnalysis: 10, analysesPerMonth: 120, karaoke: true, aiEnhance: true, hqTranscription: true, deepAnalysis: true,
     aiSearchesPerMonth: 300, visualAnalysesPerMonth: 120,
   },

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { button, fieldLabel } from "@/components/ui/button";
+import { button } from "@/components/ui/button";
 import ProgressBar from "@/components/ui/ProgressBar";
 import { IconAlert } from "@/components/ui/icons";
 import Segmented from "@/components/ui/Segmented";
@@ -131,7 +131,7 @@ export default function SubtitlesPanel({
           options={(["none", "classic", "karaoke", "viral"] as const).map((value) => ({
             value,
             label: t.subtitles[value],
-            hint: (value === "karaoke" || value === "viral") && !animated ? t.subtitles.premium : t.subtitles.hints[value],
+            hint: (value === "karaoke" || value === "viral") && !animated ? t.subtitles.premium : undefined,
           }))}
           value={clip.subtitles?.style ?? "none"}
           onChange={choose}
@@ -206,10 +206,5 @@ export default function SubtitlesPanel({
     );
   }
 
-  return (
-    <div>
-      <p className={`mb-2 ${fieldLabel}`}>{t.subtitles.title}</p>
-      {body}
-    </div>
-  );
+  return <div>{body}</div>;
 }

@@ -5,7 +5,8 @@ import {
   isPublishTexts,
   parsePublish,
   publishBlock,
-  tidyDescription,
+  publishHashtags,
+  fallbackPublish,
   tidyHashtag,
   tidyTitle,
 } from "../src/lib/ai/publish";
@@ -40,17 +41,14 @@ const ctx = { words, start: 0, end, known: ["Lyon"] };
 const good = {
   tiktok: {
     title: "Personne n'est venu le premier jour",
-    description: "Trois cents croissants pour rien… puis une cliente a tout changé. Et vous, qui a cru en vous ?",
-    hashtags: ["#boulangerie", "#entrepreneuriat", "#Lyon", "#fyp"],
+    hashtags: ["#boulangerie", "#entrepreneuriat", "#Lyon", "#fyp", "#commercelocal", "#motivation", "#tropde"],
   },
   reels: {
     title: "Le jour où une cliente m'a dit de ne pas lâcher",
-    description: "Ouvrir une boulangerie et voir la salle vide le premier jour. Ce qu'une cliente m'a dit ce soir-là.",
     hashtags: ["boulangerie", "#motivation", "#commerce local"],
   },
   shorts: {
     title: "Ouvrir une boulangerie : le premier jour vide",
-    description: "Une boulangère raconte son premier jour sans client et la phrase qui l'a fait tenir.",
     hashtags: ["#boulangerie", "#entrepreneur", "#shorts"],
   },
 };
@@ -60,9 +58,10 @@ test("textes de publication : chaque réseau garde sa propre version", () => {
   assert.ok(r);
   assert.equal(r.texts.tiktok.title, "Personne n'est venu le premier jour");
   assert.equal(r.texts.reels.title, "Le jour où une cliente m'a dit de ne pas lâcher");
-  assert.notEqual(r.texts.tiktok.description, r.texts.shorts.description);
+  assert.notEqual(r.texts.tiktok.title, r.texts.shorts.title);
+  assert.ok(!("description" in r.texts.tiktok));
   // Hashtags nettoyés : « # » ajouté, espaces retirés, nom propre cité gardé.
-  assert.deepEqual(r.texts.reels.hashtags, ["#boulangerie", "#motivation", "#commercelocal"]);
+  assert.deepEqual(r.texts.reels.hashtags.slice(0, 3), ["#boulangerie", "#motivation", "#commercelocal"]);
   assert.ok(r.texts.tiktok.hashtags.includes("#Lyon"));
 });
 
@@ -72,7 +71,6 @@ test("textes de publication : chiffre ou nom inventé écarté, repli sur un aut
       ...good,
       tiktok: {
         title: "Elle a gagné 1 million grâce à une cliente",
-        description: "Trois cents croissants pour rien. Aujourd'hui elle en vend 5000 par jour.",
         hashtags: ["#boulangerie", "#ElonMusk", "#top10"],
       },
     },
@@ -81,12 +79,10 @@ test("textes de publication : chiffre ou nom inventé écarté, repli sur un aut
   assert.ok(r);
   // Titre inventé → titre d'un autre réseau, déjà contrôlé.
   assert.equal(r.texts.tiktok.title, good.reels.title);
-  // La phrase au chiffre inventé est retirée, le reste est gardé.
-  assert.equal(r.texts.tiktok.description, "Trois cents croissants pour rien.");
   assert.ok(!r.texts.tiktok.hashtags.includes("#ElonMusk"));
   assert.ok(!r.texts.tiktok.hashtags.includes("#top10"));
-  // Moins de 3 hashtags valables : complétés par ceux des autres réseaux (jamais inventés).
-  assert.ok(r.texts.tiktok.hashtags.length >= 3);
+  // Moins de 5 hashtags valables : complétés par ceux des autres réseaux (jamais inventés).
+  assert.equal(r.texts.tiktok.hashtags.length, 5);
   assert.ok(r.issues.some((i) => i.includes("chiffre")));
   assert.ok(r.issues.some((i) => i.includes("ElonMusk")));
 });
@@ -105,11 +101,9 @@ test("textes de publication : rien d'exploitable → null", () => {
   assert.equal(parsePublish({ tiktok: {}, reels: {}, shorts: {} }, ctx), null);
 });
 
-test("mise au propre : titre, description, hashtag", () => {
+test("mise au propre : titre, hashtag", () => {
   assert.equal(tidyTitle(" « premier jour sans client. » #boulangerie ", 80), "Premier jour sans client");
   assert.equal(tidyTitle("x".repeat(120), 100), "");
-  const long = "Une première phrase courte. Une seconde phrase beaucoup plus longue qui ne tiendra pas.";
-  assert.equal(tidyDescription(long, 40), "Une première phrase courte.");
   assert.equal(tidyHashtag("commerce local"), "#commercelocal");
   assert.equal(tidyHashtag("#"), "");
   assert.equal(tidyHashtag("#123"), "");
@@ -117,12 +111,18 @@ test("mise au propre : titre, description, hashtag", () => {
   assert.ok(hashtagIssue("#ElonMusk", "", "boulangerie"));
 });
 
-test("tout copier : titre, description puis hashtags", () => {
-  assert.equal(
-    publishBlock({ title: "Titre", description: "Description.", hashtags: ["#a1", "#b2"] }),
-    "Titre\n\nDescription.\n\n#a1 #b2",
-  );
-  assert.equal(publishBlock({ title: "Titre", description: "", hashtags: [] }), "Titre");
+test("tout copier : titre puis hashtags", () => {
+  assert.equal(publishBlock({ title: "Titre", hashtags: ["#a1", "#b2"] }), "Titre\n\n#a1 #b2");
+  assert.equal(publishBlock({ title: "Titre", hashtags: [] }), "Titre");
+});
+
+test("hashtags : 5 au plus, dans l'ordre proposé, #fyp écarté", () => {
+  const r = parsePublish(good, ctx)!;
+  assert.deepEqual(r.texts.tiktok.hashtags, ["#boulangerie", "#entrepreneuriat", "#Lyon", "#commercelocal", "#motivation"]);
+  assert.equal(publishHashtags({ title: "T", hashtags: ["#a1", "#b2", "#c3", "#d4", "#e5", "#f6"] }), "#a1 #b2 #c3 #d4 #e5");
+  const old = fallbackPublish("Personne n'est venu");
+  assert.equal(old.shorts.title, "Personne n'est venu");
+  assert.deepEqual(old.tiktok.hashtags, []);
 });
 
 test("textes gardés : forme vérifiée à la relecture", () => {
@@ -130,6 +130,9 @@ test("textes gardés : forme vérifiée à la relecture", () => {
   assert.ok(isPublishTexts(r.texts));
   assert.ok(!isPublishTexts({ tiktok: { title: "a" } }));
   assert.ok(!isPublishTexts(null));
+  // Analyse ancienne avec description : toujours relue.
+  const t = { title: "a", description: "b", hashtags: ["#c"] };
+  assert.ok(isPublishTexts({ tiktok: t, reels: t, shorts: t }));
 });
 
 test("analyse : chaque clip reçoit ses propres textes, issus du même appel", () => {
@@ -155,9 +158,9 @@ test("analyse : chaque clip reçoit ses propres textes, issus du même appel", (
     confidence: "medium",
     hookPlan: null,
     publish: {
-      tiktok: { title: `${label}, en une minute`, description: `${label}, raconté en une minute.`, hashtags: ["#boulangerie", "#histoire", "#commerce"] },
-      reels: { title: `${label}, son histoire`, description: `${label}, tel qu'elle le raconte.`, hashtags: ["#boulangerie", "#vrai", "#métier"] },
-      shorts: { title: `${label} : ce qui a changé`, description: `${label}, en clair.`, hashtags: ["#boulangerie", "#entrepreneur", "#conseil"] },
+      tiktok: { title: `${label}, en une minute`, hashtags: ["#boulangerie", "#histoire", "#commerce"] },
+      reels: { title: `${label}, son histoire`, hashtags: ["#boulangerie", "#vrai", "#métier"] },
+      shorts: { title: `${label} : ce qui a changé`, hashtags: ["#boulangerie", "#entrepreneur", "#conseil"] },
     },
   });
   const moments = buildEditorialMoments(

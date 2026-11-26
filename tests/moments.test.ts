@@ -67,9 +67,9 @@ test("transcription envoyée en lignes horodatées", () => {
   assert.equal(lines[1].t, 6);
 });
 
-test("pertinence avant quantité : au-delà de 3, les passages faibles face au meilleur sont écartés", () => {
+test("au-delà de 3, seuls les passages vraiment faibles face au meilleur sont écartés", () => {
   const scores = (list: { score: number }[]) => keepRelevant(list).map((x) => x.score);
-  assert.deepEqual(scores([88, 84, 70, 66, 61, 57, 52, 48, 40, 35].map((score) => ({ score }))), [88, 84, 70, 66, 61]);
-  assert.deepEqual(scores([62, 45, 40, 38].map((score) => ({ score }))), [62, 45, 40], "les 3 premiers restent toujours");
+  assert.deepEqual(scores([88, 84, 70, 66, 61, 57, 52, 48, 40, 35].map((score) => ({ score }))), [88, 84, 70, 66, 61, 57, 52, 48]);
+  assert.deepEqual(scores([62, 30, 28, 25].map((score) => ({ score }))), [62, 30, 28], "les 3 premiers restent toujours");
   assert.deepEqual(scores([75, 74, 73, 72, 71, 70, 69, 68, 67, 66].map((score) => ({ score }))).length, 10, "10 bons : 10 proposés");
 });

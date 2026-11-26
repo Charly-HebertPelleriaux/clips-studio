@@ -39,7 +39,7 @@ export function button(variant: ButtonVariant, size: ButtonSize = "md", extra = 
 /** Bouton carré ne contenant qu'une icône (fermer, réduire, retirer…). */
 export function iconButton(size: "sm" | "md" = "md", extra = ""): string {
   const dim = size === "sm" ? "h-7 w-7" : "h-9 w-9";
-  return `grid ${dim} shrink-0 place-items-center rounded-lg text-muted transition-[color,background-color,opacity] hover:bg-raised hover:text-fg disabled:opacity-40 ${extra}`.trim();
+  return `grid ${dim} shrink-0 place-items-center rounded-lg text-muted transition-[color,background-color,opacity] not-disabled:hover:bg-raised not-disabled:hover:text-fg disabled:opacity-40 ${extra}`.trim();
 }
 
 /** Libellé de champ ou de groupe : petit, discret, sans majuscules. */

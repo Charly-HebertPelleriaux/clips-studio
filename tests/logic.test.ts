@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { computeCrop, outputSize } from "../src/lib/video/crop";
 import { createClip, validateClip } from "../src/lib/edit-plan";
-import { formatTime, parseTime } from "../src/lib/time";
+import { formatTime, parseTime, remainingTime } from "../src/lib/time";
 
 test("taille de sortie selon format et qualité", () => {
   assert.deepEqual(outputSize("9:16", "1080p"), { width: 1080, height: 1920 });
@@ -98,4 +98,11 @@ test("chevauchements : détectés, bords qui se touchent permis, numéro de l'ex
   assert.equal(overlappingClip({ start: 30, end: 60 }, clips)?.number, 2); // englobe b
   assert.equal(overlappingClip({ id: "a", start: 12, end: 18 }, clips), null); // a contre lui-même
   assert.match(overlapError({ start: 45, end: 55 }, clips) ?? "", /extrait 2 \(0:40 – 0:50\)/);
+});
+
+test("remainingTime : vitesse de l'étape, rien tant que la mesure n'est pas fiable", () => {
+  assert.equal(remainingTime(10, 0.25), 30);
+  assert.equal(remainingTime(2, 0.5), null);
+  assert.equal(remainingTime(10, 0.01), null);
+  assert.equal(remainingTime(10, 1), null);
 });

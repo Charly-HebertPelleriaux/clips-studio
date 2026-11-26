@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Fragment, useEffect, useState } from "react";
 import CheckoutDialog from "@/components/billing/CheckoutDialog";
 import Logo from "@/components/Logo";
@@ -118,6 +119,9 @@ export default function Offers() {
 
   const name = (p: PlanInfo) => t.offers.planName(p.id, p.name);
   const quality = (p: PlanInfo) => (p.aiEnhance ? t.offers.values.sharpenAi : t.offers.values.sharpen);
+  // Pas de colonne dans « plans » : mêmes règles que lib/offer.ts › brollAllowed et le programme créateur (Ultra).
+  const broll = (p: PlanInfo) => p.id !== "free";
+  const creator = (p: PlanInfo) => p.id === "ultra";
 
   const groups: { title: string; rows: { key: keyof typeof t.offers.rows; value: (p: PlanInfo) => Cell }[] }[] = [
     {
@@ -137,6 +141,7 @@ export default function Offers() {
         { key: "transcription", value: (p) => (p.hqTranscription ? t.offers.values.hq : t.offers.values.standard) },
         { key: "analysis", value: (p) => (p.deepAnalysis ? t.offers.values.deep : t.offers.values.standard) },
         { key: "visual", value: (p) => (p.visualAnalysesPerMonth > 0 ? t.offers.values.perMonth(p.visualAnalysesPerMonth) : false) },
+        { key: "broll", value: broll },
       ],
     },
     {
@@ -144,9 +149,17 @@ export default function Offers() {
       rows: [
         { key: "montage", value: () => true },
         { key: "subtitles", value: (p) => p.karaoke },
+        { key: "voice", value: () => true },
+        { key: "brand", value: () => true },
         { key: "quality", value: quality },
         { key: "export", value: () => true },
+      ],
+    },
+    {
+      title: t.offers.groups.account,
+      rows: [
         { key: "history", value: () => true },
+        { key: "creator", value: creator },
       ],
     },
   ];
@@ -158,11 +171,13 @@ export default function Offers() {
     if (!previous || p.maxVideoMinutes !== previous.maxVideoMinutes) list.push(h.maxVideo(formatMinutes(p.maxVideoMinutes)));
     if (!previous || p.momentsPerAnalysis !== previous.momentsPerAnalysis) list.push(h.clips(p.momentsPerAnalysis));
     if (!previous || p.aiSearchesPerMonth !== previous.aiSearchesPerMonth) list.push(h.searches(p.aiSearchesPerMonth));
-    if (!previous) list.push(h.animated, h.sharpen);
+    if (!previous) list.push(h.animated, h.brand, h.sharpen);
     if (p.aiEnhance && !previous?.aiEnhance) list.push(h.aiEnhance);
     if (p.hqTranscription && !previous?.hqTranscription) list.push(h.hq);
     if (p.deepAnalysis && !previous?.deepAnalysis) list.push(h.deep);
     if (p.visualAnalysesPerMonth > 0 && !previous?.visualAnalysesPerMonth) list.push(h.visual);
+    if (broll(p) && !(previous && broll(previous))) list.push(h.broll);
+    if (creator(p) && !(previous && creator(previous))) list.push(h.creator);
     return list;
   };
 
@@ -343,7 +358,7 @@ export default function Offers() {
                       <th
                         scope="colgroup"
                         colSpan={plans.length + 1}
-                        className="bg-raised/30 px-4 pb-2 pt-4 text-left text-[12px] font-semibold uppercase tracking-wide text-subtle"
+                        className="bg-raised/30 px-4 pb-2 pt-4 text-left font-display text-[13px] font-bold text-fg"
                       >
                         {g.title}
                       </th>
@@ -352,9 +367,6 @@ export default function Offers() {
                       <tr key={r.key} className="border-t border-line/70">
                         <th scope="row" className="px-4 py-3 text-left font-normal text-muted">
                           {t.offers.rows[r.key]}
-                          {t.offers.rowHints[r.key] && (
-                            <span className="mt-0.5 block text-[12px] leading-snug text-subtle">{t.offers.rowHints[r.key]}</span>
-                          )}
                         </th>
                         {plans.map((p) => (
                           <td key={p.id} className={`px-3 py-3 text-center align-middle ${p.id === "ultra" ? "bg-raised/60" : ""}`}>
@@ -373,6 +385,14 @@ export default function Offers() {
             {t.offers.footnotes.map((line) => (
               <li key={line}>{line}</li>
             ))}
+            <li>
+              <Link
+                href="/transparence#offres-et-couts"
+                className="font-medium text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg"
+              >
+                {t.offers.moreInfo}
+              </Link>
+            </li>
           </ul>
         </div>
       </main>

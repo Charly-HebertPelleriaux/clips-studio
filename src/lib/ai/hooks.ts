@@ -205,6 +205,11 @@ export interface HookPlan {
   /** Phrase du passage sur laquelle repose l'accroche ; citation exacte si `exact`. */
   basis: string;
   exact: boolean;
+  /**
+   * L'IA juge qu'un texte à l'écran desservirait ce clip (première seconde qui accroche seule, sujet
+   * grave…) : sa raison (vide si elle n'en donne pas) ; null sinon. Les formulations restent proposées.
+   */
+  skip: string | null;
   /** Pourquoi des formulations ont été écartées. */
   issues: string[];
 }
@@ -255,6 +260,7 @@ export function parseHookPlan(
     idea: clean(r.idea, 140),
     basis: grounded ?? "",
     exact: Boolean(exact),
+    skip: r.useful === false ? clean(r.skipReason, 160) : null,
     issues: [...new Set(issues)],
   };
 }

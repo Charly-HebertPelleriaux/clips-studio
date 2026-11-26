@@ -3,7 +3,6 @@ import { test } from "node:test";
 import { createClip } from "../src/lib/edit-plan";
 import {
   clipFromMoment,
-  destinationAfterImport,
   momentAction,
   routeAccess,
   shouldAutoDetect,
@@ -29,11 +28,6 @@ test("étapes de l'en-tête : vidéo, puis compte, puis un clip choisi", () => {
   assert.equal(stepLock("results", { ...base, status: "signed-out" }), null, "résultats visibles sans compte");
   assert.equal(stepLock("edit", { ...base, status: "signed-out" })?.signIn, true);
   assert.equal(stepLock("edit", { ...base, clipCount: 0 })?.reason, "Choisissez d'abord un clip");
-});
-
-test("après l'import : résultats, sauf reprise d'un projet (retour au montage)", () => {
-  assert.equal(destinationAfterImport(false), "/resultats");
-  assert.equal(destinationAfterImport(true), "/studio");
 });
 
 test("détection automatique : une seule fois, avec un compte, sans résultat déjà enregistré", () => {

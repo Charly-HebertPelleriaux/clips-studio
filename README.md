@@ -62,7 +62,8 @@ Elle permet notamment de :
 - Préparer des textes de publication.
 - Détecter certains silences, hésitations et prises ratées.
 - Rechercher des passages dans la transcription.
-- Effectuer une analyse visuelle sur les offres qui l'autorisent.
+- Effectuer une analyse approfondie (images des passages retenus) sur les offres qui l'autorisent.
+- Choisir le niveau de réflexion de l'IA (Auto, Standard, Supérieur) et dicter la consigne au micro.
 
 ### Montage et personnalisation
 
@@ -137,7 +138,7 @@ Des signaux supplémentaires sont mesurés directement dans le navigateur :
 - Réactions visibles avec Face Landmarker.
 - Mesures de la parole et critères éditoriaux.
 
-L'analyse visuelle complémentaire utilise Gemini et certaines images sélectionnées, avec l'accord de l'utilisateur lorsque son offre le permet.
+L'analyse approfondie (analyse visuelle) utilise Gemini et certaines images sélectionnées, avec l'accord de l'utilisateur lorsque son offre le permet (Pro, Ultra). Elle s'active dans le menu « Réflexion » du cadre de saisie.
 
 ### 5. Montage et exportation
 
@@ -321,6 +322,12 @@ Les migrations doivent être exécutées dans l'ordre :
 7. `20261117150000_recherche_ia.sql`
 8. `20261117180000_analyse_visuelle.sql`
 9. `20261117200000_profil.sql`
+10. `20261117230000_broll.sql`
+11. `20261118090000_preferences_montage.sql`
+12. `20261124120000_brand_kit.sql`
+13. `20261124180000_programme_createur.sql`
+14. `20261125090000_broll_reservation.sql`
+15. `20261126090000_duree_max_pro_ultra.sql`
 
 Certaines migrations dépendent explicitement de migrations précédentes.
 
@@ -348,10 +355,10 @@ Les offres décrites dans la dernière documentation sont les suivantes :
 |---|---:|---:|---:|
 | Minutes IA / mois | 210 | 600 | 2 400 |
 | Vidéos analysées / mois | 15 | 60 | 120 |
-| Durée maximale | 20 min | 3 h | 3 h 30 |
+| Durée maximale | 20 min | 1 h 30 | 3 h |
 | Clips par vidéo | 3 | 10 | 10 |
 | Recherches IA / mois | 20 | 150 | 300 |
-| Analyses visuelles / mois | 0 | 60 | 120 |
+| Analyses approfondies / mois | 0 | 60 | 120 |
 
 Les prix affichés dans la documentation sont de 0 €, 12 €/mois et 29 €/mois, respectivement.
 

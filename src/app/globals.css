@@ -17,7 +17,8 @@
 
 @theme {
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  /* Titres : Bricolage Grotesque (libre, OFL), plus de caractère ; le texte courant reste en Jakarta. */
+  --font-display: var(--font-bricolage), var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
 
   /*
    * Mouvement : une courbe pour entrer, une pour sortir, et peu de durées.
@@ -38,6 +39,8 @@
   --animate-slide-in: slide-in-left 240ms var(--ease-out-soft);
   --animate-slide-out: slide-out-left 140ms var(--ease-in-soft) forwards;
   --animate-page-in: page-in 180ms var(--ease-out-soft);
+  --animate-tray-in: tray-in 320ms var(--ease-out-soft);
+  --animate-tray-out: tray-out 140ms var(--ease-in-soft) forwards;
 
   @keyframes fade-in {
     from {
@@ -79,6 +82,19 @@
       transform: translateX(-100%);
     }
   }
+  /* Tiroir qui sort de sous le cadre de saisie (et y rentre). */
+  @keyframes tray-in {
+    from {
+      opacity: 0;
+      transform: translateY(-70%);
+    }
+  }
+  @keyframes tray-out {
+    to {
+      opacity: 0;
+      transform: translateY(-70%);
+    }
+  }
 }
 
 @theme inline {
@@ -96,6 +112,10 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-track-video: var(--track-video);
+  --color-track-text: var(--track-text);
+  --color-track-caption: var(--track-caption);
+  --color-track-broll: var(--track-broll);
 }
 
 :root,
@@ -109,18 +129,26 @@
   --accent: #ff5a36;
   --accent-hover: #ff6f4f;
   --on-accent: #1a0c06;
-  --canvas: #121214; /* fond de page */
-  --surface: #18181b; /* panneaux */
-  --raised: #222226; /* champs, éléments posés sur un panneau */
-  --line: rgb(255 255 255 / 0.08); /* bordures discrètes */
-  --line-strong: rgb(255 255 255 / 0.15); /* bordures au survol, contrôles */
-  --fg: #f4f4f5; /* texte principal */
-  --muted: #a1a1aa; /* texte secondaire */
-  --subtle: #8b8b94; /* indications, légendes (4,5:1 au moins, même sur raised) */
+  /* « Banc de montage » (26/11) : graphite légèrement chaud, comme une salle de montage, plutôt
+     qu'un gris neutre. Contrastes recalculés : subtle ≥ 4,8:1 même sur raised. */
+  --canvas: #151317; /* fond de page */
+  --surface: #1c191f; /* panneaux */
+  --raised: #26222a; /* champs, éléments posés sur un panneau */
+  --line: rgb(255 244 236 / 0.08); /* bordures discrètes */
+  --line-strong: rgb(255 244 236 / 0.15); /* bordures au survol, contrôles */
+  --fg: #f4f2ef; /* texte principal */
+  --muted: #aba6b0; /* texte secondaire */
+  --subtle: #938d99; /* indications, légendes (4,5:1 au moins, même sur raised) */
   --success: #4ade80;
   --warning: #fbbf24;
   --danger: #f87171;
   --shadow-pop: 0 16px 48px -12px rgb(0 0 0 / 0.6);
+  /* Pistes de la timeline : braise pour les plans, orange pour l'accroche, ocre pour les
+     sous-titres, prune pour les B-Roll (fond d'un B-Roll avant sa miniature). */
+  --track-video: #5a2a1f;
+  --track-text: #b0431f;
+  --track-caption: #6e5426;
+  --track-broll: #4a3a52;
 }
 
 [data-theme="light"] {
@@ -140,6 +168,10 @@
   --warning: #b45309;
   --danger: #dc2626;
   --shadow-pop: 0 16px 48px -16px rgb(20 20 30 / 0.28);
+  --track-video: #e9d3cc;
+  --track-text: #c93512;
+  --track-caption: #e6dcc6;
+  --track-broll: #ddd3e3;
 }
 
 /*

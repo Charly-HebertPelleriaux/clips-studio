@@ -162,7 +162,6 @@ function useItems(creatorVisible: boolean): Item[] {
         t.prefs.hook,
         s.editing.broll,
         "b-roll broll illustration pixabay",
-        s.editing.visual,
       ),
       node: <EditingLinkRow />,
     },
@@ -598,7 +597,7 @@ function ThemeSetting() {
 
 /** Vignette du thème : une petite fenêtre (barre latérale + contenu) à ses couleurs. */
 function ThemePreview({ kind }: { kind: ThemePreference }) {
-  const dark = { canvas: "#121214", surface: "#18181b", line: "#2a2a2f", fg: "#f4f4f5", muted: "#52525b" };
+  const dark = { canvas: "#151317", surface: "#1c191f", line: "#2e2a32", fg: "#f4f2ef", muted: "#57525c" };
   const light = { canvas: "#f6f6f4", surface: "#ffffff", line: "#e4e4e0", fg: "#141417", muted: "#c4c4c8" };
   const pane = (c: typeof dark) => (
     <span className="flex h-full w-full" style={{ background: c.canvas }}>

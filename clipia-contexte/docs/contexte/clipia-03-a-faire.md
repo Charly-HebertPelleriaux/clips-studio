@@ -10,6 +10,22 @@ quelles migrations ont été lancées ; celles marquées « à confirmer » ont 
 (le 17/11 vers 14 h, la migration de la recherche IA a été tentée, et a révélé que celle du 15/11
 manquait). Toutes les migrations se relancent sans danger : en cas de doute, les relancer dans l'ordre.
 
+## 0 terdecies. Réflexion, durées max, partage, voix (26/11, soir)
+1. SQL Editor : `supabase/migrations/20261126090000_duree_max_pro_ultra.sql` (dernière ligne : pro 90, ultra 180). Sans elle, la base garde les anciennes durées (3 h / 3 h 30).
+2. `bash scripts/deployer-fonctions.sh` (`analyze` et `vision` acceptent « Analyse approfondie » ; `analyze` écrit les textes de publication sans description). Peut se faire en même temps que la ligne 3 de « 0 undecies ».
+3. Essais : studio › onglet Son › Améliorer la voix, lancer la lecture (le son traité doit s'entendre, sans décalage) ; exporter un clip : la fenêtre de partage s'ouvre ; sur ordinateur, « Télécharger et ouvrir TikTok » ; reprendre un projet depuis l'historique : la page Résultats s'ouvre.
+4. `npm test`, puis `bash scripts/sauvegarder.sh "Réflexion, saisie vocale, studio en onglets, partage"` (une seule sauvegarde enregistre aussi « 0 undecies » et « 0 duodecies »).
+
+## 0 duodecies. Analyse des vidéos longues en tranches (26/11)
+1. ~~Déployer `analyze`~~ : fait le 26/11 (version 31).
+2. Relancer la vidéo de 31 min : dans les journaux de `analyze`, une ligne « analyze tranches 4 … → retenus » doit apparaître, en moins de 130 s.
+3. `npm test`, puis `bash scripts/sauvegarder.sh "Analyse des vidéos longues en tranches"`.
+
+## 0 undecies. Accroche : placement et cas sans accroche (26/11)
+1. Essayer dans le studio sur un vrai live (Gameplay, Screen Share, clip qui change souvent de cadrage) : l'accroche doit rester fixe, sur la jonction, ou être masquée avec l'explication dans l'onglet Texte.
+2. `npm test`, puis `bash scripts/sauvegarder.sh "Accroche : placement intelligent et cas sans accroche"`.
+3. `bash scripts/deployer-fonctions.sh` (seule `analyze` change : l'IA peut dire qu'une accroche n'apporte rien). Sans ce déploiement, tout le reste marche ; l'IA propose simplement toujours une accroche.
+
 ## 0 decies. Corrections de l'audit (25/11)
 Code enregistré. Côté Supabase, deux actions (gratuites) pour qu'elles prennent effet :
 1. SQL Editor : `supabase/migrations/20261125090000_broll_reservation.sql` (dernière ligne : `executable_par_le_site = false`).
@@ -46,7 +62,7 @@ bancaire, aucun argent réel). Tant que ces étapes ne sont pas faites, le site 
 3. `bash scripts/sauvegarder.sh "Préférences de montage : étape 2 (cadrage)"`.
 
 ## 0 quinquies. Préférences de montage, étape 3 : audio (22/11) — pas encore enregistrée
-1. **Écouter** : studio › onglet Exportation › Améliorer la voix › Réglages › Écouter avant / après, sur une vidéo bruyante (ventilation, vent). Puis décider : le garder désactivé par défaut, ou l'activer par défaut (Légère) ?
+1. **Écouter** : studio › onglet Son › Améliorer la voix › Réglages › Écouter avant / après, sur une vidéo bruyante (ventilation, vent). Puis décider : le garder désactivé par défaut, ou l'activer par défaut (Légère) ?
 2. `bash scripts/sauvegarder.sh "Préférences de montage : étape 3 (audio)"`.
 3. Ensuite, le dossier `en-attente/ameliorer-la-voix/` peut être supprimé (tout est intégré et dans Git).
 

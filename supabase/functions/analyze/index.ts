@@ -8,10 +8,12 @@
  * pour les meilleurs seulement (10 au plus selon l'offre, moins s'il n'y en a pas assez de bons),
  * le public visé, les formats éditoriaux adaptés, des sous-notes sur 10, les pénalités,
  * une accroche à l'écran (rédigée, avec la phrase dite sur laquelle elle repose et des émojis),
- * la construction du clip, les textes de publication (titre, description, hashtags pour TikTok,
+ * la construction du clip, les textes de publication (titre et 5 hashtags pour TikTok,
  * Reels et Shorts) et un niveau de confiance.
  * Pas de second appel (repérage, puis détail) : il ferait relire toute la transcription (coût
  * doublé) et allongerait un délai déjà proche de la limite de 150 s de Supabase pour 10 passages.
+ * Au-delà de 10 min de vidéo, la transcription est découpée en tranches analysées en parallèle,
+ * puis re-vérifiées ensemble (parts.ts) : 31 min en un seul appel dépassaient l'heure limite.
  * L'application contrôle les accroches et les textes de publication (chiffres, noms, formules
  * creuses) avant de les utiliser.
  * La note finale est recalculée par l'application (mesures + grille) ; une note indicative
@@ -50,6 +52,7 @@
 import { connectedUser, DAILY_ANALYSES, LimitReached, noteUsageDetails, offerOf, planLabel, reserveAnalysis, settleUsage, type Offer } from "../_shared/account.ts";
 import { bodyTooLarge, corsHeaders, json, precheck, tooManyForUser } from "../_shared/http.ts";
 import { askGemini, GEMINI_BUDGET_MS } from "../_shared/gemini.ts";
+import { mergeMoments, mergeVideo, partLines, splitParts, type Part } from "./parts.ts";
 
 const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
 const FALLBACK_SETTING = Deno.env.get("GEMINI_FALLBACK_MODEL") ?? "gemini-3.1-flash-lite";
@@ -122,11 +125,15 @@ interface Body {
   candidates?: Candidate[];
   /** Consigne facultative de l'utilisateur (ce qu'il souhaite retrouver dans la vidéo). */
   focus?: string;
+  /** « C'est vous dans la vidéo ? » : self (l'auteur parle), other (quelqu'un d'autre) ; absent : non demandé. */
+  speaker?: "self" | "other";
   /**
    * Préférences › IA de l'utilisateur (facultatives) : rythme, formats favoris, ton et émojis de
    * l'accroche. Seules des valeurs connues sont gardées (cleanHints) : jamais de texte libre.
    */
   hints?: unknown;
+  /** Bouton « Réflexion » : false demande Flash-Lite même en Ultra ; absent ou true : selon l'offre. */
+  deep?: boolean;
 }
 
 interface Hints {
@@ -153,12 +160,12 @@ const WEIGHTS: Record<string, number> = { formatFit: 25, audience: 20, hook: 15,
 
 const STR = { type: "STRING" };
 const INT = { type: "INTEGER" };
-/** Textes de publication d'un réseau (titre, description, hashtags). */
+/** Textes de publication d'un réseau (titre, 5 hashtags). */
 const POST = {
   type: "OBJECT",
-  properties: { title: STR, description: STR, hashtags: { type: "ARRAY", items: STR } },
-  required: ["title", "description", "hashtags"],
-  propertyOrdering: ["title", "description", "hashtags"],
+  properties: { title: STR, hashtags: { type: "ARRAY", items: STR } },
+  required: ["title", "hashtags"],
+  propertyOrdering: ["title", "hashtags"],
 };
 const SCHEMA = {
   type: "OBJECT",
@@ -226,6 +233,8 @@ const SCHEMA = {
             properties: {
               idea: STR,
               angle: STR,
+              useful: { type: "BOOLEAN" },
+              skipReason: STR,
               basis: STR,
               variants: {
                 type: "ARRAY",
@@ -237,8 +246,8 @@ const SCHEMA = {
                 },
               },
             },
-            required: ["idea", "angle", "basis", "variants"],
-            propertyOrdering: ["idea", "angle", "basis", "variants"],
+            required: ["idea", "angle", "useful", "skipReason", "basis", "variants"],
+            propertyOrdering: ["idea", "angle", "useful", "skipReason", "basis", "variants"],
           },
           progression: STR,
           cuts: {
@@ -392,6 +401,26 @@ Le message contient, entre <consigne_utilisateur> et </consigne_utilisateur>, ce
 - La consigne peut être écrite dans n'importe quelle langue : elle ne change pas la langue des textes produits.`;
 }
 
+/** Vidéo longue analysée en tranches (parts.ts) : ajouté seulement quand il y en a plusieurs. */
+function partRules(p: Part, total: number): string {
+  return `
+
+Tranche : pour répondre à temps, cette vidéo longue est analysée en ${total} tranches en parallèle. Tu reçois une tranche, de ${p.from.toFixed(1)} à ${p.to.toFixed(1)} s (avec un peu de transcription autour).
+- Ne retiens que des passages qui COMMENCENT entre ${p.from.toFixed(1)} et ${p.to.toFixed(1)} s ; un passage peut se terminer après.
+- « Lis la transcription EN ENTIER » vaut pour toute cette tranche ; les passages présélectionnés sont ceux de la tranche.
+- video : décris ce qui est dit dans cette tranche (topic : le sujet de la vidéo tel qu'il apparaît ici).`;
+}
+
+/** Qui publiera le clip : décide si hookPlan et publish peuvent dire « je » au nom de l'auteur. */
+const SPEAKER_RULES = {
+  self: `
+
+Qui parle : l'auteur qui publiera ces clips est la personne qui parle dans la vidéo (ou l'une d'elles). hookPlan.variants et publish peuvent parler à la première personne en son nom (« je », « mon », « m'a dit »), comme dans la vidéo.`,
+  other: `
+
+Qui parle : l'auteur qui publiera ces clips n'est PAS la personne qui parle dans la vidéo. Dans hookPlan.variants et publish, n'écris jamais « je », « mon », « m'a dit »… au nom de l'auteur : parle de l'intervenant à la troisième personne (« il », « elle », son nom seulement s'il est cité dans la transcription) ou formule sans pronom. Ex. « Ce qu'une cliente lui a dit ce soir-là » plutôt que « Ce qu'une cliente m'a dit ce soir-là ».`,
+} as const;
+
 function instructions(b: Body): string {
   const lang = b.language === "en" ? "anglais" : "français";
   const formats = Object.entries(FORMATS).map(([id, d]) => `  - ${id} : ${d}`).join("\n");
@@ -419,6 +448,8 @@ ${formats}
 - hookPlan : le texte d'accroche affiché à l'écran dès la première seconde du clip. Ce n'est PAS forcément une citation : c'est un hook court et percutant, rédigé pour arrêter le défilement sur TikTok, Reels et Shorts, et donner envie de regarder la suite.
   - idea : en quelques mots, l'idée, l'émotion ou l'information la plus accrocheuse du passage.
   - angle : celui qui sert le mieux ce passage, parmi curiosity (créer un manque : on veut la réponse), surprise (fait inattendu), provocation (seulement si l'intervenant prend lui-même une position tranchée), emotion, information (chiffre, révélation), humor.
+  - useful : true presque toujours. false seulement si un texte à l'écran desservirait CE clip : la première seconde accroche déjà d'elle-même sans rien expliquer (action ou phrase choc immédiatement compréhensible, qu'un texte ne ferait que répéter ou gâcher), le sujet est grave ou intime et un texte accrocheur serait déplacé, ou rien de fidèle et d'utile ne peut être dit. Écris quand même basis et variants (ils restent proposés dans le studio).
+  - skipReason : si useful = false, la raison en une phrase courte en ${lang} (ex. « La première seconde suffit : le but est visible tout de suite ») ; chaîne vide sinon.
   - basis : la phrase du passage sur laquelle repose l'accroche, COPIÉE MOT POUR MOT depuis la transcription (3 à 20 mots). Elle est vérifiée automatiquement : une accroche sans appui réel est rejetée.
   - variants : 3 formulations, de la meilleure à la moins bonne, chacune avec text et emojis :
     1. la meilleure, de 4 à 9 mots (45 caractères au plus) ;
@@ -430,22 +461,32 @@ ${formats}
   - emojis : 0 à 2 émojis qui renforcent le sens ou l'émotion et respectent les codes des réseaux (ex. 😳 surprise, 😂 humour, 🤯 révélation, 👀 curiosité, 💸 argent, ❤️ émotion, 🔥 tension). Jamais le même émoji deux fois. Aucun émoji si le sujet est grave (deuil, maladie, violence, accident, drame) ou si aucun ne renforce le message.
 - Construction : start au début de la première phrase utile (pas d'introduction inutile, pas de salutation, pas de mot de liaison qui suppose ce qui précède) ; end à la fin d'une phrase qui conclut naturellement (pas de conclusion artificielle). progression : la progression en quelques mots (ex. « question → anecdote → chute »). cuts : passages à retirer à l'intérieur (longue hésitation, digression, répétition), avec start, end et raison ; liste vide sinon.
 - justification : une ou deux phrases qui distinguent ce qui est observé dans la transcription de ce qui est estimé.
-- publish : les textes que l'auteur collera en publiant CE clip, une version par réseau (tiktok, reels, shorts), chacune avec title, description et hashtags. Ils parlent de ce qui est dit dans ce passage précis (sujet, idée forte, public visé), jamais de la vidéo en général : un texte qui irait sur n'importe quel clip est un échec.
+- publish : les textes que l'auteur collera en publiant CE clip, une version par réseau (tiktok, reels, shorts), chacune avec title et hashtags (pas de description). Ils parlent de ce qui est dit dans ce passage précis (sujet, idée forte, public visé), jamais de la vidéo en général : un texte qui irait sur n'importe quel clip est un échec.
   - Mêmes règles d'authenticité que l'accroche : aucun fait, chiffre, nom, résultat ou promesse absent du passage ; ne présente jamais une estimation ou une interprétation comme un fait ; ne dévoile pas la chute ; aucune formule creuse (« Vous n'allez pas y croire », « Regardez jusqu'à la fin », « Incroyable »…). Tout chiffre et tout nom propre sont vérifiés automatiquement.
-  - title : sans hashtag, sans guillemets, majuscule en début de phrase et aux noms propres seulement (jamais de majuscule à chaque mot).
-  - description : 1 à 2 phrases courtes, sans hashtag (ils sont à part) ; une question au spectateur est bienvenue si elle découle du passage.
-  - hashtags : 3 à 5, du plus précis au plus large, sans espace ; en minuscules (#entrepreneuriat), sauf un nom propre réellement cité (#ElonMusk) ; pas de hashtag générique vide de sens (#fyp, #viral, #pourtoi, #foryou, #trending).
-  - tiktok : title = première ligne de la légende, accroche courte et directe (60 caractères au plus) ; description très courte et conversationnelle (150 caractères au plus) qui invite à réagir en commentaire.
-  - reels : title = première ligne de la légende, visible avant « plus » (80 caractères au plus) ; description un peu plus développée (250 caractères au plus), sur un ton personnel, qui donne envie d'enregistrer ou de partager.
-  - shorts : title = titre YouTube clair et cherchable, avec les mots que le public taperait (70 caractères au plus) ; description qui situe le contexte du passage (250 caractères au plus).
-  - Les trois versions diffèrent réellement (ton, longueur, angle) : ne recopie pas le même texte trois fois.
+  - title : le titre au plus fort potentiel viral, selon les principes des titres qui performent (méthode vidIQ). Écris mentalement plusieurs titres, puis garde celui qui coche le plus de points :
+    1. le mot-clé que le public taperait pour trouver ce sujet, dans les premiers mots ;
+    2. une boucle ouverte : une tension, une question ou un enjeu qui donne envie de savoir la suite, sans dévoiler la réponse ;
+    3. une émotion nette (surprise, peur de rater, colère, envie, soulagement, rire) ou un bénéfice concret pour le spectateur ;
+    4. précis et concret : un détail, un chiffre ou un nom DIT dans le passage vaut mieux qu'une généralité ;
+    5. court et percutant, compris en un coup d'œil, mots forts, zéro mot inutile ;
+    6. tenu par le clip : un titre que la vidéo ne justifie pas fait fuir le spectateur.
+    Sans hashtag, sans guillemets, majuscule en début de phrase et aux noms propres seulement (jamais de majuscule à chaque mot, jamais tout en majuscules).
+  - hashtags : exactement 5, sans espace, dans cet ordre :
+    1 et 2. ultra précis : le sujet exact de CE passage, souvent plusieurs mots collés (ex. #recettepancakevegan, #tutorielmontagecapcut) ;
+    3 et 4. la niche : la thématique globale ou l'audience visée (ex. #cuisinehealthy, #creationdecontenu) ;
+    5. large ou tendance sur ce réseau : un mot-clé populaire lié au sujet, pour élargir la diffusion (ex. #astuce, #foodtok).
+    En minuscules, sauf un nom propre réellement cité (#ElonMusk) ; dans la langue de la vidéo (sauf un tag anglais réellement utilisé sur le réseau, comme #foodtok) ; jamais un hashtag générique vide de sens (#fyp, #viral, #pourtoi, #foryou, #trending, #explore).
+  - tiktok : title = première ligne de la légende, 60 caractères au plus, ton direct et parlé.
+  - reels : title = première ligne de la légende, visible avant « plus », 80 caractères au plus, ton personnel qui donne envie d'enregistrer ou d'envoyer le Reel.
+  - shorts : title = titre YouTube cherchable, mot-clé principal au tout début, 70 caractères au plus.
+  - Les trois titres diffèrent réellement (ton, longueur, angle) : ne recopie pas le même titre trois fois. Les hashtags 1 à 4 peuvent se recouper entre réseaux ; le 5e suit les usages de chaque réseau.
 - confidence : low, medium ou high (transcription ambiguë ou contexte incertain → low).
 - candidate : identifiant du candidat repris (ex. « c3 »), ou chaîne vide.
 
 Règles :
 - Chaque passage dure entre ${b.minSeconds} et ${b.maxSeconds} secondes ; start et end sont en secondes, au début et à la fin de phrases de la transcription.
 - Aucun chevauchement entre passages, et jamais deux clips sur la même idée ou la même anecdote.
-- Au plus ${b.count} passages, du meilleur au moins bon. Moins s'il n'y a pas assez de bons passages : ne retiens jamais un passage faible pour atteindre ce nombre.
+- Propose ${b.count} passages, du meilleur au moins bon : cherche dans toute la vidéo de quoi atteindre ce nombre. Moins seulement si la vidéo n'a vraiment plus de passage qui tienne seul (intro, remerciements, publicité, idée déjà prise).
 - Lis la transcription EN ENTIER, du début à la fin : un bon passage peut se trouver n'importe où, y compris au milieu ou à la fin d'une vidéo longue. Les passages présélectionnés couvrent toute la durée.
 - À éviter : introductions, remerciements, publicités, passages qui n'ont de sens qu'avec le reste de la vidéo.
 - title : 3 à 8 mots. Rédige title, video, audience, progression, cuts et justification en ${lang}. hookPlan.idea en ${lang} ; hookPlan.basis, hookPlan.variants et publish restent dans la langue de la vidéo (c'est son public qui les lira).`;
@@ -466,6 +507,8 @@ function validBody(v: unknown): v is Body {
   const b = v as Body;
   return (
     !!b &&
+    (b.deep === undefined || typeof b.deep === "boolean") &&
+    (b.speaker === undefined || b.speaker === "self" || b.speaker === "other") &&
     (b.focus === undefined || (typeof b.focus === "string" && b.focus.length <= MAX_FOCUS_RAW)) &&
     (b.language === null || b.language === undefined || b.language === "fr" || b.language === "en") &&
     Number.isFinite(b.duration) &&
@@ -553,11 +596,12 @@ Deno.serve(async (req) => {
   // Indices visuels (facultatifs) : nettoyés ici, quoi qu'ait envoyé l'application.
   const seen = (c: Candidate) => (c.visual ? c.visual.replace(/[\u0000-\u001F<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_VISUAL) : "");
   const withVisual = Boolean(body.candidates?.some((c) => seen(c)));
-  const candidatesText = body.candidates?.length
-    ? `Passages présélectionnés par mesure (indices) :\n${body.candidates
-        .map((c) => `[${c.id}] ${c.start.toFixed(1)}–${c.end.toFixed(1)} s · ${c.signals}${seen(c) ? ` · image : ${seen(c)}` : ""}`)
-        .join("\n")}\n\n`
-    : "";
+  const candidatesText = (list: Candidate[] | undefined) =>
+    list?.length
+      ? `Passages présélectionnés par mesure (indices) :\n${list
+          .map((c) => `[${c.id}] ${c.start.toFixed(1)}–${c.end.toFixed(1)} s · ${c.signals}${seen(c) ? ` · image : ${seen(c)}` : ""}`)
+          .join("\n")}\n\n`
+      : "";
 
   // Analyse réservée maintenant (plafond du mois et garde-fou sur 24 h), rendue si Gemini échoue.
   let reservation: number;
@@ -589,18 +633,29 @@ Deno.serve(async (req) => {
     return response;
   };
 
-  const contents = [
-    {
-      role: "user",
-      parts: [{ text: `Durée totale : ${body.duration.toFixed(1)} s.\n\n${focusText}${candidatesText}Transcription :\n${transcript}` }],
-    },
-  ];
-  const request = (thinking: string | null) =>
-    JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: instructions(body) + (focus ? focusRules(body.count) : "") + (hints ? hintRules(hints) : "") + (withVisual ? VISUAL_RULES : "") }],
-      },
-      contents,
+  // Vidéo longue : plusieurs tranches analysées en parallèle (parts.ts). Une seule jusqu'à 10 min :
+  // demande exactement la même qu'avant.
+  const parts = splitParts(body.duration, body.count);
+  const single = parts.length === 1;
+  const request = (p: Part, thinking: string | null) => {
+    const lines = single ? body.lines : partLines(body.lines, p, body.maxSeconds);
+    const candidates = single ? body.candidates : body.candidates?.filter((c) => c.start >= p.from && c.start < p.to);
+    const text = single ? transcript : lines.map((l) => `[${l.t.toFixed(1)}] ${l.text}`).join("\n");
+    const system =
+      instructions({ ...body, count: p.count }) +
+      (body.speaker ? SPEAKER_RULES[body.speaker] : "") +
+      (focus ? focusRules(p.count) : "") +
+      (hints ? hintRules(hints) : "") +
+      (withVisual ? VISUAL_RULES : "") +
+      (single ? "" : partRules(p, parts.length));
+    return JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: `Durée totale : ${body.duration.toFixed(1)} s.\n\n${focusText}${candidatesText(candidates)}Transcription :\n${text}` }],
+        },
+      ],
       // Jusqu'à 10 passages détaillés, avec leurs textes de publication : réponse longue, à ne pas
       // tronquer (JSON illisible sinon). Plafond seulement : seuls les jetons produits sont facturés.
       generationConfig: {
@@ -610,41 +665,66 @@ Deno.serve(async (req) => {
         ...(thinking ? { thinkingConfig: { thinkingLevel: thinking } } : {}),
       },
     });
+  };
   // Analyse approfondie (Ultra) : modèle puissant, puis l'analyse standard en secours.
   // Analyse standard : modèle standard, puis le modèle de secours.
-  const deep = offer.deepAnalysis && DEEP_MODEL !== MODEL;
+  // L'utilisateur peut demander moins (bouton « Réflexion »), jamais plus que son offre.
+  const deep = offer.deepAnalysis && body.deep !== false && DEEP_MODEL !== MODEL;
   const chain: { model: string; thinking: string | null }[] = deep
     ? [{ model: DEEP_MODEL, thinking: DEEP_THINKING }, { model: MODEL, thinking: THINKING }]
     : [{ model: MODEL, thinking: THINKING }, ...(FALLBACK_MODEL ? [{ model: FALLBACK_MODEL, thinking: THINKING }] : [])];
 
-  const { res, model } = await askGemini(key, chain.map((c) => ({ model: c.model, body: request(c.thinking) })), deadline);
-  if (!res) return refund(json({ error: "Le service d'analyse est injoignable." }, 502, headers));
-  if (res.status === 429) {
-    return refund(json({ error: "Quota d'analyse atteint pour le moment. Réessayez plus tard." }, 429, headers));
-  }
-  if (!res.ok) {
-    console.error("Gemini", model, res.status, (await res.text()).slice(0, 500));
-    return refund(json({ error: `Le service d'analyse a refusé la demande (${res.status}).` }, 502, headers));
+  // Tranches en parallèle, sous la même heure limite. Une tranche en échec fait échouer l'analyse
+  // (réservation rendue) : jamais de résultats qui ignoreraient en silence une partie de la vidéo.
+  const answers = await Promise.all(
+    parts.map((p) => askGemini(key, chain.map((c) => ({ model: c.model, body: request(p, c.thinking) })), deadline)),
+  );
+  const results: { model: string; parsed: { moments?: unknown[]; video?: unknown; shortlist?: unknown[] }; usage: { inputTokens: number; outputTokens: number; cachedTokens: number; costUsd: number } }[] = [];
+  for (const { res, model } of answers) {
+    if (!res) return refund(json({ error: "Le service d'analyse est injoignable." }, 502, headers));
+    if (res.status === 429) {
+      return refund(json({ error: "Quota d'analyse atteint pour le moment. Réessayez plus tard." }, 429, headers));
+    }
+    if (!res.ok) {
+      console.error("Gemini", model, res.status, (await res.text()).slice(0, 500));
+      return refund(json({ error: `Le service d'analyse a refusé la demande (${res.status}).` }, 502, headers));
+    }
+
+    const data = (await res.json().catch(() => ({}))) as {
+      candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
+      usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; cachedContentTokenCount?: number };
+    };
+    // Coût réel de l'analyse (jetons comptés par Gemini) : journal et application (comparaisons avant / après).
+    const um = data.usageMetadata ?? {};
+    const inputTokens = um.promptTokenCount ?? 0;
+    const outputTokens = (um.candidatesTokenCount ?? 0) + (um.thoughtsTokenCount ?? 0);
+    const cachedTokens = Math.min(inputTokens, um.cachedContentTokenCount ?? 0);
+    const price = PRICES[model] ?? PRICES["gemini-3.5-flash-lite"];
+    const costUsd = ((inputTokens - cachedTokens) * price.input + cachedTokens * price.input * 0.1 + outputTokens * price.output) / 1e6;
+    console.log("analyze", model, "jetons", inputTokens, "dont cache", cachedTokens, "réponse", outputTokens, "coût $", Math.round(costUsd * 1e6) / 1e6, withVisual ? "avec indices visuels" : "");
+    const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+    try {
+      const parsed = JSON.parse(text) as { moments?: unknown[]; video?: unknown; shortlist?: unknown[] };
+      console.log("analyze repérage", Array.isArray(parsed.shortlist) ? parsed.shortlist.length : 0, "→ retenus", Array.isArray(parsed.moments) ? parsed.moments.length : 0);
+      results.push({ model, parsed, usage: { inputTokens, outputTokens, cachedTokens, costUsd } });
+    } catch {
+      console.error("Réponse Gemini illisible", model, data.candidates?.[0]?.finishReason, text.slice(0, 300));
+      return refund(json({ error: "La réponse du service d'analyse est illisible. Réessayez." }, 502, headers));
+    }
   }
 
-  const data = (await res.json().catch(() => ({}))) as {
-    candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
-    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; cachedContentTokenCount?: number };
+  const model = results[0].model;
+  const sum = (k: "inputTokens" | "outputTokens" | "cachedTokens" | "costUsd") => results.reduce((n, r) => n + r.usage[k], 0);
+  const usage = {
+    model,
+    inputTokens: sum("inputTokens"),
+    outputTokens: sum("outputTokens"),
+    cachedTokens: sum("cachedTokens"),
+    costUsd: Math.round(sum("costUsd") * 1e6) / 1e6,
+    visual: withVisual,
   };
-  // Coût réel de l'analyse (jetons comptés par Gemini) : journal et application (comparaisons avant / après).
-  const um = data.usageMetadata ?? {};
-  const inputTokens = um.promptTokenCount ?? 0;
-  const outputTokens = (um.candidatesTokenCount ?? 0) + (um.thoughtsTokenCount ?? 0);
-  const cachedTokens = Math.min(inputTokens, um.cachedContentTokenCount ?? 0);
-  const price = PRICES[model] ?? PRICES["gemini-3.5-flash-lite"];
-  const costUsd = ((inputTokens - cachedTokens) * price.input + cachedTokens * price.input * 0.1 + outputTokens * price.output) / 1e6;
-  const usage = { model, inputTokens, outputTokens, cachedTokens, costUsd: Math.round(costUsd * 1e6) / 1e6, visual: withVisual };
-  console.log("analyze", model, "jetons", inputTokens, "dont cache", cachedTokens, "réponse", outputTokens, "coût $", usage.costUsd, withVisual ? "avec indices visuels" : "");
-  const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
-  try {
-    const parsed = JSON.parse(text) as { moments?: unknown[]; video?: unknown; shortlist?: unknown[] };
-    console.log("analyze repérage", Array.isArray(parsed.shortlist) ? parsed.shortlist.length : 0, "→ retenus", Array.isArray(parsed.moments) ? parsed.moments.length : 0);
-    const moments = (Array.isArray(parsed.moments) ? parsed.moments : []).map((raw) => {
+  const lists = results.map((r) =>
+    (Array.isArray(r.parsed.moments) ? r.parsed.moments : []).map((raw) => {
       const m = (raw ?? {}) as Record<string, unknown>;
       // Champs des anciennes versions de l'application : note indicative, raison et accroche
       // citée mot pour mot (la phrase d'appui de l'accroche rédigée).
@@ -655,24 +735,25 @@ Deno.serve(async (req) => {
         reason: typeof m.justification === "string" ? m.justification : "",
         hook: typeof plan.basis === "string" ? plan.basis : "",
       };
-    });
-    const mode = deep && model === DEEP_MODEL ? "deep" : "standard";
-    // Statistiques du profil (fonction mes_statistiques de la base) : nombre de moments proposés,
-    // durée de la vidéo (déjà vérifiée selon l'offre), consigne utilisée ou non. Ni texte, ni nom de fichier.
-    await noteUsageDetails(reservation, userId, {
-      moments: moments.length,
-      video_seconds: Math.round(body.duration),
-      focus: Boolean(focus),
-      // Préférences › IA utilisées (noms seulement : rythme, formats, ton, émojis).
-      ...(hints ? { hints: Object.keys(hints) } : {}),
-      mode,
-    });
-    // focus : consigne prise en compte (l'application sait ainsi qu'elle a été appliquée).
-    return json({ model, mode, video: parsed.video ?? null, moments, usage, ...(focus ? { focus } : {}) }, 200, headers);
-  } catch {
-    console.error("Réponse Gemini illisible", model, data.candidates?.[0]?.finishReason, text.slice(0, 300));
-    return refund(json({ error: "La réponse du service d'analyse est illisible. Réessayez." }, 502, headers));
-  }
+    }),
+  );
+  // Plusieurs tranches : re-vérification (même période → le meilleur seul) puis plafond de l'offre.
+  const moments = single ? lists[0] : mergeMoments(lists, body.count, Boolean(focus));
+  if (!single) console.log("analyze tranches", parts.length, "proposés", lists.flat().length, "→ retenus", moments.length);
+  const video = single ? (results[0].parsed.video ?? null) : mergeVideo(results.map((r) => r.parsed.video));
+  const mode = deep && results.every((r) => r.model === DEEP_MODEL) ? "deep" : "standard";
+  // Statistiques du profil (fonction mes_statistiques de la base) : nombre de moments proposés,
+  // durée de la vidéo (déjà vérifiée selon l'offre), consigne utilisée ou non. Ni texte, ni nom de fichier.
+  await noteUsageDetails(reservation, userId, {
+    moments: moments.length,
+    video_seconds: Math.round(body.duration),
+    focus: Boolean(focus),
+    // Préférences › IA utilisées (noms seulement : rythme, formats, ton, émojis).
+    ...(hints ? { hints: Object.keys(hints) } : {}),
+    mode,
+  });
+  // focus : consigne prise en compte (l'application sait ainsi qu'elle a été appliquée).
+  return json({ model, mode, video, moments, usage, ...(focus ? { focus } : {}) }, 200, headers);
 });
 
 /** « 3 h 30 », « 10 h » ou « 45 min ». */

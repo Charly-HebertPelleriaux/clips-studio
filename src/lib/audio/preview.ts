@@ -10,8 +10,13 @@
  *   automatique), le lecteur n'est pas branché et joue le son d'origine (jamais de silence).
  * - L'export reste la référence (limiteur exact de lib/audio/limiter.ts) ; l'écart d'aperçu est
  *   d'une fraction de dB sur les crêtes.
+ * - « Améliorer la voix » : le son traité du clip (lib/audio/voice-audio.ts, déjà calculé) est joué
+ *   à la place de celui du lecteur, recalé sur sa position ; hors du son traité, son du lecteur.
  */
 import { LIMIT_DB } from "./level";
+import type { VoiceAudio } from "./voice-audio";
+
+type Mode = "bypass" | "level" | "voice";
 
 interface Graph {
   ctx: AudioContext;
@@ -19,7 +24,8 @@ interface Graph {
   gain: GainNode;
   limiter: DynamicsCompressorNode;
   makeup: GainNode;
-  bypassed: boolean;
+  mode: Mode;
+  voice: { src: VoiceAudio; buffer: AudioBuffer; node: AudioBufferSourceNode | null; t0: number; o0: number; rate: number } | null;
 }
 
 const graphs = new WeakMap<HTMLMediaElement, Graph>();
@@ -70,7 +76,7 @@ async function graphFor(media: HTMLMediaElement): Promise<Graph | null> {
     makeup.gain.value = 10 ** (MAKEUP_DB / 20);
     gain.connect(limiter).connect(makeup).connect(ctx.destination);
     source.connect(gain);
-    const graph: Graph = { ctx, source, gain, limiter, makeup, bypassed: false };
+    const graph: Graph = { ctx, source, gain, limiter, makeup, mode: "level", voice: null };
     graphs.set(media, graph);
     return graph;
   } catch (e) {
@@ -79,30 +85,86 @@ async function graphFor(media: HTMLMediaElement): Promise<Graph | null> {
   }
 }
 
-function route(g: Graph, bypass: boolean) {
-  if (g.bypassed === bypass) return;
+function route(g: Graph, mode: Mode) {
+  if (g.mode === mode) return;
   g.source.disconnect();
-  g.source.connect(bypass ? g.ctx.destination : g.gain);
-  g.bypassed = bypass;
+  // "voice" : le lecteur reste débranché (muet), le son traité le remplace.
+  if (mode !== "voice") {
+    stopVoice(g);
+    g.source.connect(mode === "bypass" ? g.ctx.destination : g.gain);
+  }
+  g.mode = mode;
+}
+
+function stopVoice(g: Graph) {
+  const node = g.voice?.node;
+  if (!node) return;
+  g.voice!.node = null;
+  try {
+    node.stop();
+  } catch {
+    // déjà arrêté
+  }
+  node.disconnect();
+}
+
+/** Son traité joué au même instant que le lecteur (relancé s'il s'en écarte) ; false hors du son traité. */
+function playVoice(g: Graph, media: HTMLMediaElement, voice: VoiceAudio): boolean {
+  if (g.voice?.src !== voice) {
+    stopVoice(g);
+    const buffer = g.ctx.createBuffer(voice.processed.length, voice.processed[0].length, voice.rate);
+    voice.processed.forEach((p, c) => buffer.copyToChannel(p as Float32Array<ArrayBuffer>, c));
+    g.voice = { src: voice, buffer, node: null, t0: 0, o0: 0, rate: 1 };
+  }
+  const v = g.voice!;
+  const at = media.currentTime - voice.start;
+  if (at < 0 || at > v.buffer.duration - 0.05) return false;
+  if (media.paused) {
+    stopVoice(g);
+    return true;
+  }
+  const rate = media.playbackRate;
+  const pos = v.o0 + (g.ctx.currentTime - v.t0) * v.rate;
+  // 0,1 s : une coupure ou un déplacement dans le clip relance le son, pas les petits écarts d'horloge.
+  if (v.node && v.rate === rate && Math.abs(pos - at) < 0.1) return true;
+  stopVoice(g);
+  const node = g.ctx.createBufferSource();
+  node.buffer = v.buffer;
+  node.playbackRate.value = rate;
+  node.connect(g.gain);
+  node.start(0, at);
+  Object.assign(v, { node, t0: g.ctx.currentTime, o0: at, rate });
+  return true;
 }
 
 /**
- * Règle l'aperçu du lecteur : `gainDb` (gain à cet instant) ou null pour le son d'origine.
- * À appeler au lancement de la lecture puis régulièrement pendant la lecture (la correction lente
- * varie avec le temps). Ne branche le lecteur que si un gain est demandé.
+ * Règle l'aperçu du lecteur : `gainDb` (gain à cet instant) ou null pour le son d'origine, et
+ * `voice` (son traité du clip) ou null. À appeler au lancement de la lecture puis régulièrement
+ * pendant la lecture (la correction lente varie avec le temps, le son traité est recalé). Ne
+ * branche le lecteur que si un gain ou un son traité est demandé.
  */
-export async function setPreviewLevel(media: HTMLMediaElement, gainDb: number | null): Promise<void> {
-  if (gainDb === null) {
-    const g = graphs.get(media);
-    if (g) route(g, true);
+export async function setPreviewLevel(media: HTMLMediaElement, gainDb: number | null, voice: VoiceAudio | null = null): Promise<void> {
+  const known = graphs.get(media);
+  if (!voice && known?.voice) {
+    stopVoice(known);
+    known.voice = null;
+  }
+  if (gainDb === null && !voice) {
+    if (known) route(known, "bypass");
     return;
   }
   const g = await graphFor(media);
   if (!g) return;
-  route(g, false);
-  const value = 10 ** (gainDb / 20);
+  route(g, voice && playVoice(g, media, voice) ? "voice" : "level");
+  const value = 10 ** ((gainDb ?? 0) / 20);
   // Glissement de 30 ms : pas de clic quand le gain change (interrupteur, correction lente).
   if (Math.abs(g.gain.gain.value - value) > 1e-4) g.gain.gain.setTargetAtTime(value, g.ctx.currentTime, 0.03);
+}
+
+/** Arrête le son traité (lecture arrêtée, autre lecteur). */
+export function stopPreviewVoice(media: HTMLMediaElement): void {
+  const g = graphs.get(media);
+  if (g) stopVoice(g);
 }
 
 /** Le lecteur est-il déjà branché ? (sinon, rien à régler tant que la normalisation est coupée) */

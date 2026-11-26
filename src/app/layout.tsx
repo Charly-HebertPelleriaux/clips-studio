@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Anton, Archivo_Black, Bebas_Neue, Inter, Luckiest_Guy, Montserrat, Plus_Jakarta_Sans, Poppins, TikTok_Sans } from "next/font/google";
+import { Anton, Archivo_Black, Bebas_Neue, Bricolage_Grotesque, Inter, Luckiest_Guy, Montserrat, Plus_Jakarta_Sans, Poppins, TikTok_Sans } from "next/font/google";
 import { PRODUCT } from "@/config/product";
 import GlobalInteractions from "@/components/layout/GlobalInteractions";
 import LanguageBoundary from "@/components/layout/LanguageBoundary";
@@ -15,6 +15,13 @@ import "./globals.css";
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-jakarta",
+  display: "swap",
+});
+
+/** Titres (font-display) : Bricolage Grotesque, libre (OFL). */
+const bricolage = Bricolage_Grotesque({
+  subsets: ["latin"],
+  variable: "--font-bricolage",
   display: "swap",
 });
 
@@ -63,13 +70,13 @@ export const metadata: Metadata = {
 };
 
 /** Couleur de la barre du navigateur sur mobile : celle du fond de l'application. */
-export const viewport: Viewport = { themeColor: "#121214" };
+export const viewport: Viewport = { themeColor: "#151317" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // Le script de <head> pose le thème, les animations et la langue avant le premier affichage :
     // les attributs de <html> peuvent donc différer de la page préparée (suppressHydrationWarning).
-    <html lang="fr" data-theme="dark" className={`${jakarta.variable} ${captions.variable} ${brandFonts}`} suppressHydrationWarning>
+    <html lang="fr" data-theme="dark" className={`${jakarta.variable} ${bricolage.variable} ${captions.variable} ${brandFonts}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: PREFERENCES_BOOT_SCRIPT }} />
       </head>

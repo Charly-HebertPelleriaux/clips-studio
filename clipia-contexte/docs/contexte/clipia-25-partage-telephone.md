@@ -8,6 +8,7 @@ rester cohérent avec les autres.
 - **Partager** ouvre un panneau par-dessus l'aperçu :
   1. **Copier le texte de la publication** : TikTok / Reels / Shorts, avec les textes rédigés pendant l'analyse (ou le titre du clip pour les anciennes analyses).
   2. **Envoyer la vidéo** : si le clip n'est pas encore exporté, **Préparer la vidéo** l'exporte *sans la télécharger*. Puis **Partager la vidéo** ouvre le menu de partage du téléphone (TikTok, Instagram, YouTube, messageries…). **Télécharger la vidéo** reste toujours proposé en secours.
+- Sur ordinateur (26/11) : **Télécharger et ouvrir TikTok / Instagram / YouTube** télécharge la vidéo, copie tout le texte et ouvre la page d'envoi du réseau en un clic ; il reste à y glisser le fichier. Un site ne peut pas déposer la vidéo lui-même dans cette page : il faudrait les API des réseaux (comptes reliés, serveur, validation par chaque réseau), écartées pour l'instant.
 - Studio › Exportation : après l'export, un bouton **Partager la vidéo** apparaît, seulement si le navigateur sait partager des fichiers.
 - Les messages ne disent jamais « publié » : « Vidéo envoyée. La publication se termine dans l'application choisie… ». Autres messages : fermé, refusé (toucher à nouveau ou télécharger), déjà ouvert, fichier non partageable.
 - Aide : article Export › « Partager depuis un téléphone » (FR/EN). La liste « Exporter, partager ou modifier » de la page Résultats mentionne Partager.

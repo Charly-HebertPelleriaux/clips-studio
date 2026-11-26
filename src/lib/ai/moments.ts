@@ -67,6 +67,11 @@ export interface Moment {
   hooks?: string[];
   /** Angle de l'accroche (curiosité, surprise…). */
   hookAngle?: HookAngle;
+  /**
+   * L'IA juge qu'aucun texte d'accroche ne doit être affiché sur ce clip : sa raison (vide si elle
+   * n'en donne pas). Les accroches (`hook`, `hooks`) restent proposées dans le studio.
+   */
+  hookSkip?: string;
   /** Phrase du passage sur laquelle repose l'accroche. */
   hookBasis?: string;
   /**
@@ -151,12 +156,11 @@ export function momentCount(duration: number, length?: MomentLength): number {
 }
 
 /** Au-delà des 3 premiers, un passage n'est proposé que s'il tient la comparaison avec le meilleur. */
-export const RELEVANCE = { always: 3, floor: 50, gap: 30 };
+export const RELEVANCE = { always: 3, floor: 40, gap: 45 };
 
 /**
- * Pertinence avant quantité : les 3 premiers passages restent ; les suivants seulement avec une
- * note d'au moins 50/100 et à moins de 30 points du meilleur. Une vidéo qui n'a que quatre vrais
- * moments forts n'en affiche pas dix.
+ * Les 3 premiers passages restent ; les suivants avec une note d'au moins 40/100 et à moins de
+ * 45 points du meilleur : on vise le plafond de l'offre, seuls les passages vraiment faibles partent.
  */
 export function keepRelevant<T extends { score: number }>(list: T[]): T[] {
   const floor = Math.max(RELEVANCE.floor, Math.max(0, ...list.map((m) => m.score)) - RELEVANCE.gap);
@@ -319,9 +323,11 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
       ...(hooks.length ? { hooks } : {}),
       ...(hooks.length && plan?.angle ? { hookAngle: plan.angle } : {}),
       ...(hooks.length && plan?.basis ? { hookBasis: plan.basis } : {}),
+      ...(plan?.skip != null ? { hookSkip: plan.skip } : {}),
       ...(sight ? { visual: momentVisual(sight.reading) } : {}),
     };
-    const hookRejected = plan ? hooks.length === 0 : Boolean(quote) && !verified;
+    // Pas d'accroche voulue par l'IA : ce n'est pas un défaut du passage.
+    const hookRejected = plan ? hooks.length === 0 && plan.skip == null : Boolean(quote) && !verified;
     const hookIssues = plan ? plan.issues : hookRejected ? ["ce n'était pas une citation exacte"] : [];
 
     const scores = m.scores as Record<string, unknown> | undefined;
@@ -493,6 +499,10 @@ export async function findMoments(
     signal?: AbortSignal;
     /** Consigne facultative (« Que souhaitez-vous retrouver ? ») ; vide : analyse habituelle. */
     focus?: string;
+    /** La personne qui parle est-elle l'utilisateur ? Absent : non demandé (ancien comportement). */
+    speaker?: "self" | "other";
+    /** Analyse approfondie (Gemini Flash) voulue ? false : Flash-Lite même en Ultra ; absent : selon l'offre. */
+    deep?: boolean;
     /** Analyse visuelle des passages candidats (Pro, Ultra) ; absente : analyse comme avant. */
     visual?: VisualTrack;
     /** Indications des Préférences › IA (rythme, formats, ton, émojis) ; absentes : analyse comme avant. */
@@ -531,6 +541,8 @@ export async function findMoments(
         count,
         candidates,
         ...(focus ? { focus } : {}),
+        ...(options.speaker ? { speaker: options.speaker } : {}),
+        ...(options.deep !== undefined ? { deep: options.deep } : {}),
         ...(options.hints && Object.keys(options.hints).length ? { hints: options.hints } : {}),
       }),
       signal: options.signal,

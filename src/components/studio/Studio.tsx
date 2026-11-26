@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import EmptyState from "@/components/ui/EmptyState";
-import { IconFilm, IconPauseFill, IconPlayFill, IconSearch } from "@/components/ui/icons";
+import { IconFilm, IconPauseFill, IconPlayFill } from "@/components/ui/icons";
 import { t } from "@/i18n";
 import { cuesInRange } from "@/lib/ai/transcript";
 import type { Moment } from "@/lib/ai/moments";
@@ -24,8 +24,8 @@ import ExportPanel from "./ExportPanel";
 import MomentsPanel from "./MomentsPanel";
 import type { OverlayTarget, Place } from "./OverlayHandle";
 import PreviewStage from "./PreviewStage";
+import StudioSearch from "./StudioSearch";
 import Timeline from "./Timeline";
-import TranscriptSearch from "./TranscriptSearch";
 
 /**
  * Studio de montage individuel (refonte du 12 novembre 2026) : un seul clip à la fois, celui
@@ -33,8 +33,7 @@ import TranscriptSearch from "./TranscriptSearch";
  * On n'y voit que ce clip et sa timeline ; on règle le montage intelligent, l'accroche et les
  * sous-titres (déplaçables à la souris dans l'aperçu), les silences et hésitations (retirés : la
  * lecture saute ces passages, comme l'export), puis on l'exporte (onglet Exportation).
- * Sous la timeline : recherche dans la transcription (retrouver un passage, l'ouvrir dans son
- * clip ou en faire un nouveau clip).
+ * En haut à gauche : « Rechercher » (StudioSearch), le même tiroir que sur la page Résultats.
  * Ce composant gère la lecture (position, lecture/pause, raccourcis) ; les données du projet
  * viennent de l'état partagé.
  */
@@ -173,12 +172,11 @@ export default function Studio() {
   }, []);
 
   // Volume harmonisé entendu dans l'aperçu (Web Audio API), comme à l'export.
-  useLevelPreview(videoRef, clip ?? null, playing, `${sourceUrl}|${composed}`);
+  useLevelPreview(videoRef, clip ?? null, playing, `${sourceUrl}|${composed}`, source?.file ?? null);
 
   // B-Roll sélectionné dans la timeline (carte mise en avant dans la liste des B-Roll) ; Échap désélectionne.
   const [brollSel, setBrollSel] = useState<string | null>(null);
-  // Onglet du panneau du clip : un B-Roll choisi dans la timeline ouvre « B-Roll », un clic sur la
-  // vidéo (ou ailleurs sur la timeline) ou un autre clip ramène aux « Réglages ».
+  // Onglet du panneau du clip : chaque piste de la timeline ouvre le sien ; un autre clip ramène aux « Réglages ».
   const [panel, setPanel] = useState<ClipTab>("settings");
   useEffect(() => {
     setBrollSel(null);
@@ -187,6 +185,10 @@ export default function Studio() {
   const selectFromTimeline = useCallback((id: string | null) => {
     setBrollSel(id);
     setPanel(id ? "broll" : "settings");
+  }, []);
+  const openTab = useCallback((tab: ClipTab) => {
+    if (tab !== "broll") setBrollSel(null);
+    setPanel(tab);
   }, []);
   // Recliquer sur le clip déjà ouvert ne change pas clipId : on revient aussi aux « Réglages ».
   const selectMoment = useCallback(
@@ -206,6 +208,8 @@ export default function Studio() {
       playPause: () => togglePlay(),
       seekBack: (e) => seekBy(e.shiftKey ? -5 : -1),
       seekForward: (e) => seekBy(e.shiftKey ? 5 : 1),
+      seekStart: () => seekBy(-Infinity),
+      seekEnd: () => seekBy(Infinity),
       deleteSelection: () => {
         const broll = clipRef.current?.broll;
         if (!brollSel || !broll?.slots.some((s) => s.id === brollSel)) return false;
@@ -252,7 +256,7 @@ export default function Studio() {
     },
     [select],
   );
-  /** Passage hors des clips : un nouveau clip (15 à 45 s, sans accroche) s'ouvre, placé sur le passage. */
+  /** Passage hors des clips : un nouveau clip s'ouvre, placé sur le passage. */
   const createClipAt = useCallback(
     (range: { start: number; end: number }, at: number) => {
       const id = ensureClip({ ...range, score: 0, title: "", reason: "", hook: "" }, { select: true });
@@ -279,7 +283,8 @@ export default function Studio() {
     },
     [clipIdOf, exports],
   );
-  const title = clip ? (analysis.status === "done" ? analysis.moments.find((m) => clipIdOf(m) === clip.id)?.title : null) || null : null;
+  const moment = clip && analysis.status === "done" ? analysis.moments.find((m) => clipIdOf(m) === clip.id) : undefined;
+  const title = moment?.title || null;
   // Aperçu : les mots retirés (hésitations) disparaissent aussi des sous-titres, comme à l'export.
   // Calculé une fois par version du clip, pas à chaque image de la lecture.
   const shownClip = useMemo(() => (clip ? displayClip(clip) : null), [clip]);
@@ -314,48 +319,52 @@ export default function Studio() {
   };
 
   return (
-    <main className="grid flex-1 content-start gap-3 p-3 sm:gap-4 sm:p-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+    <main className="grid flex-1 content-start gap-3 p-3 sm:gap-4 sm:p-4 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0 space-y-3 sm:space-y-4">
-        <div ref={stageRef} className="scroll-mt-3">
-        {composed ? (
-          <CompositionStage {...stageProps} />
-        ) : (
-          // Sans montage automatique (en cours, ou ancien clip) : zone 9:16 gardée, sans recadrage à la main.
-          <PreviewStage {...stageProps} position={framingAt(clip.framing, clamp(time, clip.start, clip.end))} />
-        )}
-        </div>
-        <div className="rounded-2xl border border-line bg-surface p-3 sm:p-4">
-          <div className="mb-3 flex items-center gap-3">
-            <button
-              type="button"
-              onClick={togglePlay}
-              aria-label={playing ? t.studio.pause : t.studio.play}
-              title={withShortcut(playing ? t.studio.pause : t.studio.play, "playPause", mac)}
-              aria-keyshortcuts="Space"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-fg text-canvas transition-transform hover:scale-105 active:scale-95"
-            >
-              {playing ? <IconPauseFill className="h-3.5 w-3.5" /> : <IconPlayFill className="ml-0.5 h-3.5 w-3.5" />}
-            </button>
-            <p className="text-sm font-medium tabular-nums">
-              {formatTime(sourceToOutput(clip, time))}{" "}
-              <span className="font-normal text-subtle">/ {formatTime(length)}</span>
-            </p>
+        <div ref={stageRef} className="relative scroll-mt-3">
+          {/* Posé à côté de l'aperçu : ne le fait pas descendre. */}
+          <div className="mb-3 sm:absolute sm:left-0 sm:top-0 sm:z-10 sm:mb-0">
+            <StudioSearch
+              currentClipId={clip.id}
+              onSeekCurrent={seekAndPlay}
+              onOpenClip={openClipAt}
+              onCreateClip={createClipAt}
+              onPreviewPlay={pauseMain}
+            />
           </div>
-          <Timeline clip={clip} time={time} onSeek={seek} selectedBroll={brollSel} onSelectBroll={selectFromTimeline} />
+          {composed ? (
+            <CompositionStage {...stageProps} />
+          ) : (
+            // Sans montage automatique (en cours, ou ancien clip) : zone 9:16 gardée, sans recadrage à la main.
+            <PreviewStage {...stageProps} position={framingAt(clip.framing, clamp(time, clip.start, clip.end))} />
+          )}
         </div>
-        <section className="rounded-2xl border border-line bg-surface p-4" aria-labelledby="transcript-search-title">
-          <h2 id="transcript-search-title" className="mb-3 flex items-center gap-2 font-display text-base font-bold tracking-tight">
-            <IconSearch className="h-4 w-4 text-accent" />
-            {t.search.title}
-          </h2>
-          <TranscriptSearch
-            currentClipId={clip.id}
-            onSeekCurrent={seekAndPlay}
-            onOpenClip={openClipAt}
-            onCreateClip={createClipAt}
-            onPreviewPlay={pauseMain}
-          />
-        </section>
+        <Timeline
+          clip={clip}
+          time={time}
+          onSeek={seek}
+          tab={panel}
+          onTab={openTab}
+          selectedBroll={brollSel}
+          onSelectBroll={selectFromTimeline}
+          controls={
+            <>
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label={playing ? t.studio.pause : t.studio.play}
+                title={withShortcut(playing ? t.studio.pause : t.studio.play, "playPause", mac)}
+                aria-keyshortcuts="Space"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-fg text-canvas transition-transform hover:scale-105 active:scale-95"
+              >
+                {playing ? <IconPauseFill className="h-3 w-3" /> : <IconPlayFill className="ml-0.5 h-3 w-3" />}
+              </button>
+              <p className="text-[13px] font-semibold tabular-nums">
+                {formatTime(sourceToOutput(clip, time))} <span className="font-normal text-subtle">/ {formatTime(length)}</span>
+              </p>
+            </>
+          }
+        />
         <MomentsPanel
           onSelect={selectMoment}
           onExport={exportMoment}
@@ -365,7 +374,7 @@ export default function Studio() {
         />
       </div>
 
-      <aside className="min-w-0 space-y-3 sm:space-y-4">
+      <aside className="min-w-0 space-y-3 sm:space-y-4 xl:sticky xl:top-[4.5rem] xl:max-h-[calc(100dvh-5.5rem)] xl:self-start xl:overflow-y-auto">
         <ClipEditor
           clip={clip}
           title={title}
@@ -378,9 +387,9 @@ export default function Studio() {
           selectedBroll={brollSel}
           onSelectBroll={setBrollSel}
           tab={panel}
-          onTab={setPanel}
+          onTab={openTab}
         />
-        <ExportPanel clip={clip} />
+        <ExportPanel clip={clip} moment={moment} />
       </aside>
     </main>
   );

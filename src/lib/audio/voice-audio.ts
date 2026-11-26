@@ -11,6 +11,7 @@
  */
 import { yieldToMain } from "../async";
 import { denoise, VOICE_ENGINE, type DenoiseReport, type VoiceStrength } from "./denoise";
+import { repairAacTrack } from "../video/aac-config";
 
 /** Son du clip, d'origine et traité, à partir de `start` (secondes de la source). */
 export interface VoiceAudio {
@@ -41,6 +42,7 @@ export async function readPlanes(file: Blob, from: number, to: number, signal?: 
   const input = new m.Input({ formats: m.ALL_FORMATS, source: new m.BlobSource(file) });
   try {
     const track = await input.getPrimaryAudioTrack();
+    repairAacTrack(track);
     if (!track || !(await track.canDecode())) return null;
     const sink = new m.AudioSampleSink(track);
     let rate = 0;

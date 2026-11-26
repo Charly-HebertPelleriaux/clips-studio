@@ -141,10 +141,11 @@ export default function PreferencesButton({ className = "" }: { className?: stri
         onClick={() => setOpen(true)}
         title={t.prefs.buttonTitle}
         aria-haspopup="dialog"
-        className={`relative inline-flex h-10 items-center gap-1.5 rounded-full border border-line-strong pl-3 pr-4 text-sm font-semibold text-fg transition-[background-color,border-color,transform] hover:border-fg/30 hover:bg-raised active:scale-95 ${className}`}
+        className={`relative inline-flex h-10 items-center gap-1.5 rounded-full border border-line-strong pl-3 pr-4 text-sm font-semibold text-fg transition-[background-color,border-color,transform] hover:border-fg/30 hover:bg-raised active:scale-95 max-sm:w-10 max-sm:justify-center max-sm:px-0 ${className}`}
       >
         <IconSliders className="h-[18px] w-[18px]" />
-        {t.prefs.button}
+        {/* Téléphone : icône seule, pour laisser la place à « Réflexion » et au micro. */}
+        <span className="max-sm:sr-only">{t.prefs.button}</span>
       </button>
       {presence.mounted && <PreferencesDialog leaving={presence.leaving} onClose={() => setOpen(false)} />}
     </>

@@ -138,3 +138,22 @@ test("notation adaptée au système dans les infobulles", () => {
   assert.equal(withShortcut("Exporter le clip", "exportClip", false), "Exporter le clip (Ctrl+Entrée)");
   assert.equal(withShortcut("Lecture", "playPause", true), "Lecture (Espace)");
 });
+
+test("studio : onglets 1 à 5 (aussi en AZERTY), zoom, début/fin, liste des raccourcis", () => {
+  assert.ok(SHORTCUTS.openTab.match(key("2"), false));
+  assert.ok(SHORTCUTS.openTab.match(key("é", { code: "Digit2" }), false)); // AZERTY sans Maj
+  assert.ok(SHORTCUTS.openTab.match(key("2", { code: "Numpad2" }), false));
+  assert.ok(!SHORTCUTS.openTab.match(key("1", { ctrlKey: true, code: "Digit1" }), false)); // Ctrl+1 : onglet du navigateur
+  assert.ok(SHORTCUTS.zoomIn.match(key("+", { shiftKey: true }), false));
+  assert.ok(SHORTCUTS.zoomIn.match(key("="), false));
+  assert.ok(!SHORTCUTS.zoomIn.match(key("+", { ctrlKey: true }), false)); // zoom du navigateur
+  assert.ok(SHORTCUTS.zoomOut.match(key("-"), false));
+  assert.ok(SHORTCUTS.showShortcuts.match(key("?", { shiftKey: true }), false));
+  assert.ok(SHORTCUTS.seekStart.match(key("Home"), false));
+  assert.ok(!SHORTCUTS.seekEnd.match(key("End", { shiftKey: true }), false)); // Maj+Fin : sélection
+  // Pendant la frappe : aucun de ces raccourcis (on écrit des chiffres, « ? », « - »).
+  for (const id of ["openTab", "zoomIn", "zoomOut", "showShortcuts", "seekStart"] as const) assert.ok(!allowedHere(id, focus({ editable: true })));
+  // Début/Fin : laissés au curseur (timeline, réglages) qui s'en sert.
+  assert.ok(!allowedHere("seekStart", focus({ usesArrows: true })));
+  assert.ok(allowedHere("openTab", focus({ usesArrows: true }))); // depuis la liste des onglets
+});

@@ -56,3 +56,12 @@ export function analysisFocus(file: File | null | undefined): string {
  * comme avant.
  */
 export const focusPriority = (m: { focusMatch?: boolean }): number => (m.focusMatch === false ? 0 : 1);
+
+/**
+ * « C'est vous dans la vidéo ? », demandé à chaque envoi : l'IA sait alors si les textes de
+ * publication peuvent dire « je » au nom de l'utilisateur (self) ou non (other).
+ */
+export type Speaker = "self" | "other";
+const speakerByFile = new WeakMap<File, Speaker>();
+export const setAnalysisSpeaker = (file: File, speaker: Speaker): void => void speakerByFile.set(file, speaker);
+export const analysisSpeaker = (file: File | null | undefined): Speaker | undefined => (file ? speakerByFile.get(file) : undefined);

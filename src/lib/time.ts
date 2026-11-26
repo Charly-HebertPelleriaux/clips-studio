@@ -33,3 +33,12 @@ export function parseTime(text: string): number | null {
   }
   return total;
 }
+
+/**
+ * Temps restant (s) d'une étape, d'après sa vitesse depuis son début.
+ * null tant que la mesure n'est pas fiable (début d'étape) ou une fois l'étape finie.
+ */
+export function remainingTime(elapsed: number, progress: number): number | null {
+  if (elapsed < 3 || progress < 0.05 || progress >= 1) return null;
+  return (elapsed * (1 - progress)) / progress;
+}

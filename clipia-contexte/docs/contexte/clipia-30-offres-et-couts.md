@@ -11,7 +11,7 @@ porteur ; aucun paiement réel (offre activée à la main en base). Migrations e
 | Prix TTC | 0 € | 12 €/mois ou 120 €/an | 29 €/mois ou 290 €/an |
 | Minutes d'IA / mois (1 min = 1 min de son transcrite, remise à zéro le 1er, heure de Paris) | 210 (3 h 30) | 600 (10 h) | 2 400 (40 h) |
 | Vidéos analysées / mois | 15 | 60 | 120 |
-| Durée max d'une vidéo | 20 min | 3 h | 3 h 30 |
+| Durée max d'une vidéo | 20 min | 1 h 30 | 3 h |
 | Clips par vidéo | jusqu'à 3 | jusqu'à 10 | jusqu'à 10 |
 | Recherches IA / mois (17/11) | 20 | 150 | 300 |
 | Analyses visuelles / mois (17/11) | 0 | 60 | 120 |
@@ -22,17 +22,17 @@ porteur ; aucun paiement réel (offre activée à la main en base). Migrations e
 | Sous-titres karaoké / viraux, montage intelligent, silences, prises ratées, volume, accroches, textes de publication, consigne, recherche par mots-clés, export 1080p sans filigrane, SRT, historique, performances, profil | oui | oui | oui |
 
 - Garde-fous communs : 30 analyses / 24 h ; recherche IA 100 / 24 h et 10 / min ; analyse visuelle 30 / 24 h. Compte développeur = droits Ultra.
-- Durées maximales décidées par le porteur le 15/11 au soir (20 min / 3 h / 3 h 30, au lieu de 3 h 30 partout). Les 210 min du Gratuit avaient été choisies pour permettre une vidéo de 3 h 30 : à revoir si le porteur le souhaite (60 à 120 min suffisent pour 3 à 6 vidéos de 20 min).
+- Durées maximales décidées par le porteur le 15/11 au soir (20 min / 3 h / 3 h 30), ramenées le 26/11 à 20 min / 1 h 30 / 3 h (migration `20261126090000_duree_max_pro_ultra.sql`). Les 210 min du Gratuit avaient été choisies pour permettre une vidéo de 3 h 30 : à revoir si le porteur le souhaite (60 à 120 min suffisent pour 3 à 6 vidéos de 20 min).
 - Page `/offres` : 3 cartes, mensuel/annuel, « Recommandé » sur Pro, « La plus complète » sur Ultra, durée max et point fort de chaque carte, tableau comparatif (dont « Recherches IA par mois »). N'affiche « Chiffres à jour indisponibles » que si la base ne répond pas. Jauges : menu du compte et Paramètres › Compte (minutes, vidéos, recherches IA). « Mettre à niveau » masqué en Ultra.
 
 ## Les fonctions coûteuses (coût pour Clips Studio)
 Montage, cadrage, visages, réactions, sons, silences, volume, export et super-résolution IA tournent sur l'ordinateur de l'utilisateur : 0 € serveur. Seuls le son (Groq) et le texte ou les images (Gemini) coûtent à l'usage.
-1. **Analyse approfondie** (Gemini 3.5 Flash, 1,50 $ / 9 $ par M jetons) : ≈ 0,06 $ (10 min) à 0,20 $ (3 h 30) par vidéo, 0,12 $ pour 1 h (≈ 5 × l'analyse standard). → Ultra.
+1. **Analyse approfondie** (Gemini 3.5 Flash, 1,50 $ / 9 $ par M jetons) : ≈ 0,06 $ (10 min) à 0,18 $ (3 h) par vidéo, 0,12 $ pour 1 h (≈ 5 × l'analyse standard). → Ultra, bouton « Réflexion » en Auto ou Supérieur (Standard : Flash-Lite, même en Ultra).
 2. **Transcription haute précision** (Whisper Large v3, 0,111 $/h) : 2,8 × la standard ; 4,44 $ pour 40 h. → Ultra.
 3. Transcription standard (Whisper Turbo, 0,04 $/h, minimum 10 s par envoi) : base de tout. Toutes offres.
 4. Détection des moments forts + accroches + notes + textes de publication (Gemini 3.5 Flash-Lite, 0,30 $ / 2,50 $ par M jetons) : 0,008 à 0,04 $ par vidéo, surtout la sortie (≈ 600 jetons par clip, + ≈ 300 pour les textes de publication). Toutes offres.
-5. **Analyse visuelle** (Flash-Lite, images à 280 jetons) : ≈ 0,01 $ (Pro) / 0,02 $ (Ultra) par analyse, budget plafonné à 0,012 / 0,025 $. Pire cas : ≈ 0,7 $/mois (Pro), ≈ 2,4 $/mois (Ultra). Détail : `clipia-11-analyse-visuelle.md`.
-6. **Recherche IA** (Flash-Lite, texte seul) : ≈ 0,002 $ (20 min), 0,006 $ (1 h), 0,02 $ (3 h 30) par recherche sans cache. Pire cas : ≈ 0,04 $ (Gratuit), ≈ 2,6 $ (Pro, vidéos de 3 h), ≈ 6 $ (Ultra, 3 h 30) par mois. Détail : `clipia-12-recherche.md`.
+5. **Analyse visuelle** (Flash-Lite, images à 280 jetons) : ≈ 0,01 $ (Pro) / 0,02 $ (Ultra) par analyse, budget plafonné à 0,012 / 0,025 $. Pire cas : ≈ 0,7 $/mois (Pro), ≈ 2,4 $/mois (Ultra). Depuis le 26/11 (« Analyse approfondie » dans le menu « Réflexion ») : en Ultra, Auto ou Supérieur, les images passent par Gemini Flash, même budget plafonné (donc moins d'images vues). Détail : `clipia-11-analyse-visuelle.md`.
+6. **Recherche IA** (Flash-Lite, texte seul) : ≈ 0,002 $ (20 min), 0,006 $ (1 h), 0,017 $ (3 h) par recherche sans cache. Pire cas : ≈ 0,04 $ (Gratuit), ≈ 1,3 $ (Pro, vidéos de 1 h 30), ≈ 5 $ (Ultra, 3 h) par mois. Détail : `clipia-12-recherche.md`.
 7. **B-Roll automatiques** (Pro, Ultra) : banque Pixabay gratuite, vidéos téléchargées par le navigateur de l'utilisateur (0 € de bande passante) ; seul coût : le choix des passages par Gemini Flash-Lite sur le texte des clips retenus, ≈ 0,006 $ par vidéo (estimé, à mesurer) ; garde-fou de 100 clips par compte sur 24 h (≈ 1,8 $ par mois au pire pour un compte abusif). Détail : `clipia-27-broll.md`.
 8. Comptes, historique, e-mails, modèle IA servi (Supabase, Resend) : quasi nul par utilisateur, mais frais fixes ≈ 45 $/mois dès le passage en payant (Supabase Pro 25 $, Resend 20 $).
 Écartées (bien plus chères, non mises en place) : super-résolution ou rendu sur serveur (0,4 à 3,7 $ par minute de clip chez les prestataires), recherche d'actualité par Google Search dans Gemini (14 $ / 1 000 recherches, jusqu'à des dizaines par appel), envoi de la vidéo complète à une IA (seules quelques images choisies sont envoyées).
