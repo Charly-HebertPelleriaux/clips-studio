@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const out = join(dirname(fileURLToPath(import.meta.url)), "..", "out");
 
 const BASE =
-  "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'; worker-src 'self' blob:; " +
+  "upgrade-insecure-requests; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'; worker-src 'self' blob:; " +
   "script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com https://www.dropbox.com";
 
 const SKIP = new Set(["_next", "mediapipe", "models", "samples"]);

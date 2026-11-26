@@ -58,6 +58,8 @@ export const metadata: Metadata = {
   description: PRODUCT.description,
   // Sans og:title ni og:url, les réseaux reprennent le <title> et l'adresse de chaque page.
   openGraph: { type: "website", siteName: PRODUCT.name, locale: "fr_FR" },
+  // Grande carte sur X pour l'image de partage (opengraph-image.tsx).
+  twitter: { card: "summary_large_image" },
 };
 
 /** Couleur de la barre du navigateur sur mobile : celle du fond de l'application. */

@@ -5,13 +5,26 @@
 # local et drives, analyse, montage, export) n'affiche plus aucun écart, ses directives pourront
 # passer dans la Content-Security-Policy bloquante de chaque page. Celle-ci est ajoutée à
 # out/_headers par scripts/csp-pages.mjs (scripts inline autorisés par empreinte, sans 'unsafe-inline').
+# Cross-Origin-Opener-Policy en same-origin-allow-popups (et non same-origin) : la connexion Google
+# et le sélecteur Dropbox s'ouvrent dans une fenêtre qui doit pouvoir répondre à la page.
+# Cross-Origin-Embedder-Policy en unsafe-none, posé exprès : require-corp ou credentialless
+# bloqueraient le sélecteur Google Drive (iframe de docs.google.com) et les images d'autres sites.
+# X-XSS-Protection à 0 : le vieux filtre XSS des navigateurs créait lui-même des failles ; la CSP le remplace.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com https://www.dropbox.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co https://www.googleapis.com https://*.dropbox.com https://*.dropboxusercontent.com https://*.mega.co.nz https://*.mega.nz https://*.userstorage.mega.co.nz; frame-src https://accounts.google.com https://docs.google.com https://drive.google.com https://www.dropbox.com; object-src 'none'; base-uri 'self'
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
-  Strict-Transport-Security: max-age=31536000
+  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+  X-XSS-Protection: 0
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Cross-Origin-Resource-Policy: same-origin
+  Cross-Origin-Embedder-Policy: unsafe-none
+
+# Image de partage (src/app/opengraph-image.tsx) : fichier sans extension, son type est donné ici.
+/opengraph-image
+  Content-Type: image/png
 
 # Fichiers de Next.js dont le nom contient leur empreinte : ils ne changent jamais.
 /_next/static/*
