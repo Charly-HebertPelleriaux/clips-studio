@@ -79,8 +79,22 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
   const wanted: UiLanguage = preferences.language === "auto" ? browserLanguage() : preferences.language;
   // Export en cours : on attend sa fin pour changer de langue.
+  // Après le premier affichage (FCP) : le titre déjà peint compte pour le LCP ; sinon la page
+  // remontée dans l'autre langue devient le LCP et dépend du JS (PageSpeed mobile, navigateur anglais).
   useEffect(() => {
-    if (!languageLocked && wanted !== language) setLanguage(wanted);
+    if (languageLocked || wanted === language) return;
+    const painted = () => performance.getEntriesByName("first-contentful-paint").length > 0;
+    if (!PerformanceObserver.supportedEntryTypes?.includes("paint") || painted()) {
+      setLanguage(wanted);
+      return;
+    }
+    const observer = new PerformanceObserver(() => {
+      if (!painted()) return;
+      observer.disconnect();
+      setLanguage(wanted);
+    });
+    observer.observe({ type: "paint" });
+    return () => observer.disconnect();
   }, [wanted, language, languageLocked]);
 
   const theme = preferences.theme === "system" ? system : preferences.theme;

@@ -37,11 +37,18 @@
   --animate-pop-out: pop-out 140ms var(--ease-in-soft) forwards;
   --animate-slide-in: slide-in-left 240ms var(--ease-out-soft);
   --animate-slide-out: slide-out-left 140ms var(--ease-in-soft) forwards;
-  --animate-page-in: fade-in 180ms var(--ease-out-soft);
+  --animate-page-in: page-in 180ms var(--ease-out-soft);
 
   @keyframes fade-in {
     from {
       opacity: 0;
+    }
+  }
+  /* Pas 0 : Chrome ignore un texte à opacité 0 pour le LCP. Si la langue change pendant le fondu,
+     le titre serait remplacé avant d'avoir compté, et le LCP attendrait le JS (PageSpeed mobile). */
+  @keyframes page-in {
+    from {
+      opacity: 0.01;
     }
   }
   @keyframes fade-out {
