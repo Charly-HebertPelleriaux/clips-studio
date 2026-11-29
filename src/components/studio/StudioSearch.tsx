@@ -50,7 +50,7 @@ export default function StudioSearch(props: TranscriptSearchProps) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="studio-search-title"
-            className="relative flex h-full w-full max-w-md flex-col border-l border-line bg-surface shadow-2xl animate-fade-in"
+            className="relative flex h-full w-full max-w-md flex-col border-l border-line bg-surface shadow-[var(--shadow-pop)] animate-fade-in"
           >
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3">
               <h2 id="studio-search-title" className="flex items-center gap-2 font-display text-base font-bold tracking-tight">

@@ -1,0 +1,109 @@
+{
+  "color": {
+    "dark": {
+      "accent": { "$value": "#ff5a36", "$type": "color", "$description": "Orange de marque — action principale de la zone, repères de marque" },
+      "accent-hover": { "$value": "#ff6f4f", "$type": "color", "$description": "Accent au survol" },
+      "on-accent": { "$value": "#1a0c06", "$type": "color", "$description": "Texte posé sur l'accent (6,2:1)" },
+      "canvas": { "$value": "#151317", "$type": "color", "$description": "Fond de page — graphite chaud de salle de montage" },
+      "surface": { "$value": "#1c191f", "$type": "color", "$description": "Panneaux, cartes" },
+      "raised": { "$value": "#26222a", "$type": "color", "$description": "Champs, éléments posés sur un panneau" },
+      "band": { "$value": "#0d0c0e", "$type": "color", "$description": "Bande de rupture (pied de page, aperçu vidéo)" },
+      "line": { "$value": "rgb(255 244 236 / 0.08)", "$type": "color", "$description": "Trait fin" },
+      "line-strong": { "$value": "rgb(255 244 236 / 0.15)", "$type": "color", "$description": "Trait de contrôle, survol" },
+      "fg": { "$value": "#f4f2ef", "$type": "color", "$description": "Texte principal — blanc chaud" },
+      "muted": { "$value": "#aba6b0", "$type": "color", "$description": "Texte secondaire" },
+      "subtle": { "$value": "#938d99", "$type": "color", "$description": "Légendes, indications (≥ 4,8:1 sur raised)" },
+      "success": { "$value": "#4ade80", "$type": "color", "$description": "Réussite" },
+      "warning": { "$value": "#fbbf24", "$type": "color", "$description": "Attention" },
+      "danger": { "$value": "#f87171", "$type": "color", "$description": "Erreur, suppression" },
+      "track-video": { "$value": "#5a2a1f", "$type": "color", "$description": "Timeline — plans (braise)" },
+      "track-text": { "$value": "#b0431f", "$type": "color", "$description": "Timeline — accroche (orange)" },
+      "track-caption": { "$value": "#6e5426", "$type": "color", "$description": "Timeline — sous-titres (ocre)" },
+      "track-broll": { "$value": "#4a3a52", "$type": "color", "$description": "Timeline — B-Roll (prune)" }
+    },
+    "light": {
+      "accent": { "$value": "#c93512", "$type": "color", "$description": "Orange profond (4,9:1 sur canvas)" },
+      "accent-hover": { "$value": "#b02e0f", "$type": "color", "$description": "Accent au survol" },
+      "on-accent": { "$value": "#ffffff", "$type": "color", "$description": "Texte posé sur l'accent (5,3:1)" },
+      "canvas": { "$value": "#f8f8f6", "$type": "color", "$description": "Fond de page — parchemin chaud" },
+      "surface": { "$value": "#ffffff", "$type": "color", "$description": "Cartes, panneaux — papier" },
+      "raised": { "$value": "#efeeeb", "$type": "color", "$description": "Champs, surfaces imbriquées — pierre" },
+      "band": { "$value": "#121212", "$type": "color", "$description": "Bande de rupture (pied de page, aperçu vidéo)" },
+      "line": { "$value": "rgb(18 18 18 / 0.09)", "$type": "color", "$description": "Trait fin" },
+      "line-strong": { "$value": "rgb(18 18 18 / 0.18)", "$type": "color", "$description": "Trait de contrôle, survol" },
+      "fg": { "$value": "#121212", "$type": "color", "$description": "Encre — jamais de noir pur" },
+      "muted": { "$value": "#5c5a54", "$type": "color", "$description": "Texte secondaire (5,9:1 sur raised)" },
+      "subtle": { "$value": "#69675f", "$type": "color", "$description": "Légendes (4,9:1 sur raised)" },
+      "success": { "$value": "#15803d", "$type": "color", "$description": "Réussite" },
+      "warning": { "$value": "#b45309", "$type": "color", "$description": "Attention" },
+      "danger": { "$value": "#dc2626", "$type": "color", "$description": "Erreur, suppression (sur canvas ou surface uniquement)" },
+      "track-video": { "$value": "#e9d3cc", "$type": "color", "$description": "Timeline — plans" },
+      "track-text": { "$value": "#c93512", "$type": "color", "$description": "Timeline — accroche" },
+      "track-caption": { "$value": "#e6dcc6", "$type": "color", "$description": "Timeline — sous-titres" },
+      "track-broll": { "$value": "#ddd3e3", "$type": "color", "$description": "Timeline — B-Roll" }
+    }
+  },
+  "font": {
+    "sans": { "$value": "Plus Jakarta Sans", "$type": "fontFamily", "$description": "Toute l'interface : texte, boutons, champs, libellés" },
+    "display": { "$value": "Bricolage Grotesque", "$type": "fontFamily", "$description": "Titres de page et de section, logo" },
+    "editorial": { "$value": "Source Serif 4", "$type": "fontFamily", "$description": "Accent éditorial, pages vitrines uniquement : un mot ou une ligne en italique dans un titre" },
+    "captions": { "$value": "TikTok Sans", "$type": "fontFamily", "$description": "Sous-titres et accroche dessinés sur la vidéo — jamais dans l'interface" }
+  },
+  "typography": {
+    "micro": { "$value": { "fontFamily": "Plus Jakarta Sans", "fontSize": "11px", "fontWeight": 500, "lineHeight": 1.45, "letterSpacing": "0.01em" }, "$type": "typography", "$description": "Badges, minutages de timeline" },
+    "caption": { "$value": { "fontFamily": "Plus Jakarta Sans", "fontSize": "12px", "fontWeight": 400, "lineHeight": 1.4, "letterSpacing": "0em" }, "$type": "typography", "$description": "Légendes, métadonnées" },
+    "ui": { "$value": { "fontFamily": "Plus Jakarta Sans", "fontSize": "13px", "fontWeight": 500, "lineHeight": 1.45, "letterSpacing": "0em" }, "$type": "typography", "$description": "Taille de travail du studio : libellés, menus, petits boutons" },
+    "body": { "$value": { "fontFamily": "Plus Jakarta Sans", "fontSize": "14px", "fontWeight": 400, "lineHeight": 1.5, "letterSpacing": "0em" }, "$type": "typography", "$description": "Texte courant" },
+    "lead": { "$value": { "fontFamily": "Plus Jakarta Sans", "fontSize": "16px", "fontWeight": 400, "lineHeight": 1.6, "letterSpacing": "0em" }, "$type": "typography", "$description": "Chapeau sous un titre, texte de lecture" },
+    "heading-sm": { "$value": { "fontFamily": "Bricolage Grotesque", "fontSize": "20px", "fontWeight": 600, "lineHeight": 1.3, "letterSpacing": "-0.01em" }, "$type": "typography", "$description": "Titre de panneau, de fenêtre" },
+    "heading": { "$value": { "fontFamily": "Bricolage Grotesque", "fontSize": "24px", "fontWeight": 600, "lineHeight": 1.25, "letterSpacing": "-0.015em" }, "$type": "typography", "$description": "Titre de section" },
+    "title": { "$value": { "fontFamily": "Bricolage Grotesque", "fontSize": "30px", "fontWeight": 700, "lineHeight": 1.2, "letterSpacing": "-0.02em" }, "$type": "typography", "$description": "Titre de page, accueil" },
+    "hero": { "$value": { "fontFamily": "Bricolage Grotesque", "fontSize": "44px", "fontWeight": 700, "lineHeight": 1.1, "letterSpacing": "-0.025em" }, "$type": "typography", "$description": "Titre de page vitrine" },
+    "editorial": { "$value": { "fontFamily": "Source Serif 4", "fontSize": "inherit", "fontWeight": 400, "fontStyle": "italic", "lineHeight": "inherit", "letterSpacing": "0em" }, "$type": "typography", "$description": "Mot mis en valeur à l'intérieur d'un titre vitrine" },
+    "brand": { "$value": { "fontFamily": "Bricolage Grotesque", "fontSize": "17px", "fontWeight": 800, "lineHeight": 1, "letterSpacing": "-0.025em" }, "$type": "typography", "$description": "Logo uniquement — seule graisse 800 du système" }
+  },
+  "spacing": {
+    "1": { "$value": "4px", "$type": "dimension" },
+    "2": { "$value": "8px", "$type": "dimension" },
+    "3": { "$value": "12px", "$type": "dimension" },
+    "4": { "$value": "16px", "$type": "dimension" },
+    "6": { "$value": "24px", "$type": "dimension" },
+    "8": { "$value": "32px", "$type": "dimension" },
+    "10": { "$value": "40px", "$type": "dimension" },
+    "16": { "$value": "64px", "$type": "dimension" },
+    "20": { "$value": "80px", "$type": "dimension" },
+    "unit": { "$value": "4px", "$type": "dimension", "$description": "Unité de base ; rythme courant de 8px" }
+  },
+  "radius": {
+    "control": { "$value": "8px", "$type": "dimension", "$description": "Boutons icône, onglets, éléments de menu" },
+    "field": { "$value": "12px", "$type": "dimension", "$description": "Champs, miniatures, clips de timeline" },
+    "card": { "$value": "16px", "$type": "dimension", "$description": "Cartes, menus déroulants" },
+    "panel": { "$value": "24px", "$type": "dimension", "$description": "Cadre de saisie, fenêtres, cartes d'offre" },
+    "pill": { "$value": "999px", "$type": "dimension", "$description": "Boutons texte, pastilles, curseurs" }
+  },
+  "shadow": {
+    "soft": {
+      "dark": { "$value": "0 4px 20px 0 rgb(0 0 0 / 0.25)", "$type": "shadow" },
+      "light": { "$value": "0 4px 20px 0 rgb(18 18 18 / 0.04)", "$type": "shadow" },
+      "$description": "Survol d'une carte, offre mise en avant"
+    },
+    "pop": {
+      "dark": { "$value": "0 16px 48px -12px rgb(0 0 0 / 0.6)", "$type": "shadow" },
+      "light": { "$value": "0 16px 48px -16px rgb(20 20 30 / 0.28)", "$type": "shadow" },
+      "$description": "Menus, fenêtres, tiroirs — tout ce qui flotte"
+    }
+  },
+  "motion": {
+    "ease-out-soft": { "$value": [0.22, 1, 0.36, 1], "$type": "cubicBezier", "$description": "Entrées" },
+    "ease-in-soft": { "$value": [0.4, 0, 1, 1], "$type": "cubicBezier", "$description": "Sorties" },
+    "hover": { "$value": "150ms", "$type": "duration", "$description": "Survol, appui, couleur" },
+    "enter": { "$value": "200ms", "$type": "duration", "$description": "Menu, fenêtre, page (180-240ms)" },
+    "exit": { "$value": "140ms", "$type": "duration", "$description": "Disparition — toujours plus courte que l'entrée" }
+  },
+  "layout": {
+    "page-max-width": { "$value": "1200px", "$type": "dimension" },
+    "reading-max-width": { "$value": "680px", "$type": "dimension" },
+    "card-padding": { "$value": "24px", "$type": "dimension" },
+    "section-gap": { "$value": "64px", "$type": "dimension" }
+  }
+}

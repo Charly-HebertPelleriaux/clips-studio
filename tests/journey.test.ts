@@ -114,7 +114,8 @@ test("durée des clips : trop long → coupé à la dernière fin de phrase avan
   const r = fitClipBounds({ start: 100, end: 180 }, 600, words);
   assert.equal(r.start, 100);
   assert.ok(r.end - r.start <= 45 && r.end - r.start >= 15, JSON.stringify(r));
-  assert.equal(r.end, 139.8 + 0.25, "après le point de la 4e phrase");
+  // Mot suivant à 140 s : la marge s'arrête au milieu du silence (avant : 140,05, dans le mot suivant).
+  assert.equal(r.end, 139.9, "après le point de la 4e phrase");
   // Sans transcription : 45 s pile.
   assert.deepEqual(fitClipBounds({ start: 10, end: 100 }, 600), { start: 10, end: 55 });
 });

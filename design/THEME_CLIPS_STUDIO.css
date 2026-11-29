@@ -1,0 +1,69 @@
+/*
+ * Clips Studio — thème Tailwind v4.
+ * À combiner avec VARIABLES_CLIPS_STUDIO.css (valeurs par thème sombre / clair).
+ * Usage : bg-canvas, bg-surface, text-fg, text-muted, rounded-card, font-display…
+ */
+
+@theme {
+  /* Polices */
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-editorial: "Source Serif 4", Charter, Georgia, ui-serif, serif;
+
+  /* Échelle typographique */
+  --text-micro: 11px;
+  --text-micro--line-height: 1.45;
+  --text-caption: 12px;
+  --text-caption--line-height: 1.4;
+  --text-ui: 13px;
+  --text-ui--line-height: 1.45;
+  --text-body: 14px;
+  --text-body--line-height: 1.5;
+  --text-lead: 16px;
+  --text-lead--line-height: 1.6;
+  --text-heading-sm: 20px;
+  --text-heading-sm--line-height: 1.3;
+  --text-heading: 24px;
+  --text-heading--line-height: 1.25;
+  --text-title: 30px;
+  --text-title--line-height: 1.2;
+  --text-hero: 44px;
+  --text-hero--line-height: 1.1;
+
+  /* Rayons */
+  --radius-control: 8px;
+  --radius-field: 12px;
+  --radius-card: 16px;
+  --radius-panel: 24px;
+
+  /* Mouvement */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-soft: cubic-bezier(0.4, 0, 1, 1);
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: var(--ease-out-soft);
+}
+
+@theme inline {
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-band: var(--band);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-track-video: var(--track-video);
+  --color-track-text: var(--track-text);
+  --color-track-caption: var(--track-caption);
+  --color-track-broll: var(--track-broll);
+
+  --shadow-soft: var(--shadow-soft);
+  --shadow-pop: var(--shadow-pop);
+}

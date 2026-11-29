@@ -28,10 +28,10 @@ test("consigne retenue pour chaque fichier importé", () => {
   const b = new File(["b"], "b.mp4");
   setAnalysisFocus(a, "  les réactions du public ");
   assert.equal(analysisFocus(a), "les réactions du public");
-  assert.equal(analysisFocus(b), "", "autre fichier : aucune consigne");
+  assert.equal(analysisFocus(b), undefined, "fichier non importé : consigne inconnue");
   setAnalysisFocus(a, "");
-  assert.equal(analysisFocus(a), "", "consigne vide : oubliée");
-  assert.equal(analysisFocus(null), "");
+  assert.equal(analysisFocus(a), "", "importé sans consigne");
+  assert.equal(analysisFocus(null), undefined);
 });
 
 test("avec une consigne, les passages correspondants d'abord ; sans consigne, l'ordre des notes", async () => {

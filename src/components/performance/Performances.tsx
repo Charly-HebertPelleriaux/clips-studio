@@ -176,7 +176,7 @@ export default function Performances() {
         <div className="mx-auto w-full max-w-6xl">
           <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
             <div>
-              <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{tp.title}</h1>
+              <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{tp.title}</h1>
               <p className="mt-2 text-[15px] text-muted">{tp.intro}</p>
             </div>
             <div className="w-full sm:w-64">
@@ -221,7 +221,7 @@ export default function Performances() {
                 <h2 id="perf-todo" className="flex items-center justify-between font-display text-base font-bold tracking-tight">
                   {tp.todo.title}
                   {todo.length > 0 && (
-                    <span className="grid h-6 min-w-6 place-items-center rounded-full bg-accent px-1.5 text-[12px] font-bold tabular-nums text-white">
+                    <span className="grid h-6 min-w-6 place-items-center rounded-full bg-accent px-1.5 text-[12px] font-bold tabular-nums text-on-accent">
                       {todo.length}
                     </span>
                   )}
@@ -342,7 +342,7 @@ function RankRow({ entry: e, rank, maxViews, all, onOpen }: { entry: Performance
         aria-label={tp.ranking.edit(label)}
         className="grid w-full grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-raised/60 focus-visible:bg-raised/60 sm:grid-cols-[2rem_minmax(0,1fr)_3rem_8rem_4rem]"
       >
-        <span className={`font-display text-2xl font-extrabold leading-none tabular-nums ${rank === 1 ? "text-accent" : rank <= 3 ? "text-fg" : "text-subtle"}`}>{rank}</span>
+        <span className={`font-display text-2xl font-bold leading-none tabular-nums ${rank === 1 ? "text-accent" : rank <= 3 ? "text-fg" : "text-subtle"}`}>{rank}</span>
         <span className="min-w-0">
           <span className="block truncate text-[13px] font-medium text-fg">{label}</span>
           <span className="block truncate text-[11px] text-subtle">
@@ -410,7 +410,7 @@ function EmptyRanking({ text }: { text: string }) {
       <ol aria-hidden="true" className="divide-y divide-line">
         {[0.62, 0.46, 0.3].map((w, i) => (
           <li key={w} className="grid grid-cols-[2rem_minmax(0,1fr)_5rem] items-center gap-3 py-3.5" style={{ opacity: 1 - i * 0.3 }}>
-            <span className="font-display text-2xl font-extrabold leading-none tabular-nums text-line-strong">{i + 1}</span>
+            <span className="font-display text-2xl font-bold leading-none tabular-nums text-line-strong">{i + 1}</span>
             <span className="block h-2 rounded-full bg-raised" style={{ width: `${w * 100}%` }} />
             <span className="ml-auto block h-1.5 rounded-full bg-raised" style={{ width: `${100 - i * 30}%` }} />
           </li>

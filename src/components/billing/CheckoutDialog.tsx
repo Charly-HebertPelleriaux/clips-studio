@@ -154,7 +154,7 @@ export default function CheckoutDialog({
         <div className="mt-4 rounded-xl border border-line bg-raised/40 p-3.5">
           <p className="text-[13px] text-muted">{c.today}</p>
           <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
-            <span className="font-display text-2xl font-extrabold tabular-nums tracking-tight">{formatEuros(due)}</span>
+            <span className="font-display text-2xl font-bold tabular-nums tracking-tight">{formatEuros(due)}</span>
             <span className="text-sm text-muted">{c.perPeriod(yearly)}</span>
             {preview && <span className="text-[13px] text-subtle line-through">{c.insteadOf(formatEuros(preview.priceCents))}</span>}
           </p>

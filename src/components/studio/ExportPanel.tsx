@@ -4,7 +4,7 @@
  * Onglet « Exportation » du studio (remplace la liste des extraits et l'ancienne page Exporter) :
  * le clip ouvert s'exporte en un clic, en MP4 1080 × 1920, et se télécharge tout seul.
  * L'export continue si l'on change de page (il vit dans l'état partagé du projet).
- * Avant le bouton : « Améliorer la qualité » (EnhancePanel), désactivé par défaut. La voix se
+ * Avant le bouton (et après l'export) : « Améliorer la qualité » (EnhancePanel), réglage par défaut dans les Préférences. La voix se
  * règle dans l'onglet Son.
  * Une fois exporté : le partage s'ouvre en fenêtre (SharePanel, mode « déjà téléchargé ») — texte de
  * publication par réseau, puis le réseau (menu de partage du téléphone, ou sa page d'envoi sur
@@ -82,6 +82,12 @@ function ExportPanel({ clip, moment }: { clip: Clip; moment?: Moment }) {
         </span>
       </div>
 
+      {/* Avant comme après l'export : le changer invalide l'export (state/project.tsx › updateActive). */}
+      {!running && (
+        <div>
+        </div>
+      )}
+
       {running ? (
         <div className="mt-3" aria-live="polite">
           <div className="flex items-center gap-2">
@@ -94,7 +100,7 @@ function ExportPanel({ clip, moment }: { clip: Clip; moment?: Moment }) {
           </button>
         </div>
       ) : ex?.status === "done" ? (
-        <div className="mt-3 animate-fade-in">
+        <div className="animate-fade-in">
           <p className="flex items-center gap-2 text-[13px] text-success">
             <IconCheck className="h-4 w-4" />
             {t.studio.exportedDownloaded((ex.bytes / 1_000_000).toFixed(1).replace(".", t.units.decimal))}

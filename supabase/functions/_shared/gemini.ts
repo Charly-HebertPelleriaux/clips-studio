@@ -13,6 +13,8 @@ const RETRY_WITH_NEXT = new Set([429, 500, 502, 503, 504]);
 export const GEMINI_BUDGET_MS = 130_000;
 /** En dessous, un modèle de secours n'a plus le temps de répondre : on ne l'essaie pas. */
 const MIN_ATTEMPT_MS = 5_000;
+/** Temps gardé pour le modèle suivant : un modèle saturé qui ne répond pas n'épuise pas tout le budget. */
+const NEXT_RESERVE_MS = 45_000;
 
 export interface GeminiStep {
   model: string;
@@ -33,7 +35,8 @@ export async function askGemini(
 ): Promise<{ res: Response | null; model: string }> {
   const label = options.label ?? "Gemini";
   const attempt = async (step: GeminiStep): Promise<Response | null> => {
-    const left = Math.min(deadline - Date.now(), options.maxAttemptMs ?? Infinity);
+    const reserve = step === steps[steps.length - 1] ? 0 : NEXT_RESERVE_MS;
+    const left = Math.min(deadline - Date.now() - reserve, options.maxAttemptMs ?? Infinity);
     if (left < MIN_ATTEMPT_MS) return null;
     try {
       return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${step.model}:generateContent`, {
@@ -43,7 +46,8 @@ export async function askGemini(
         // Le même signal coupe aussi la lecture de la réponse (res.json()) si l'heure limite passe.
         signal: AbortSignal.timeout(left),
       });
-    } catch {
+    } catch (e) {
+      console.warn(label, step.model, "sans réponse", Math.round(left / 1000), "s", e instanceof Error ? e.name : "");
       return null;
     }
   };

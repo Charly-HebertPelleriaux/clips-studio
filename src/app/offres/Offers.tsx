@@ -199,7 +199,7 @@ export default function Offers() {
         <div className="mx-auto w-full max-w-5xl">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
             <div className="max-w-xl">
-              <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{t.offers.title}</h1>
+              <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{t.offers.title}</h1>
             </div>
             <div className="flex items-center gap-3">
               <div className="w-56">
@@ -272,7 +272,7 @@ export default function Offers() {
                   </div>
 
                   <p className="mt-4 flex items-baseline gap-1.5">
-                    <span className="font-display text-4xl font-extrabold tracking-tight tabular-nums">
+                    <span className="font-display text-4xl font-bold tracking-tight tabular-nums">
                       {t.offers.euros(euros(monthly))}
                     </span>
                     {!free && <span className="text-sm text-muted">{t.offers.perMonth}</span>}

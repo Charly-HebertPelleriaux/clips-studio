@@ -536,23 +536,29 @@ export default function ResultsBoard() {
     e.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-row]")[j]?.focus();
   };
 
+  // 4 clips ou plus : l'aperçu prend toute la hauteur à droite, l'en-tête reste au-dessus de la liste.
+  const ranking = Boolean(showCards && moments.length >= RANKING_FROM && current);
+
   return (
-    <main className="flex w-full flex-1 flex-col gap-3 px-4 py-4 sm:h-[calc(100dvh-3.5rem)] sm:overflow-hidden sm:px-6">
+    <main
+      className={`w-full flex-1 px-4 py-4 sm:h-[calc(100dvh-3.5rem)] sm:flex-none sm:overflow-hidden sm:px-6 ${
+        ranking
+          ? "grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-3 [grid-template-areas:'head'_'card'_'list'] sm:justify-center sm:grid-rows-[auto_minmax(0,1fr)] sm:[grid-template-areas:'head_card'_'list_card'] sm:[grid-template-columns:minmax(0,560px)_minmax(300px,400px)]"
+          : "flex flex-col gap-3"
+      }`}
+    >
+      <div className="flex shrink-0 flex-col gap-3 [grid-area:head]">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 grow basis-72">
           <h1 className="font-display text-xl font-bold tracking-tight sm:text-2xl">{t.results.title}</h1>
-          {video && (
-            <p className="truncate text-[13px] text-subtle" title={video.topic}>
-              {video.topic}
-            </p>
-          )}
+          {video && <p className="text-[13px] text-subtle">{video.topic}</p>}
           {analysis.status === "done" && analysis.focusApplied && analysis.basis !== "sound" && (
             <p className="truncate text-[13px] text-muted" title={analysis.focusApplied}>
               {t.results.focus(analysis.focusApplied)}
             </p>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {searchable && (
             <button
               type="button"
@@ -611,6 +617,7 @@ export default function ResultsBoard() {
         </div>
       )}
       {queue.length > 0 && <p className="shrink-0 text-[13px] text-muted">{t.clips.keepTabOpen}</p>}
+      </div>
 
       {analysis.status === "running" && (
         <ol className={gridClass} style={grid} aria-hidden="true">
@@ -635,9 +642,10 @@ export default function ResultsBoard() {
 
       {/* 4 clips ou plus : classement compact à gauche, un seul aperçu complet à droite (une seule
           vidéo chargée à la fois, au lieu d'une par carte). */}
-      {showCards && moments.length >= RANKING_FROM && current && (
-        <div className="grid gap-4 sm:min-h-0 sm:flex-1 sm:justify-center sm:[grid-template-columns:minmax(0,560px)_minmax(300px,400px)]">
-          <ol aria-label={t.results.ranking} onKeyDown={onRankingKey} className="flex flex-col gap-1 sm:min-h-0 sm:overflow-y-auto">
+      {ranking && current && (
+        <>
+          {/* relative : sans lui, les sr-only (absolus) des lignes sortent du défilement et allongent la page. */}
+          <ol aria-label={t.results.ranking} onKeyDown={onRankingKey} className="relative flex flex-col gap-1 [grid-area:list] sm:min-h-0 sm:overflow-y-auto">
             {moments.map((m, i) => {
               const action = actionFor(m);
               const ex = action.kind === "create" ? undefined : state.exports[action.clipId];
@@ -655,10 +663,10 @@ export default function ResultsBoard() {
               );
             })}
           </ol>
-          <div ref={detailRef} className="flex scroll-mt-4 flex-col max-sm:order-first sm:min-h-0 [&>*]:flex-1">
+          <div ref={detailRef} className="flex scroll-mt-4 flex-col [grid-area:card] sm:min-h-0 [&>*]:flex-1">
             {card(current, moments.indexOf(current), "div")}
           </div>
-        </div>
+        </>
       )}
 
       {searchOpen && searchable && (
@@ -674,7 +682,7 @@ export default function ResultsBoard() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="results-search-title"
-            className="relative flex h-full w-full max-w-md flex-col border-l border-line bg-surface shadow-2xl animate-fade-in"
+            className="relative flex h-full w-full max-w-md flex-col border-l border-line bg-surface shadow-[var(--shadow-pop)] animate-fade-in"
           >
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3">
               <h2 id="results-search-title" className="flex items-center gap-2 font-display text-base font-bold tracking-tight">
@@ -858,6 +866,7 @@ function ClipCard({
   // Durée du clip monté (hésitations et silences retirés).
   const length = outputDuration(clip);
   const format = m.editorial?.formats[0];
+  const [reasonOpen, setReasonOpen] = useState(false);
   const [rw, rh] = RATIO[clip.aspect];
 
 
@@ -970,7 +979,8 @@ function ClipCard({
   return (
     <Root className="group flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-colors hover:border-line-strong animate-fade-in">
       {/* Zone d'aperçu : prend la hauteur libre ; l'image garde le format du clip, centrée. */}
-      <div className="relative h-[65vh] bg-canvas/60 sm:h-auto sm:min-h-0 sm:flex-1" style={{ containerType: "size" }}>
+      {/* isolate : le z-20 du panneau reste dans l'aperçu, sous l'en-tête collant (z-20 aussi). */}
+      <div className="relative isolate h-[65vh] bg-canvas/60 sm:h-auto sm:min-h-0 sm:flex-1" style={{ containerType: "size" }}>
         <div
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl bg-black"
           style={{ width: `min(100cqw, calc(100cqh * ${rw} / ${rh}))`, aspectRatio: `${rw} / ${rh}` }}
@@ -1064,14 +1074,15 @@ function ClipCard({
             </span>
           )}
         </div>
-        <p className="text-[11px] tabular-nums text-subtle">
-          {formatTime(clip.start, false)} – {formatTime(clip.end, false)} · {Math.round(length)} s
-          {clip.composition && t.results.autoShots(clip.composition.segments.length)}
-        </p>
         {m.reason && (
-          <p className="line-clamp-2 text-xs leading-snug text-muted" title={m.reason}>
+          <button
+            type="button"
+            aria-expanded={reasonOpen}
+            onClick={() => setReasonOpen((o) => !o)}
+            className={`text-left text-xs leading-snug text-muted hover:text-fg ${reasonOpen ? "" : "line-clamp-2"}`}
+          >
             {m.reason}
-          </p>
+          </button>
         )}
         {note && <p className="text-[11px] text-warning">{note}</p>}
         {m.focusMatch === false && <p className="text-[11px] text-subtle">{t.results.offFocus}</p>}

@@ -304,7 +304,7 @@ function Dashboard({ creator: k, conditions, onChange }: { creator: CreatorState
             {c.status[k.codeStatus] ?? k.codeStatus}
           </span>
         </div>
-        <p className="mt-1 select-all break-all font-display text-3xl font-extrabold tracking-wider">{k.code}</p>
+        <p className="mt-1 select-all break-all font-display text-3xl font-bold tracking-wider">{k.code}</p>
         <p className="mt-1 text-[13px] text-muted">
           {c.terms(formatPercent(conditions.discountBps), formatPercent(conditions.commissionBps), conditions.commissionMonths)}
         </p>
@@ -416,7 +416,7 @@ function Stat({ label, value, hint, strong = false }: { label: string; value: st
   return (
     <div className={`rounded-2xl border p-4 ${strong ? "border-accent/50 bg-surface" : "border-line bg-surface"}`}>
       <dt className="text-[13px] text-muted">{label}</dt>
-      <dd className="mt-1 font-display text-2xl font-extrabold tabular-nums tracking-tight">{value}</dd>
+      <dd className="mt-1 font-display text-2xl font-bold tabular-nums tracking-tight">{value}</dd>
       {hint && <dd className="mt-1 text-[12px] leading-snug text-subtle">{hint}</dd>}
     </div>
   );

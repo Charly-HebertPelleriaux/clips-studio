@@ -22,11 +22,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { framingOf } from "@/lib/preferences";
 import { useEditingPreferences } from "@/state/useEditingPreferences";
-import { button } from "@/components/ui/button";
+import { button, fieldLabel } from "@/components/ui/button";
+import Switch from "@/components/ui/Switch";
 import { IconAlert, IconChevronRight, IconSparkle, IconSpinner } from "@/components/ui/icons";
 import { isCamMode, isPeopleMode, PEOPLE_MODES, type Clip, type Composition, type CompositionMode, type SceneSensitivity, type SceneStructure, type StructureShot } from "@/lib/edit-plan";
 import { perPercent } from "@/lib/async";
 import { autoMontage } from "@/lib/montage/engine";
+import { keepPunch, punchTimes } from "@/lib/montage/punch";
 import { modesIn, moveSegmentBoundary, segmentIndexAt, withRangeMode } from "@/lib/montage/geometry";
 import { MODE_LABELS } from "@/lib/montage/labels";
 import {
@@ -171,7 +173,7 @@ export default function MontagePanel({
         onProgress: perPercent((progress) => setStatus({ kind: "running", progress })),
       });
       if (ctrl.signal.aborted) return;
-      if (current.current === id) onChange({ composition: r.composition, aspect: "9:16" });
+      if (current.current === id) onChange({ composition: keepPunch(r.composition, c), aspect: "9:16" });
       setStatus({ kind: "idle" });
     } catch (e) {
       if (ctrl.signal.aborted) return setStatus({ kind: "idle" });
@@ -200,6 +202,17 @@ export default function MontagePanel({
   const setFraming = (start: number, end: number, mode: CompositionMode) => {
     if (c) onChange({ composition: withRangeMode(c, start, end, mode, info.width, info.height) });
   };
+
+  // Zoom sur les temps forts : instants recalculés quand les bornes du clip changent.
+  const spoken = transcript.status === "done" ? transcript.transcript : null;
+  const punchFor = (on: boolean) =>
+    on && spoken ? { start: clip.start, end: clip.end, times: punchTimes(spoken.loudness, spoken.words, clip.start, clip.end) } : undefined;
+  const punch = c?.punch;
+  useEffect(() => {
+    if (c && punch && spoken && (punch.start !== clip.start || punch.end !== clip.end)) onChange({ composition: { ...c, punch: punchFor(true) } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clip.start, clip.end, punch, spoken]);
+  const canPunch = Boolean(c?.segments.some((s) => s.mode === "full") && spoken?.loudness);
 
   const running = status.kind === "running";
   // Pas encore de montage : le montage automatique de l'extrait est en cours (useAutoMontage).
@@ -428,6 +441,13 @@ export default function MontagePanel({
               {t.splitter.confirmNo}
             </button>
           </div>
+        </div>
+      )}
+
+      {c && canPunch && (
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <p className={fieldLabel}>{t.studio.punch}</p>
+          <Switch checked={Boolean(punch)} onChange={(on) => onChange({ composition: { ...c, punch: punchFor(on) } })} label={t.studio.punchLabel} />
         </div>
       )}
 

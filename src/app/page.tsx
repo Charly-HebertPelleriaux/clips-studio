@@ -34,7 +34,7 @@ export default function Home() {
         <section className="flex flex-1 flex-col items-center justify-center px-4 py-10 [--decalage-titre:calc(0.081_*_clamp(2rem,min(4.6vw,6.4vh),3.75rem))] sm:shrink-0 sm:px-8 sm:py-[clamp(16px,4vh,64px)]">
           <div className="w-full max-w-[720px] text-center">
             <Greeting />
-            <h1 className="text-balance font-display text-[clamp(2rem,min(4.6vw,6.4vh),3.75rem)] font-extrabold leading-[1.02] tracking-[-0.04em]">
+            <h1 className="text-balance font-display text-[clamp(2rem,min(4.6vw,6.4vh),3.75rem)] font-bold leading-[1.02] tracking-[-0.04em]">
               {t.home.titleLine1}
               <br />
               <span className="text-accent">{t.home.titleLine2}</span>

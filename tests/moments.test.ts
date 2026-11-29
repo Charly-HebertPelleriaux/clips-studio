@@ -73,3 +73,21 @@ test("au-delà de 3, seuls les passages vraiment faibles face au meilleur sont �
   assert.deepEqual(scores([62, 30, 28, 25].map((score) => ({ score }))), [62, 30, 28], "les 3 premiers restent toujours");
   assert.deepEqual(scores([75, 74, 73, 72, 71, 70, 69, 68, 67, 66].map((score) => ({ score }))).length, 10, "10 bons : 10 proposés");
 });
+
+test("transcription envoyée à l'IA : les réactions entendues sont notées en fin de ligne", async () => {
+  const { YAMNET_STEP } = await import("../src/lib/audio/sound-events");
+  const n = Math.ceil(30 / YAMNET_STEP);
+  const laughter = new Array(n).fill(0);
+  for (let i = Math.round(6 / YAMNET_STEP); i < Math.round(8 / YAMNET_STEP); i++) laughter[i] = 80;
+  const sounds = { version: 1 as const, model: "yamnet" as const, step: YAMNET_STEP, families: { laughter }, other: new Array(n).fill(-1), otherScore: new Array(n).fill(0), labels: [] };
+  const words = [
+    { text: "Et", start: 0, end: 0.3 },
+    { text: "là,", start: 0.4, end: 0.7 },
+    { text: "il", start: 0.8, end: 1 },
+    { text: "tombe.", start: 1.1, end: 1.5 },
+    { text: "Bref.", start: 10, end: 10.4 },
+  ];
+  const lines = transcriptLines(words, sounds);
+  assert.deepEqual(lines.map((l) => l.text), ["Et là, il tombe. (rires)", "Bref."]);
+  assert.deepEqual(transcriptLines(words).map((l) => l.text), ["Et là, il tombe.", "Bref."], "sans sons : inchangé");
+});

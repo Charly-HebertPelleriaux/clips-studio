@@ -104,6 +104,7 @@
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-raised: var(--raised);
+  --color-band: var(--band);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-fg: var(--fg);
@@ -134,6 +135,7 @@
   --canvas: #151317; /* fond de page */
   --surface: #1c191f; /* panneaux */
   --raised: #26222a; /* champs, éléments posés sur un panneau */
+  --band: #0d0c0e; /* bande de rupture : pied de page, fond d'aperçu vidéo */
   --line: rgb(255 244 236 / 0.08); /* bordures discrètes */
   --line-strong: rgb(255 244 236 / 0.15); /* bordures au survol, contrôles */
   --fg: #f4f2ef; /* texte principal */
@@ -142,7 +144,8 @@
   --success: #4ade80;
   --warning: #fbbf24;
   --danger: #f87171;
-  --shadow-pop: 0 16px 48px -12px rgb(0 0 0 / 0.6);
+  --shadow-soft: 0 4px 20px 0 rgb(0 0 0 / 0.25); /* survol d'une carte, offre mise en avant */
+  --shadow-pop: 0 16px 48px -12px rgb(0 0 0 / 0.6); /* ce qui flotte : menus, fenêtres, tiroirs */
   /* Pistes de la timeline : braise pour les plans, orange pour l'accroche, ocre pour les
      sous-titres, prune pour les B-Roll (fond d'un B-Roll avant sa miniature). */
   --track-video: #5a2a1f;
@@ -156,17 +159,20 @@
   --accent: #c93512;
   --accent-hover: #b02e0f;
   --on-accent: #ffffff;
-  --canvas: #f6f6f4;
+  /* « Papier » (design/DESIGN_CLIPS_STUDIO.md) : parchemin → papier → pierre, encre et gris chauds. */
+  --canvas: #f8f8f6;
   --surface: #ffffff;
-  --raised: #f0f0ed;
-  --line: rgb(20 20 25 / 0.09);
-  --line-strong: rgb(20 20 25 / 0.18);
-  --fg: #141417;
-  --muted: #5e5d66;
-  --subtle: #6b6a73;
+  --raised: #efeeeb;
+  --band: #121212;
+  --line: rgb(18 18 18 / 0.09);
+  --line-strong: rgb(18 18 18 / 0.18);
+  --fg: #121212;
+  --muted: #5c5a54; /* 5,9:1 sur raised */
+  --subtle: #69675f; /* 4,9:1 sur raised */
   --success: #15803d;
   --warning: #b45309;
   --danger: #dc2626;
+  --shadow-soft: 0 4px 20px 0 rgb(18 18 18 / 0.04);
   --shadow-pop: 0 16px 48px -16px rgb(20 20 30 / 0.28);
   --track-video: #e9d3cc;
   --track-text: #c93512;
@@ -189,10 +195,10 @@
 
 [data-contrast="more"][data-theme="light"],
 [data-contrast="more"] [data-theme="light"] {
-  --line: rgb(20 20 25 / 0.2);
-  --line-strong: rgb(20 20 25 / 0.36);
-  --muted: #3d3c44;
-  --subtle: #504f58;
+  --line: rgb(18 18 18 / 0.2);
+  --line-strong: rgb(18 18 18 / 0.36);
+  --muted: #3a3935;
+  --subtle: #4d4b46;
 }
 
 @layer base {

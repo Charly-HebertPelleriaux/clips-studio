@@ -10,7 +10,7 @@ import { LoudnessMeter, teeSinks, type Loudness } from "../video/loudness";
 import { createSoundCollector } from "../audio/sound-classifier";
 import type { SoundTrack } from "../audio/sound-events";
 import { aiConfigured, functionHeaders, functionUrl, sessionExpiredMessage } from "./config";
-import { detectLanguage, mergeChunks, type ChunkResult, type Transcript } from "./transcript";
+import { chunkPrompt, detectLanguage, mergeChunks, type ChunkResult, type Transcript } from "./transcript";
 import { t } from "../../i18n";
 
 export class TranscriptionError extends Error {}
@@ -38,6 +38,8 @@ interface ChunkMeta {
   /** Durée de la vidéo et de la tranche : le serveur vérifie l'offre et les crédits restants. */
   videoSeconds: number;
   chunkSeconds: number;
+  /** Fin de la tranche précédente (contexte pour Whisper) ; vide pour la première. */
+  prompt?: string;
 }
 
 async function sendChunk(
@@ -51,6 +53,7 @@ async function sendChunk(
   body.append("file", blob, name);
   body.append("videoSeconds", String(Math.round(meta.videoSeconds)));
   body.append("chunkSeconds", String(Math.round(meta.chunkSeconds)));
+  if (meta.prompt) body.append("prompt", meta.prompt);
   let res: Response;
   try {
     res = await fetch(functionUrl("transcribe"), { method: "POST", headers: await functionHeaders(), body, signal });
@@ -175,7 +178,9 @@ export async function transcribeFile(
       if (failure) return;
       try {
         const id = idOf(chunk);
-        const meta = { videoSeconds: info.duration, chunkSeconds: chunk.end - chunk.start };
+        const prev = results[chunk.index - 1];
+        const prompt = prev ? chunkPrompt(prev, chunk.start) : "";
+        const meta = { videoSeconds: info.duration, chunkSeconds: chunk.end - chunk.start, prompt };
         const r = doneChunks.get(id) ?? (await sendChunk(chunk.blob, `tranche-${chunk.index}.${chunk.extension}`, meta, signal));
         doneChunks.set(id, r);
         results[chunk.index] = { start: chunk.start, end: chunk.end, ...r };

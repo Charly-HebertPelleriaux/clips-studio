@@ -38,16 +38,17 @@ export function normalizeFocus(raw: unknown): string {
 /** Consigne de chaque fichier importé pendant cette visite (oubliée avec le fichier). */
 const byFile = new WeakMap<File, string>();
 
-/** Retient la consigne d'un fichier importé (vide : on l'oublie). */
+/** Retient la consigne d'un fichier importé (vide : importé sans consigne). */
 export function setAnalysisFocus(file: File, focus: string): void {
-  const clean = normalizeFocus(focus);
-  if (clean) byFile.set(file, clean);
-  else byFile.delete(file);
+  byFile.set(file, normalizeFocus(focus));
 }
 
-/** Consigne du fichier, ou chaîne vide. */
-export function analysisFocus(file: File | null | undefined): string {
-  return file ? (byFile.get(file) ?? "") : "";
+/**
+ * Consigne du fichier : chaîne (vide : importé sans consigne), ou undefined si le fichier n'a pas
+ * été importé pendant cette visite (vidéo rouverte : on ne sait pas quelle consigne avait servi).
+ */
+export function analysisFocus(file: File | null | undefined): string | undefined {
+  return file ? byFile.get(file) : undefined;
 }
 
 /**

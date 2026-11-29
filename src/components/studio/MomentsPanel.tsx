@@ -168,12 +168,45 @@ function MomentsPanel({
   );
 }
 
-/** Sujet de la vidéo selon l'IA, au-dessus des moments. */
+/** Sujet de la vidéo selon l'IA, au-dessus des moments ; intervenants et sources de la relecture. */
 function VideoSummary({ video }: { video: VideoInsight }) {
+  const speakers = video.speakers ?? [];
+  const sources = video.sources ?? [];
   return (
-    <p className="mb-3 truncate text-[13px] font-semibold text-fg" title={video.summary || video.topic}>
-      {video.topic}
-    </p>
+    <div className="mb-3 min-w-0">
+      <p className="truncate text-[13px] font-semibold text-fg" title={video.summary || video.topic}>
+        {video.topic}
+      </p>
+      {speakers.length > 0 && (
+        <p className="truncate text-xs text-muted">
+          {speakers.map((s, i) => (
+            <span key={i} title={s.basis}>
+              {i > 0 && " · "}
+              {s.name ? (
+                <>
+                  <span className="font-medium text-fg">{s.name}</span>
+                  {s.role && `, ${s.role}`}
+                </>
+              ) : (
+                s.role
+              )}
+            </span>
+          ))}
+        </p>
+      )}
+      {speakers.some((s) => s.from === "web") && sources.length > 0 && (
+        <p className="truncate text-xs text-subtle">
+          {sources.map((s, i) => (
+            <span key={s.url}>
+              {i > 0 && " · "}
+              <a href={s.url} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-fg hover:underline">
+                {s.title}
+              </a>
+            </span>
+          ))}
+        </p>
+      )}
+    </div>
   );
 }
 

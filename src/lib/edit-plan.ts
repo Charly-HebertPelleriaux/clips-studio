@@ -310,6 +310,11 @@ export interface Composition {
    * partie à son format, sans jamais déborder sur l'écran.
    */
   webcam?: Rect;
+  /**
+   * Zoom sur les temps forts (montage/punch.ts), en plein écran : instants calculés pour les bornes
+   * `start`–`end` du clip (recalculés quand elles changent). Absent : pas de zoom.
+   */
+  punch?: { start: number; end: number; times: number[] };
 }
 
 export interface Clip {

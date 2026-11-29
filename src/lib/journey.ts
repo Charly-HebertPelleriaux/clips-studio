@@ -17,6 +17,7 @@
 import { pickHook } from "./ai/hooks";
 import { stripEmojis } from "./emoji";
 import type { TranscriptWord } from "./ai/transcript";
+import { padEnd } from "./ai/sentences";
 import { pendingTighten } from "./tighten";
 import { NORMALIZE_DEFAULT } from "./audio/level";
 import type { Loudness } from "./video/loudness";
@@ -244,12 +245,12 @@ export function fitClipBounds(
   if (end - start > max) {
     const ends = words.filter((w) => w.end + TAIL >= start + min && w.end + TAIL <= start + max);
     const last = [...ends].reverse().find((w) => SENTENCE_END.test(w.text.trim())) ?? ends[ends.length - 1];
-    end = last ? last.end + TAIL : start + max;
+    end = last ? padEnd(words, words.indexOf(last)) : start + max;
   } else if (end - start < min) {
     if (start + min > duration) start = Math.max(0, duration - min);
     const target = start + min;
     const ongoing = words.find((w) => w.start < target && w.end + TAIL > target);
-    end = Math.min(duration, start + max, ongoing ? ongoing.end + TAIL : target);
+    end = Math.min(duration, start + max, ongoing ? padEnd(words, words.indexOf(ongoing)) : target);
   }
   return { start: round2(start), end: round2(Math.min(end, duration)) };
 }

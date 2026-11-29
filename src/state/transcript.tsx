@@ -186,9 +186,9 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     const duration = source?.info.duration ?? 0;
     Promise.all([loadTranscript(key), loadValue<SavedMoments>(`${key}|moments`)]).then(([raw, stored]) => {
       if (cancelled) return;
-      // Résultats déjà enregistrés : réutilisés sans consigne (comme avant) ou avec la même consigne.
-      // Une nouvelle consigne demande une nouvelle analyse (la transcription, elle, est réutilisée).
-      const saved = stored && (!focus || stored.focus === focus) ? stored : null;
+      // Résultats déjà enregistrés : réutilisés pour une vidéo rouverte, ou importée avec la même
+      // consigne (aucune = aucune). Sinon nouvelle analyse (la transcription, elle, est réutilisée).
+      const saved = stored && (focus === undefined || (stored.focus ?? "") === focus) ? stored : null;
       const t = raw ? cleaned(raw) : null;
       if (t && raw && t !== raw) void saveTranscript(key, t);
       setState(t ? done(t) : { status: "idle" });
@@ -344,7 +344,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         // une seule fois par vidéo (gardées avec la transcription), dans le navigateur, gratuit.
         // Une piste abîmée est refaite ; en cas d'échec ou sans les fichiers, l'analyse continue comme avant.
         if (transcript.reactions && !validReactions(transcript.reactions)) transcript = { ...transcript, reactions: undefined };
-        if (!transcript.reactions && hasSpeech(transcript.words) && (await reactionFilesPresent())) {
+        if (!transcript.reactions && hasSpeech(transcript.words, duration) && (await reactionFilesPresent())) {
           if (ctrl.signal.aborted) return;
           try {
             const plan = reactionPlan(transcript.words, fitted, duration, transcript.loudness, transcript.sounds);
@@ -414,7 +414,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         };
         // Sans parole exploitable (jeu sans commentaire, musique…), l'IA du texte n'a rien à lire :
         // pas d'appel (ni de crédit consommé), on passe directement à la sélection au son.
-        if (hasSpeech(transcript.words)) {
+        if (hasSpeech(transcript.words, duration)) {
           // Mêmes candidats que ceux que l'analyse éditoriale recevra (calcul identique, local).
           await seeCandidates(
             candidatePayload(transcript.words, fitted, momentCount(duration, fitted), transcript.loudness, transcript.sounds, transcript.reactions),
@@ -434,6 +434,8 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
             focus,
             speaker: analysisSpeaker(source.file),
             deep: models.text === "flash",
+            // Interrupteur « Analyse approfondie » (même accord que l'analyse visuelle) : relecture avec recherche web.
+            review: wanted !== "no",
             ...(Object.keys(hints).length ? { hints } : {}),
             ...(visual ? { visual } : {}),
             ...(weights ? { weights } : {}),

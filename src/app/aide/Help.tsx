@@ -144,7 +144,7 @@ export default function Help() {
         <div className="mx-auto w-full max-w-5xl">
           {/* ---------- En-tête et recherche ---------- */}
           <div className="max-w-2xl">
-            <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{t.help.title}</h1>
+            <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{t.help.title}</h1>
           </div>
 
           <div role="search" className="relative mt-6 max-w-2xl">

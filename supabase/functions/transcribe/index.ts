@@ -123,21 +123,35 @@ Deno.serve(async (req) => {
     await settleUsage(reservation, userId, null);
     return response;
   };
-  const model = offer.hqTranscription ? HQ_MODEL : MODEL;
+  // Fin de la tranche précédente (contexte pour Whisper) : texte seul, raccourci (≈ 100 jetons sur 224 permis).
+  const rawPrompt = form.get("prompt");
+  const prompt = typeof rawPrompt === "string" ? rawPrompt.replace(/[\u0000-\u001F]/g, " ").replace(/\s+/g, " ").trim().slice(-400) : "";
 
-  const body = new FormData();
-  body.append("file", file, file.name || "audio.webm");
-  body.append("model", model);
-  body.append("response_format", "verbose_json");
-  body.append("timestamp_granularities[]", "word");
-  body.append("timestamp_granularities[]", "segment");
-  body.append("temperature", "0");
-  if (language === "fr" || language === "en") body.append("language", language);
+  const request = (model: string) => {
+    const body = new FormData();
+    body.append("file", file, file.name || "audio.webm");
+    body.append("model", model);
+    body.append("response_format", "verbose_json");
+    body.append("timestamp_granularities[]", "word");
+    body.append("timestamp_granularities[]", "segment");
+    body.append("temperature", "0");
+    if (language === "fr" || language === "en") body.append("language", language);
+    if (prompt) body.append("prompt", prompt);
+    // 120 s en tout, sous les 150 s de Supabase : la réservation est rendue même si Groq ne répond pas.
+    return fetch(GROQ_URL, { method: "POST", headers: { Authorization: `Bearer ${key}` }, body, signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
+  };
+  const deadline = Date.now() + 120_000;
 
+  let model = offer.hqTranscription ? HQ_MODEL : MODEL;
   let res: Response;
   try {
-    // Limite sous les 150 s de Supabase : la réservation est rendue même si Groq ne répond pas.
-    res = await fetch(GROQ_URL, { method: "POST", headers: { Authorization: `Bearer ${key}` }, body, signal: AbortSignal.timeout(120_000) });
+    res = await request(model);
+    // Quota par modèle chez Groq : l'autre Whisper prend le relais plutôt que de faire attendre.
+    if (res.status === 429) {
+      const other = model === HQ_MODEL ? MODEL : HQ_MODEL;
+      const retry = await request(other);
+      if (retry.status !== 429) [res, model] = [retry, other];
+    }
   } catch {
     return refund(json({ error: "Le service de transcription est injoignable." }, 502, headers));
   }
@@ -171,7 +185,7 @@ Deno.serve(async (req) => {
     {
       language: data.language ?? null,
       duration: data.duration ?? null,
-      quality: offer.hqTranscription ? "hq" : "standard",
+      quality: model === HQ_MODEL ? "hq" : "standard",
       text: data.text ?? "",
       words: (data.words ?? []).map((w) => ({ word: w.word, start: w.start, end: w.end })),
       segments: (data.segments ?? []).map((s) => ({

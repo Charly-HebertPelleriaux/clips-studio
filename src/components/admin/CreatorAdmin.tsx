@@ -301,7 +301,7 @@ export default function CreatorAdmin() {
       <main className="flex-1 animate-page-in px-4 pb-20 pt-6 sm:px-8 lg:pt-12">
         <div className="mx-auto w-full max-w-6xl">
           <p className="text-[13px] font-semibold text-accent">{a.title}</p>
-          <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight">{a.program}</h1>
+          <h1 className="mt-1 font-display text-3xl font-bold tracking-tight">{a.program}</h1>
           {body}
         </div>
       </main>

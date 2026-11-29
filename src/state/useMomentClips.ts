@@ -42,6 +42,9 @@ export function useMomentClips() {
   );
   /** B-Roll automatiques demandés pour les nouveaux clips (option choisie, offre Pro ou Ultra). */
   const broll = preferences.brollAuto && brollAllowed(offer);
+  /** Qualité de l'image améliorée d'emblée (Préférences › Contenu › Image). */
+  const enhanceAuto = preferences.enhanceAuto;
+  const withEnhance = useCallback((c: Clip): Clip => (enhanceAuto ? { ...c, enhance: { enabled: true, choice: "auto" } } : c), [enhanceAuto]);
   const aspect = state.defaultAspect;
   const cues = transcript.status === "done" ? transcript.cues : null;
   /** Mots et volume de la vidéo : suppression des hésitations et des silences. */
@@ -62,9 +65,9 @@ export function useMomentClips() {
     (m: Moment): Clip => {
       const action = momentAction(m, state.clips);
       if (action.kind !== "create") return state.clips.find((c) => c.id === action.clipId)!;
-      return clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs, voiceCleanup);
+      return withEnhance(clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs, voiceCleanup));
     },
-    [state.clips, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs, voiceCleanup],
+    [state.clips, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs, voiceCleanup, withEnhance],
   );
 
   /**
@@ -78,7 +81,7 @@ export function useMomentClips() {
         if (options.select) select(action.clipId);
         return action.clipId;
       }
-      const clip = clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs, voiceCleanup);
+      const clip = withEnhance(clipFromMoment(m, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs, voiceCleanup));
       if (options.composition) clip.composition = options.composition;
       // Silences et hésitations déjà calculés (page Résultats) : repris tels quels.
       if (options.tighten && clip.tighten) clip.tighten = { ...options.tighten, enabled: clip.tighten.enabled };
@@ -89,7 +92,7 @@ export function useMomentClips() {
       addClip(clip, { select: options.select });
       return clip.id;
     },
-    [state.clips, state.source, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs, voiceCleanup, broll, addClip, select],
+    [state.clips, state.source, aspect, cues, subtitleLook, speech, removeSilences, tightenSettings, normalizeAudio, hookPrefs, voiceCleanup, withEnhance, broll, addClip, select],
   );
 
   /**

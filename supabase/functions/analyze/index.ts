@@ -12,6 +12,8 @@
  * Reels et Shorts) et un niveau de confiance.
  * Pas de second appel (repérage, puis détail) : il ferait relire toute la transcription (coût
  * doublé) et allongerait un délai déjà proche de la limite de 150 s de Supabase pour 10 passages.
+ * Seule exception, avec l'analyse approfondie : une relecture courte des passages retenus, avec
+ * recherche web et identification des intervenants (review.ts), s'il reste assez de temps.
  * Au-delà de 10 min de vidéo, la transcription est découpée en tranches analysées en parallèle,
  * puis re-vérifiées ensemble (parts.ts) : 31 min en un seul appel dépassaient l'heure limite.
  * L'application contrôle les accroches et les textes de publication (chiffres, noms, formules
@@ -53,6 +55,7 @@ import { connectedUser, DAILY_ANALYSES, LimitReached, noteUsageDetails, offerOf,
 import { bodyTooLarge, corsHeaders, json, precheck, tooManyForUser } from "../_shared/http.ts";
 import { askGemini, GEMINI_BUDGET_MS } from "../_shared/gemini.ts";
 import { mergeMoments, mergeVideo, partLines, splitParts, type Part } from "./parts.ts";
+import { parseReview, REVIEW_MIN_MS, reviewRequest, SEARCH_PRICE_USD, type ReviewResult } from "./review.ts";
 
 const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
 const FALLBACK_SETTING = Deno.env.get("GEMINI_FALLBACK_MODEL") ?? "gemini-3.1-flash-lite";
@@ -134,6 +137,8 @@ interface Body {
   hints?: unknown;
   /** Bouton « Réflexion » : false demande Flash-Lite même en Ultra ; absent ou true : selon l'offre. */
   deep?: boolean;
+  /** Interrupteur « Analyse approfondie » : relecture avec recherche web (review.ts), offres Pro et Ultra. */
+  review?: boolean;
 }
 
 interface Hints {
@@ -154,7 +159,7 @@ const FORMATS: Record<string, string> = {
   testimony: "témoignage et expérience personnelle : vécu raconté à la première personne",
   reaction: "réaction et commentaire : avis à chaud sur un fait, une image ou une actualité",
 };
-const PENALTIES = ["incomprehensible", "missing_context", "repetitive"];
+const PENALTIES = ["incomprehensible", "missing_context", "repetitive", "promotional"];
 /** Grille (sur 100) : la qualité audio, mesurée par l'application, est estimée à 7/10 ici. */
 const WEIGHTS: Record<string, number> = { formatFit: 25, audience: 20, hook: 15, narrative: 15, originality: 10, trends: 5 };
 
@@ -426,6 +431,7 @@ function instructions(b: Body): string {
   const formats = Object.entries(FORMATS).map(([id, d]) => `  - ${id} : ${d}`).join("\n");
   return `Tu es rédacteur en chef d'une équipe qui monte des formats courts verticaux, d'abord pour TikTok (aussi Reels et Shorts).
 Tu reçois la transcription horodatée d'une vidéo longue et, parfois, des passages présélectionnés par des mesures automatiques (débit, silences, questions, chiffres, pics d'intensité de la voix). Ces mesures sont des indices, pas des jugements : tu peux reprendre un candidat, l'ajuster, ou choisir un autre passage.
+En fin de ligne, « (rires) », « (applaudissements) », « (acclamations) » ou « (cris) » signalent une réaction entendue dans le son pendant cette ligne ou juste après, repérée automatiquement : un indice fort que le moment a porté (inclus ce qui l'a provoquée), mais ce ne sont pas des paroles : ne les recopie jamais dans basis, une accroche ou publish.
 
 Priorité absolue : l'authenticité. N'invente jamais de paroles, ne déforme jamais les propos, ne force aucune tendance. Tu ne peux pas prédire la viralité : tes notes sont des estimations argumentées.
 
@@ -444,7 +450,7 @@ ${formats}
   formatFit = le contenu sert pleinement le meilleur format ; audience = le public peut se reconnaître et réagir ;
   hook = force des premières secondes telles qu'elles sont dites ; narrative = le passage se comprend seul, avec un début, une progression et une fin ;
   originality = point de vue ou information peu commune ; trends = lien naturel avec un sujet qui intéresse largement en ce moment ou durablement (0 à 3 s'il n'y en a pas ; n'invente aucune tendance).
-- penalties : uniquement si c'est le cas, parmi incomprehensible (difficile à comprendre), missing_context (nécessite un contexte absent du clip), repetitive (redit la même idée). Liste vide sinon.
+- penalties : uniquement si c'est le cas, parmi incomprehensible (difficile à comprendre), missing_context (nécessite un contexte absent du clip), repetitive (redit la même idée), promotional (lecture d'un partenariat ou d'un sponsor, code promo, lien en description, appel à s'abonner ou à acheter : citer un produit ou un prix ne suffit pas). Liste vide sinon. Ne retiens un passage promotional que si la consigne de l'utilisateur le demande.
 - hookPlan : le texte d'accroche affiché à l'écran dès la première seconde du clip. Ce n'est PAS forcément une citation : c'est un hook court et percutant, rédigé pour arrêter le défilement sur TikTok, Reels et Shorts, et donner envie de regarder la suite.
   - idea : en quelques mots, l'idée, l'émotion ou l'information la plus accrocheuse du passage.
   - angle : celui qui sert le mieux ce passage, parmi curiosity (créer un manque : on veut la réponse), surprise (fait inattendu), provocation (seulement si l'intervenant prend lui-même une position tranchée), emotion, information (chiffre, révélation), humor.
@@ -508,6 +514,7 @@ function validBody(v: unknown): v is Body {
   return (
     !!b &&
     (b.deep === undefined || typeof b.deep === "boolean") &&
+    (b.review === undefined || typeof b.review === "boolean") &&
     (b.speaker === undefined || b.speaker === "self" || b.speaker === "other") &&
     (b.focus === undefined || (typeof b.focus === "string" && b.focus.length <= MAX_FOCUS_RAW)) &&
     (b.language === null || b.language === undefined || b.language === "fr" || b.language === "en") &&
@@ -738,9 +745,31 @@ Deno.serve(async (req) => {
     }),
   );
   // Plusieurs tranches : re-vérification (même période → le meilleur seul) puis plafond de l'offre.
-  const moments = single ? lists[0] : mergeMoments(lists, body.count, Boolean(focus));
+  let moments = single ? lists[0] : mergeMoments(lists, body.count, Boolean(focus));
   if (!single) console.log("analyze tranches", parts.length, "proposés", lists.flat().length, "→ retenus", moments.length);
-  const video = single ? (results[0].parsed.video ?? null) : mergeVideo(results.map((r) => r.parsed.video));
+  let video = single ? (results[0].parsed.video ?? null) : mergeVideo(results.map((r) => r.parsed.video));
+  // Analyse approfondie (offres avec analyse visuelle) : relecture courte avec recherche web, sur le
+  // modèle qui a répondu (review.ts). En échec ou hors délai, rien ne change.
+  let reviewed: ReviewResult | null = null;
+  if (body.review === true && offer.visualAnalysesPerMonth > 0 && moments.length > 0 && deadline - Date.now() >= REVIEW_MIN_MS) {
+    const thinking = (chain.find((c) => c.model === model) ?? chain[0]).thinking;
+    const input = { video, moments, lines: body.lines, language: body.language };
+    const { res } = await askGemini(key, [{ model, body: reviewRequest(input, thinking) }], deadline, { label: "Relecture" });
+    if (res?.ok) reviewed = parseReview(await res.json().catch(() => null), moments.length);
+    else if (res) console.warn("Relecture", model, res.status, (await res.text()).slice(0, 300));
+    if (res?.ok && !reviewed) console.warn("Relecture illisible", model);
+  }
+  if (reviewed) {
+    const { verdicts } = reviewed;
+    moments = moments.map((m, i) => (verdicts[i] ? { ...m, review: verdicts[i] } : m));
+    if (video && typeof video === "object") video = { ...video, speakers: reviewed.speakers, sources: reviewed.sources };
+    const price = PRICES[model] ?? PRICES["gemini-3.5-flash-lite"];
+    const cost = (reviewed.usage.inputTokens * price.input + reviewed.usage.outputTokens * price.output) / 1e6 + reviewed.usage.searches * SEARCH_PRICE_USD;
+    usage.inputTokens += reviewed.usage.inputTokens;
+    usage.outputTokens += reviewed.usage.outputTokens;
+    usage.costUsd = Math.round((usage.costUsd + cost) * 1e6) / 1e6;
+    console.log("analyze relecture", model, "écartés", reviewed.verdicts.filter((v) => v?.keep === false).length, "intervenants", reviewed.speakers.length, "recherches", reviewed.usage.searches, "coût $", Math.round(cost * 1e6) / 1e6);
+  }
   const mode = deep && results.every((r) => r.model === DEEP_MODEL) ? "deep" : "standard";
   // Statistiques du profil (fonction mes_statistiques de la base) : nombre de moments proposés,
   // durée de la vidéo (déjà vérifiée selon l'offre), consigne utilisée ou non. Ni texte, ni nom de fichier.
@@ -751,6 +780,7 @@ Deno.serve(async (req) => {
     // Préférences › IA utilisées (noms seulement : rythme, formats, ton, émojis).
     ...(hints ? { hints: Object.keys(hints) } : {}),
     mode,
+    ...(reviewed ? { review: true } : {}),
   });
   // focus : consigne prise en compte (l'application sait ainsi qu'elle a été appliquée).
   return json({ model, mode, video, moments, usage, ...(focus ? { focus } : {}) }, 200, headers);

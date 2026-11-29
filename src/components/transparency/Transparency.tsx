@@ -94,7 +94,7 @@ export default function Transparency() {
         <div className="mx-auto w-full max-w-5xl">
           {/* ---------- En-tête ---------- */}
           <div className="max-w-2xl">
-            <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{tt.title}</h1>
+            <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{tt.title}</h1>
             <p className="mt-3 text-[15px] leading-relaxed text-muted">{content.intro}</p>
           </div>
 

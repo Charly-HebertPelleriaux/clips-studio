@@ -161,7 +161,7 @@ export default function ProfilePage() {
                   className="h-20 w-20 text-2xl"
                 />
                 <div className="min-w-0 flex-1">
-                  <h1 id="profile-title" className="truncate font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+                  <h1 id="profile-title" className="truncate font-display text-3xl font-bold tracking-tight sm:text-4xl">
                     {profileLabel(profile, user.email)}
                   </h1>
                   <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
@@ -403,7 +403,7 @@ function StatsSection({ data, exported }: { data: ProfileStats; exported: number
             }`}
           >
             <dt className="text-[13px] font-medium text-muted">{s.label}</dt>
-            <dd className="mt-1.5 font-display text-3xl font-extrabold tabular-nums tracking-tight">{s.value}</dd>
+            <dd className="mt-1.5 font-display text-3xl font-bold tabular-nums tracking-tight">{s.value}</dd>
             <dd className="mt-0.5 text-[12px] text-subtle">{s.hint}</dd>
           </div>
         ))}

@@ -14,6 +14,7 @@
  */
 import type { Composition, CompositionSegment, Rect } from "../edit-plan";
 import { camBand, fadesIn, fitAspect, GLIDING, mainRectAt, PEOPLE_CELLS, segmentIndexAt, TRANSITION_SECONDS, type PixelRect } from "./geometry";
+import { punchZoom, zoomRect } from "./punch";
 
 export { GLIDING };
 
@@ -93,9 +94,9 @@ interface Layout {
   dividers?: { x: number; y: number; w: number; h: number }[];
 }
 
-/** Disposition d'un segment à l'instant t sur toute l'image W × H. */
-function layoutOf(seg: CompositionSegment, t: number, W: number, H: number, srcW: number, srcH: number): Layout {
-  const main = mainRectAt(seg, t);
+/** Disposition d'un segment à l'instant t sur toute l'image W × H (`zoom` : temps fort, plein écran seulement). */
+function layoutOf(seg: CompositionSegment, t: number, W: number, H: number, srcW: number, srcH: number, zoom = 1): Layout {
+  const main = seg.mode === "full" ? zoomRect(mainRectAt(seg, t), zoom) : mainRectAt(seg, t);
   const role = seg.scene === "camera" ? "cam" : seg.scene === "screen" ? "screen" : "main";
   switch (seg.mode) {
     case "full":
@@ -152,6 +153,9 @@ function layoutOf(seg: CompositionSegment, t: number, W: number, H: number, srcW
 }
 
 function drawLayout(ctx: Ctx, W: number, H: number, draw: SourceDraw, srcW: number, srcH: number, l: Layout, scratch: Scratch | null, blur = l.blurred ? 1 : 0, lineAlpha = 1) {
+  // Défaut du canevas « low » (bilinéaire) : webcam agrandie 2 à 3× pixelisée, jeu réduit crénelé.
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   if (blur > 0) {
     ctx.save();
     ctx.globalAlpha = blur;
@@ -346,13 +350,14 @@ export function drawComposition(
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, W, H);
   const change = changeAt(c, t);
+  const zoom = punchZoom(c.punch?.times, t);
   if (change) {
-    const a = layoutOf(c.segments[change.a], t, W, H, srcW, srcH);
-    const b = layoutOf(c.segments[change.b], t, W, H, srcW, srcH);
+    const a = layoutOf(c.segments[change.a], t, W, H, srcW, srcH, zoom);
+    const b = layoutOf(c.segments[change.b], t, W, H, srcW, srcH, zoom);
     const m = morphLayouts(a, b, ease(Math.max(0, Math.min(1, change.p))), H, srcW, srcH);
     drawLayout(ctx, W, H, draw, srcW, srcH, m.layout, scratch, m.blur, m.lineAlpha);
   } else {
-    drawSegment(ctx, W, H, draw, srcW, srcH, c.segments[i], t, scratch);
+    drawLayout(ctx, W, H, draw, srcW, srcH, layoutOf(c.segments[i], t, W, H, srcW, srcH, zoom), scratch);
   }
   return true;
 }

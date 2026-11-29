@@ -354,7 +354,7 @@ export default function Settings() {
         <div className="mx-auto w-full max-w-5xl md:grid md:grid-cols-[15rem_minmax(0,1fr)] md:gap-12 lg:gap-16">
           {/* ---------- Sommaire (téléphone : la liste des parties) ---------- */}
           <div className={`${tab !== null ? "hidden md:block" : ""} md:sticky md:top-12 md:self-start`}>
-            <h1 className="font-display text-3xl font-extrabold tracking-tight">{t.settings.title}</h1>
+            <h1 className="font-display text-3xl font-bold tracking-tight">{t.settings.title}</h1>
 
             <div role="search" className="relative mt-5">
               <label htmlFor="settings-search" className="sr-only">
@@ -845,7 +845,7 @@ function PlanRow() {
     <div className="flex flex-col gap-4 py-5 @lg:flex-row @lg:items-center @lg:justify-between">
       <div className="min-w-0">
         <p className="text-[13px] text-muted">{p.current}</p>
-        <p className="mt-0.5 font-display text-2xl font-extrabold tracking-tight">{t.offers.planName(offer.plan, offer.planName)}</p>
+        <p className="mt-0.5 font-display text-2xl font-bold tracking-tight">{t.offers.planName(offer.plan, offer.planName)}</p>
         {offer.developer && <p className="mt-1 text-[13px] text-subtle">{p.developer}</p>}
         {isTopPlan(offer) && !offer.developer && <p className="mt-1 text-[13px] text-subtle">{t.offers.topPlan}</p>}
       </div>

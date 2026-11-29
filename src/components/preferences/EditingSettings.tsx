@@ -9,6 +9,7 @@
  * - silences et intensité, volume : lib/journey.ts › clipFromMoment, puis useAutoTighten ;
  * - sous-titres et couleur du karaoké : clipFromMoment (style limité à l'offre) ;
  * - accroche affichée et durée : clipFromMoment (`hookPrefs`) ;
+ * - qualité de l'image : clip.enhance activé (useMomentClips), traité à l'export ;
  * - B-Roll : clip marqué « à illustrer », puis useAutoBroll (Pro, Ultra) ;
  * - analyse approfondie (analyse visuelle) : plus ici, dans le bouton « Réflexion » du cadre de saisie ;
  * - onglet IA (durée, rythme, formats favoris, ton et émojis de l'accroche) : lus par l'analyse des
@@ -60,6 +61,9 @@ export default function EditingSettings({ section }: { section: PrefsSection }) 
       </Group>
       <Group id="prefs-illustrations" title={t.prefs.groups.illustrations}>
         <BrollSetting />
+      </Group>
+      <Group id="prefs-image" title={t.prefs.groups.image}>
+        <EnhanceSetting />
       </Group>
     </>
   );
@@ -186,6 +190,16 @@ function HookSetting() {
       }
     >
       <Switch label={p.hook} checked={s.get("hookEnabled")} onChange={(on) => s.set("hookEnabled", on)} />
+    </Row>
+  );
+}
+
+/** Amélioration de la qualité de l'image, activée d'emblée sur les nouveaux clips. */
+function EnhanceSetting() {
+  const s = useEditingScope();
+  return (
+    <Row compact label={t.enhance.label}>
+      <Switch label={t.enhance.label} checked={s.get("enhanceAuto")} onChange={(on) => s.set("enhanceAuto", on)} />
     </Row>
   );
 }

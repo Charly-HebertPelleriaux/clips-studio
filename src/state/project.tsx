@@ -14,6 +14,7 @@
  *   fait oublier (elle n'est jamais envoyée sur un serveur).
  */
 
+import { keepPunch } from "@/lib/montage/punch";
 import {
   createContext,
   useCallback,
@@ -292,7 +293,7 @@ function reducer(state: ProjectState, action: Action): ProjectState {
       return {
         ...state,
         clips: state.clips.map((c) =>
-          c.id === action.id ? { ...c, aspect: "9:16" as const, composition: action.composition } : c,
+          c.id === action.id ? { ...c, aspect: "9:16" as const, composition: keepPunch(action.composition, c.composition) } : c,
         ),
       };
     case "setTighten": {

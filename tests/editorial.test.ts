@@ -4,6 +4,7 @@ import {
   adjustConfidence,
   audioQuality,
   CRITERIA,
+  distinctMoments,
   finalScore,
   measure,
   measuredPenalties,
@@ -14,6 +15,7 @@ import {
 } from "../src/lib/ai/editorial";
 import { buildEditorialMoments, candidatePayload, parseInsight } from "../src/lib/ai/moments";
 import { LoudnessMeter, loudnessStats } from "../src/lib/video/loudness";
+import { padStart } from "../src/lib/ai/sentences";
 import type { TranscriptWord } from "../src/lib/ai/transcript";
 
 /** Transcription simulée : ~2,8 mots/s, pause de 0,8 s entre les phrases. */
@@ -317,4 +319,103 @@ test("propositions de l'IA qui se chevauchent après recalage : séparées", () 
   assert.equal(out.length, 2);
   const [x, y] = [...out].sort((p, q) => p.start - q.start);
   assert.ok(x.end <= y.start, `${x.end} ≤ ${y.start}`);
+});
+
+test("passage publicitaire (sponsor, code promo) : écarté, sauf s'il répond à la consigne", () => {
+  assert.equal(buildEditorialMoments([aiMoment({ penalties: ["promotional"] })], ctx).length, 0);
+  const asked = buildEditorialMoments([aiMoment({ penalties: ["promotional"], focusMatch: true })], { ...ctx, focus: "le partenariat" });
+  assert.equal(asked.length, 1);
+  assert.ok(asked[0].editorial!.penalties.some((p) => p.label === "Passage publicitaire"));
+});
+
+test("marges de coupe : jamais dans le mot voisin (parole enchaînée)", async () => {
+  const { padEnd } = await import("../src/lib/ai/sentences");
+  // Mots séparés de 0,06 s : la marge fixe (0,15 s / 0,25 s) mordrait sur le mot voisin.
+  const w: TranscriptWord[] = [
+    { text: "a", start: 1, end: 1.3 },
+    { text: "b", start: 1.36, end: 1.66 },
+    { text: "c.", start: 1.72, end: 2 },
+    { text: "d", start: 3, end: 3.3 },
+  ];
+  assert.ok(padStart(w, 1) > w[0].end, "début après la fin du mot précédent");
+  assert.ok(padEnd(w, 1) < w[2].start, "fin avant le début du mot suivant");
+  // Silence assez long : marges habituelles.
+  assert.equal(padEnd(w, 2), 2.25);
+  assert.equal(padStart(w, 3), 2.85);
+  assert.equal(padStart(w, 0), 0.85);
+  // tidyBounds suit la même règle : phrase qui suit une autre sans pause.
+  const v: TranscriptWord[] = [
+    { text: "fin.", start: 0, end: 0.4 },
+    { text: "Début", start: 0.45, end: 0.8 },
+    { text: "ici.", start: 0.85, end: 1.2 },
+    { text: "Suite", start: 1.25, end: 1.6 },
+  ];
+  const b = tidyBounds(v, sentenceEnds(v), 0.45, 1.2, 60);
+  assert.ok(b.start >= v[0].end && b.end <= v[3].start, "ni « fin » ni « Suite » dans le passage");
+});
+
+// ---------- Repris de ShortsFlow (MIT) : phrases, bords vides, doublons ----------
+
+test("phrases : dans une transcription ponctuée, une respiration ne coupe pas la phrase", () => {
+  // 6 phrases ponctuées ; dans la 2e, une pause de 1 s au milieu.
+  const words = speak(["Un deux trois.", "Quatre cinq six sept huit.", "Neuf.", "Dix.", "Onze.", "Douze."]);
+  const shift = 1;
+  for (let i = 4; i < words.length; i++) {
+    words[i] = { ...words[i], start: words[i].start + shift, end: words[i].end + shift };
+  }
+  const ends = sentenceEnds(words);
+  assert.equal(ends[3], false, "« Quatre » suivi d'une respiration : la phrase continue");
+  assert.equal(ends[7], true, "« huit. » termine la phrase");
+  // Sans ponctuation : une pause de 0,8 s après un article ne termine pas la phrase.
+  const raw = [
+    { text: "je", start: 0, end: 0.2 },
+    { text: "pense", start: 0.25, end: 0.5 },
+    { text: "que", start: 0.55, end: 0.7 },
+    { text: "le", start: 0.75, end: 0.9 },
+    { text: "problème", start: 1.7, end: 2.1 },
+    { text: "vient", start: 3.0, end: 3.3 },
+  ];
+  assert.deepEqual(sentenceEnds(raw), [false, false, false, false, true, true]);
+  assert.equal(sentenceEnds([{ text: "M.", start: 0, end: 0.2 }, { text: "Dupont", start: 0.25, end: 0.6 }])[0], false, "abréviation");
+});
+
+test("bornes : phrase vide en ouverture, formule de fin et phrase abandonnée retirées", () => {
+  const words = speak(["Bon alors voilà.", ...STORY.slice(0, 5), "Abonnez-vous à la chaîne."]);
+  const ends = sentenceEnds(words);
+  const b = tidyBounds(words, ends, 0, words[words.length - 1].end, 90, 5);
+  const said = words.filter((w) => w.start >= b.start && w.end <= b.end).map((w) => w.text);
+  assert.equal(said[0], "Il", "commence sur la première vraie phrase");
+  assert.equal(said[said.length - 1], "heures.", "finit avant « Abonnez-vous »");
+  // Le clip ne descend jamais sous `minLength`.
+  const kept = tidyBounds(words, ends, 0, words[words.length - 1].end, 90, 200);
+  assert.equal(kept.start, padStart(words, 0));
+
+  const cut = speak([...STORY.slice(0, 4), "Et je me suis dit que parce que"]);
+  cut[cut.length - 1] = { ...cut[cut.length - 1], text: "que…" };
+  const c = tidyBounds(cut, sentenceEnds(cut), 0, cut[cut.length - 1].end, 90, 5);
+  assert.ok(c.end < cut[cut.length - 8].start, "phrase abandonnée retirée");
+});
+
+test("mesures : formule d'accueil ou de fin pénalisée", () => {
+  const words = speak(["Salut à tous et bienvenue dans ce nouvel épisode.", ...STORY.slice(0, 3)]);
+  const m = measure(words, sentenceEnds(words), 0, words[words.length - 1].end)!;
+  assert.equal(m.boilerplate, 2);
+  assert.ok(measuredPenalties(m).some((p) => p.label === "Formule d'accueil ou de fin"));
+  const clean = speak(STORY.slice(0, 3));
+  assert.equal(measure(clean, sentenceEnds(clean), 0, clean[clean.length - 1].end)!.boilerplate, 0);
+});
+
+test("doublons : un passage qui redit la même idée est écarté, le mieux noté reste", () => {
+  const idea = ["Le télétravail augmente la productivité des salariés.", "Les salariés en télétravail produisent davantage."];
+  const words = speak([...idea, ...STORY.slice(0, 2), ...idea, ...DEBATE.slice(1, 3)]);
+  const at = (i: number) => words[i].start;
+  const n = idea.join(" ").split(" ").length;
+  const s2 = n + STORY.slice(0, 2).join(" ").split(" ").length;
+  const list = [
+    { start: at(0), end: words[n - 1].end, score: 70 },
+    { start: at(s2), end: words[s2 + n - 1].end, score: 80 },
+    { start: words[n].start, end: words[s2 - 1].end, score: 60 },
+  ];
+  const kept = distinctMoments(list, words);
+  assert.deepEqual(kept.map((m) => m.score), [80, 60]);
 });

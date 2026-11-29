@@ -121,8 +121,16 @@ export function dropHallucinatedWords(words: TranscriptWord[]): TranscriptWord[]
   return share >= 0.6 ? words.filter((w) => !fake(w)) : words;
 }
 
-/** La vidéo contient-elle assez de parole pour une sélection par le texte ? */
-export const hasSpeech = (words: TranscriptWord[]) => words.length >= MIN_SPEECH_WORDS;
+/**
+ * Débit minimal sur toute la vidéo (mots par minute) : en dessous, quelques mots épars (jeu sans
+ * commentaire, musique, micro coupé) ; l'IA du texte découperait autour d'eux. Seuil repris
+ * d'OpenShorts (MIT), mesuré sur des vidéos de jeu et de musique.
+ */
+export const MIN_SPEECH_WORDS_PER_MIN = 5;
+
+/** La vidéo contient-elle assez de parole pour une sélection par le texte ? `duration` : durée de la vidéo (s). */
+export const hasSpeech = (words: TranscriptWord[], duration?: number) =>
+  words.length >= MIN_SPEECH_WORDS && !(duration && duration > 0 && (words.length * 60) / duration < MIN_SPEECH_WORDS_PER_MIN);
 
 /** « French » → « fr », « english » → « en » ; autre langue → null. */
 export function normalizeLanguage(raw: string | null | undefined): LanguageCode | null {
@@ -157,6 +165,27 @@ export function mergeChunks(chunks: ChunkResult[]): TranscriptWord[] {
     }
   });
   return out.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * Fin de la tranche précédente, envoyée à Whisper avec la suivante (champ `prompt`) : orthographe
+ * des noms et ponctuation gardées d'une tranche à l'autre (les fins de phrase servent aux bornes
+ * des clips). Seule la parole d'avant le début de la tranche suivante, hors passages suspects.
+ */
+export function chunkPrompt(prev: ChunkResult, nextStart: number, max = 240): string {
+  const until = nextStart - prev.start;
+  const dropped = suspiciousSegments(prev.segments);
+  const words = prev.words.filter((w) => {
+    const middle = (w.start + w.end) / 2;
+    return w.end <= until && w.word.trim() && !dropped.some((s) => middle >= s.start && middle <= s.end);
+  });
+  let text = "";
+  for (let i = words.length - 1; i >= 0; i--) {
+    const next = `${words[i].word.trim()} ${text}`.trim();
+    if (next.length > max) break;
+    text = next;
+  }
+  return text;
 }
 
 /** Langue la plus fréquente parmi les tranches. */

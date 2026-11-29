@@ -37,7 +37,7 @@ export default function CreatorTerms() {
     <SidebarFrame header={header}>
       <main className="flex-1 animate-page-in px-4 pb-20 pt-6 sm:px-8 lg:pt-12">
         <article className="mx-auto w-full max-w-2xl">
-          <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{t.creator.termsTitle}</h1>
+          <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{t.creator.termsTitle}</h1>
           <p className="mt-2 text-[13px] text-subtle">
             {termsUpdated[lang]} · {c.termsVersion}
           </p>

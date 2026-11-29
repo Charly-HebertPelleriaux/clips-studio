@@ -9,7 +9,7 @@ import type { LanguageCode } from "../languages";
 import { OFFER_LIMIT_CODES, OfferLimitError } from "../offer";
 import { separateMoments } from "../journey";
 import type { Loudness } from "../video/loudness";
-import type { SoundFamily, SoundTrack } from "../audio/sound-events";
+import { analyzeSounds, type SoundFamily, type SoundTrack } from "../audio/sound-events";
 import { planReactionSamples, type ReactionPlan, type ReactionTrack } from "./reactions";
 import {
   describeVisualForAI,
@@ -27,6 +27,7 @@ import {
   audioQuality,
   CRITERIA,
   describeMeasures,
+  distinctMoments,
   finalScore,
   FORMAT_IDS,
   measure,
@@ -49,6 +50,7 @@ import { parseHookPlan, pickHook, type HookAngle } from "./hooks";
 import { parsePublish, type PublishTexts } from "./publish";
 import { stripEmojis } from "../emoji";
 import { buildCues, type TranscriptWord } from "./transcript";
+import { padEnd, padStart } from "./sentences";
 import { t } from "../../i18n";
 
 export interface Moment {
@@ -135,6 +137,19 @@ export interface VideoInsight {
   references: string[];
   /** Sujets d'actualité repérés (une vérification externe pourrait les contextualiser). */
   recentTopics: string[];
+  /** Intervenants identifiés par la relecture (analyse approfondie) ; absent : pas de relecture. */
+  speakers?: Speaker[];
+  /** Pages web consultées par la relecture. */
+  sources?: { title: string; url: string }[];
+}
+
+export interface Speaker {
+  /** Vide : personne non nommée, décrite par son rôle. */
+  name: string;
+  role: string;
+  /** Sur quoi repose l'identification. */
+  basis: string;
+  from: "transcript" | "web";
 }
 
 export interface MomentLength {
@@ -167,12 +182,27 @@ export function keepRelevant<T extends { score: number }>(list: T[]): T[] {
   return list.filter((m, i) => i < RELEVANCE.always || m.score >= floor);
 }
 
-/** Transcription en lignes horodatées (phrases regroupées : moins de texte à envoyer). */
-export function transcriptLines(words: TranscriptWord[]): { t: number; text: string }[] {
-  return buildCues(words, { maxChars: 140, maxWords: 30, maxDuration: 12, pauseSeconds: 1.2 }).map((c) => ({
-    t: Math.round(c.start * 10) / 10,
-    text: c.text,
-  }));
+/** Réactions entendues, notées en fin de ligne pour l'IA (le prompt précise que ce ne sont pas des paroles). */
+const SOUND_TAGS: Partial<Record<SoundFamily, string>> = {
+  laughter: "rires",
+  applause: "applaudissements",
+  cheering: "acclamations",
+  scream: "cris",
+};
+
+/**
+ * Transcription en lignes horodatées (phrases regroupées : moins de texte à envoyer). Avec les sons
+ * reconnus, une réaction entendue pendant la ligne ou juste après est notée à la fin, « (rires) » :
+ * l'IA la voit dans toute la vidéo, pas seulement dans les candidats présélectionnés.
+ */
+export function transcriptLines(words: TranscriptWord[], sounds?: SoundTrack, loudness?: Loudness): { t: number; text: string }[] {
+  const cues = buildCues(words, { maxChars: 140, maxWords: 30, maxDuration: 12, pauseSeconds: 1.2 });
+  const events = sounds ? analyzeSounds(sounds, loudness).events.filter((e) => !e.ambient && SOUND_TAGS[e.family]) : [];
+  return cues.map((c, i) => {
+    const until = cues[i + 1]?.start ?? Infinity;
+    const tags = [...new Set(events.filter((e) => e.peak >= c.start && e.peak < until).map((e) => SOUND_TAGS[e.family]))];
+    return { t: Math.round(c.start * 10) / 10, text: tags.length ? `${c.text} (${tags.join(", ")})` : c.text };
+  });
 }
 
 const clean = (v: unknown, max: number) =>
@@ -215,8 +245,8 @@ export function snapToWords(m: Moment, words: TranscriptWord[], duration: number
   const last = [...inside].reverse().find((w) => w.end <= m.end + 0.5) ?? inside[inside.length - 1];
   return {
     ...m,
-    start: Math.max(0, first.start - 0.15),
-    end: Math.min(duration, Math.max(last.end + 0.25, first.start + 1)),
+    start: padStart(words, words.indexOf(first)),
+    end: Math.min(duration, Math.max(padEnd(words, words.indexOf(last)), first.start + 1)),
   };
 }
 
@@ -230,13 +260,28 @@ const sub10 = (v: unknown) => Math.round(Math.min(10, Math.max(0, Number(v) || 0
 export function parseInsight(raw: unknown): VideoInsight | null {
   const v = raw as Record<string, unknown> | null;
   if (!v || typeof v !== "object") return null;
-  const topic = clean(v.topic, 120);
+  const topic = clean(v.topic, 300);
   if (!topic) return null;
+  // Intervenants : les suppositions (confiance faible) sont écartées ; un nom venu du web doit être sourcé.
+  const sources = (Array.isArray(v.sources) ? v.sources : [])
+    .map((s) => s as Record<string, unknown>)
+    .map((s) => ({ title: clean(s?.title, 80), url: typeof s?.url === "string" && /^https:\/\/[^\s"<>]+$/.test(s.url) ? s.url : "" }))
+    .filter((s) => s.title && s.url)
+    .slice(0, 4);
+  const speakers = Array.isArray(v.speakers)
+    ? v.speakers
+        .map((s) => s as Record<string, unknown>)
+        .filter((s) => (s?.confidence === "medium" || s?.confidence === "high") && (s.from === "transcript" || s.from === "web"))
+        .map((s) => ({ name: clean(s.name, 60), role: clean(s.role, 80), basis: clean(s.basis, 200), from: s.from as Speaker["from"] }))
+        .filter((s) => (s.name || s.role) && !(s.from === "web" && s.name && !sources.length))
+        .slice(0, 4)
+    : null;
   return {
     topic,
     summary: clean(v.summary, 400),
     references: list(v.references, 6, 80),
     recentTopics: list(v.recentTopics, 4, 80),
+    ...(speakers ? { speakers, sources } : {}),
   };
 }
 
@@ -282,7 +327,7 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
       words,
       duration,
     );
-    const tidy = tidyBounds(words, ends, snapped.start, snapped.end, length.max * 1.5);
+    const tidy = tidyBounds(words, ends, snapped.start, snapped.end, length.max * 1.5, length.min);
     // Action clé visible juste après la fin (ou juste avant le début) : incluse si la durée le permet.
     const seenAt = visualSignal(visual, tidy.start, tidy.end);
     const bounds = includeKeyEvent(tidy.start, tidy.end, seenAt, length.max, duration);
@@ -355,6 +400,8 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
       // Déjà compté par la mesure : on ne pénalise pas deux fois la même chose.
       .filter((id) => !(id === "repetitive" && measuredLabels.has("Répétitions")))
       .map((id) => ({ ...AI_PENALTIES[id], source: "ia" as const }));
+    // Lecture de sponsor, code promo, appel à s'abonner : jamais un clip, sauf si la consigne le demande.
+    if (aiPenalties.some((p) => p.label === AI_PENALTIES.promotional.label) && !(ctx.focus && m.focusMatch === true)) continue;
     const penalties = [...measured, ...aiPenalties];
 
     const formats = (Array.isArray(m.formats) ? m.formats : [])
@@ -408,9 +455,10 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
   }
   // Aucun chevauchement (le recalage sur des phrases entières peut en créer) : sinon le second
   // extrait ne pourrait être ni créé ni exporté. Avec une consigne, les passages qui y
-  // correspondent passent d'abord ; sans consigne, seul l'ordre des notes compte. Puis les passages
+  // correspondent passent d'abord ; sans consigne, seul l'ordre des notes compte. Un passage qui
+  // redit un passage mieux classé (même vocabulaire) est écarté. Puis les passages
   // trop faibles face au meilleur sont écartés : le plafond n'est pas un objectif.
-  return keepRelevant(separateMoments(out, length.min * 0.6, ctx.count, focusPriority));
+  return keepRelevant(separateMoments(distinctMoments(out, words, focusPriority), length.min * 0.6, ctx.count, focusPriority));
 }
 
 /** Longueur maximale des indices d'un candidat acceptée par le serveur (au-delà : demande refusée). */
@@ -509,6 +557,8 @@ export async function findMoments(
     hints?: AiHints;
     /** Pondérations apprises des résultats du compte ; absentes : grille standard. */
     weights?: Record<CriterionId, number>;
+    /** Analyse approfondie : relecture avec recherche web et intervenants (vérifié par le serveur). */
+    review?: boolean;
   },
 ): Promise<{
   moments: Moment[];
@@ -519,7 +569,7 @@ export async function findMoments(
   usage: AnalysisUsage | null;
 }> {
   if (!aiConfigured) throw new MomentsError(t.errors.analysisNotConfigured);
-  const lines = transcriptLines(words);
+  const lines = transcriptLines(words, options.sounds, options.loudness);
   if (lines.length === 0) throw new MomentsError(t.errors.emptyTranscript);
   const count = momentCount(options.duration, options.length);
   // Préclassement mesurable (gratuit, dans le navigateur) : guide l'IA, qui reste libre d'en sortir.
@@ -544,6 +594,7 @@ export async function findMoments(
         ...(options.speaker ? { speaker: options.speaker } : {}),
         ...(options.deep !== undefined ? { deep: options.deep } : {}),
         ...(options.hints && Object.keys(options.hints).length ? { hints: options.hints } : {}),
+        ...(options.review ? { review: true } : {}),
       }),
       signal: options.signal,
     });
@@ -584,7 +635,7 @@ export async function findMoments(
   // Consigne confirmée par le serveur : sinon (fonction pas encore mise à jour), aucun passage
   // n'est marqué « hors consigne » à tort.
   const applied = focus && typeof data.focus === "string" ? normalizeFocus(data.focus) || null : null;
-  const moments = buildEditorialMoments(data.moments ?? [], {
+  const moments = buildEditorialMoments(applyReview(data.moments ?? []), {
     words,
     duration: options.duration,
     length: options.length,
@@ -599,6 +650,15 @@ export async function findMoments(
     ...(applied ? { focus: applied } : {}),
   });
   return { moments, video, focus: applied, usage: parseUsage(data.usage) };
+}
+
+/**
+ * Relecture de l'analyse approfondie : les passages qu'elle écarte (keep = false) sont retirés, sauf
+ * si elle les écarte tous (on garde alors la première sélection plutôt que rien).
+ */
+export function applyReview(raw: unknown[]): unknown[] {
+  const kept = raw.filter((r) => ((r as { review?: { keep?: unknown } } | null)?.review?.keep ?? true) !== false);
+  return kept.length ? kept : raw;
 }
 
 /** Jetons et coût d'un appel à Gemini, mesurés par la fonction serveur. */
