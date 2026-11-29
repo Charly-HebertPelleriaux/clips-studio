@@ -66,3 +66,50 @@ export type Speaker = "self" | "other";
 const speakerByFile = new WeakMap<File, Speaker>();
 export const setAnalysisSpeaker = (file: File, speaker: Speaker): void => void speakerByFile.set(file, speaker);
 export const analysisSpeaker = (file: File | null | undefined): Speaker | undefined => (file ? speakerByFile.get(file) : undefined);
+
+// ---------- Partie de la vidéo à analyser ----------
+
+/** Partie de la vidéo à transcrire et analyser (secondes de la source). */
+export interface AnalysisRange {
+  start: number;
+  end: number;
+}
+
+/** Partie la plus courte acceptée (s) : de quoi faire au moins un clip. */
+export const MIN_RANGE_SECONDS = 30;
+
+/**
+ * Partie gardée dans la vidéo (allongée jusqu'à MIN_RANGE_SECONDS si besoin), ou null : toute la
+ * vidéo (rien de choisi, valeurs invalides, ou partie qui couvre la vidéo à une seconde près).
+ */
+export function cleanRange(raw: Partial<AnalysisRange> | null | undefined, duration: number): AnalysisRange | null {
+  if (!raw || !(duration > 0)) return null;
+  const s = Number(raw.start);
+  const e = Number(raw.end);
+  if (!Number.isFinite(s) || !Number.isFinite(e)) return null;
+  let start = Math.min(Math.max(0, s), duration);
+  let end = Math.min(Math.max(start, e), duration);
+  if (end - start < MIN_RANGE_SECONDS) {
+    end = Math.min(duration, start + MIN_RANGE_SECONDS);
+    start = Math.max(0, end - MIN_RANGE_SECONDS);
+  }
+  if (start <= 1 && end >= duration - 1) return null;
+  return { start: Math.round(start * 10) / 10, end: Math.round(end * 10) / 10 };
+}
+
+/** `outer` (null : toute la vidéo) contient-il `inner` (null : toute la vidéo) ? */
+export function rangeCovers(outer: AnalysisRange | null | undefined, inner: AnalysisRange | null | undefined): boolean {
+  if (!outer) return true;
+  return Boolean(inner) && outer.start <= inner!.start + 0.05 && outer.end >= inner!.end - 0.05;
+}
+
+/** Même partie (null : toute la vidéo). */
+export const sameRange = (a: AnalysisRange | null | undefined, b: AnalysisRange | null | undefined): boolean =>
+  rangeCovers(a, b) && rangeCovers(b, a);
+
+const rangeByFile = new WeakMap<File, AnalysisRange | null>();
+/** Retient la partie choisie pour un fichier importé (null : toute la vidéo). */
+export const setAnalysisRange = (file: File, range: AnalysisRange | null): void => void rangeByFile.set(file, range);
+/** Partie choisie à l'import (null : toute la vidéo), ou undefined : vidéo rouverte, rien de choisi. */
+export const analysisRange = (file: File | null | undefined): AnalysisRange | null | undefined =>
+  file && rangeByFile.has(file) ? rangeByFile.get(file) : undefined;

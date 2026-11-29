@@ -4,6 +4,7 @@
  */
 import { isCamMode, isPeopleMode, PEOPLE_MODES, type Composition, type CompositionSegment, type Rect } from "../edit-plan";
 import { t } from "../../i18n";
+import { segmentInPicture } from "./letterbox";
 
 const PEOPLE_COUNT = PEOPLE_MODES;
 
@@ -332,7 +333,7 @@ export function withSegmentMode(
   srcH: number,
 ): Composition {
   const cam = webcamOf(c);
-  const segments = c.segments.map((s, k) => (k === index ? retarget(s, mode, srcW, srcH, cam, camOf(c)) : s));
+  const segments = c.segments.map((s, k) => (k === index ? segmentInPicture(retarget(s, mode, srcW, srcH, cam, camOf(c)), c.picture) : s));
   return { ...c, segments, auto: false };
 }
 
@@ -386,7 +387,7 @@ export function withRangeMode(
     }
   }
   const inside = (s: CompositionSegment) => s.start >= start - 1e-6 && s.end <= end + 1e-6;
-  const changed = pieces.map((s) => (inside(s) ? retarget(s, mode, srcW, srcH, cam, camOf(c)) : s));
+  const changed = pieces.map((s) => (inside(s) ? segmentInPicture(retarget(s, mode, srcW, srcH, cam, camOf(c)), c.picture) : s));
   // Morceaux voisins identiques (même cadrage choisi à la main, sans coupure entre eux) : réunis.
   const merged: CompositionSegment[] = [];
   for (const s of changed) {

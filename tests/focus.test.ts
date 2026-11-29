@@ -59,3 +59,34 @@ test("avec une consigne, les passages correspondants d'abord ; sans consigne, l'
     "sans consigne : exactement le même ordre qu'avant",
   );
 });
+
+test("partie à analyser : gardée dans la vidéo, au moins 30 s ; toute la vidéo → null", async () => {
+  const { cleanRange, rangeCovers, sameRange, setAnalysisRange, analysisRange } = await import("../src/lib/ai/focus");
+  assert.deepEqual(cleanRange({ start: 600, end: 1800 }, 3600), { start: 600, end: 1800 });
+  assert.deepEqual(cleanRange({ start: 3000, end: 1e9 }, 3600), { start: 3000, end: 3600 }, "fin vide : fin de la vidéo");
+  assert.deepEqual(cleanRange({ start: 100, end: 110 }, 3600), { start: 100, end: 130 }, "allongée à 30 s");
+  assert.deepEqual(cleanRange({ start: 3590, end: 3600 }, 3600), { start: 3570, end: 3600 }, "en fin de vidéo, le début recule");
+  assert.equal(cleanRange({ start: 0, end: 1e9 }, 3600), null, "toute la vidéo");
+  assert.equal(cleanRange({ start: Number.NaN, end: 10 }, 3600), null);
+  assert.equal(cleanRange(null, 3600), null);
+  // Une transcription de toute la vidéo sert pour n'importe quelle partie ; une partie, seulement pour ce qu'elle contient.
+  assert.ok(rangeCovers(null, { start: 10, end: 60 }));
+  assert.ok(rangeCovers({ start: 0, end: 100 }, { start: 10, end: 60 }));
+  assert.ok(!rangeCovers({ start: 20, end: 100 }, { start: 10, end: 60 }));
+  assert.ok(!rangeCovers({ start: 0, end: 100 }, null));
+  assert.ok(sameRange(null, undefined) && sameRange({ start: 1, end: 50 }, { start: 1, end: 50 }));
+  const file = new File(["x"], "v.mp4");
+  assert.equal(analysisRange(file), undefined, "vidéo rouverte : rien de choisi");
+  setAnalysisRange(file, null);
+  assert.equal(analysisRange(file), null);
+});
+
+test("partie à analyser : instants envoyés depuis 0, remis à leur place au retour", async () => {
+  const { shiftLines, shiftMoments } = await import("../src/lib/ai/moments");
+  assert.deepEqual(shiftLines([{ t: 3612.4, text: "a" }], -3600), [{ t: 12.4, text: "a" }]);
+  const [m] = shiftMoments([{ start: 12, end: 40, cuts: [{ start: 20, end: 21, reason: "x" }], title: "t" }], 3600) as Record<string, unknown>[];
+  assert.equal(m.start, 3612);
+  assert.equal(m.end, 3640);
+  assert.deepEqual(m.cuts, [{ start: 3620, end: 3621, reason: "x" }]);
+  assert.equal(m.title, "t");
+});

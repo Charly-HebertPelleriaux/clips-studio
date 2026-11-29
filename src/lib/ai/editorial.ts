@@ -370,11 +370,57 @@ export function preselect(
 // ---------- Construction du clip ----------
 
 /**
+ * Mots qui rattachent une phrase à celle d'avant (« Mais… », « Parce que… ») : seule, elle suppose
+ * ce qui précède. « Alors », « donc » et « so » ouvrent souvent une vraie idée : pas dans la liste.
+ */
+const LEANS_BACK = new Set(["et", "mais", "puis", "ensuite", "parce", "car", "pourtant", "sinon", "and", "but", "because", "then", "also", "plus"]);
+/** Renvoi explicite à ce qui précède (texte comparable, `bare`). */
+const BACK_REFERENCE = /^((donc|alors|so|and) )?(c est (pour ca|pourquoi)|comme (je|on) (disais|l ai dit|a dit|disait)|that s why|which is why|as i said|like i said)\b/;
+/**
+ * Phrase qui annonce la suite sans la dire (« Et vous savez quoi ? », « Je vais vous montrer. »,
+ * « Le problème, c'est… ») : un clip qui finit dessus coupe avant la réponse.
+ */
+const TEASER =
+  /^((et|mais|and|but) )?((vous savez|tu sais|devinez|you know|guess) (quoi|ce qui|what)|(vous allez|tu vas|on va|you re going to|you ll) (voir|see)|(je vais|laissez moi) (vous|te) (dire|montrer|expliquer|raconter)( (un truc|quelque chose|un secret|ca|ceci|pourquoi|comment))?|let me (tell|show) you( (something|this|why|how))?|(le|mon|ton|the) (probleme|secret|truc|problem|thing|question) (c est|is)|(here s|voici) (ce|what|how|why|comment|pourquoi)|(numero|number|etape|step) [a-z0-9]+|(mais|et|but|and) (alors|la|then))$/;
+/** La réponse à une question (ou la suite annoncée) est prise si elle suit de près et reste courte. */
+const ANSWER_GAP = 1.2;
+const ANSWER_SECONDS = 7;
+/** Phrase d'avant prise pour le contexte : proche (silence court) et brève, deux au plus. */
+const CONTEXT_GAP = 1;
+const CONTEXT_SECONDS = 9;
+/** Ouverture si courte (en mots) qu'elle répond à la question juste avant (« Un melon. »). */
+const REPLY_WORDS = 6;
+const REPLY_GAP = 2;
+
+const asks = (w: TranscriptWord) => /\?["»”)]*$/.test(w.text.trim());
+/** Mots comparables d'une phrase, sans les hésitations du début. */
+function sentenceTokens(ws: readonly TranscriptWord[]): string[] {
+  const tokens = bare(ws.map((w) => w.text).join(" ")).split(" ").filter(Boolean);
+  while (tokens.length && FILLERS.has(tokens[0])) tokens.shift();
+  return tokens;
+}
+const leansBack = (ws: readonly TranscriptWord[]) => {
+  const tokens = sentenceTokens(ws);
+  return tokens.length > 0 && (LEANS_BACK.has(tokens[0]) || BACK_REFERENCE.test(tokens.slice(0, 6).join(" ")));
+};
+/** Phrase qui annonce la suite : liste ci-dessus, ou très courte et en suspens (« Et là… »). */
+function teases(ws: readonly TranscriptWord[]): boolean {
+  const tokens = sentenceTokens(ws);
+  const last = ws[ws.length - 1].text.trim();
+  return tokens.length > 0 && tokens.length <= 10 && (TEASER.test(tokens.join(" ")) || /:$/.test(last) || (tokens.length <= 3 && /(…|\.\.\.)["»”)]*$/.test(last)));
+}
+
+/**
  * Bornes sur des phrases entières : un début en pleine phrase recule au début de la phrase
  * (4 s au plus), une fin en pleine phrase avance jusqu'à sa fin (5 s au plus, sans dépasser `maxLength`).
  * Puis, comme ShortsFlow (MIT) : une phrase vide en ouverture ou en fin (« Bon, alors, voilà. »,
  * « Abonnez-vous ! ») et une dernière phrase abandonnée (« … parce que ») sont retirées, deux au plus
  * de chaque côté, si le clip garde 60 % de sa durée et au moins `minLength` secondes.
+ * Enfin, règles d'un monteur (idées observées dans SupoClip, aucun code repris), sans dépasser `cap` :
+ * - fin sur une question, ou sur une phrase qui annonce la suite : la réponse courte qui suit est
+ *   prise ; sans réponse prise, une annonce est retirée (une question reste : elle peut accrocher) ;
+ * - ouverture qui répond à la question d'avant (≤ 6 mots), ou qui s'y rattache (« Mais… »,
+ *   « C'est pour ça que… ») : la phrase d'avant est prise, si elle est proche, brève et autonome.
  */
 export function tidyBounds(
   words: TranscriptWord[],
@@ -383,6 +429,7 @@ export function tidyBounds(
   end: number,
   maxLength: number,
   minLength = 0,
+  cap = maxLength,
 ): { start: number; end: number } {
   const range = wordRange(words, start, end);
   if (!range) return { start, end };
@@ -412,6 +459,58 @@ export function tidyBounds(
     if (!emptySentence(last) && !DANGLING.has(bare(words[i1].text))) break;
     i1 = s - 1;
   }
+
+  // Fin : la réponse à la question, ou la suite annoncée.
+  if (ends[i1]) {
+    let s = i1;
+    while (s > i0 && !ends[s - 1]) s--;
+    const lastSentence = words.slice(s, i1 + 1);
+    const question = asks(words[i1]);
+    const teaser = !question && teases(lastSentence);
+    if (question || teaser) {
+      let a = i1 + 1;
+      while (a < words.length - 1 && !ends[a]) a++;
+      const answered =
+        a < words.length &&
+        ends[a] &&
+        words[i1 + 1].start - words[i1].end <= ANSWER_GAP &&
+        words[a].end - words[i1].end <= ANSWER_SECONDS &&
+        // Une autre question à la suite : on continue de questionner, ce n'est pas une réponse.
+        !asks(words[a]) &&
+        words[a].end - words[i0].start <= cap;
+      if (answered) i1 = a;
+      else if (teaser && s > i0 && words[s - 1].end - words[i0].start >= floor) i1 = s - 1;
+    }
+  }
+
+  // Ouverture : la question à laquelle elle répond, ou la phrase à laquelle elle se rattache.
+  const opening = i0;
+  const sentenceBefore = (i: number): number => {
+    let p = i - 1;
+    while (p > 0 && !ends[p - 1]) p--;
+    return p;
+  };
+  const firstSentence = (i: number) => {
+    let e = i;
+    while (e < i1 && !ends[e]) e++;
+    return words.slice(i, e + 1);
+  };
+  const canTake = (p: number, gap: number) =>
+    words[i0].start - words[p].start <= CONTEXT_SECONDS &&
+    words[i0].start - words[i0 - 1].end <= gap &&
+    words[i1].end - words[p].start <= cap &&
+    !emptySentence(words.slice(p, i0));
+  if (i0 > 0 && ends[i0 - 1] && asks(words[i0 - 1]) && sentenceTokens(firstSentence(i0)).length <= REPLY_WORDS) {
+    const p = sentenceBefore(i0);
+    if (canTake(p, REPLY_GAP)) i0 = p;
+  }
+  for (let k = 0; k < 2 && i0 > 0 && ends[i0 - 1] && leansBack(firstSentence(i0)); k++) {
+    const p = sentenceBefore(i0);
+    if (!canTake(p, CONTEXT_GAP)) break;
+    i0 = p;
+  }
+  // Le contexte trouvé dépend lui-même de ce qui précède : le passage reste tel qu'il était.
+  if (i0 !== opening && leansBack(firstSentence(i0))) i0 = opening;
   return { start: padStart(words, i0), end: padEnd(words, i1) };
 }
 

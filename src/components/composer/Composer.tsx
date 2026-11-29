@@ -20,7 +20,9 @@ import PreferencesButton from "@/components/preferences/PreferencesDialog";
 import ReasoningButton from "./ReasoningButton";
 import VoiceButton from "./VoiceButton";
 import { section, t } from "@/i18n";
-import { FOCUS_MAX_LENGTH, setAnalysisFocus, setAnalysisSpeaker, type Speaker } from "@/lib/ai/focus";
+import { FOCUS_MAX_LENGTH, setAnalysisFocus, setAnalysisRange, setAnalysisSpeaker, type AnalysisRange, type Speaker } from "@/lib/ai/focus";
+import { formatTime, parseTime } from "@/lib/time";
+import { probeVideo } from "@/lib/video/probe";
 import {
   CLOUD_PROVIDERS,
   CloudError,
@@ -41,7 +43,7 @@ import {
   pickVideoFolder,
   rememberDroppedHandles,
 } from "@/lib/storage/file-handles";
-import { collectDroppedFiles, formatBytes, isVideoFile, MAX_FILES, mergeFiles, VIDEO_ACCEPT } from "@/lib/video-files";
+import { collectDroppedFiles, fileKey, formatBytes, isVideoFile, MAX_FILES, mergeFiles, VIDEO_ACCEPT } from "@/lib/video-files";
 import { visualAllowed } from "@/lib/offer";
 import { useAuth } from "@/state/auth";
 import { usePreferences } from "@/state/preferences";
@@ -65,7 +67,12 @@ const c = {
   dim: "text-subtle",
   info: "text-muted",
   error: "text-danger",
+  rangeInput:
+    "h-6 w-[4.75rem] rounded-md border border-line bg-canvas/60 px-1.5 text-xs tabular-nums text-fg outline-none transition-colors placeholder:text-subtle focus:border-fg/30",
 } as const;
+
+/** Fin laissée vide : jusqu'à la fin de la vidéo (bornée à sa durée au moment de l'analyse). */
+const TO_END = 1e9;
 
 type Notice = { kind: "info" | "error"; text: string };
 
@@ -122,6 +129,12 @@ export default function Composer() {
   const [megaMode, setMegaMode] = useState(false);
   /** Consigne facultative pour l'IA (« Que souhaitez-vous retrouver ? »). */
   const [focus, setFocus] = useState("");
+  /** Partie de chaque vidéo à analyser, telle que tapée (clé : fileKey ; absente : toute la vidéo). */
+  const [ranges, setRanges] = useState<Record<string, { start: string; end: string }>>({});
+  /** Vidéo dont la partie à analyser est en cours de saisie. */
+  const [editingRange, setEditingRange] = useState<string | null>(null);
+  /** Durée des vidéos dont on modifie la partie (lue à la demande). */
+  const [durations, setDurations] = useState<Record<string, number>>({});
   /** Question « C'est vous dans la vidéo ? » affichée (après l'envoi, avant l'analyse). */
   const [asking, setAsking] = useState(false);
   const focusInputId = useId();
@@ -445,8 +458,39 @@ export default function Composer() {
     } else if (hasFiles) ask();
     else setNotice({ kind: "info", text: tx.needVideo });
   };
+  /** Partie choisie pour une vidéo : null (toute la vidéo), une partie, ou « invalid » (saisie illisible). */
+  const rangeOf = (f: File): AnalysisRange | null | "invalid" => {
+    const r = ranges[fileKey(f)];
+    if (!r || (!r.start.trim() && !r.end.trim())) return null;
+    const start = r.start.trim() ? parseTime(r.start) : 0;
+    const end = r.end.trim() ? parseTime(r.end) : TO_END;
+    // Durée connue (lue à l'ouverture des champs) : la fin est bornée à la fin réelle de la vidéo.
+    const duration = durations[fileKey(f)];
+    return start === null || end === null || Math.min(end, duration || end) <= start ? "invalid" : { start, end };
+  };
+  const rangeLabel = (f: File): string => {
+    const r = rangeOf(f);
+    if (r === null) return tx.wholeVideo;
+    if (r === "invalid") return `${ranges[fileKey(f)]?.start || "0:00"} – ${ranges[fileKey(f)]?.end || "…"}`;
+    const duration = durations[fileKey(f)];
+    const end = r.end >= TO_END ? duration : duration ? Math.min(r.end, duration) : r.end;
+    return `${formatTime(r.start, false)} – ${end ? formatTime(end, false) : "…"}`;
+  };
+  const openRange = (f: File) => {
+    const k = fileKey(f);
+    setEditingRange(k);
+    if (!(k in durations)) void probeVideo(f).then((info) => setDurations((d) => ({ ...d, [k]: info.duration })), () => undefined);
+  };
   /** Avant l'analyse : « C'est vous dans la vidéo ? » (la réponse lance l'analyse). */
-  const ask = () => canSubmit && setAsking(true);
+  const ask = () => {
+    if (!canSubmit) return;
+    if (files.some((f) => rangeOf(f) === "invalid")) {
+      setNotice({ kind: "error", text: tx.rangeInvalid });
+      return;
+    }
+    setEditingRange(null);
+    setAsking(true);
+  };
 
   const submit = async (speaker: Speaker) => {
     setAsking(false);
@@ -457,6 +501,8 @@ export default function Composer() {
     for (const f of files) {
       setAnalysisFocus(f, focus);
       setAnalysisSpeaker(f, speaker);
+      const range = rangeOf(f);
+      setAnalysisRange(f, range === "invalid" ? null : range);
     }
     let result: Awaited<ReturnType<typeof analyze>>;
     try {
@@ -471,6 +517,7 @@ export default function Composer() {
     }
     setFiles([]);
     setFocus("");
+    setRanges({});
     if (result.destination !== pathname) router.push(result.destination);
   };
 
@@ -694,7 +741,60 @@ export default function Composer() {
                   <span className="block max-w-[13rem] truncate text-sm font-medium text-fg" title={f.name}>
                     {f.name}
                   </span>
-                  <span className={`block text-xs ${c.dim}`}>{formatBytes(f.size)}</span>
+                  {editingRange === fileKey(f) ? (
+                    <span
+                      role="group"
+                      aria-label={tx.rangeEdit(f.name)}
+                      className="mt-0.5 flex items-center gap-1"
+                      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setEditingRange(null)}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Enter" && e.key !== "Escape") return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setEditingRange(null);
+                      }}
+                    >
+                      {(["start", "end"] as const).map((side, i) => (
+                        <span key={side} className="contents">
+                          {i > 0 && (
+                            <span aria-hidden="true" className={`text-xs ${c.dim}`}>
+                              –
+                            </span>
+                          )}
+                          <input
+                            autoFocus={i === 0}
+                            aria-label={side === "start" ? tx.rangeStart : tx.rangeEnd}
+                            inputMode="numeric"
+                            autoComplete="off"
+                            value={ranges[fileKey(f)]?.[side] ?? ""}
+                            placeholder={side === "start" ? "0:00" : durations[fileKey(f)] ? formatTime(durations[fileKey(f)], false) : tx.rangeEnd}
+                            onChange={(e) => {
+                              const value = e.target.value.slice(0, 9);
+                              const k = fileKey(f);
+                              setRanges((r) => ({ ...r, [k]: { ...(r[k] ?? { start: "", end: "" }), [side]: value } }));
+                              if (notice?.text === tx.rangeInvalid) setNotice(null);
+                            }}
+                            className={c.rangeInput}
+                          />
+                        </span>
+                      ))}
+                    </span>
+                  ) : (
+                    <span className={`block text-xs ${c.dim}`}>
+                      {formatBytes(f.size)} ·{" "}
+                      <button
+                        type="button"
+                        onClick={() => openRange(f)}
+                        disabled={running}
+                        aria-label={`${tx.rangeEdit(f.name)} : ${rangeLabel(f)}`}
+                        className={`font-medium tabular-nums underline-offset-2 transition-colors hover:text-fg hover:underline disabled:pointer-events-none ${
+                          rangeOf(f) === "invalid" ? c.error : rangeOf(f) ? "text-fg" : "text-muted"
+                        }`}
+                      >
+                        {rangeLabel(f)}
+                      </button>
+                    </span>
+                  )}
                 </span>
                 <button
                   type="button"

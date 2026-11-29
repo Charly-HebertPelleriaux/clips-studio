@@ -396,6 +396,37 @@ test("bornes : phrase vide en ouverture, formule de fin et phrase abandonnée re
   assert.ok(c.end < cut[cut.length - 8].start, "phrase abandonnée retirée");
 });
 
+test("bornes : la réponse à une question finale est prise, l'ouverture « Parce que… » prend sa question", () => {
+  const words = speak(DEBATE);
+  const ends = sentenceEnds(words);
+  const said = (b: { start: number; end: number }) => words.filter((w) => w.start >= b.start && w.end <= b.end).map((w) => w.text);
+  const first = (text: string) => words.findIndex((w) => w.text === text);
+  const question = words.findIndex((w) => w.text === "?");
+  // Clip qui finit sur « Pourquoi les entreprises refusent alors ? » : la réponse suit, courte.
+  const asked = tidyBounds(words, ends, words[first("Le")].start, words[question].end, 90, 5, 90);
+  assert.equal(said(asked).at(-1), "contrôle.", "fin sur la réponse");
+  // Sans place pour la réponse (durée maximale), la question reste la fin.
+  const tight = tidyBounds(words, ends, words[first("Le")].start, words[question].end, 90, 5, 10);
+  assert.equal(said(tight).at(-1), "?");
+  // Ouverture « Parce que… » : la question d'avant vient avec.
+  const reply = tidyBounds(words, ends, words[first("Parce")].start, words[words.length - 1].end, 90, 5, 90);
+  assert.equal(said(reply)[0], "Pourquoi", "ouverture sur la question");
+  // « Donc comme je disais… » ouvre la vidéo : rien avant, rien de changé.
+  const start = tidyBounds(words, ends, 0, words[first("faux.")].end, 90, 5, 90);
+  assert.equal(said(start)[0], "Donc");
+});
+
+test("bornes : une annonce finale (« Je vais vous dire un truc. ») prend sa suite ou est retirée", () => {
+  const long = "Personne dans le quartier ne savait que la vieille dame avait été la meilleure pâtissière de Lyon pendant quarante ans avant de prendre sa retraite.";
+  const teaser = "Je vais vous dire un truc.";
+  const short = speak([...STORY.slice(0, 4), teaser, "Elle était pâtissière."]);
+  const s1 = tidyBounds(short, sentenceEnds(short), 0, short[short.findIndex((w) => w.text === "truc.")].end, 90, 5, 90);
+  assert.equal(short.filter((w) => w.start >= s1.start && w.end <= s1.end).at(-1)?.text, "pâtissière.", "suite courte prise");
+  const far = speak([...STORY.slice(0, 4), teaser, long]);
+  const s2 = tidyBounds(far, sentenceEnds(far), 0, far[far.findIndex((w) => w.text === "truc.")].end, 90, 5, 90);
+  assert.equal(far.filter((w) => w.start >= s2.start && w.end <= s2.end).at(-1)?.text, "réserve.", "annonce sans suite retirée");
+});
+
 test("mesures : formule d'accueil ou de fin pénalisée", () => {
   const words = speak(["Salut à tous et bienvenue dans ce nouvel épisode.", ...STORY.slice(0, 3)]);
   const m = measure(words, sentenceEnds(words), 0, words[words.length - 1].end)!;

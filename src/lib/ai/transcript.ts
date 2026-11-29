@@ -32,6 +32,8 @@ export interface Transcript {
    * absentes des transcriptions plus anciennes, ou si le repérage n'était pas disponible.
    */
   reactions?: ReactionTrack;
+  /** Partie de la vidéo transcrite (absente : toute la vidéo). */
+  range?: { start: number; end: number };
   model: string;
   createdAt: number;
 }

@@ -16,7 +16,8 @@ import type { Loudness } from "../video/loudness";
 import { analyze, ANALYSIS, type FoundCut, type Observation, type Traits } from "./analyze";
 import { decide, type Decision } from "./decide";
 import { observeClip } from "./observe";
-import { detectShots, type ShotDetection } from "./shots";
+import { compositionInPicture, pictureArea } from "./letterbox";
+import { detectShots, LUMA_H, LUMA_W, type ShotDetection } from "./shots";
 import { buildStructure, checkStructure, normalize } from "./structure";
 
 /** Montages gardés : la clé change avec la version du moteur (voir MONTAGE_ENGINE). */
@@ -111,9 +112,11 @@ function startJob(key: string, file: File, start: number, end: number, options: 
       // Plans exacts : chaque plan reçoit son propre cadrage, calculé pour lui seul.
       const traits = analyze(observations, width, height, options.loudness, edges ?? undefined, { cuts, edgeFrames, exactShots: true });
       const decision = decide(traits, start, end, options.framing);
+      // Bandes noires incrustées dans la source : aucun cadre ne les montre.
+      const composition = compositionInPicture(decision.composition, pictureArea(frames, LUMA_W, LUMA_H));
       listeners.forEach((l) => l(1));
       return {
-        composition: { ...decision.composition, structure },
+        composition: { ...composition, structure },
         kind: traits.kind,
         summary: decision.summary,
         steps: decision.steps,

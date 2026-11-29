@@ -315,6 +315,11 @@ export interface Composition {
    * `start`–`end` du clip (recalculés quand elles changent). Absent : pas de zoom.
    */
   punch?: { start: number; end: number; times: number[] };
+  /**
+   * Image utile de la source quand elle porte des bandes noires incrustées (montage/letterbox.ts) :
+   * chaque cadre reste dedans. Absente : toute l'image.
+   */
+  picture?: Rect;
 }
 
 export interface Clip {
@@ -653,8 +658,10 @@ export function removeKeyframe(framing: Framing, t: number): Framing {
  * 19 (25 novembre 2026) : Screen Share passe le streamer en haut, l'écran en bas ; choisi à la place
  *   du Gameplay quand la bande du Gameplay coupe la tête du streamer. Webcam montrée rognée autour
  *   de la tête (plus au centre de l'incrustation : tête coupée, bas sombre), cadre médian du plan.
+ * 20 (29 novembre 2026) : bandes noires incrustées dans la source (film 2,39:1, vidéo 4:3 ou de
+ *   téléphone dans un fichier 16:9) repérées ; chaque cadre reste dans l'image utile.
  */
-export const MONTAGE_ENGINE = 19;
+export const MONTAGE_ENGINE = 20;
 
 export function needsAutoMontage(clip: Clip): boolean {
   const c = clip.composition;

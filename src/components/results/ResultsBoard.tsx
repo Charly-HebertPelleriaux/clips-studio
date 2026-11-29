@@ -557,6 +557,9 @@ export default function ResultsBoard() {
               {t.results.focus(analysis.focusApplied)}
             </p>
           )}
+          {analysis.status === "done" && analysis.range && (
+            <p className="text-[13px] tabular-nums text-muted">{t.results.range(formatTime(analysis.range.start, false), formatTime(analysis.range.end, false))}</p>
+          )}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {searchable && (

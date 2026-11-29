@@ -197,6 +197,11 @@ export function separateMoments<T extends { start: number; end: number; score: n
   const kept: T[] = [];
   const order = (a: T, b: T) => (priority ? priority(b) - priority(a) : 0) || b.score - a.score;
   for (const m of [...list].sort(order)) {
+    // Déjà montré en grande partie par des passages mieux classés : écarté plutôt que raccourci (le
+    // reste, noté comme le passage entier, ne serait qu'un morceau). Seuils observés dans SupoClip.
+    const length = m.end - m.start;
+    const shared = kept.map((k) => Math.max(0, Math.min(m.end, k.end) - Math.max(m.start, k.start)));
+    if (shared.some((s) => s > length / 3) || shared.reduce((a, s) => a + s, 0) > length / 2) continue;
     let start = m.start;
     let end = m.end;
     for (let pass = 0; pass < kept.length + 1; pass++) {
@@ -220,6 +225,7 @@ export function separateMoments<T extends { start: number; end: number; score: n
 
 /** Fin de phrase (point, point d'interrogation…), guillemet fermant compris. */
 const SENTENCE_END = /[.!?…]["»”']?$/;
+const QUESTION_END = /\?["»”']?$/;
 /** Petite marge après le dernier mot (la voix ne s'arrête pas net). */
 const TAIL = 0.25;
 const round2 = (t: number) => Math.round(t * 100) / 100;
@@ -244,12 +250,16 @@ export function fitClipBounds(
   let end = Math.min(Math.max(range.end, start), duration);
   if (end - start > max) {
     const ends = words.filter((w) => w.end + TAIL >= start + min && w.end + TAIL <= start + max);
-    const last = [...ends].reverse().find((w) => SENTENCE_END.test(w.text.trim())) ?? ends[ends.length - 1];
+    const sentences = [...ends].reverse().filter((w) => SENTENCE_END.test(w.text.trim()));
+    // Pas sur une question si une autre fin de phrase tient : sa réponse serait coupée.
+    const last = sentences.find((w) => !QUESTION_END.test(w.text.trim())) ?? sentences[0] ?? ends[ends.length - 1];
     end = last ? padEnd(words, words.indexOf(last)) : start + max;
   } else if (end - start < min) {
     if (start + min > duration) start = Math.max(0, duration - min);
     const target = start + min;
-    const ongoing = words.find((w) => w.start < target && w.end + TAIL > target);
+    // Prolongé jusqu'à la fin de phrase qui suit, si elle tient dans la durée maximale ; sinon mot en cours terminé.
+    const sentence = words.find((w) => w.end + TAIL > target && w.end + TAIL <= start + max && SENTENCE_END.test(w.text.trim()));
+    const ongoing = sentence ?? words.find((w) => w.start < target && w.end + TAIL > target);
     end = Math.min(duration, start + max, ongoing ? padEnd(words, words.indexOf(ongoing)) : target);
   }
   return { start: round2(start), end: round2(Math.min(end, duration)) };

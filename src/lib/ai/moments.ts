@@ -327,7 +327,7 @@ export function buildEditorialMoments(raw: unknown[], ctx: EditorialContext): Mo
       words,
       duration,
     );
-    const tidy = tidyBounds(words, ends, snapped.start, snapped.end, length.max * 1.5, length.min);
+    const tidy = tidyBounds(words, ends, snapped.start, snapped.end, length.max * 1.5, length.min, length.max);
     // Action clé visible juste après la fin (ou juste avant le début) : incluse si la durée le permet.
     const seenAt = visualSignal(visual, tidy.start, tidy.end);
     const bounds = includeKeyEvent(tidy.start, tidy.end, seenAt, length.max, duration);
@@ -559,6 +559,11 @@ export async function findMoments(
     weights?: Record<CriterionId, number>;
     /** Analyse approfondie : relecture avec recherche web et intervenants (vérifié par le serveur). */
     review?: boolean;
+    /**
+     * Début de la partie analysée (s ; absent : 0). Le serveur reçoit la partie comme une vidéo qui
+     * commence à 0 et dure `duration` ; les instants reçus sont remis à leur place dans la source.
+     */
+    offset?: number;
   },
 ): Promise<{
   moments: Moment[];
@@ -569,11 +574,13 @@ export async function findMoments(
   usage: AnalysisUsage | null;
 }> {
   if (!aiConfigured) throw new MomentsError(t.errors.analysisNotConfigured);
-  const lines = transcriptLines(words, options.sounds, options.loudness);
+  const offset = options.offset ?? 0;
+  const lines = shiftLines(transcriptLines(words, options.sounds, options.loudness), -offset);
   if (lines.length === 0) throw new MomentsError(t.errors.emptyTranscript);
   const count = momentCount(options.duration, options.length);
   // Préclassement mesurable (gratuit, dans le navigateur) : guide l'IA, qui reste libre d'en sortir.
   const candidates = candidatePayload(words, options.length, count, options.loudness, options.sounds, options.reactions, options.visual);
+  const sentCandidates = offset ? candidates.map((c) => ({ ...c, start: round1(c.start - offset), end: round1(c.end - offset) })) : candidates;
   // Consigne : envoyée seulement si elle n'est pas vide (sinon la demande est exactement la même qu'avant).
   const focus = normalizeFocus(options.focus);
 
@@ -589,7 +596,7 @@ export async function findMoments(
         minSeconds: options.length.min,
         maxSeconds: options.length.max,
         count,
-        candidates,
+        candidates: sentCandidates,
         ...(focus ? { focus } : {}),
         ...(options.speaker ? { speaker: options.speaker } : {}),
         ...(options.deep !== undefined ? { deep: options.deep } : {}),
@@ -635,9 +642,9 @@ export async function findMoments(
   // Consigne confirmée par le serveur : sinon (fonction pas encore mise à jour), aucun passage
   // n'est marqué « hors consigne » à tort.
   const applied = focus && typeof data.focus === "string" ? normalizeFocus(data.focus) || null : null;
-  const moments = buildEditorialMoments(applyReview(data.moments ?? []), {
+  const moments = buildEditorialMoments(shiftMoments(applyReview(data.moments ?? []), offset), {
     words,
-    duration: options.duration,
+    duration: offset + options.duration,
     length: options.length,
     count,
     loudness: options.loudness,
@@ -650,6 +657,23 @@ export async function findMoments(
     ...(applied ? { focus: applied } : {}),
   });
   return { moments, video, focus: applied, usage: parseUsage(data.usage) };
+}
+
+const round1 = (t: number) => Math.round(t * 10) / 10;
+
+/** Lignes de la transcription décalées de `by` secondes. */
+export const shiftLines = <L extends { t: number }>(lines: L[], by: number): L[] => (by ? lines.map((l) => ({ ...l, t: round1(l.t + by) })) : lines);
+
+/** Passages reçus (instants de la partie analysée) remis aux instants de la source, coupes suggérées comprises. */
+export function shiftMoments(raw: unknown[], by: number): unknown[] {
+  if (!by) return raw;
+  const at = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) + by : v);
+  return raw.map((r) => {
+    if (!r || typeof r !== "object") return r;
+    const m = r as Record<string, unknown>;
+    const cuts = Array.isArray(m.cuts) ? m.cuts.map((c) => (c && typeof c === "object" ? { ...(c as object), start: at((c as Record<string, unknown>).start), end: at((c as Record<string, unknown>).end) } : c)) : m.cuts;
+    return { ...m, start: at(m.start), end: at(m.end), ...(Array.isArray(m.cuts) ? { cuts } : {}) };
+  });
 }
 
 /**

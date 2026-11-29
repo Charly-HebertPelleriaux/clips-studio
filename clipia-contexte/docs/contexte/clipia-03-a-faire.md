@@ -10,6 +10,11 @@ quelles migrations ont été lancées ; celles marquées « à confirmer » ont 
 (le 17/11 vers 14 h, la migration de la recherche IA a été tentée, et a révélé que celle du 15/11
 manquait). Toutes les migrations se relancent sans danger : en cas de doute, les relancer dans l'ordre.
 
+## 0 quaterdecies. Audit SupoClip : bornes et bandes noires (29/11)
+1. Essai : analyser une vidéo parlée où une question est suivie de sa réponse ; le clip doit finir sur la réponse. Importer un extrait de film (bandes noires en haut et en bas) : le studio ne doit plus montrer de bandes (les montages existants sont recalculés une fois, moteur 20).
+2. Essai de la partie à analyser : sur une vidéo parlée longue, accueil › « Toute la vidéo » sous son nom → Début 10:00, Fin 20:00 → Analyser. Les clips doivent tous être entre 10:00 et 20:00, Résultats affiche « Partie analysée », et Profil n'a décompté que 10 minutes.
+3. `npm test`, puis `bash scripts/sauvegarder.sh "Audit SupoClip : bornes, bandes noires, partie à analyser"`. Aucun déploiement de fonction serveur.
+
 ## 0 terdecies. Réflexion, durées max, partage, voix (26/11, soir)
 1. SQL Editor : `supabase/migrations/20261126090000_duree_max_pro_ultra.sql` (dernière ligne : pro 90, ultra 180). Sans elle, la base garde les anciennes durées (3 h / 3 h 30).
 2. `bash scripts/deployer-fonctions.sh` (`analyze` et `vision` acceptent « Analyse approfondie » ; `analyze` écrit les textes de publication sans description). Peut se faire en même temps que la ligne 3 de « 0 undecies ».
