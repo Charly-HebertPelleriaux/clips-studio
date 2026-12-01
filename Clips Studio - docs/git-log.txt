@@ -1,0 +1,5 @@
+4f62ce8 Passage à Next.js 16 et React 19.3 : corrige 2 failles PostCSS
+ package-lock.json | 131 ++++++++++++++++++++++++++++++------------------------
+ package.json      |  10 ++---
+ tsconfig.json     |  32 ++++++++++---
+ 3 files changed, 103 insertions(+), 70 deletions(-)

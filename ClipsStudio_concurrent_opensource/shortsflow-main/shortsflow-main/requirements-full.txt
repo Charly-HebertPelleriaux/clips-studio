@@ -1,0 +1,21 @@
+# Everything in requirements.txt plus the optional heavy extras:
+# clipping long videos (Whisper transcription, face tracking, audio analysis),
+# the Desktop Studio GUI, the browser WebUI and the Flask worker server.
+#
+#   pip install -r requirements-full.txt
+#
+# For NVIDIA GPU transcription, install the CUDA build of torch first:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu124
+-r requirements.txt
+torch>=2.4,<3
+stable-ts>=2.17,<3
+opencv-python>=4.10,<5
+librosa>=0.10,<0.12
+gtts>=2.5,<3
+customtkinter>=5.2,<7
+gradio>=5,<7
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+kokoro-onnx>=0.4,<1
+soundfile>=0.12,<1
+pypdf>=5,<7

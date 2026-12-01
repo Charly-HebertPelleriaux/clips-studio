@@ -10,7 +10,8 @@
  * publication par réseau, puis le réseau (menu de partage du téléphone, ou sa page d'envoi sur
  * ordinateur), « Partager autrement », « Exporter à nouveau ». Le bouton « Partager » la rouvre.
  * En bas, discret : « Sous-titres (.srt) », les sous-titres seuls, minutés comme la vidéo montée
- * (lib/srt.ts) ; absent si le clip n'a pas de sous-titres.
+ * (lib/srt.ts) ; absent si le clip n'a pas de sous-titres. À côté, « Image de couverture » (JPEG
+ * 1080 × 1920 de l'instant le plus expressif, avec l'accroche : lib/video/cover.ts).
  */
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { button } from "@/components/ui/button";
@@ -30,7 +31,7 @@ import SharePanel from "@/components/results/SharePanel";
 import { isPublishTexts } from "@/lib/ai/publish";
 import type { Moment } from "@/lib/ai/moments";
 import { stripEmojis } from "@/lib/emoji";
-import { downloadSubtitles, useClipExport } from "@/state/useClipExport";
+import { downloadSubtitles, useClipExport, useCoverDownload } from "@/state/useClipExport";
 import { usePresence } from "@/state/usePresence";
 import EnhancePanel from "./EnhancePanel";
 import { MomentDialog } from "./MomentsPanel";
@@ -57,6 +58,20 @@ function ExportPanel({ clip, moment }: { clip: Clip; moment?: Moment }) {
   const srt = useMemo(() => srtStatus(clip), [clip]);
   const sourceName = state.source?.file.name ?? "video";
   const clipNumber = Math.max(1, state.clips.findIndex((c) => c.id === clip.id) + 1);
+
+  // Image de couverture : rendue à la demande (une image, une à deux secondes).
+  const downloadCover = useCoverDownload();
+  const [cover, setCover] = useState<"idle" | "busy" | "error">("idle");
+  const makeCover = () => {
+    setCover("busy");
+    downloadCover(clip, clipNumber).then(
+      () => setCover("idle"),
+      (e) => {
+        console.error(e);
+        setCover("error");
+      },
+    );
+  };
 
   // Fin d'un export lancé ici : le partage s'ouvre en fenêtre.
   const [shareOpen, setShareOpen] = useState(false);
@@ -159,18 +174,37 @@ function ExportPanel({ clip, moment }: { clip: Clip; moment?: Moment }) {
         </div>
       )}
 
-      {srt !== "none" && (
+      <div className="mt-2 flex gap-2">
+        {srt !== "none" && (
+          <button
+            type="button"
+            onClick={() => downloadSubtitles(clip, sourceName, clipNumber)}
+            disabled={srt === "pending"}
+            title={srt === "pending" ? t.studio.srtPending : undefined}
+            data-testid="srt-download"
+            className={button("ghost", "sm", "flex-1")}
+          >
+            <IconDownload className="h-4 w-4" />
+            {t.studio.srtDownload}
+          </button>
+        )}
         <button
           type="button"
-          onClick={() => downloadSubtitles(clip, sourceName, clipNumber)}
-          disabled={srt === "pending"}
-          title={srt === "pending" ? t.studio.srtPending : undefined}
-          data-testid="srt-download"
-          className={button("ghost", "sm", "mt-2 w-full")}
+          onClick={makeCover}
+          disabled={cover === "busy"}
+          aria-busy={cover === "busy"}
+          title={t.studio.coverHint}
+          data-testid="cover-download"
+          className={button("ghost", "sm", "flex-1")}
         >
           <IconDownload className="h-4 w-4" />
-          {t.studio.srtDownload}
+          {t.studio.coverDownload}
         </button>
+      </div>
+      {cover === "error" && (
+        <p role="alert" className="mt-1 text-caption text-danger">
+          {t.studio.coverFailed}
+        </p>
       )}
     </section>
   );

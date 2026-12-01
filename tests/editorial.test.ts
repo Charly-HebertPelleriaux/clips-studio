@@ -405,9 +405,14 @@ test("bornes : la réponse à une question finale est prise, l'ouverture « Parc
   // Clip qui finit sur « Pourquoi les entreprises refusent alors ? » : la réponse suit, courte.
   const asked = tidyBounds(words, ends, words[first("Le")].start, words[question].end, 90, 5, 90);
   assert.equal(said(asked).at(-1), "contrôle.", "fin sur la réponse");
-  // Sans place pour la réponse (durée maximale), la question reste la fin.
+  // Sans place pour la réponse (durée maximale) alors qu'elle suit aussitôt : la question ouvre
+  // l'échange suivant, elle est retirée.
   const tight = tidyBounds(words, ends, words[first("Le")].start, words[question].end, 90, 5, 10);
-  assert.equal(said(tight).at(-1), "?");
+  assert.equal(said(tight).at(-1), "télétravailleurs.");
+  // Suivie d'un long silence, elle conclut : gardée.
+  const after = words.map((w, i) => (i > question ? { ...w, start: w.start + 3, end: w.end + 3 } : w));
+  const rhetorical = tidyBounds(after, sentenceEnds(after), after[first("Le")].start, after[question].end, 90, 5, 10);
+  assert.equal(said(rhetorical).at(-1), "?");
   // Ouverture « Parce que… » : la question d'avant vient avec.
   const reply = tidyBounds(words, ends, words[first("Parce")].start, words[words.length - 1].end, 90, 5, 90);
   assert.equal(said(reply)[0], "Pourquoi", "ouverture sur la question");

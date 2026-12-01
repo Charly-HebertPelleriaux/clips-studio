@@ -44,6 +44,7 @@
  */
 import {
   clipFileStem,
+  EXPORT_RESOLUTION,
   needsCompositing,
   validateClip,
   type Clip,
@@ -319,6 +320,44 @@ export async function exportClip(options: ExportOptions): Promise<ExportResult> 
   } finally {
     // Libère le lecteur et ses décodeurs (le fichier produit est déjà en mémoire).
     (broll as BrollExport | null)?.dispose();
+    input.dispose();
+  }
+}
+
+/**
+ * Image de couverture (JPEG 1080 × 1920) : l'image de `time` montée comme dans la vidéo exportée
+ * (composition, logo du Brand Kit), avec l'accroche affichée et sans sous-titres.
+ */
+export async function exportCover(options: {
+  file: File;
+  clip: Clip;
+  time: number;
+  clipNumber: number;
+  brand?: BrandOverlay | null;
+  font?: BrandFont | null;
+}): Promise<{ blob: Blob; fileName: string }> {
+  const { file, clip, time, clipNumber } = options;
+  const m = await import("mediabunny");
+  const input = new m.Input({ formats: m.ALL_FORMATS, source: new m.BlobSource(file) });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    if (!track) throw new ExportError(t.errors.noVideoTrack);
+    const [srcWidth, srcHeight] = await Promise.all([track.getDisplayWidth(), track.getDisplayHeight()]);
+    const sample = await new m.VideoSampleSink(track).getSample(time);
+    if (!sample) throw new ExportError(t.errors.exportEmpty);
+    const size = outputSize("9:16", EXPORT_RESOLUTION);
+    // L'accroche reste affichée sur la couverture, même si elle disparaît après quelques secondes dans le clip.
+    const still: Clip = { ...clip, subtitles: undefined, hook: clip.hook && { ...clip.hook, duration: null } };
+    try {
+      const render = await createFrameRenderer(still, srcWidth, srcHeight, size.width, size.height, null, null, () => {}, options.brand ?? null, options.font ?? null);
+      const canvas = await render(sample);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+      if (!blob) throw new ExportError(t.errors.renderCanvas);
+      return { blob, fileName: `${clipFileStem(file.name, clipNumber, "9:16", EXPORT_RESOLUTION)}-${t.studio.coverFile}.jpg` };
+    } finally {
+      sample.close();
+    }
+  } finally {
     input.dispose();
   }
 }

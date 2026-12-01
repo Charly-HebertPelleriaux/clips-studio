@@ -10,6 +10,12 @@ quelles migrations ont été lancées ; celles marquées « à confirmer » ont 
 (le 17/11 vers 14 h, la migration de la recherche IA a été tentée, et a révélé que celle du 15/11
 manquait). Toutes les migrations se relancent sans danger : en cas de doute, les relancer dans l'ordre.
 
+## 0 quindecies. Audit des projets concurrents (1/12)
+1. Essai dans le studio connecté : onglet Exportation › « Image de couverture » → un JPEG 1080 × 1920 se télécharge (visage expressif, accroche, logo du Brand Kit s'il y en a un).
+2. Essai sur une interview : un clip qui finissait sur la question suivante de l'intervieweur doit maintenant s'arrêter avant elle (nouvelle analyse nécessaire). Sous-titres d'un nouveau clip : aucune page ne finit sur « de », « la », « à ».
+3. Décider : export accéléré (1,1× à 1,5×) et correction des sources sombres, proposés mais non intégrés (`clipia-43-audit-concurrents.md`).
+4. `npm test`, puis `bash scripts/sauvegarder.sh "Audit des concurrents : bornes, sous-titres, couverture"`. Aucun déploiement de fonction serveur.
+
 ## 0 quaterdecies. Audit SupoClip : bornes et bandes noires (29/11)
 1. Essai : analyser une vidéo parlée où une question est suivie de sa réponse ; le clip doit finir sur la réponse. Importer un extrait de film (bandes noires en haut et en bas) : le studio ne doit plus montrer de bandes (les montages existants sont recalculés une fois, moteur 20).
 2. Essai de la partie à analyser : sur une vidéo parlée longue, accueil › « Toute la vidéo » sous son nom → Début 10:00, Fin 20:00 → Analyser. Les clips doivent tous être entre 10:00 et 20:00, Résultats affiche « Partie analysée », et Profil n'a décompté que 10 minutes.

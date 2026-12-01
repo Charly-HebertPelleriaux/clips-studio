@@ -25,6 +25,7 @@ import { emojiOnly } from "../emoji";
 import { CAM_FACE_BOTTOM_DEFAULT, camBand, fadesIn, GLIDING, segmentIndexAt, TRANSITION_SECONDS } from "../montage/geometry";
 import { autoHookPlacement, HOOK_FACE_GAP, hookUsualTop, type HookPlacement } from "./hook-placement";
 import { t as ui } from "../../i18n";
+import { trailingLinks } from "../ai/sentences";
 import { TONE_COLORS, viralPageMarks } from "./viral";
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -106,8 +107,11 @@ function wrapWords(words: string[], maxWidth: number, measure: (s: string) => nu
   let line: string[] = [];
   for (const word of words) {
     if (line.length && measure([...line, word].join(" ")) > maxWidth) {
-      lines.push(line);
-      line = [word];
+      // Pas de ligne qui finit sur « de », « la »… quand ce mot tient sur la ligne suivante.
+      const carry = line.slice(line.length - trailingLinks(line.map((text) => ({ text }))));
+      const fits = carry.length > 0 && measure([...carry, word].join(" ")) <= maxWidth;
+      lines.push(fits ? line.slice(0, -carry.length) : line);
+      line = fits ? [...carry, word] : [word];
     } else {
       line.push(word);
     }
@@ -301,11 +305,15 @@ export function captionPages(cue: SubtitleCue, style: SubtitleStyle): CaptionPag
   const limit = PAGE_LIMITS[style];
   const groups: DisplayWord[][] = [];
   let current: DisplayWord[] = [];
+  const charsOf = (ws: DisplayWord[]) => ws.reduce((n, w) => n + w.text.length + 1, -1);
   for (const word of words) {
-    const chars = current.reduce((n, w) => n + w.text.length + 1, 0) + word.text.length;
-    if (current.length && (current.length >= limit.words || chars > limit.chars)) {
-      groups.push(current);
-      current = [];
+    if (current.length && (current.length >= limit.words || charsOf([...current, word]) > limit.chars)) {
+      // Un mot-outil final (« de », « la »…) passe à la page suivante s'il y tient avec ce mot ; la
+      // page en garde deux (une page d'un seul mot passerait trop vite).
+      const carry = current.slice(current.length - trailingLinks(current, 2));
+      const fits = carry.length > 0 && carry.length < limit.words && charsOf([...carry, word]) <= limit.chars;
+      groups.push(fits ? current.slice(0, -carry.length) : current);
+      current = fits ? carry : [];
     }
     current.push(word);
     // Karaoké et viral : on change de page après une virgule, un point, un « ? » ou un « ! ».
@@ -334,7 +342,10 @@ export function captionPages(cue: SubtitleCue, style: SubtitleStyle): CaptionPag
   const last = groups[groups.length - 1];
   const before = groups[groups.length - 2];
   while (last && before && before.length - last.length >= 2 && !before[before.length - 1].pause) {
-    last.unshift(before.pop()!);
+    // Le mot part avec les mots-outils qui le précèdent (« un mois », jamais « un » seul en fin).
+    const k = 1 + trailingLinks(before.slice(0, -1));
+    if (before.length - k < last.length + k - 1) break;
+    last.unshift(...before.splice(-k));
   }
 
   const pages = groups.map((g, i) => {

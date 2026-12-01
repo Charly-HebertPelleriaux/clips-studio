@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="assets/branding/logo.svg" type="image/svg+xml">
+<link rel="icon" href="assets/branding/favicon.ico" sizes="any">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShortsFlow: free, open-source AI video studio and Opus Clip alternative</title>
+<meta name="description" content="Clip long videos into captioned Shorts, dub them, make recaps, and turn a web page, PDF or paper into a narrated explainer with animated diagrams, then publish. On your own PC. Free, open source, no watermark.">
+<meta property="og:title" content="ShortsFlow: free, open-source AI video studio">
+<meta property="og:description" content="Clips, dubs, recaps and source-grounded explainer videos, then publish. On your own PC. No watermark, no credits.">
+<meta property="og:image" content="https://ghost1412.github.io/shortsflow/assets/branding/social-card.png">
+<style>
+  :root {
+    --bg: #fbfaf7; --surface: #ffffff; --ink: #1c1b19; --muted: #5d5a54; --line: #e4e0d8;
+    --accent: #d9480f; --accent-ink: #ffffff; --soft: #fff1e8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151412; --surface: #1f1d1a; --ink: #f1eee8; --muted: #b3aea4; --line: #34312c; --accent: #ff7a3d; --accent-ink: #1a1308; --soft: #2a1d14; }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+  header.top { display: flex; justify-content: space-between; align-items: center; padding: 18px 0; gap: 12px; flex-wrap: wrap; }
+  .brand { font-weight: 800; font-size: 1.2rem; letter-spacing: -0.01em; text-decoration: none; color: var(--ink); }
+  nav a { margin-left: 16px; text-decoration: none; color: var(--muted); font-size: 0.95rem; }
+  nav a:hover { color: var(--ink); }
+  .hero { display: grid; gap: 32px; align-items: center; padding: 28px 0 48px; grid-template-columns: 1fr; }
+  @media (min-width: 820px) { .hero { grid-template-columns: 1.1fr 0.9fr; } }
+  h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.08; margin: 0 0 16px; letter-spacing: -0.02em; }
+  .lead { font-size: 1.15rem; color: var(--muted); margin: 0 0 24px; max-width: 34em; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn { display: inline-block; padding: 12px 20px; border-radius: 10px; font-weight: 700; text-decoration: none; border: 2px solid var(--accent); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); }
+  .btn.ghost { color: var(--accent); background: transparent; }
+  .btn:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .hero figure { margin: 0; text-align: center; }
+  .hero img { width: min(300px, 100%); height: auto; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); }
+  figcaption { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+  section { padding: 40px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 1.6rem; margin: 0 0 8px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .ba { display: flex; gap: 20px; align-items: center; justify-content: center; flex-wrap: wrap; }
+  .ba figure { margin: 0; text-align: center; }
+  .ba img { max-width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
+  .ba figure:first-child { flex: 0 1 520px; min-width: 0; }
+  .ba figure:last-child { flex: 0 1 240px; min-width: 0; }
+  .ba figure img { width: 100%; }
+  .ba .arrow { font-size: 2rem; color: var(--accent); font-weight: 800; }
+  @media (max-width: 700px) { .ba .arrow { transform: rotate(90deg); } }
+  .grid.wide { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+  .step { counter-increment: s; position: relative; padding-top: 44px; }
+  .step::before { content: counter(s); position: absolute; top: 12px; left: 18px; width: 28px; height: 28px; border-radius: 50%; background: var(--soft); color: var(--accent); font-weight: 800; display: grid; place-items: center; }
+  .steps { counter-reset: s; }
+  .demos { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+  .demos figure { margin: 0; }
+  .demos img { width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9rem; }
+  pre { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; overflow-x: auto; margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .note { background: var(--soft); border-radius: 12px; padding: 14px 18px; color: var(--ink); }
+  footer { padding: 32px 0 48px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9rem; }
+  footer p { margin: 0 0 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#"><img src="assets/branding/logo-64.png" width="28" height="28" alt="" style="vertical-align:-6px;margin-right:8px">ShortsFlow</a>
+    <nav aria-label="Sections"><a href="#demos">Demos</a><a href="#app">The app</a><a href="#try">Try it</a><a href="#local">Privacy</a><a href="gallery.html">Gallery</a><a href="clip-a-podcast-without-uploading.html">Podcast clips, no upload</a><a href="https://github.com/ghost1412/shortsflow">GitHub</a></nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div>
+        <h1>Turn long videos into Shorts. Then go further.</h1>
+        <p class="lead">Upload a podcast, interview or YouTube video. ShortsFlow finds the engaging moments, follows the speaker, adds animated captions and exports vertical clips you can review and publish.</p>
+        <p class="lead" style="margin-top:-8px">It also <strong>dubs</strong> a video into another language, makes <strong>recaps</strong> of a trip or event, and turns a web page, PDF or paper into a narrated <strong>explainer</strong> with animated diagrams, then <strong>publishes</strong> and schedules it.</p>
+        <p class="lead" style="margin-top:-8px"><strong>Free. Open source. No watermark, no credit limits.</strong> It runs on your own computer.</p>
+        <div class="cta">
+          <a class="btn primary" href="https://github.com/ghost1412/shortsflow/releases/latest/download/ShortsFlow-Setup.exe">Download for Windows</a>
+          <a class="btn ghost" href="#try">Mac, Linux or no install</a>
+          <a class="btn ghost" href="https://github.com/ghost1412/shortsflow">View on GitHub</a>
+        </div>
+      </div>
+      <figure>
+        <img src="demos/demo_podcast_cuts.gif" alt="A podcast clip: the vertical crop cuts between the two speakers while word-by-word captions appear" width="300" height="533">
+        <figcaption>A real run on a podcast: the crop follows the speaker, captions burned in.</figcaption>
+      </figure>
+    </div>
+
+    <section id="before-after">
+      <h2>Before and after</h2>
+      <p class="sub">One wide podcast video in, a vertical captioned clip out.</p>
+      <div class="ba">
+        <figure><img src="demos/podcast_original_frame.jpg" alt="A frame of the original 16:9 podcast video: the guest at a microphone" width="720" height="406"><figcaption>Before: the original 16:9 podcast video</figcaption></figure>
+        <div class="arrow" aria-hidden="true">&rarr;</div>
+        <figure><img src="demos/demo_podcast_cuts.gif" alt="The vertical 9:16 clip made from it, cutting between the two speakers with captions" width="240" height="427"><figcaption>After: a 9:16 clip that cuts to whoever speaks, with captions</figcaption></figure>
+      </div>
+    </section>
+
+    <section id="how">
+      <h2>How it works</h2>
+      <p class="sub">Three steps, no account needed to clip a video.</p>
+      <div class="grid steps">
+        <div class="card step"><h3>Add a video</h3><p>Paste a YouTube link or upload a file from your computer, in the browser app or from the command line.</p></div>
+        <div class="card step"><h3>It finds the moments</h3><p>Local speech recognition reads what is said, ShortsFlow scores them (an AI model improves this if you add one), and every clip comes with the reason it was picked.</p></div>
+        <div class="card step"><h3>Review and export</h3><p>Preview each short, change the caption style, trim it, add your logo and handle, then download the vertical video.</p></div>
+      </div>
+    </section>
+
+    <section id="demos">
+      <h2>What it makes</h2>
+      <p class="sub">Real outputs. Each one is small here; the exported videos are much sharper.</p>
+      <div class="demos">
+        <figure><img loading="lazy" src="demos/demo_case_9x16.gif" alt="An explainer made from one web page: an animated diagram over stock footage with a source chip and captions"><figcaption>Explainer written from one web page, with an animated diagram</figcaption></figure>
+        <figure><img loading="lazy" src="demos/demo_podcast_cuts.gif" alt="Podcast clip with speaker cuts and captions"><figcaption>Podcast clipping with active-speaker cuts</figcaption></figure>
+        <figure><img loading="lazy" src="demos/demo_recap.gif" alt="A recap video with title cards and fast cuts made from six clips"><figcaption>Recap: six clips become one video</figcaption></figure>
+      </div>
+      <figure style="max-width:720px;margin:24px auto 0"><img loading="lazy" src="demos/presenters.png" alt="Ten ready-made presenters: six people, two cats, a dog and a robot" style="width:100%;height:auto"><figcaption>Presenters that talk through your explainers. Pick one or build your own.</figcaption></figure>
+    </section>
+
+    <section id="app">
+      <h2>One app for all of it</h2>
+      <p class="sub">A browser app that runs on your PC: a card for each thing you can make, and a place to publish what you made. Shown here in dark mode.</p>
+      <div class="demos" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+        <figure><img loading="lazy" src="demos/ui_home.jpg" alt="The ShortsFlow app: cards for shorts, highlights, dubbing, recaps, photo reels, video from an idea, case explainer, clip tool, publishing and settings" width="980" height="620"><figcaption>Pick what to make: shorts, dubs, recaps, photo reels, explainers and more</figcaption></figure>
+        <figure><img loading="lazy" src="demos/ui_publish.jpg" alt="The Publish videos card: a list of finished videos filtered by format, a preview, editable title and description, and platform choices" width="980" height="1200"><figcaption>Publish any finished video, now or at a time you set, to your own YouTube channel or through Upload-Post</figcaption></figure>
+      </div>
+    </section>
+
+    <section id="try">
+      <h2>Choose how you want to run ShortsFlow</h2>
+      <p class="sub">There is no hosted demo yet: ShortsFlow runs on your own computer or in a free Colab notebook. Pick whichever is easiest.</p>
+      <div class="grid wide">
+        <div class="card"><h3>Windows installer</h3><p>Download, run it and open ShortsFlow from your desktop. No Python or API key to install first.</p><p style="margin-top:8px"><strong>Good to know:</strong> the file is small (about 2 MB) and downloads roughly 2 GB on first run (about 5 GB with an NVIDIA card, for the GPU libraries). Needs an internet connection and no admin rights. Windows may show a blue "protected your PC" box because the installer is not code-signed yet: choose More info, then Run anyway.</p><p style="margin-top:12px"><a class="btn primary" href="https://github.com/ghost1412/shortsflow/releases/latest/download/ShortsFlow-Setup.exe">Download</a></p></div>
+        <div class="card"><h3>Mac or Linux</h3><p>Needs Python 3.10 or newer and FFmpeg. One line installs it into its own folder (<code>~/.shortsflow</code>); nothing else on your computer is touched.</p><pre>curl -fsSL https://raw.githubusercontent.com/ghost1412/shortsflow/main/install.sh | sh
+shortsflow doctor
+shortsflow clip my_video.mp4</pre></div>
+        <div class="card"><h3>Docker</h3><p>The browser app in a container, on any system that runs Docker.</p><pre>docker run -p 7860:7860 \
+  ghcr.io/ghost1412/shortsflow</pre><p style="margin-top:10px">Then open <code>localhost:7860</code>.</p></div>
+        <div class="card"><h3>Nothing to install</h3><p>Open the notebook, run the cells and use the link it prints. Free GPU on Google Colab.</p><p style="margin-top:12px"><a class="btn ghost" href="https://colab.research.google.com/github/ghost1412/shortsflow/blob/main/ShortsFlow_Colab.ipynb">Open in Colab</a></p></div>
+      </div>
+    </section>
+
+    <section id="local">
+      <h2>What stays on your PC, and what can leave it</h2>
+      <p class="sub">Clipping runs on your PC with no key. Other things can leave it, depending on what you use.</p>
+      <div class="note">
+        <p style="margin:0 0 8px"><strong>Stays on your PC when you clip:</strong> your video files, the speech recognition, the cropping, the captions and the rendering.</p>
+        <p style="margin:0 0 8px"><strong>Fetched from the internet:</strong> a pasted YouTube link is downloaded to your PC; explainer sources are fetched from their pages.</p>
+        <p style="margin:0 0 8px"><strong>Can leave your PC:</strong> text to the AI model you choose (Automatic tries the providers you have keys for); pictures or small video frames to Gemini for picture descriptions, smart photo reels and story drawing checks, when you have a Gemini key; prompts for generated pictures; the text to be spoken to Microsoft's online Edge voice (the default for narration) or ElevenLabs; short search phrases to Pexels; rounded GPS to OpenStreetMap for trip recaps; the finished video to Google Drive or Upload-Post when you upload or publish.</p>
+        <p style="margin:0 0 8px">Ollama for writing and <code>SHORTSFLOW_VISION=ollama</code> for looking at pictures keep those two on your PC (since version 0.9.5). <a href="https://github.com/ghost1412/shortsflow/blob/main/docs/GUIDE.md#privacy-what-leaves-your-pc">Full privacy list</a>.</p>
+        <p style="margin:0">Honest limits: speech recognition is slow without an NVIDIA graphics card, and the quality of titles depends on the AI model you use.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>And more</h2>
+      <div class="grid">
+        <div class="card"><h3>Explainers from sources</h3><p>A web page, PDF, arXiv paper or YouTube video in; a narrated video out with diagrams and animation. Sentences with numbers or names your sources never mention are removed. Check the facts: meaning is not verified.</p></div>
+        <div class="card"><h3>Recaps and photo reels</h3><p>Trip, wedding or event footage into one story; photos into a reel with music.</p></div>
+        <div class="card"><h3>Publish and schedule</h3><p>Straight to your own YouTube channel, now or later. Other platforms go through Upload-Post, not yet tested with a live account.</p></div>
+        <div class="card"><h3>30+ formats</h3><p>Facts quizzes, explainers, top-5 lists, stories and more, from just an idea.</p></div>
+        <div class="card"><h3>Highlights video</h3><p>A long video cut to one video of its best moments, in their original order, at the length you choose.</p></div>
+        <div class="card"><h3>Dubbing</h3><p>Translate a video's speech and re-voice it, with a choice of tone and voice speed.</p></div>
+        <div class="card"><h3>Game footage</h3><p>Finds story and action moments, even silent fights, and picks the framing.</p></div>
+        <div class="card"><h3>For agents</h3><p>An MCP server and a REST API, so other tools can drive it.</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p><strong>Footage credits.</strong> Podcast demo: <a href="https://www.youtube.com/watch?v=VIq8L_ZeqkA">Lila Rose Podcast E143</a> by Lila Rose, shared on YouTube under the <a href="https://creativecommons.org/licenses/by/3.0">Creative Commons Attribution licence</a>; cropped, re-framed and captioned (changes made). Recap demo: six stock videos by Poiana11 on Wikimedia Commons, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.</p>
+    <p>ShortsFlow is MIT licensed. <a href="https://github.com/ghost1412/shortsflow">Source</a> · <a href="https://github.com/ghost1412/shortsflow/issues">Report a problem</a> · <a href="https://github.com/ghost1412/shortsflow/discussions">Discussions</a></p>
+  </footer>
+</div>
+</body>
+</html>

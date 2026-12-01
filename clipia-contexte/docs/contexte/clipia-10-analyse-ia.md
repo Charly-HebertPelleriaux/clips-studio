@@ -22,7 +22,7 @@ Complété par `clipia-11-analyse-visuelle.md` (images, Pro/Ultra) et `clipia-12
 
 ## Bornes : règles d'un monteur (29/11)
 Après le recalage sur des phrases entières (`tidyBounds`, `lib/ai/editorial.ts`), sans dépasser la durée maximale choisie. Idées observées dans SupoClip, aucun code repris (`clipia-42-audit-supoclip.md`).
-- **Fin sur une question** : la réponse est prise si elle commence ≤ 1,2 s après et dure ≤ 7 s (pas si c'est une autre question) ; sinon la question reste la fin.
+- **Fin sur une question** : la réponse est prise si elle commence ≤ 1,2 s après et dure ≤ 7 s (pas si c'est une autre question). Sinon, depuis le 1/12 (règle d'AutoClip) : si la parole reprend dans les 1,2 s, la question ouvre l'échange suivant et elle est retirée ; suivie d'un silence, elle conclut et reste la fin.
 - **Fin sur une annonce** (« Et vous savez quoi ? », « Je vais vous dire un truc. », « Le problème, c'est… », « Et là… ») : la suite est prise si elle est courte ; sinon l'annonce est retirée (si le clip garde 60 % de sa durée).
 - **Ouverture qui dépend d'avant** : réponse de 6 mots au plus à une question (≤ 2 s avant) → la question est prise ; « Mais… », « Parce que… », « C'est pour ça que… » → la phrase d'avant est prise si elle suit de près (≤ 1 s), est brève (≤ 9 s) et tient seule (deux au plus). « Alors » et « donc » ne comptent pas (ils ouvrent souvent une vraie idée).
 - **Durée imposée** (`fitClipBounds`, `lib/journey.ts`) : un clip trop court va jusqu'à la fin de phrase suivante (avant : fin du mot en cours) ; un clip trop long n'est plus recoupé sur une question quand une autre fin de phrase tient.

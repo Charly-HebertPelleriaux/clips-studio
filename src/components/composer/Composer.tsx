@@ -541,7 +541,6 @@ export default function Composer() {
     return () => window.removeEventListener("keydown", onKey);
   }, [canSubmit, menuOpen]);
 
-  const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
   const hint: Notice | null = notice ?? (busy ? { kind: "info", text: tx.busyExport } : null);
   const working = running || cloud !== null;
 
@@ -896,11 +895,6 @@ export default function Composer() {
           </div>
 
           <div className="flex min-w-0 items-center gap-1.5">
-            {hasFiles && (
-              <span className={`mr-1.5 hidden truncate text-ui tabular-nums sm:block ${c.dim}`}>
-                {tx.videoCount(files.length)} · {formatBytes(totalBytes)}
-              </span>
-            )}
             {/* Discrets, à gauche de l'envoi : niveau de réflexion de l'IA, puis saisie vocale. */}
             <ReasoningButton disabled={running} />
             <VoiceButton

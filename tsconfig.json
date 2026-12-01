@@ -40,6 +40,7 @@
     "supabase",
     "archives",
     "en-attente",
+    "ClipsStudio_concurrent_opensource",
     "_avant-*"
   ]
 }

@@ -1,0 +1,31 @@
+nom: defini
+e-mail: noreply OK
+== Fichiers prets a etre enregistres
+A  .gitattributes
+A  .gitignore
+A  README.md
+A  next.config.ts
+A  package-lock.json
+A  package.json
+A  postcss.config.mjs
+A  public/samples/demo.mp4
+A  scripts/verif-environnement.sh
+A  src/app/globals.css
+A  src/app/layout.tsx
+A  src/app/page.tsx
+A  src/app/studio/page.tsx
+A  src/components/Logo.tsx
+A  src/components/studio/ClipEditor.tsx
+A  src/components/studio/ClipList.tsx
+A  src/components/studio/Dropzone.tsx
+A  src/components/studio/PreviewStage.tsx
+A  src/components/studio/Studio.tsx
+A  src/components/studio/Timeline.tsx
+A  src/config/product.ts
+A  src/lib/edit-plan.ts
+A  src/lib/time.ts
+A  src/lib/video/crop.ts
+A  src/lib/video/export-clip.ts
+A  src/lib/video/probe.ts
+A  tests/logic.test.ts
+A  tsconfig.json

@@ -18,9 +18,27 @@ const LONG_SENTENCE = 20;
 export const DANGLING = new Set(
   (
     "le la les l un une des du de d au aux et ou mais car que qu qui dont parce pour avec dans sur sans par " +
-    "the a an and or but because of to with for in on at from"
+    "ce cet cette ces mon ma mes ton ta tes sa ses notre nos votre vos leurs je tu il ils si lorsque en chez vers " +
+    "the a an and or but because of to with for in on at from my your his our their"
   ).split(" "),
 );
+
+/**
+ * Nombre de mots-outils (« de », « la », « à »…) qui finissent un groupe de sous-titres sans
+ * ponctuation : ils vont avec la suite (« je vais | à la plage », pas « je vais à la | plage »).
+ * Deux au plus, et le groupe garde au moins `keep` mots. Idée d'AutoClip (MIT) et de HotClip.
+ */
+export function trailingLinks(group: readonly { text: string; pause?: boolean }[], keep = 1): number {
+  let n = 0;
+  while (n < 2 && group.length - n > keep) {
+    const w = group[group.length - 1 - n];
+    // Minuscules sans retirer les accents : « là » et « où » peuvent finir une phrase, pas « la ».
+    const key = w.text.toLowerCase();
+    if (w.pause || !/[\p{L}\d]$/u.test(w.text) || !(DANGLING.has(key) || key === "à")) break;
+    n++;
+  }
+  return n;
+}
 
 /**
  * Pour chaque mot : termine-t-il une phrase ? (ponctuation finale, longue pause ou dernier mot)

@@ -1,0 +1,100 @@
+"""explainer pipeline, moved verbatim from main.py (runs when: getattr(args, "mode", None) == "EXPLAINER")."""
+import os
+import sys
+
+
+def media_duration(path):
+    """Seconds of a media file by ffprobe, or None when it cannot be read (never a made-up number: a guessed 0.1 s used to
+    cut the finished video to a tenth of a second)."""
+    import subprocess
+    try:
+        res = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of",
+                              "default=noprint_wrappers=1:nokey=1", path], capture_output=True, text=True)
+        d = float(res.stdout.strip())
+        return d if d > 0 else None
+    except Exception:
+        return None
+
+
+def run(args, target_bitrate, target_preset):
+    import time
+    from engine.script_gen import generate_manim_script
+    from engine.video_gen import render_manim_scene
+    
+    extract_mode = getattr(args, "extract_mode", "shorts") or "shorts"
+    print(f"--- Starting Standalone EXPLAINER Animation Generation (Extract Mode: {extract_mode}) ---")
+    topic = args.prompt if args.prompt else (args.category if args.category else "Pythagorean Theorem")
+    print(f"[Log] Explaining topic: '{topic}'")
+    
+    session_id = args.video_id if args.video_id else str(int(time.time()))
+    session_dir = args.session_dir if args.session_dir else os.path.join("sessions", f"explainer_{session_id}")
+    os.makedirs(session_dir, exist_ok=True)
+    
+    # The model writes the animation code, and its code can crash when rendered, so a failed render gets a fresh script
+    # (up to 3 tries) instead of ending the run. The voiceover is made once a script has rendered.
+    script_data, manim_output_path, last_error = None, None, None
+    for attempt in range(1, 4):
+        script_data = generate_manim_script(topic, extract_mode=extract_mode)
+        print(f"[Log] LLM Script Generated (attempt {attempt}). Title: {script_data.get('title', topic)}")
+        try:
+            manim_output_path = render_manim_scene(script_data['code'], session_dir, extract_mode=extract_mode)
+            break
+        except Exception as e:
+            last_error = e
+            print(f"[Warning] Manim render failed on attempt {attempt}/3: {str(e)[-300:]}")
+    if manim_output_path is None and last_error is not None:
+        raise last_error
+    title = script_data.get('title', f"Explainer: {topic}")
+
+    # 1. Generate Voiceover
+    from engine.voice_gen import generate_voice
+    voiceover_text = script_data.get('voiceover_text', f"Today we are explaining {topic}.")
+    audio_path, subs_path = generate_voice(
+        voiceover_text,
+        output_audio=os.path.join(session_dir, "voice.mp3"),
+        output_subs=os.path.join(session_dir, "subs.json"),
+        add_cta=False
+    )
+
+    if manim_output_path and os.path.exists(manim_output_path):
+        output_path = manim_output_path
+        # 3. Merge Audio and Video if voiceover succeeded
+        if audio_path and os.path.exists(audio_path):
+            merged_path = os.path.join(session_dir, "final_explainer.mp4")
+            import subprocess
+            
+            v_dur = media_duration(manim_output_path)
+            a_dur = media_duration(audio_path)
+            if not a_dur:
+                print("[Warning] Could not read the voiceover length: keeping the silent animation.")
+                a_dur = None
+            v_dur = v_dur or 0.0
+            # Cap speed factor to prevent insane warping (0.6x to 1.5x)
+            raw_speed = a_dur / v_dur if (a_dur and v_dur > 0) else 1.0
+            speed_factor = max(0.6, min(1.5, raw_speed))
+            if a_dur:
+                print(f"[Log] Synchronizing Explainer Timing... Video: {v_dur:.2f}s, Audio: {a_dur:.2f}s (Raw Stretch: {raw_speed:.2f}x, Capped: {speed_factor:.2f}x)")
+
+            ffmpeg_cmd = [
+                "ffmpeg", "-y",
+                "-i", manim_output_path,
+                "-i", audio_path,
+                # stop_duration=60 ensures an indefinite freeze frame so -shortest can cleanly cut at audio length
+                "-vf", f"setpts={speed_factor}*PTS,tpad=stop_mode=clone:stop_duration=60",
+                "-c:v", "libx264",
+                "-c:a", "aac", "-b:a", "192k",
+                "-t", f"{(a_dur or 0):.3f}", merged_path
+            ]
+            res = subprocess.run(ffmpeg_cmd, capture_output=True, text=True) if a_dur else None
+            if res is None:
+                pass
+            elif res.returncode == 0 and os.path.exists(merged_path):
+                output_path = merged_path
+            else:
+                print(f"[Warning] Failed to merge audio: {res.stderr}")
+
+        print(f"[Log] SUCCESS! Explainer video created: {output_path}")
+        sys.exit(0)
+    else:
+        print("[Error] Manim rendering failed.")
+        sys.exit(1)

@@ -48,6 +48,9 @@ est dans Git.
 - Volume harmonisé (activé par défaut). Partage depuis un téléphone.
 - Sons reconnus (YAMNet) et réactions visibles (Face Landmarker).
 
+## 1er décembre
+- **Audit de huit projets concurrents open source** (`clipia-43-audit-concurrents.md`). Intégré : question finale retirée quand la conversation continue sans que la réponse tienne ; sous-titres et lignes de l'accroche jamais coupés juste après un mot-outil ; temps de lecture minimal des sous-titres ; « Image de couverture » dans le studio › Exportation. 661 tests et construction au vert ; couverture vérifiée sur une vraie vidéo, studio connecté non vérifié. Anciennes versions : `archives/avant-audit-concurrents-2026-12-01/`.
+
 ## 29 novembre
 - **Audit de SupoClip** (projet concurrent, licence non commerciale : idées seulement, `clipia-42-audit-supoclip.md`). Intégré : bornes des clips (réponse à la question finale, annonce retirée ou complétée, contexte d'ouverture, durée imposée sur des fins de phrase, passages en grande partie déjà montrés écartés) et bandes noires incrustées (moteur de montage 20). Anciennes versions dans `archives/avant-audit-supoclip-2026-11-29/`.
 - **Partie de la vidéo à analyser** (accueil : « Toute la vidéo » → début / fin) : seules les minutes de la partie sont transcrites et décomptées ; aucun changement des fonctions serveur.

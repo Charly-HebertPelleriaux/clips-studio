@@ -418,7 +418,8 @@ function teases(ws: readonly TranscriptWord[]): boolean {
  * de chaque côté, si le clip garde 60 % de sa durée et au moins `minLength` secondes.
  * Enfin, règles d'un monteur (idées observées dans SupoClip, aucun code repris), sans dépasser `cap` :
  * - fin sur une question, ou sur une phrase qui annonce la suite : la réponse courte qui suit est
- *   prise ; sans réponse prise, une annonce est retirée (une question reste : elle peut accrocher) ;
+ *   prise ; sans réponse prise, une annonce est retirée, une question aussi quand la parole reprend
+ *   aussitôt (elle ouvre l'échange suivant) ; suivie d'un silence, la question reste (elle conclut) ;
  * - ouverture qui répond à la question d'avant (≤ 6 mots), ou qui s'y rattache (« Mais… »,
  *   « C'est pour ça que… ») : la phrase d'avant est prise, si elle est proche, brève et autonome.
  */
@@ -478,8 +479,11 @@ export function tidyBounds(
         // Une autre question à la suite : on continue de questionner, ce n'est pas une réponse.
         !asks(words[a]) &&
         words[a].end - words[i0].start <= cap;
+      // Question dont la réponse suit aussitôt mais ne tient pas : elle ouvre l'échange suivant et
+      // coupe avant la réponse (règle d'AutoClip, MIT). Suivie d'un silence, elle peut conclure : gardée.
+      const goesOn = i1 + 1 < words.length && words[i1 + 1].start - words[i1].end <= ANSWER_GAP;
       if (answered) i1 = a;
-      else if (teaser && s > i0 && words[s - 1].end - words[i0].start >= floor) i1 = s - 1;
+      else if ((teaser || goesOn) && s > i0 && words[s - 1].end - words[i0].start >= floor) i1 = s - 1;
     }
   }
 

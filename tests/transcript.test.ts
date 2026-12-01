@@ -65,6 +65,20 @@ test("sous-titres : coupés aux fins de phrase, aux pauses et à la longueur", (
   assert.ok(buildCues(long).every((c) => (c.words?.length ?? 0) <= 7), "7 mots au plus");
 });
 
+test("sous-titres : jamais coupés juste après « à », « la »… ; parole rapide lisible", () => {
+  const say = (text: string, step = 0.25) => text.split(" ").map((t, i) => ({ text: t, start: i * step, end: i * step + step * 0.9 }));
+  const cues = buildCues(say("Hier soir je suis allé avec mes amis à la plage pour voir le coucher"));
+  assert.ok(cues.every((c) => !/ (à|la|le|mes|avec|pour)$/.test(c.text)), cues.map((c) => c.text).join(" | "));
+  assert.equal(cues.map((c) => c.text).join(" "), "Hier soir je suis allé avec mes amis à la plage pour voir le coucher", "aucun mot perdu");
+  // Parole rapide : le sous-titre reste le temps d'être lu (17 caractères/s), 0,6 s de plus au plus.
+  const read = buildCues([...say("Incroyablement rapide", 0.4), { text: "Ensuite.", start: 5, end: 5.4 }]);
+  assert.ok(Math.abs(read[0].end - 21 / 17) < 1e-9, `fin ${read[0].end}`);
+  const capped = buildCues([...say("Incroyablement rapide maintenant", 0.25), { text: "Ensuite.", start: 5, end: 5.4 }]);
+  assert.ok(Math.abs(capped[0].end - (0.725 + 0.6)) < 1e-9, `fin ${capped[0].end}`);
+  const close = buildCues([...say("Incroyablement rapide.", 0.4), { text: "Puis.", start: 0.9, end: 1.2 }]);
+  assert.equal(close[0].end, 0.9, "le suivant commence : arrêt");
+});
+
 test("sous-titres d'un extrait", () => {
   const cues = [
     { start: 0, end: 2, text: "a" },

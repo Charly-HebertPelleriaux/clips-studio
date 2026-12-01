@@ -34,6 +34,13 @@ test("lignes équilibrées : pas de mot seul sur la dernière ligne", () => {
   assert.deepEqual(balancedLines(["court"], 200, measure), [["court"]]);
 });
 
+test("lignes et pages : pas de coupure juste après un mot-outil", () => {
+  assert.deepEqual(wrapText("Elle a perdu en une nuit", 160, measure), ["Elle a perdu", "en une nuit"]);
+  const words = "je vais à la plage demain".split(" ").map((text, i) => ({ text, start: i * 0.4, end: i * 0.4 + 0.35 }));
+  const pages = captionPages({ start: 0, end: 2.4, text: "", words }, "karaoke").map((p) => p.words.map((w) => w.text).join(" "));
+  assert.deepEqual(pages, ["je vais", "à la plage", "demain"]);
+});
+
 test("accroche : visible dès la première image, fondu en fin d'affichage", () => {
   const hook = { text: "Regardez bien", duration: 3 };
   assert.equal(hookOpacity(hook, 10, 40, 10), 1, "première image");

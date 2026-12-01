@@ -8,9 +8,17 @@
  * que le clip est dans le projet (au rendu suivant).
  */
 import { useCallback, useEffect, useState } from "react";
+import { reactionSignal } from "@/lib/ai/reactions";
+import { brandFontOf } from "@/lib/brand/kit";
+import { brandMarkOf, brandOverlayOf } from "@/lib/brand/logo";
 import { clipFileStem, outputAspect, type Clip } from "@/lib/edit-plan";
+import { withOverride } from "@/lib/preferences";
 import { buildSrt, clipSrtCues, srtBlob } from "@/lib/srt";
+import { coverTime } from "@/lib/video/cover";
+import { brandKitById } from "./brand";
+import { usePreferences } from "./preferences";
 import { useProject, type ExportState } from "./project";
+import { useTranscript } from "./transcript";
 
 export function download(url: string, fileName: string) {
   const a = document.createElement("a");
@@ -30,6 +38,38 @@ export function downloadSubtitles(clip: Clip, sourceName: string, clipNumber: nu
   download(url, `${clipFileStem(sourceName, clipNumber, outputAspect(clip))}.srt`);
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
   return true;
+}
+
+/**
+ * Image de couverture du clip (JPEG), téléchargée tout de suite : l'instant le plus expressif
+ * (réactions visibles mesurées pendant l'analyse), avec l'accroche et le logo du Brand Kit.
+ */
+export function useCoverDownload() {
+  const { state } = useProject();
+  const { preferences } = usePreferences();
+  const { state: transcript } = useTranscript();
+  return useCallback(
+    async (clip: Clip, clipNumber: number) => {
+      const file = state.source?.file;
+      if (!file) return;
+      const tr = transcript.status === "done" ? transcript.transcript : null;
+      const signal = tr ? reactionSignal(tr.reactions, tr.words, clip.start, clip.end, tr.sounds, tr.loudness) : null;
+      const kit = await brandKitById(withOverride(preferences, state.prefsOverride).brandKit);
+      const { exportCover } = await import("@/lib/video/export-clip");
+      const r = await exportCover({
+        file,
+        clip,
+        clipNumber,
+        time: coverTime(clip, signal?.cues ?? null),
+        brand: brandOverlayOf(kit, await brandMarkOf(kit)),
+        font: kit ? brandFontOf(kit.font) : null,
+      });
+      const url = URL.createObjectURL(r.blob);
+      download(url, r.fileName);
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    },
+    [state.source, state.prefsOverride, preferences, transcript],
+  );
 }
 
 export function useClipExport() {

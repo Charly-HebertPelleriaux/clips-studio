@@ -8,6 +8,7 @@ import type { LanguageCode } from "../languages";
 import type { Loudness } from "../video/loudness";
 import type { SoundTrack } from "../audio/sound-events";
 import type { ReactionTrack } from "./reactions";
+import { trailingLinks } from "./sentences";
 
 export interface TranscriptWord {
   text: string;
@@ -214,6 +215,10 @@ export interface CueOptions {
 }
 
 export const DEFAULT_CUE_OPTIONS: CueOptions = { maxChars: 32, maxWords: 7, maxDuration: 3, pauseSeconds: 0.7 };
+/** Vitesse de lecture des sous-titres (norme courante : 17 caractères par seconde). */
+const READING_CPS = 17;
+/** Maintien maximal d'un sous-titre après son dernier mot, en secondes. */
+const HOLD_MAX = 0.6;
 
 /** Regroupe les mots en sous-titres courts, coupés aux pauses et aux fins de phrase. */
 export function buildCues(words: TranscriptWord[], options: CueOptions = DEFAULT_CUE_OPTIONS): SubtitleCue[] {
@@ -231,24 +236,35 @@ export function buildCues(words: TranscriptWord[], options: CueOptions = DEFAULT
     current = [];
   };
 
+  const charsOf = (ws: TranscriptWord[]) => ws.reduce((n, w) => n + w.text.length + 1, -1);
   for (const word of words) {
     if (current.length > 0) {
       const last = current[current.length - 1];
-      const chars = current.reduce((n, w) => n + w.text.length + 1, 0) + word.text.length;
-      if (
-        word.start - last.end > options.pauseSeconds ||
-        chars > options.maxChars ||
-        current.length >= options.maxWords ||
-        word.end - current[0].start > options.maxDuration ||
-        /[.!?…]$/.test(last.text)
-      ) {
+      if (word.start - last.end > options.pauseSeconds || /[.!?…]$/.test(last.text)) {
         flush();
+      } else if (
+        charsOf([...current, word]) > options.maxChars ||
+        current.length >= options.maxWords ||
+        word.end - current[0].start > options.maxDuration
+      ) {
+        // Coupure imposée par la longueur : un mot-outil final passe au sous-titre suivant.
+        const carry = current.slice(current.length - trailingLinks(current));
+        const fits = charsOf([...carry, word]) <= options.maxChars && carry.length < options.maxWords;
+        if (fits && carry.length) current = current.slice(0, -carry.length);
+        flush();
+        if (fits) current = carry;
       }
     }
     current.push(word);
   }
   flush();
 
+  // Parole rapide : le sous-titre reste le temps d'être lu (17 caractères par seconde), 0,6 s de
+  // plus au plus et jamais au-delà du suivant (pas de texte figé pendant une vraie pause).
+  for (let i = 0; i < cues.length; i++) {
+    const missing = cues[i].text.length / READING_CPS - (cues[i].end - cues[i].start);
+    if (missing > 0) cues[i].end = Math.min(cues[i + 1]?.start ?? Infinity, cues[i].end + Math.min(HOLD_MAX, missing));
+  }
   // Un sous-titre reste affiché jusqu'au suivant s'ils sont très proches (lecture plus confortable).
   for (let i = 0; i < cues.length - 1; i++) {
     const gap = cues[i + 1].start - cues[i].end;
