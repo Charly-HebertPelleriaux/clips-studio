@@ -660,8 +660,12 @@ export function removeKeyframe(framing: Framing, t: number): Framing {
  *   de la tête (plus au centre de l'incrustation : tête coupée, bas sombre), cadre médian du plan.
  * 20 (29 novembre 2026) : bandes noires incrustées dans la source (film 2,39:1, vidéo 4:3 ou de
  *   téléphone dans un fichier 16:9) repérées ; chaque cadre reste dans l'image utile.
+ * 21 (29 novembre 2026) : bord de webcam devant un décor de jeu immobile (ciel) gardé quand il se
+ *   prolonge, droit, au-delà du visage (la webcam ne déborde plus sur le jeu) ; bas du visage pris
+ *   à 90 % du temps, pas au pire instant (accroche centrée sur la jonction). Analyse approfondie :
+ *   bords de la webcam vérifiés par l'IA sur une image, calés sur les bords nets (webcam-ai.ts).
  */
-export const MONTAGE_ENGINE = 20;
+export const MONTAGE_ENGINE = 21;
 
 export function needsAutoMontage(clip: Clip): boolean {
   const c = clip.composition;

@@ -7,7 +7,8 @@
  * - Un extrait n'est analysé qu'une fois : résultat gardé dans ce navigateur (IndexedDB) et
  *   en mémoire pendant la visite ; jamais d'analyse en double.
  * - Un seul montage calculé à la fois (le processeur reste disponible pour le reste).
- * - Gratuit : tout est calculé sur l'appareil de l'utilisateur.
+ * - Gratuit : tout est calculé sur l'appareil de l'utilisateur. Seule exception, avec l'analyse
+ *   approfondie : une image par vidéo pour vérifier les bords de la webcam (webcam-ai.ts).
  */
 import { MONTAGE_ENGINE, type Composition, type ContentKind, type SceneSensitivity, type SceneStructure } from "../edit-plan";
 import { cleanFraming, framingKey, type FramingPrefs } from "./framing";
@@ -19,6 +20,7 @@ import { observeClip } from "./observe";
 import { compositionInPicture, pictureArea } from "./letterbox";
 import { detectShots, LUMA_H, LUMA_W, type ShotDetection } from "./shots";
 import { buildStructure, checkStructure, normalize } from "./structure";
+import { verifyWebcam } from "./webcam-ai";
 
 /** Montages gardés : la clé change avec la version du moteur (voir MONTAGE_ENGINE). */
 const ENGINE_VERSION = MONTAGE_ENGINE;
@@ -110,7 +112,11 @@ function startJob(key: string, file: File, start: number, end: number, options: 
         ...detection.insets.map((x) => ({ t: x.t, change: x.change })),
       ]);
       // Plans exacts : chaque plan reçoit son propre cadrage, calculé pour lui seul.
-      const traits = analyze(observations, width, height, options.loudness, edges ?? undefined, { cuts, edgeFrames, exactShots: true });
+      const extras = { cuts, edgeFrames, exactShots: true };
+      let traits = analyze(observations, width, height, options.loudness, edges ?? undefined, extras);
+      // Analyse approfondie : bords de la webcam vérifiés par l'IA (une image par vidéo), puis cadrage refait avec eux.
+      const webcam = traits.cam ? await verifyWebcam(file, traits, edges ?? undefined, { signal: controller.signal }) : null;
+      if (webcam) traits = analyze(observations, width, height, options.loudness, edges ?? undefined, { ...extras, webcam });
       const decision = decide(traits, start, end, options.framing);
       // Bandes noires incrustées dans la source : aucun cadre ne les montre.
       const composition = compositionInPicture(decision.composition, pictureArea(frames, LUMA_W, LUMA_H));

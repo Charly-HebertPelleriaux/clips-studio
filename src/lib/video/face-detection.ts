@@ -51,14 +51,21 @@ export function facesIn(detector: Detector, canvas: { width: number; height: num
  * en développement. MediaPipe garde la fonction console.error qu'il trouve en se chargeant :
  * on lui confie, pendant le chargement, une version qui écarte ces seuls messages « INFO: ».
  */
+let quieting = 0;
+let original = console.error;
+const filtered = (...args: unknown[]) => {
+  if (typeof args[0] === "string" && args[0].startsWith("INFO:")) return;
+  original(...args);
+};
+
+// Compteur : deux chargements simultanés (visages + réactions) ne doivent pas laisser le filtre en place.
 export function quietInfo<T>(load: () => Promise<T>): Promise<T> {
-  const original = console.error;
-  console.error = (...args: unknown[]) => {
-    if (typeof args[0] === "string" && args[0].startsWith("INFO:")) return;
-    original(...args);
-  };
+  if (quieting++ === 0) {
+    original = console.error;
+    console.error = filtered;
+  }
   return load().finally(() => {
-    console.error = original;
+    if (--quieting === 0) console.error = original;
   });
 }
 
