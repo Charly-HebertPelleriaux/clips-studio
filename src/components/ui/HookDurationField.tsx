@@ -31,7 +31,7 @@ export default function HookDurationField({
         onChange={(v) => onChange(v === "full" ? null : HOOK_SECONDS_DEFAULT)}
       />
       {value !== null && (
-        <label className="flex items-center gap-2 text-[13px] text-muted">
+        <label className="flex items-center gap-2 text-ui text-muted">
           <input
             type="number"
             inputMode="decimal"
@@ -46,7 +46,7 @@ export default function HookDurationField({
               if (n !== null) onChange(n);
             }}
             onBlur={() => setDraft(String(value))}
-            className="h-9 w-20 rounded-lg border border-line-strong bg-canvas px-3 text-sm tabular-nums text-fg focus:border-accent focus:outline-none"
+            className="h-9 w-20 rounded-control border border-line-strong bg-canvas px-3 text-body tabular-nums text-fg focus:border-accent focus:outline-none"
           />
           {t.studio.secondsUnit}
         </label>

@@ -359,7 +359,7 @@ export default function Studio() {
               >
                 {playing ? <IconPauseFill className="h-3 w-3" /> : <IconPlayFill className="ml-0.5 h-3 w-3" />}
               </button>
-              <p className="text-[13px] font-semibold tabular-nums">
+              <p className="text-ui font-semibold tabular-nums">
                 {formatTime(sourceToOutput(clip, time))} <span className="font-normal text-subtle">/ {formatTime(length)}</span>
               </p>
             </>

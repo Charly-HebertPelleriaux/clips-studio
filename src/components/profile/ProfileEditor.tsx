@@ -204,7 +204,7 @@ export default function ProfileEditor({
   })();
 
   const input =
-    "h-10 w-full rounded-xl border border-line-strong bg-canvas px-3 text-[14px] text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent";
+    "h-10 w-full rounded-field border border-line-strong bg-canvas px-3 text-body text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent";
 
   return (
     <form onSubmit={(e) => void submit(e)} onKeyDown={onKey} aria-labelledby={`${ids}-title`} className="animate-fade-in">
@@ -214,11 +214,11 @@ export default function ProfileEditor({
 
       {/* Aperçu : il suit chaque modification. */}
       <div className="flex items-center gap-4">
-        <Avatar url={previewUrl} initial={profileInitial(preview, email)} accent={accent} ring className="h-16 w-16 text-xl" />
+        <Avatar url={previewUrl} initial={profileInitial(preview, email)} accent={accent} ring className="h-16 w-16 text-heading-sm" />
         <div className="min-w-0">
-          <p className="truncate font-display text-xl font-bold tracking-tight">{profileLabel(preview, email)}</p>
-          {preview.username && preview.displayName && <p className="truncate text-[13px] text-muted">@{preview.username}</p>}
-          {cleanBio && <p className="mt-0.5 line-clamp-2 text-[13px] text-muted">{cleanBio}</p>}
+          <p className="truncate font-display text-heading-sm font-semibold tracking-tight">{profileLabel(preview, email)}</p>
+          {preview.username && preview.displayName && <p className="truncate text-ui text-muted">@{preview.username}</p>}
+          {cleanBio && <p className="mt-0.5 line-clamp-2 text-ui text-muted">{cleanBio}</p>}
         </div>
       </div>
 
@@ -226,8 +226,8 @@ export default function ProfileEditor({
         {/* Photo */}
         <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-fg">{tp.fields.photo}</p>
-            <p className="mt-0.5 text-[13px] leading-relaxed text-muted">{tp.fields.photoHint}</p>
+            <p className="text-body font-semibold text-fg">{tp.fields.photo}</p>
+            <p className="mt-0.5 text-ui leading-relaxed text-muted">{tp.fields.photoHint}</p>
           </div>
           <div className="flex shrink-0 gap-2">
             <input
@@ -256,11 +256,11 @@ export default function ProfileEditor({
 
         {/* Pseudo */}
         <div className="py-4">
-          <label htmlFor={`${ids}-username`} className="text-sm font-semibold text-fg">
+          <label htmlFor={`${ids}-username`} className="text-body font-semibold text-fg">
             {tp.fields.username}
           </label>
           <div className="relative mt-2 max-w-sm">
-            <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[14px] text-subtle">
+            <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-body text-subtle">
               @
             </span>
             <input
@@ -277,12 +277,12 @@ export default function ProfileEditor({
               className={`${input} pl-7`}
             />
           </div>
-          <p id={`${ids}-username-status`} role="status" className={`mt-1.5 flex min-h-[18px] items-center gap-1.5 text-[13px] ${usernameStatus?.tone ?? ""}`}>
+          <p id={`${ids}-username-status`} role="status" className={`mt-1.5 flex min-h-[18px] items-center gap-1.5 text-ui ${usernameStatus?.tone ?? ""}`}>
             {usernameStatus?.spin && <IconSpinner className="h-3 w-3" />}
             {usernameStatus?.ok && <IconCheck className="h-3.5 w-3.5" />}
             {usernameStatus?.text}
           </p>
-          <p id={`${ids}-username-hint`} className="text-[13px] leading-relaxed text-subtle">
+          <p id={`${ids}-username-hint`} className="text-ui leading-relaxed text-subtle">
             {tp.fields.usernameHint} {tp.fields.usernameKeep}
           </p>
         </div>
@@ -290,10 +290,10 @@ export default function ProfileEditor({
         {/* Nom affiché */}
         <div className="py-4">
           <div className="flex items-baseline justify-between gap-3">
-            <label htmlFor={`${ids}-name`} className="text-sm font-semibold text-fg">
+            <label htmlFor={`${ids}-name`} className="text-body font-semibold text-fg">
               {tp.fields.displayName}
             </label>
-            <span className="text-[12px] tabular-nums text-subtle">{tp.fields.counter(cleanName.length, DISPLAY_NAME_MAX)}</span>
+            <span className="text-caption tabular-nums text-subtle">{tp.fields.counter(cleanName.length, DISPLAY_NAME_MAX)}</span>
           </div>
           <input
             id={`${ids}-name`}
@@ -305,7 +305,7 @@ export default function ProfileEditor({
             aria-invalid={cleanName.length > DISPLAY_NAME_MAX || undefined}
             className={`${input} mt-2 max-w-sm`}
           />
-          <p id={`${ids}-name-hint`} className="mt-1.5 text-[13px] text-subtle">
+          <p id={`${ids}-name-hint`} className="mt-1.5 text-ui text-subtle">
             {tp.fields.displayNameHint}
           </p>
         </div>
@@ -313,10 +313,10 @@ export default function ProfileEditor({
         {/* Biographie */}
         <div className="py-4">
           <div className="flex items-baseline justify-between gap-3">
-            <label htmlFor={`${ids}-bio`} className="text-sm font-semibold text-fg">
+            <label htmlFor={`${ids}-bio`} className="text-body font-semibold text-fg">
               {tp.fields.bio}
             </label>
-            <span className={`text-[12px] tabular-nums ${cleanBio.length > BIO_MAX ? "text-danger" : "text-subtle"}`}>
+            <span className={`text-caption tabular-nums ${cleanBio.length > BIO_MAX ? "text-danger" : "text-subtle"}`}>
               {tp.fields.counter(cleanBio.length, BIO_MAX)}
             </span>
           </div>
@@ -328,14 +328,14 @@ export default function ProfileEditor({
             rows={2}
             placeholder={tp.fields.bioPlaceholder}
             aria-invalid={cleanBio.length > BIO_MAX || undefined}
-            className="mt-2 block w-full max-w-xl resize-none rounded-xl border border-line-strong bg-canvas px-3 py-2.5 text-[14px] leading-relaxed text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent"
+            className="mt-2 block w-full max-w-xl resize-none rounded-field border border-line-strong bg-canvas px-3 py-2.5 text-body leading-relaxed text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent"
           />
         </div>
 
         {/* Couleur */}
         <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <p id={`${ids}-accent`} className="text-sm font-semibold text-fg">
+            <p id={`${ids}-accent`} className="text-body font-semibold text-fg">
               {tp.fields.accent}
             </p>
           </div>
@@ -367,7 +367,7 @@ export default function ProfileEditor({
       </div>
 
       {error && (
-        <p role="alert" className="mt-4 text-[13px] text-danger">
+        <p role="alert" className="mt-4 text-ui text-danger">
           {error}
         </p>
       )}
@@ -376,7 +376,7 @@ export default function ProfileEditor({
         <div className="min-h-8">
           {confirmReset ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[13px] text-muted">{tp.resetHint}</span>
+              <span className="text-ui text-muted">{tp.resetHint}</span>
               <button type="button" autoFocus onClick={() => setConfirmReset(false)} className={button("ghost", "sm")}>
                 {tp.cancel}
               </button>
@@ -392,7 +392,7 @@ export default function ProfileEditor({
                 resetShownAt.current = performance.now();
                 setConfirmReset(true);
               }}
-              className="text-[13px] font-medium text-muted underline decoration-line-strong underline-offset-4 transition-colors hover:text-fg disabled:opacity-50"
+              className="text-ui font-medium text-muted underline decoration-line-strong underline-offset-4 transition-colors hover:text-fg disabled:opacity-50"
             >
               {tp.reset}
             </button>

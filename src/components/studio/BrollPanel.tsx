@@ -63,7 +63,7 @@ function BrollPanel({
     <div>
       <div className="flex items-center justify-between gap-3">
         {/* Le titre est porté par l'onglet « B-Roll » du ClipEditor : ici, seulement le décompte. */}
-        <p className="text-xs tabular-nums text-subtle">{shown > 0 && t.broll.count(shown)}</p>
+        <p className="text-caption tabular-nums text-subtle">{shown > 0 && t.broll.count(shown)}</p>
         {action && (
           <button type="button" onClick={action.run} className={button("ghost", "sm", "-mr-2")}>
             {action.label}
@@ -73,18 +73,18 @@ function BrollPanel({
 
       <div aria-live="polite">
         {broll?.status === "pending" && (
-          <p className="mt-1 flex items-center gap-2 text-xs text-muted">
+          <p className="mt-1 flex items-center gap-2 text-caption text-muted">
             <IconSpinner className="h-3.5 w-3.5" />
             {t.broll.searching}
           </p>
         )}
         {broll?.status === "failed" && (
-          <p role="alert" className="mt-1 flex items-start gap-1.5 text-xs leading-snug text-danger">
+          <p role="alert" className="mt-1 flex items-start gap-1.5 text-caption leading-snug text-danger">
             <IconAlert className="mt-px h-3.5 w-3.5 shrink-0" />
             {allowed ? broll.message || t.broll.failed(0) : t.broll.locked}
           </p>
         )}
-        {broll?.status === "ready" && slots.length === 0 && <p className="mt-0.5 text-xs leading-snug text-subtle">{t.broll.none}</p>}
+        {broll?.status === "ready" && slots.length === 0 && <p className="mt-0.5 text-caption leading-snug text-subtle">{t.broll.none}</p>}
       </div>
 
       {slots.length > 0 && (
@@ -114,7 +114,7 @@ function BrollPanel({
       )}
 
       {slots.length > 0 && (
-        <p className="mt-2 text-[11px] text-subtle">
+        <p className="mt-2 text-micro text-subtle">
           <a href="https://pixabay.com/" target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-fg hover:underline">
             {t.broll.source}
           </a>
@@ -153,13 +153,13 @@ function SlotItem({
   const media = slot.choice;
   const altId = `broll-alt-${slot.id}`;
   const step =
-    "grid h-7 w-7 place-items-center rounded-full text-[13px] font-semibold text-muted transition-colors hover:bg-surface hover:text-fg disabled:pointer-events-none disabled:opacity-30";
+    "grid h-7 w-7 place-items-center rounded-full text-ui font-semibold text-muted transition-colors hover:bg-surface hover:text-fg disabled:pointer-events-none disabled:opacity-30";
   const pill = "flex items-center rounded-full bg-raised/80 p-0.5";
 
   return (
     <li
       ref={ref}
-      className={`rounded-2xl border p-2 transition-colors ${selected ? "border-accent/70 bg-accent/[0.06]" : "border-line bg-raised/20 hover:border-line-strong"}`}
+      className={`rounded-card border p-2 transition-colors ${selected ? "border-accent/70 bg-accent/[0.06]" : "border-line bg-raised/20 hover:border-line-strong"}`}
     >
       <div className="flex gap-3">
         <button
@@ -167,7 +167,7 @@ function SlotItem({
           onClick={onSeek}
           aria-label={t.broll.seek(slot.query)}
           title={t.broll.seek(slot.query)}
-          className={`relative h-[68px] w-12 shrink-0 overflow-hidden rounded-xl bg-canvas transition ${selected ? "ring-2 ring-accent" : "ring-1 ring-line hover:ring-fg/40"}`}
+          className={`relative h-[68px] w-12 shrink-0 overflow-hidden rounded-field bg-canvas transition ${selected ? "ring-2 ring-accent" : "ring-1 ring-line hover:ring-fg/40"}`}
         >
           {media ? (
             <img src={media.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
@@ -177,15 +177,15 @@ function SlotItem({
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-fg" title={slot.query}>
+            <p className="min-w-0 flex-1 truncate text-ui font-semibold text-fg" title={slot.query}>
               {slot.query}
             </p>
-            <span className="text-[12px] tabular-nums text-subtle">{formatTime(slot.start - clip.start, false)}</span>
+            <span className="text-caption tabular-nums text-subtle">{formatTime(slot.start - clip.start, false)}</span>
             <button type="button" onClick={onRemove} aria-label={t.broll.remove(slot.query)} title={t.broll.remove(slot.query)} className={iconButton("sm", "-my-1 -mr-1")}>
               <IconClose className="h-3.5 w-3.5" />
             </button>
           </div>
-          {!media && <p className="text-[12px] leading-snug text-muted">{t.broll.noMatch}</p>}
+          {!media && <p className="text-caption leading-snug text-muted">{t.broll.noMatch}</p>}
           <div className="mt-2 flex items-center gap-1.5">
             <div className={pill}>
               <button type="button" onClick={() => onAdjust({ start: slot.start - BROLL_STEP })} disabled={slot.start <= clip.start} aria-label={t.broll.earlier} title={t.broll.earlier} className={step}>
@@ -199,7 +199,7 @@ function SlotItem({
               <button type="button" onClick={() => onAdjust({ end: slot.end - BROLL_STEP })} aria-label={t.broll.shorter} title={t.broll.shorter} className={step}>
                 −
               </button>
-              <span className="min-w-[2.5rem] text-center text-[12px] font-semibold tabular-nums text-fg">{seconds(slot.end - slot.start)}</span>
+              <span className="min-w-[2.5rem] text-center text-caption font-semibold tabular-nums text-fg">{seconds(slot.end - slot.start)}</span>
               <button type="button" onClick={() => onAdjust({ end: slot.end + BROLL_STEP })} aria-label={t.broll.longer} title={t.broll.longer} className={step}>
                 +
               </button>
@@ -210,7 +210,7 @@ function SlotItem({
                 onClick={onToggle}
                 aria-expanded={open}
                 aria-controls={altId}
-                className="ml-auto h-7 rounded-full px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-raised hover:text-fg"
+                className="ml-auto h-7 rounded-full px-2.5 text-caption font-semibold text-muted transition-colors hover:bg-raised hover:text-fg"
               >
                 {open ? t.broll.close : t.broll.change}
               </button>
@@ -222,7 +222,7 @@ function SlotItem({
       {open && (
         <div id={altId} className="mt-2.5 animate-fade-in">
           {slot.alternatives.length === 0 ? (
-            <p className="text-[12px] text-muted">{t.broll.noAlternatives}</p>
+            <p className="text-caption text-muted">{t.broll.noAlternatives}</p>
           ) : (
             <div role="group" aria-label={t.broll.alternatives(slot.query)} className="grid grid-cols-5 gap-1.5">
               {slot.alternatives.map((m) => (
@@ -232,7 +232,7 @@ function SlotItem({
                   onClick={() => onPick(m)}
                   aria-label={t.broll.pick(m.author)}
                   title={t.broll.pick(m.author)}
-                  className="relative aspect-[9/14] overflow-hidden rounded-lg bg-canvas ring-1 ring-line transition hover:ring-2 hover:ring-accent"
+                  className="relative aspect-[9/14] overflow-hidden rounded-control bg-canvas ring-1 ring-line transition hover:ring-2 hover:ring-accent"
                 >
                   <img src={m.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
                   {m.hd.height > m.hd.width && (
@@ -243,7 +243,7 @@ function SlotItem({
             </div>
           )}
           {media && (
-            <p className="mt-1.5 truncate text-[11px] text-subtle">
+            <p className="mt-1.5 truncate text-micro text-subtle">
               <a href={media.page} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-fg hover:underline">
                 {t.broll.by(media.author)}
               </a>

@@ -67,7 +67,7 @@ function MomentsPanel({
   if (!available) return null;
 
   const launcher = !hasAudio ? (
-    <p className="text-[13px] text-subtle">{t.moments.noAudio}</p>
+    <p className="text-ui text-subtle">{t.moments.noAudio}</p>
   ) : (
     <div className="animate-fade-in">
       <div className="flex flex-wrap items-center gap-3">
@@ -81,7 +81,7 @@ function MomentsPanel({
         </button>
       </div>
       {offer && offer.momentsPerAnalysis < 10 && (
-        <p className="mt-2 text-xs text-subtle">
+        <p className="mt-2 text-caption text-subtle">
           {t.moments.planLimit(offer.momentsPerAnalysis)} <OffersLink />
         </p>
       )}
@@ -99,7 +99,7 @@ function MomentsPanel({
     );
   } else if (analysis.status === "running") {
     body = (
-      <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted" aria-live="polite">
+      <div className="flex flex-wrap items-center gap-3 text-ui text-muted" aria-live="polite">
         <IconSpinner className="h-4 w-4 text-accent" />
         {analysis.step === "transcription" ? t.moments.transcribing : t.moments.analyzing}
         <button type="button" onClick={cancelAnalysis} className={button("ghost", "sm")}>
@@ -110,7 +110,7 @@ function MomentsPanel({
   } else if (analysis.status === "done") {
     body =
       analysis.moments.length === 0 ? (
-        <p className="text-[13px] text-muted">{t.moments.none}</p>
+        <p className="text-ui text-muted">{t.moments.none}</p>
       ) : (
         <>
         {analysis.video && <VideoSummary video={analysis.video} />}
@@ -135,7 +135,7 @@ function MomentsPanel({
       <>
         {launcher}
         {analysis.status === "error" && (
-          <p role="alert" className="mt-3 flex items-start gap-2 text-[13px] text-danger">
+          <p role="alert" className="mt-3 flex items-start gap-2 text-ui text-danger">
             <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
               {analysis.message}
@@ -153,9 +153,9 @@ function MomentsPanel({
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4" aria-labelledby="moments-title">
+    <section className="rounded-card border border-line bg-surface p-4" aria-labelledby="moments-title">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 id="moments-title" className="flex items-center gap-2 font-display text-base font-bold tracking-tight">
+        <h2 id="moments-title" className="flex items-center gap-2 font-display text-lead font-semibold tracking-tight">
           <IconSparkle className="h-4 w-4 text-accent" />
           {t.moments.title}
           {signedIn && analysis.status === "done" && (
@@ -174,11 +174,11 @@ function VideoSummary({ video }: { video: VideoInsight }) {
   const sources = video.sources ?? [];
   return (
     <div className="mb-3 min-w-0">
-      <p className="truncate text-[13px] font-semibold text-fg" title={video.summary || video.topic}>
+      <p className="truncate text-ui font-semibold text-fg" title={video.summary || video.topic}>
         {video.topic}
       </p>
       {speakers.length > 0 && (
-        <p className="truncate text-xs text-muted">
+        <p className="truncate text-caption text-muted">
           {speakers.map((s, i) => (
             <span key={i} title={s.basis}>
               {i > 0 && " · "}
@@ -195,7 +195,7 @@ function VideoSummary({ video }: { video: VideoInsight }) {
         </p>
       )}
       {speakers.some((s) => s.from === "web") && sources.length > 0 && (
-        <p className="truncate text-xs text-subtle">
+        <p className="truncate text-caption text-subtle">
           {sources.map((s, i) => (
             <span key={s.url}>
               {i > 0 && " · "}
@@ -234,7 +234,7 @@ function MomentRow({
   return (
     <li
       aria-current={current ? "true" : undefined}
-      className={`rounded-xl border transition-colors ${current ? "border-accent/60 bg-accent/[0.05]" : "border-line bg-raised/30 hover:border-line-strong"}`}
+      className={`rounded-field border transition-colors ${current ? "border-accent/60 bg-accent/[0.05]" : "border-line bg-raised/30 hover:border-line-strong"}`}
     >
       <div className="flex items-center gap-1 py-1.5 pl-1.5 pr-2">
         <button
@@ -242,17 +242,17 @@ function MomentRow({
           aria-expanded={open}
           aria-controls={detailsId}
           onClick={() => setOpen((o) => !o)}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1.5 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-control px-1.5 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <span
             title={t.moments.scoreTitle}
-            className={`grid h-8 min-w-9 shrink-0 place-items-center rounded-lg px-1.5 text-[13px] font-bold tabular-nums ${scoreColor(m.score)}`}
+            className={`grid h-8 min-w-9 shrink-0 place-items-center rounded-control px-1.5 text-ui font-semibold tabular-nums ${scoreColor(m.score)}`}
           >
             {m.score}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-fg">{m.title || t.moments.untitled}</span>
-            <span className="block text-xs tabular-nums text-subtle">
+            <span className="block truncate text-body font-semibold text-fg">{m.title || t.moments.untitled}</span>
+            <span className="block text-caption tabular-nums text-subtle">
               {formatTime(m.start, false)} – {formatTime(m.end, false)} · {Math.round(m.end - m.start)} s
             </span>
           </span>
@@ -272,7 +272,7 @@ function MomentRow({
             className={iconButton("md", ex?.status === "error" ? "text-danger" : "text-accent")}
           >
             {running ? (
-              <span className="text-[11px] font-semibold tabular-nums">{Math.round(ex.progress * 100)}</span>
+              <span className="text-micro font-semibold tabular-nums">{Math.round(ex.progress * 100)}</span>
             ) : ex?.status === "error" ? (
               <IconAlert className="h-4 w-4" />
             ) : (
@@ -294,21 +294,21 @@ function MomentRow({
       {running && <ProgressBar className="mx-3 mb-2" value={ex.progress} />}
       {open && (
         <div id={detailsId} className="animate-fade-in px-3 pb-3 sm:pl-[3.75rem]">
-          {m.reason && <p className="mt-2 text-[13px] leading-snug text-muted">{m.reason}</p>}
+          {m.reason && <p className="mt-2 text-ui leading-snug text-muted">{m.reason}</p>}
           {m.hook &&
             (m.hooks?.length ? (
-              <p className="mt-1.5 text-[13px] leading-snug text-fg">
-                <span className="mr-1.5 rounded bg-raised px-1 py-px text-[11px] font-semibold text-muted">
+              <p className="mt-1.5 text-ui leading-snug text-fg">
+                <span className="mr-1.5 rounded bg-raised px-1 py-px text-micro font-semibold text-muted">
                   {t.moments.hookTag}
                   {m.hookAngle ? ` · ${HOOK_ANGLES[m.hookAngle]}` : ""}
                 </span>
                 {m.hook}
               </p>
             ) : (
-              <p className="mt-1.5 text-[13px] leading-snug text-fg">{t.moments.quoted(m.hook)}</p>
+              <p className="mt-1.5 text-ui leading-snug text-fg">{t.moments.quoted(m.hook)}</p>
             ))}
           {ex?.status === "error" && (
-            <p role="alert" className="mt-2 text-xs text-danger">
+            <p role="alert" className="mt-2 text-caption text-danger">
               {ex.message}
             </p>
           )}
@@ -331,7 +331,7 @@ function MomentDialogLink({ moment, label, children }: { moment: Moment; label: 
         type="button"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
-        className="group mt-2 inline-flex items-center gap-1 self-start text-xs font-semibold text-fg underline-offset-4 hover:underline"
+        className="group mt-2 inline-flex items-center gap-1 self-start text-caption font-semibold text-fg underline-offset-4 hover:underline"
       >
         {label}
         <IconChevronRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
@@ -402,29 +402,29 @@ export function MomentDialog({
         aria-label={t.common.close}
         tabIndex={-1}
         onClick={onClose}
-        className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${leaving ? "animate-fade-out" : "animate-fade-in"}`}
+        className={`absolute inset-0 bg-black/60-[2px] ${leaving ? "animate-fade-out" : "animate-fade-in"}`}
       />
       <div
         ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`relative flex max-h-[min(85dvh,680px)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-line bg-surface text-left text-fg shadow-[var(--shadow-pop)] ${
+        className={`relative flex max-h-[min(85dvh,680px)] w-full max-w-lg flex-col overflow-hidden rounded-panel border border-line bg-surface text-left text-fg shadow-pop ${
           leaving ? "animate-pop-out" : "animate-pop-in"
         }`}
       >
         <div className="flex items-start gap-3 border-b border-line px-5 py-4 pr-12">
           {moment && (
-            <span className={`grid h-10 min-w-12 shrink-0 place-items-center rounded-xl px-2 text-lg font-bold tabular-nums ${scoreColor(moment.score)}`}>
+            <span className={`grid h-10 min-w-12 shrink-0 place-items-center rounded-field px-2 text-heading-sm font-semibold tabular-nums ${scoreColor(moment.score)}`}>
               {moment.score}
             </span>
           )}
           <div className="min-w-0">
-            <h2 id={titleId} className="font-display text-base font-bold leading-snug tracking-tight">
+            <h2 id={titleId} className="font-display text-lead font-semibold leading-snug tracking-tight">
               {title}
             </h2>
             {moment && (
-              <p className="truncate text-xs text-subtle">
+              <p className="truncate text-caption text-subtle">
                 {moment.title || t.moments.untitled} · {formatTime(moment.start, false)} – {formatTime(moment.end, false)}
               </p>
             )}
@@ -433,7 +433,7 @@ export function MomentDialog({
             <IconClose className="h-3.5 w-3.5" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-[13px] text-muted">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-ui text-muted">{children}</div>
       </div>
     </div>,
     document.body,

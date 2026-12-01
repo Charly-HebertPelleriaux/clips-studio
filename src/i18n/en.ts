@@ -272,7 +272,8 @@ export const en: UiTexts = {
   },
   home: {
     titleLine1: "One long video.",
-    titleLine2: "Clips ready to post.",
+    titleLine2: "Clips",
+    titleAccent: "ready to post.",
     promises: ["No watermark", "AI-enhanced", "Fast HD export"],
     resume: (name: string) => `Resume “${name}”`,
   },

@@ -21,11 +21,11 @@ export default function EmptyState({
   return (
     <main className="grid flex-1 place-items-center px-6 py-20">
       <div className="max-w-sm text-center">
-        <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-line bg-surface text-muted">
+        <span className="mx-auto grid h-12 w-12 place-items-center rounded-card border border-line bg-surface text-muted">
           {icon}
         </span>
-        <h1 className="mt-5 font-display text-xl font-bold tracking-tight">{title}</h1>
-        {text && <p className="mt-2 text-[15px] leading-relaxed text-muted">{text}</p>}
+        <h1 className="mt-5 font-display text-heading-sm font-semibold tracking-tight">{title}</h1>
+        {text && <p className="mt-2 text-lead leading-relaxed text-muted">{text}</p>}
         <Link href={href} onClick={onAction} className={button("primary", "lg", "mt-7")}>
           {action}
         </Link>

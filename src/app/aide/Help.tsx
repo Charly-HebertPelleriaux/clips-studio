@@ -45,7 +45,7 @@ function rich(text: string): ReactNode {
 
 function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="mx-0.5 inline-flex h-[1.4rem] min-w-[1.4rem] items-center justify-center rounded-md border border-line-strong border-b-2 bg-raised px-1.5 align-[1px] text-[12px] font-semibold leading-none text-fg">
+    <kbd className="mx-0.5 inline-flex h-[1.4rem] min-w-[1.4rem] items-center justify-center rounded-control border border-line-strong border-b-2 bg-raised px-1.5 align-[1px] text-caption font-semibold leading-none text-fg">
       {children}
     </kbd>
   );
@@ -144,7 +144,7 @@ export default function Help() {
         <div className="mx-auto w-full max-w-5xl">
           {/* ---------- En-tête et recherche ---------- */}
           <div className="max-w-2xl">
-            <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{t.help.title}</h1>
+            <h1 className="font-display text-title font-bold tracking-tight">{t.help.title}</h1>
           </div>
 
           <div role="search" className="relative mt-6 max-w-2xl">
@@ -167,7 +167,7 @@ export default function Help() {
               }}
               placeholder={t.help.searchPlaceholder}
               autoComplete="off"
-              className="h-12 w-full rounded-2xl border border-line-strong bg-surface pl-11 pr-12 text-[15px] text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent [&::-webkit-search-cancel-button]:hidden"
+              className="h-12 w-full rounded-card border border-line-strong bg-surface pl-11 pr-12 text-lead text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent [&::-webkit-search-cancel-button]:hidden"
             />
             {query && (
               <button
@@ -185,7 +185,7 @@ export default function Help() {
             )}
           </div>
           {searching && (
-            <p role="status" className="mt-2 text-[13px] text-subtle">
+            <p role="status" className="mt-2 text-ui text-subtle">
               {resultCount > 0 ? t.help.results(resultCount) : null}
             </p>
           )}
@@ -197,10 +197,10 @@ export default function Help() {
                 <li key={q.id}>
                   <a
                     href={`#${q.id}`}
-                    className="group flex h-full flex-col rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-line-strong hover:bg-raised/40"
+                    className="group flex h-full flex-col rounded-card border border-line bg-surface p-4 transition-colors hover:border-line-strong hover:bg-raised/40"
                   >
-                    <span className="grid h-9 w-9 place-items-center rounded-xl bg-accent/12 text-accent">{q.icon}</span>
-                    <span className="mt-3 flex items-center gap-1 font-display text-sm font-bold tracking-tight text-fg">
+                    <span className="grid h-9 w-9 place-items-center rounded-field bg-accent/12 text-accent">{q.icon}</span>
+                    <span className="mt-3 flex items-center gap-1 font-display text-body font-semibold tracking-tight text-fg">
                       {q.title}
                       <IconArrowRight className="h-3.5 w-3.5 text-subtle transition-transform group-hover:translate-x-0.5" />
                     </span>
@@ -211,22 +211,22 @@ export default function Help() {
           )}
 
           {resultCount === 0 ? (
-            <div className="mt-10 rounded-2xl border border-dashed border-line p-8 text-center">
-              <p className="font-display text-base font-bold">{t.help.noResults(query.trim())}</p>
+            <div className="mt-10 rounded-card border border-dashed border-line p-8 text-center">
+              <p className="font-display text-lead font-semibold">{t.help.noResults(query.trim())}</p>
             </div>
           ) : (
             <div className="mt-10 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-12">
               {/* ---------- Sommaire ---------- */}
               <nav aria-label={t.help.contents} className="hidden lg:block">
                 <div className="sticky top-8">
-                  <p className="px-3 pb-2 text-xs font-medium text-subtle">{t.help.onThisPage}</p>
+                  <p className="px-3 pb-2 text-caption font-medium text-subtle">{t.help.onThisPage}</p>
                   <ul className="space-y-px border-l border-line">
                     {toc.map((x) => (
                       <li key={x.id}>
                         <a
                           href={`#${x.id}`}
                           aria-current={active === x.id ? "location" : undefined}
-                          className={`-ml-px block border-l-2 py-1.5 pl-3 text-[13px] transition-colors ${
+                          className={`-ml-px block border-l-2 py-1.5 pl-3 text-ui transition-colors ${
                             active === x.id ? "border-accent font-semibold text-fg" : "border-transparent text-muted hover:text-fg"
                           }`}
                         >
@@ -242,16 +242,16 @@ export default function Help() {
               <div className="min-w-0 space-y-14">
                 {sections.map((s, si) => (
                   <section key={s.id} id={s.id} aria-labelledby={`${s.id}-title`} className="scroll-mt-8">
-                    <p className="text-xs font-semibold tabular-nums text-accent">{String(si + 1).padStart(2, "0")}</p>
-                    <h2 id={`${s.id}-title`} className="mt-1 font-display text-2xl font-bold tracking-tight">
+                    <p className="text-caption font-semibold tabular-nums text-accent">{String(si + 1).padStart(2, "0")}</p>
+                    <h2 id={`${s.id}-title`} className="mt-1 font-display text-heading font-semibold tracking-tight">
                       {s.title}
                     </h2>
-                    <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{s.intro}</p>
+                    <p className="mt-1.5 text-lead leading-relaxed text-muted">{s.intro}</p>
                     <div className="mt-6 space-y-8">
                       {s.articles.map((a) => (
                         <article key={a.id} id={`${s.id}-${a.id}`} className="scroll-mt-8">
-                          <h3 className="font-display text-base font-bold tracking-tight">{a.title}</h3>
-                          <div className="mt-2 space-y-3 text-[15px] leading-relaxed text-muted">
+                          <h3 className="font-display text-lead font-semibold tracking-tight">{a.title}</h3>
+                          <div className="mt-2 space-y-3 text-lead leading-relaxed text-muted">
                             {a.blocks.map((b, i) => (
                               <Block key={i} block={b} />
                             ))}
@@ -264,12 +264,12 @@ export default function Help() {
 
                 {shortcutsShown.length > 0 && (
                   <section id={SHORTCUTS_ID} aria-labelledby="shortcuts-title" className="scroll-mt-8">
-                    <h2 id="shortcuts-title" className="font-display text-2xl font-bold tracking-tight">
+                    <h2 id="shortcuts-title" className="font-display text-heading font-semibold tracking-tight">
                       {t.help.shortcuts}
                     </h2>
-                    <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{t.help.shortcutsIntro}</p>
-                    <div className="mt-5 overflow-hidden rounded-2xl border border-line">
-                      <table className="w-full text-left text-[14px]">
+                    <p className="mt-1.5 text-lead leading-relaxed text-muted">{t.help.shortcutsIntro}</p>
+                    <div className="mt-5 overflow-hidden rounded-card border border-line">
+                      <table className="w-full text-left text-body">
                         <tbody className="divide-y divide-line">
                           {shortcutsShown.map((r) => (
                             <tr key={r.label} className="bg-surface">
@@ -299,13 +299,13 @@ export default function Help() {
 
                 {faqShown.length > 0 && (
                   <section id={FAQ_ID} aria-labelledby="faq-title" className="scroll-mt-8">
-                    <h2 id="faq-title" className="font-display text-2xl font-bold tracking-tight">
+                    <h2 id="faq-title" className="font-display text-heading font-semibold tracking-tight">
                       {t.help.faq}
                     </h2>
-                    <div className="mt-5 divide-y divide-line rounded-2xl border border-line bg-surface">
+                    <div className="mt-5 divide-y divide-line rounded-card border border-line bg-surface">
                       {faqShown.map((f) => (
                         <details key={f.q} className="group px-4" open={searching}>
-                          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-3.5 text-[15px] font-semibold text-fg [&::-webkit-details-marker]:hidden">
+                          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-3.5 text-lead font-semibold text-fg [&::-webkit-details-marker]:hidden">
                             {f.q}
                             <span
                               aria-hidden="true"
@@ -314,7 +314,7 @@ export default function Help() {
                               +
                             </span>
                           </summary>
-                          <p className="pb-4 text-[15px] leading-relaxed text-muted">{f.a}</p>
+                          <p className="pb-4 text-lead leading-relaxed text-muted">{f.a}</p>
                         </details>
                       ))}
                     </div>
@@ -322,10 +322,10 @@ export default function Help() {
                 )}
 
                 {!searching && (
-                  <aside className="rounded-2xl border border-line bg-raised/40 p-5">
-                    <p className="font-display text-base font-bold tracking-tight">{t.help.stillStuck}</p>
-                    <p className="mt-1 text-[14px] leading-relaxed text-muted">{t.help.stillStuckText}</p>
-                    <a href="#" className="mt-3 inline-block text-[13px] font-semibold text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg">
+                  <aside className="rounded-card border border-line bg-raised/40 p-5">
+                    <p className="font-display text-lead font-semibold tracking-tight">{t.help.stillStuck}</p>
+                    <p className="mt-1 text-body leading-relaxed text-muted">{t.help.stillStuckText}</p>
+                    <a href="#" className="mt-3 inline-block text-ui font-semibold text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg">
                       {t.help.backToTop}
                     </a>
                   </aside>
@@ -343,7 +343,7 @@ function Block({ block }: { block: HelpBlock }) {
   if ("p" in block) return <p>{rich(block.p)}</p>;
   if ("tip" in block)
     return (
-      <p className="rounded-xl border border-accent/25 bg-accent/[0.06] px-3.5 py-2.5 text-[14px] text-fg/90">{rich(block.tip)}</p>
+      <p className="rounded-field border border-accent/25 bg-accent/[0.06] px-3.5 py-2.5 text-body text-fg/90">{rich(block.tip)}</p>
     );
   if ("list" in block)
     return (
@@ -360,7 +360,7 @@ function Block({ block }: { block: HelpBlock }) {
     <ol className="space-y-2">
       {block.steps.map((item, i) => (
         <li key={i} className="flex gap-3">
-          <span className="mt-px grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line-strong text-[12px] font-bold tabular-nums text-accent">
+          <span className="mt-px grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line-strong text-caption font-semibold tabular-nums text-accent">
             {i + 1}
           </span>
           <span>{rich(item)}</span>

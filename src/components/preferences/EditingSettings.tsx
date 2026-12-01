@@ -273,7 +273,7 @@ function AiSettings() {
                   aria-pressed={on}
                   title={t.formats[id].hint}
                   onClick={() => toggleFormat(id)}
-                  className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[13px] font-medium transition-colors ${
+                  className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-ui font-medium transition-colors ${
                     on ? "border-accent bg-accent/[0.12] text-accent" : "border-line-strong text-muted hover:border-fg/30 hover:text-fg"
                   }`}
                 >

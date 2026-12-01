@@ -133,7 +133,7 @@ export default function CheckoutDialog({
         aria-label={t.common.close}
         tabIndex={-1}
         onClick={() => !paying && onClose()}
-        className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${leaving ? "animate-fade-out" : "animate-fade-in"}`}
+        className={`absolute inset-0 bg-black/60-[2px] ${leaving ? "animate-fade-out" : "animate-fade-in"}`}
       />
       <div
         ref={dialog}
@@ -141,25 +141,25 @@ export default function CheckoutDialog({
         aria-modal="true"
         aria-labelledby="checkout-title"
         tabIndex={-1}
-        className={`relative w-full max-w-sm rounded-2xl border border-line bg-surface p-5 text-fg shadow-[var(--shadow-pop)] outline-none ${leaving ? "animate-pop-out" : "animate-pop-in"}`}
+        className={`relative w-full max-w-sm rounded-panel border border-line bg-surface p-5 text-fg shadow-pop outline-none ${leaving ? "animate-pop-out" : "animate-pop-in"}`}
       >
         <button ref={first} type="button" aria-label={t.common.close} onClick={onClose} disabled={paying} className={iconButton("sm", "absolute right-3 top-3")}>
           <IconClose className="h-3.5 w-3.5" />
         </button>
-        <h2 id="checkout-title" className="pr-8 font-display text-lg font-bold tracking-tight">
+        <h2 id="checkout-title" className="pr-8 font-display text-heading-sm font-semibold tracking-tight">
           {c.title(planName)}
         </h2>
-        <p className="mt-1 text-[13px] text-muted">{c.period(yearly)}</p>
+        <p className="mt-1 text-ui text-muted">{c.period(yearly)}</p>
 
-        <div className="mt-4 rounded-xl border border-line bg-raised/40 p-3.5">
-          <p className="text-[13px] text-muted">{c.today}</p>
+        <div className="mt-4 rounded-field border border-line bg-raised/40 p-3.5">
+          <p className="text-ui text-muted">{c.today}</p>
           <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
-            <span className="font-display text-2xl font-bold tabular-nums tracking-tight">{formatEuros(due)}</span>
-            <span className="text-sm text-muted">{c.perPeriod(yearly)}</span>
-            {preview && <span className="text-[13px] text-subtle line-through">{c.insteadOf(formatEuros(preview.priceCents))}</span>}
+            <span className="font-display text-heading font-semibold tabular-nums tracking-tight">{formatEuros(due)}</span>
+            <span className="text-body text-muted">{c.perPeriod(yearly)}</span>
+            {preview && <span className="text-ui text-subtle line-through">{c.insteadOf(formatEuros(preview.priceCents))}</span>}
           </p>
           {preview && (
-            <p className="mt-1.5 flex items-center gap-1.5 text-[13px] font-medium text-success">
+            <p className="mt-1.5 flex items-center gap-1.5 text-ui font-medium text-success">
               <IconCheck className="h-3.5 w-3.5" />
               {c.applied(formatPercent(preview.discountBps), preview.discountMonths)}
             </p>
@@ -167,7 +167,7 @@ export default function CheckoutDialog({
         </div>
 
         <form onSubmit={apply} className="mt-4">
-          <label htmlFor="checkout-code" className="text-xs font-medium text-muted">
+          <label htmlFor="checkout-code" className="text-caption font-medium text-muted">
             {c.codeLabel}
           </label>
           <div className="mt-1.5 flex gap-2">
@@ -185,7 +185,7 @@ export default function CheckoutDialog({
                 setCodeError(null);
               }}
               placeholder={c.codePlaceholder}
-              className="h-10 min-w-0 flex-1 rounded-xl border border-line-strong bg-canvas px-3 text-sm uppercase tracking-wide text-fg placeholder:normal-case placeholder:tracking-normal placeholder:text-subtle focus:border-accent focus:outline-none disabled:opacity-70"
+              className="h-10 min-w-0 flex-1 rounded-field border border-line-strong bg-canvas px-3 text-body uppercase tracking-wide text-fg placeholder:normal-case placeholder:tracking-normal placeholder:text-subtle focus:border-accent focus:outline-none disabled:opacity-70"
             />
             {preview ? (
               <button
@@ -207,19 +207,19 @@ export default function CheckoutDialog({
             )}
           </div>
           {codeError ? (
-            <p role="alert" className="mt-2 flex items-start gap-1.5 text-xs text-danger">
+            <p role="alert" className="mt-2 flex items-start gap-1.5 text-caption text-danger">
               <IconAlert className="mt-px h-3.5 w-3.5 shrink-0" />
               {codeError}
             </p>
           ) : (
             teaser &&
             !preview &&
-            saved > 0 && <p className="mt-2 text-xs font-medium text-accent">{c.codeHint(pct, conditions.discountMonths, formatEuros(saved))}</p>
+            saved > 0 && <p className="mt-2 text-caption font-medium text-accent">{c.codeHint(pct, conditions.discountMonths, formatEuros(saved))}</p>
           )}
         </form>
 
         {payError && (
-          <p role="alert" className="mt-3 flex items-start gap-1.5 text-xs text-danger">
+          <p role="alert" className="mt-3 flex items-start gap-1.5 text-caption text-danger">
             <IconAlert className="mt-px h-3.5 w-3.5 shrink-0" />
             {payError}
           </p>
@@ -228,7 +228,7 @@ export default function CheckoutDialog({
           {paying && <IconSpinner className="h-4 w-4" />}
           {paying ? c.redirecting : c.pay}
         </button>
-        <p className="mt-3 text-[12px] leading-relaxed text-subtle">
+        <p className="mt-3 text-caption leading-relaxed text-subtle">
           {c.secure} {c.cancelAnytime}
         </p>
       </div>

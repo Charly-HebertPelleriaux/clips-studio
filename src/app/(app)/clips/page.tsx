@@ -14,7 +14,7 @@ export default function OldClipsPage() {
   const router = useRouter();
   useEffect(() => router.replace("/resultats"), [router]);
   return (
-    <main className="grid flex-1 place-items-center p-8 text-sm text-muted">
+    <main className="grid flex-1 place-items-center p-8 text-body text-muted">
       <Link href="/resultats" className="underline underline-offset-4">
         {t.clipsPage.seeDetected}
       </Link>

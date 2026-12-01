@@ -72,13 +72,13 @@ function EnhancePanel({ clip, disabled }: { clip: Clip; disabled: boolean }) {
     : [];
 
   return (
-    <div className="mb-3 rounded-xl border border-line bg-raised/40 px-3 py-2.5">
+    <div className="mb-3 rounded-field border border-line bg-raised/40 px-3 py-2.5">
       <div className="flex items-center justify-between gap-3">
         <p className={fieldLabel}>{t.enhance.title}</p>
         <Switch checked={enabled} onChange={toggle} disabled={disabled} label={t.enhance.label} />
       </div>
       {enabled && (
-        <div className="mt-1.5 space-y-1 text-xs leading-snug text-subtle" aria-live="polite">
+        <div className="mt-1.5 space-y-1 text-caption leading-snug text-subtle" aria-live="polite">
           {diag === null && <p>{t.enhance.analysing}</p>}
           {diag === "error" && <p className="text-warning">{t.enhance.analysisFailed}</p>}
           {d && plan && (
@@ -90,7 +90,7 @@ function EnhancePanel({ clip, disabled }: { clip: Clip; disabled: boolean }) {
                 </p>
               ) : (
                 <>
-                  <p className="text-[13px] text-fg">
+                  <p className="text-ui text-fg">
                     <span className="font-semibold">{t.enhance.methods[plan.method]}</span>
                   </p>
                   {traits.length > 0 && <p>{t.enhance.quality(traits.join(", "))}</p>}
@@ -112,7 +112,7 @@ function EnhancePanel({ clip, disabled }: { clip: Clip; disabled: boolean }) {
             type="button"
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
-            className="rounded text-xs font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
+            className="rounded text-caption font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
           >
             {t.enhance.settings} {open ? "▴" : "▾"}
           </button>
@@ -178,7 +178,7 @@ function Compare({ clip, file, diag }: { clip: Clip; file: File; diag: EnhanceDi
           type="button"
           onClick={run}
           disabled={status === "busy"}
-          className="rounded text-xs font-semibold text-accent underline-offset-2 transition-colors hover:underline disabled:opacity-60"
+          className="rounded text-caption font-semibold text-accent underline-offset-2 transition-colors hover:underline disabled:opacity-60"
         >
           {status === "busy" ? t.enhance.comparing : t.enhance.compare}
         </button>
@@ -188,7 +188,7 @@ function Compare({ clip, file, diag }: { clip: Clip; file: File; diag: EnhanceDi
   }
   return (
     <figure>
-      <div className="relative aspect-square w-full overflow-hidden rounded-lg border border-line bg-black">
+      <div className="relative aspect-square w-full overflow-hidden rounded-control border border-line bg-band">
         {/* eslint-disable-next-line @next/next/no-img-element -- images locales (blob:) */}
         <img src={images.current.after} alt={t.enhance.after} className="absolute inset-0 h-full w-full object-cover" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -199,8 +199,8 @@ function Compare({ clip, file, diag }: { clip: Clip; file: File; diag: EnhanceDi
           style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
         />
         <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-px bg-white/80" style={{ left: `${split}%` }} />
-        <span className="absolute left-1.5 top-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">{t.enhance.before}</span>
-        <span className="absolute right-1.5 top-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">{t.enhance.after}</span>
+        <span className="absolute left-1.5 top-1.5 rounded bg-black/60 px-1.5 py-0.5 text-micro font-semibold text-white">{t.enhance.before}</span>
+        <span className="absolute right-1.5 top-1.5 rounded bg-black/60 px-1.5 py-0.5 text-micro font-semibold text-white">{t.enhance.after}</span>
         <input
           type="range"
           min={0}
@@ -213,7 +213,7 @@ function Compare({ clip, file, diag }: { clip: Clip; file: File; diag: EnhanceDi
           style={{ height: "100%" }}
         />
       </div>
-      <figcaption className="mt-1 text-[11px] text-subtle">{t.enhance.compareHint}</figcaption>
+      <figcaption className="mt-1 text-micro text-subtle">{t.enhance.compareHint}</figcaption>
     </figure>
   );
 }

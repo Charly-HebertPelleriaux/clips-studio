@@ -85,19 +85,19 @@ export default function BrandSettings() {
                   aria-checked={on}
                   tabIndex={radioTabIndex(on, i, true)}
                   onClick={() => s.set("brandKit", id)}
-                  className={`flex w-[7.5rem] flex-col items-stretch gap-1.5 rounded-xl border p-1.5 text-left transition-colors ${
+                  className={`flex w-[7.5rem] flex-col items-stretch gap-1.5 rounded-field border p-1.5 text-left transition-colors ${
                     on ? "border-accent bg-accent/[0.08]" : "border-line-strong hover:border-fg/30"
                   }`}
                 >
-                  <span className={`grid h-14 place-items-center overflow-hidden rounded-lg bg-raised ${kit?.logo ? CHECKER : ""}`}>
+                  <span className={`grid h-14 place-items-center overflow-hidden rounded-control bg-raised ${kit?.logo ? CHECKER : ""}`}>
                     {kit?.logo ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={kit.logo} alt="" className="max-h-11 max-w-[85%] object-contain" />
                     ) : (
-                      <span className="text-[12px] text-subtle">{kit ? b.noLogo : "—"}</span>
+                      <span className="text-caption text-subtle">{kit ? b.noLogo : "—"}</span>
                     )}
                   </span>
-                  <span className={`truncate px-1 text-[13px] font-medium ${on ? "text-fg" : "text-muted"}`}>{kit ? kit.name || b.defaultName(i) : b.none}</span>
+                  <span className={`truncate px-1 text-ui font-medium ${on ? "text-fg" : "text-muted"}`}>{kit ? kit.name || b.defaultName(i) : b.none}</span>
                 </button>
               );
             })}
@@ -113,7 +113,7 @@ export default function BrandSettings() {
               type="button"
               aria-pressed={editing?.id === kit.id}
               onClick={() => setEditId(kit.id)}
-              className={`inline-flex h-8 max-w-[12rem] items-center rounded-full border px-3 text-[13px] font-medium transition-colors ${
+              className={`inline-flex h-8 max-w-[12rem] items-center rounded-full border px-3 text-ui font-medium transition-colors ${
                 editing?.id === kit.id ? "border-fg/40 bg-raised text-fg" : "border-line-strong text-muted hover:border-fg/30 hover:text-fg"
               }`}
             >
@@ -124,7 +124,7 @@ export default function BrandSettings() {
             <IconPlus className="h-3.5 w-3.5" />
             {b.create}
           </button>
-          {kits.length >= BRAND_KITS_MAX && <span className="text-[12px] text-subtle">{b.limit(BRAND_KITS_MAX)}</span>}
+          {kits.length >= BRAND_KITS_MAX && <span className="text-caption text-subtle">{b.limit(BRAND_KITS_MAX)}</span>}
         </div>
         {editing && <KitEditor key={editing.id} kit={editing} onRemove={() => remove(editing)} />}
       </Group>
@@ -165,7 +165,7 @@ function KitEditor({ kit, onRemove }: { kit: BrandKit; onRemove: () => void }) {
     <div className="flex flex-col gap-6 border-t-0 pb-2 @xl:flex-row-reverse @xl:items-start">
       <figure className="shrink-0 @xl:sticky @xl:top-2">
         <BrandPreview kit={kit} />
-        <figcaption className="mt-2 text-center text-[12px] text-subtle">{b.preview}</figcaption>
+        <figcaption className="mt-2 text-center text-caption text-subtle">{b.preview}</figcaption>
         {(kit.cards.intro.enabled || kit.cards.outro.enabled) && (
           <div className="mt-3 flex justify-center gap-1.5">
             {kit.cards.intro.enabled && <CardPreview kit={kit} which="intro" />}
@@ -182,7 +182,7 @@ function KitEditor({ kit, onRemove }: { kit: BrandKit; onRemove: () => void }) {
             maxLength={40}
             aria-label={b.name}
             onChange={(e) => set({ name: e.target.value })}
-            className="h-9 w-full rounded-lg border border-line-strong bg-transparent px-3 text-sm text-fg outline-none transition-colors focus:border-accent @2xl:w-56"
+            className="h-9 w-full rounded-control border border-line-strong bg-transparent px-3 text-body text-fg outline-none transition-colors focus:border-accent @2xl:w-56"
           />
         </Row>
 
@@ -197,12 +197,12 @@ function KitEditor({ kit, onRemove }: { kit: BrandKit; onRemove: () => void }) {
           }
         >
           <div className="flex flex-wrap items-center gap-3">
-            <span className={`grid h-16 w-24 place-items-center overflow-hidden rounded-lg border border-line bg-raised ${kit.logo ? CHECKER : ""}`}>
+            <span className={`grid h-16 w-24 place-items-center overflow-hidden rounded-control border border-line bg-raised ${kit.logo ? CHECKER : ""}`}>
               {kit.logo ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={kit.logo} alt={b.logo} className="max-h-12 max-w-[85%] object-contain" />
               ) : (
-                <span className="text-[12px] text-subtle">{b.noLogo}</span>
+                <span className="text-caption text-subtle">{b.noLogo}</span>
               )}
             </span>
             <input ref={file} type="file" accept={LOGO_ACCEPT} onChange={onFile} className="sr-only" tabIndex={-1} aria-hidden="true" />
@@ -239,7 +239,7 @@ function KitEditor({ kit, onRemove }: { kit: BrandKit; onRemove: () => void }) {
               onChange={(e) => set({ logoOpacity: Number(e.target.value) / 100 })}
               className="w-40 accent-[var(--color-accent)]"
             />
-            <span className="w-10 text-right text-[13px] tabular-nums text-muted">{Math.round(kit.logoOpacity * 100)} %</span>
+            <span className="w-10 text-right text-ui tabular-nums text-muted">{Math.round(kit.logoOpacity * 100)} %</span>
           </div>
         </Row>
 
@@ -255,14 +255,14 @@ function KitEditor({ kit, onRemove }: { kit: BrandKit; onRemove: () => void }) {
                   aria-checked={on}
                   tabIndex={radioTabIndex(on, i, true)}
                   onClick={() => set({ font: font.id })}
-                  className={`flex h-14 flex-col items-center justify-center gap-0.5 rounded-lg border px-2 transition-colors ${
+                  className={`flex h-14 flex-col items-center justify-center gap-0.5 rounded-control border px-2 transition-colors ${
                     on ? "border-accent bg-accent/[0.08]" : "border-line-strong hover:border-fg/30"
                   }`}
                 >
                   <span aria-hidden="true" className="text-[17px] leading-none text-fg" style={{ fontFamily: `var(${font.cssVar})`, fontWeight: font.weight }}>
                     Abc 123
                   </span>
-                  <span className={`text-[11px] ${on ? "text-fg" : "text-subtle"}`}>{font.label}</span>
+                  <span className={`text-micro ${on ? "text-fg" : "text-subtle"}`}>{font.label}</span>
                 </button>
               );
             })}
@@ -281,7 +281,7 @@ function KitEditor({ kit, onRemove }: { kit: BrandKit; onRemove: () => void }) {
                 aria-label={b.watermarkText}
                 placeholder={b.watermarkPlaceholder}
                 onChange={(e) => set({ watermark: { ...kit.watermark, text: e.target.value } })}
-                className="mt-3 h-9 w-full rounded-lg border border-line-strong bg-transparent px-3 text-sm text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent @2xl:w-56"
+                className="mt-3 h-9 w-full rounded-control border border-line-strong bg-transparent px-3 text-body text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent @2xl:w-56"
               />
             ) : undefined
           }
@@ -292,13 +292,13 @@ function KitEditor({ kit, onRemove }: { kit: BrandKit; onRemove: () => void }) {
         <Row label={b.colors} wide hint={b.colorsHint}>
           <div className="flex items-center gap-4">
             {(["primary", "secondary"] as const).map((k) => (
-              <label key={k} htmlFor={`${ids}-${k}`} className="flex items-center gap-2 text-[13px] text-muted">
+              <label key={k} htmlFor={`${ids}-${k}`} className="flex items-center gap-2 text-ui text-muted">
                 <input
                   id={`${ids}-${k}`}
                   type="color"
                   value={kit.colors[k]}
                   onChange={(e) => set({ colors: { ...kit.colors, [k]: e.target.value.toLowerCase() } })}
-                  className="h-8 w-10 cursor-pointer rounded-md border border-line-strong bg-transparent p-0.5"
+                  className="h-8 w-10 cursor-pointer rounded-control border border-line-strong bg-transparent p-0.5"
                 />
                 {b[k]}
               </label>
@@ -312,7 +312,7 @@ function KitEditor({ kit, onRemove }: { kit: BrandKit; onRemove: () => void }) {
             <CardSettings kit={kit} which="outro" />
             {(kit.cards.intro.enabled || kit.cards.outro.enabled) && (
               <div className="flex flex-col gap-2 @2xl:flex-row @2xl:items-center @2xl:justify-between">
-                <span className="text-[13px] font-medium text-fg">{b.cardSeconds}</span>
+                <span className="text-ui font-medium text-fg">{b.cardSeconds}</span>
                 <div className="w-full max-w-xs @2xl:w-64">
                   <Segmented<string>
                     label={b.cardSeconds}
@@ -341,7 +341,7 @@ function KitEditor({ kit, onRemove }: { kit: BrandKit; onRemove: () => void }) {
 function CornerPicker({ value, onChange }: { value: BrandKit["logoCorner"]; onChange: (v: BrandKit["logoCorner"]) => void }) {
   const b = t.prefs.brand;
   return (
-    <div role="radiogroup" aria-label={b.place} onKeyDown={onRadioGroupKeyDown} className="grid h-[4.5rem] w-[2.75rem] grid-cols-2 grid-rows-2 gap-0.5 rounded-md border border-line-strong p-1">
+    <div role="radiogroup" aria-label={b.place} onKeyDown={onRadioGroupKeyDown} className="grid h-[4.5rem] w-[2.75rem] grid-cols-2 grid-rows-2 gap-0.5 rounded-control border border-line-strong p-1">
       {BRAND_CORNERS.map((c, i) => {
         const on = value === c;
         return (
@@ -406,7 +406,7 @@ function BrandPreview({ kit }: { kit: BrandKit }) {
     ctx.fill();
     drawOverlays(ctx, W, H, previewClip(b.previewHook, b.previewCaption), 3, face, overlay);
   }, [overlay, face, b.previewHook, b.previewCaption]);
-  return <canvas ref={ref} width={W} height={H} aria-hidden="true" className="h-56 w-[7.875rem] rounded-xl border border-line shadow-sm" />;
+  return <canvas ref={ref} width={W} height={H} aria-hidden="true" className="h-56 w-[7.875rem] rounded-field border border-line shadow-sm" />;
 }
 
 /** Un carton (introduction ou conclusion) : interrupteur, puis son texte. */
@@ -416,14 +416,14 @@ function CardSettings({ kit, which }: { kit: BrandKit; which: "intro" | "outro" 
   const label = which === "intro" ? b.introCard : b.outroCard;
   const set = (change: Partial<BrandKit["cards"]["intro"]>) => updateBrandKit(kit.id, { cards: { ...kit.cards, [which]: { ...card, ...change } } });
   return (
-    <div className="rounded-xl bg-raised/50 px-4 py-3">
+    <div className="rounded-field bg-raised/50 px-4 py-3">
       <div className="flex items-center justify-between gap-4">
-        <span className="text-[13px] font-medium text-fg">{label}</span>
+        <span className="text-ui font-medium text-fg">{label}</span>
         <Switch label={label} checked={card.enabled} onChange={(enabled) => set({ enabled })} />
       </div>
       {card.enabled && (
         <>
-          {which === "intro" && <p className="mt-1.5 text-[13px] leading-relaxed text-warning">{b.introWarning}</p>}
+          {which === "intro" && <p className="mt-1.5 text-ui leading-relaxed text-warning">{b.introWarning}</p>}
           <input
             type="text"
             value={card.text}
@@ -431,7 +431,7 @@ function CardSettings({ kit, which }: { kit: BrandKit; which: "intro" | "outro" 
             aria-label={`${label} · ${b.cardText}`}
             placeholder={which === "intro" ? b.introPlaceholder : b.outroPlaceholder}
             onChange={(e) => set({ text: e.target.value })}
-            className="mt-2.5 h-9 w-full rounded-lg border border-line-strong bg-transparent px-3 text-sm text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent"
+            className="mt-2.5 h-9 w-full rounded-control border border-line-strong bg-transparent px-3 text-body text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent"
           />
         </>
       )}
@@ -461,7 +461,7 @@ function CardPreview({ kit, which }: { kit: BrandKit; which: "intro" | "outro" }
       role="img"
       aria-label={which === "intro" ? b.introCard : b.outroCard}
       title={which === "intro" ? b.introCard : b.outroCard}
-      className="h-[6.75rem] w-[3.8rem] rounded-lg border border-line shadow-sm"
+      className="h-[6.75rem] w-[3.8rem] rounded-control border border-line shadow-sm"
     />
   );
 }

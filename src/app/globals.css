@@ -19,6 +19,35 @@
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   /* Titres : Bricolage Grotesque (libre, OFL), plus de caractère ; le texte courant reste en Jakarta. */
   --font-display: var(--font-bricolage), var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  /* Accent éditorial (pages vitrines seulement) : un mot ou une fin de titre en italique. */
+  --font-editorial: var(--font-serif), Charter, Georgia, ui-serif, serif;
+
+  /* Échelle typographique (design/DESIGN_CLIPS_STUDIO.md) : text-micro … text-hero. */
+  --text-micro: 11px;
+  --text-micro--line-height: 1.45;
+  --text-micro--letter-spacing: 0.01em;
+  --text-caption: 12px;
+  --text-caption--line-height: 1.4;
+  --text-ui: 13px;
+  --text-ui--line-height: 1.45;
+  --text-body: 14px;
+  --text-body--line-height: 1.5;
+  --text-lead: 16px;
+  --text-lead--line-height: 1.6;
+  --text-heading-sm: 20px;
+  --text-heading-sm--line-height: 1.3;
+  --text-heading: 24px;
+  --text-heading--line-height: 1.25;
+  --text-title: 30px;
+  --text-title--line-height: 1.2;
+  --text-hero: 44px;
+  --text-hero--line-height: 1.1;
+
+  /* Rayons : plus l'élément est grand, plus son rayon l'est (rounded-full pour les pilules). */
+  --radius-control: 8px;
+  --radius-field: 12px;
+  --radius-card: 16px;
+  --radius-panel: 24px;
 
   /*
    * Mouvement : une courbe pour entrer, une pour sortir, et peu de durées.
@@ -117,6 +146,9 @@
   --color-track-text: var(--track-text);
   --color-track-caption: var(--track-caption);
   --color-track-broll: var(--track-broll);
+
+  --shadow-soft: var(--shadow-soft);
+  --shadow-pop: var(--shadow-pop);
 }
 
 :root,

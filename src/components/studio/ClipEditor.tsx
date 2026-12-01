@@ -80,13 +80,13 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
   });
 
   return (
-    <section className="rounded-2xl border border-line bg-surface">
+    <section className="rounded-card border border-line bg-surface">
       <div className="border-b border-line px-4 pt-3">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="min-w-0 truncate font-display text-base font-bold tracking-tight" title={title ?? undefined}>
+          <h2 className="min-w-0 truncate font-display text-lead font-semibold tracking-tight" title={title ?? undefined}>
             {title || t.studio.yourClip}
           </h2>
-          <span className="shrink-0 rounded-full bg-raised px-2 py-0.5 text-xs font-semibold tabular-nums text-muted">
+          <span className="shrink-0 rounded-full bg-raised px-2 py-0.5 text-caption font-semibold tabular-nums text-muted">
             {formatTime(outputDuration(clip), false)}
           </span>
         </div>
@@ -105,7 +105,7 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
                   aria-keyshortcuts={String(i + 1)}
                   title={`${label} (${i + 1})`}
                   onClick={() => onTab(id)}
-                  className={`flex h-9 shrink-0 items-center gap-2 border-b-2 text-sm font-semibold transition-colors ${
+                  className={`flex h-9 shrink-0 items-center gap-2 border-b-2 text-body font-semibold transition-colors ${
                     selected ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg"
                   }`}
                 >
@@ -149,14 +149,14 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
                 value={hook.text}
                 onChange={(e) => setHook({ text: e.target.value })}
                 placeholder={t.studio.hookPlaceholder}
-                className="block w-full resize-none rounded-xl border border-line bg-raised/60 px-3 pb-6 pt-2.5 text-[15px] leading-snug text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent focus:bg-raised"
+                className="block w-full resize-none rounded-field border border-line bg-raised/60 px-3 pb-6 pt-2.5 text-lead leading-snug text-fg outline-none transition-colors placeholder:text-subtle focus:border-accent focus:bg-raised"
               />
-                <span className="pointer-events-none absolute bottom-2 right-3 text-[11px] tabular-nums text-subtle">
+                <span className="pointer-events-none absolute bottom-2 right-3 text-micro tabular-nums text-subtle">
                   {hook.text.length}/{HOOK_MAX_LENGTH}
                 </span>
               </div>
               {hidden && (
-                <div role="status" className="mt-2 rounded-xl border border-line bg-raised/60 px-3 py-2 text-xs leading-relaxed text-muted">
+                <div role="status" className="mt-2 rounded-field border border-line bg-raised/60 px-3 py-2 text-caption leading-relaxed text-muted">
                   <p>{t.studio.hookHidden}</p>
                   <button
                     type="button"
@@ -169,7 +169,7 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
               )}
               {hook.ideas && (hook.ideas.length > 1 || (hook.ideas.length === 1 && !hook.text.trim())) && (
                 <div className="mt-2.5">
-                  <p id="hook-ideas" className="mb-1.5 text-xs text-subtle">
+                  <p id="hook-ideas" className="mb-1.5 text-caption text-subtle">
                     {t.studio.hookIdeas}
                   </p>
                   <div role="group" aria-labelledby="hook-ideas" className="flex flex-wrap gap-1.5">
@@ -181,7 +181,7 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
                           type="button"
                           aria-pressed={active}
                           onClick={() => setHook({ text: idea })}
-                          className={`max-w-full rounded-lg border px-2.5 py-1.5 text-left text-[13px] leading-snug transition-colors ${
+                          className={`max-w-full rounded-control border px-2.5 py-1.5 text-left text-ui leading-snug transition-colors ${
                             active ? "border-accent bg-accent/10 text-fg" : "border-line text-muted hover:border-line-strong hover:text-fg"
                           }`}
                         >
@@ -203,7 +203,7 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
                     <button
                       type="button"
                       onClick={() => setHook({ place: undefined })}
-                      className="rounded text-xs font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
+                      className="rounded text-caption font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
                     >
                       {t.studio.replaceAuto}
                     </button>
@@ -214,7 +214,7 @@ export default function ClipEditor({ clip, title, info, time, errors, onChange, 
         )}
 
         {errors.length > 0 && (
-          <ul role="alert" className="space-y-1 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[13px] text-danger">
+          <ul role="alert" className="space-y-1 rounded-field border border-danger/30 bg-danger/10 px-3 py-2 text-ui text-danger">
             {errors.map((e) => (
               <li key={e} className="flex items-start gap-2">
                 <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />

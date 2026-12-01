@@ -277,7 +277,8 @@ export const fr = {
   },
   home: {
     titleLine1: "Une vidéo longue.",
-    titleLine2: "Des clips prêts à publier.",
+    titleLine2: "Des clips",
+    titleAccent: "prêts à publier.",
     promises: ["Sans filigrane", "Amélioré par l'IA", "Exportation rapide en HD"],
     resume: (name: string) => `Reprendre « ${name} »`,
   },

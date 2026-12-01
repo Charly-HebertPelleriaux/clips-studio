@@ -115,7 +115,7 @@ export default function AutoFraming({ clip, onChange }: { clip: Clip; onChange: 
 
   if (offer && !offer.autoFraming) {
     return (
-      <p className="mt-3 text-[13px] text-subtle">
+      <p className="mt-3 text-ui text-subtle">
         Cadrage automatique : Premium. <OffersLink />
       </p>
     );
@@ -126,7 +126,7 @@ export default function AutoFraming({ clip, onChange }: { clip: Clip; onChange: 
     const pct = Math.round(progress * 100);
     return (
       <div aria-live="polite" className="mt-3">
-        <div className="flex items-center justify-between gap-3 text-[13px] text-muted">
+        <div className="flex items-center justify-between gap-3 text-ui text-muted">
           <span>{step === "loading" ? "Préparation…" : "Repérage des visages…"}</span>
           {step === "analysis" && <span className="tabular-nums text-subtle">{pct} %</span>}
         </div>
@@ -145,12 +145,12 @@ export default function AutoFraming({ clip, onChange }: { clip: Clip; onChange: 
         Cadrage automatique
       </button>
       {status.kind === "done" && (
-        <p aria-live="polite" className={`mt-1.5 text-xs ${status.warn ? "text-warning" : "text-muted"}`}>
+        <p aria-live="polite" className={`mt-1.5 text-caption ${status.warn ? "text-warning" : "text-muted"}`}>
           {status.text}
         </p>
       )}
       {status.kind === "error" && (
-        <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-xs text-danger">
+        <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-caption text-danger">
           <IconAlert className="mt-px h-3.5 w-3.5 shrink-0" />
           {status.message}
         </p>

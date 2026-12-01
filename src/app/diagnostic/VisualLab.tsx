@@ -223,14 +223,14 @@ export default function VisualLab() {
 
   return (
     <section className="mt-10" data-testid="visual-lab">
-      <h2 className="font-display text-xl font-bold tracking-tight">Analyse visuelle : avant / après</h2>
-      <p className="mt-1 text-sm text-muted">
+      <h2 className="font-display text-heading-sm font-semibold tracking-tight">Analyse visuelle : avant / après</h2>
+      <p className="mt-1 text-body text-muted">
         Sur une vidéo déjà analysée dans ce navigateur : sélection habituelle (A), analyse visuelle, puis sélection avec elle (B).
         Notez ensuite chaque clip de 1 à 5 sans savoir d&apos;où il vient. Un essai utilise 2 analyses et 1 analyse visuelle
         du compte connecté (30 analyses par 24 h au plus : 2 vidéos par catégorie et par jour).
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <label className="text-sm text-muted" htmlFor="visual-lab-category">
+        <label className="text-body text-muted" htmlFor="visual-lab-category">
           Catégorie
         </label>
         <select
@@ -238,7 +238,7 @@ export default function VisualLab() {
           value={category}
           onChange={(e) => setCategory(e.target.value as BenchCategory)}
           disabled={Boolean(busy)}
-          className="h-9 rounded-lg border border-line bg-surface px-2 text-sm"
+          className="h-9 rounded-control border border-line bg-surface px-2 text-body"
         >
           {BENCH_CATEGORIES.map((c) => (
             <option key={c} value={c}>
@@ -260,12 +260,12 @@ export default function VisualLab() {
           />
         </label>
       </div>
-      {busy && <p className="mt-3 text-sm text-muted">{busy}</p>}
-      {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+      {busy && <p className="mt-3 text-body text-muted">{busy}</p>}
+      {error && <p className="mt-3 text-body text-danger">{error}</p>}
 
       {run && (
         <div className="mt-5">
-          <p className="text-[13px] text-muted">
+          <p className="text-ui text-muted">
             {run.report.video.name} · {fmt(run.report.video.duration)} · analyse visuelle : {run.report.vision.candidates} passages,{" "}
             {run.report.vision.images} images ({Math.round(run.report.vision.bytes / 1024)} Ko), {usd(run.report.vision.costUsd)}, extraction{" "}
             {sec(run.report.vision.extractMs)}, appel {sec(run.report.vision.callMs)} · analyse A {sec(run.report.a.analyzeMs)} ({usd(run.report.a.costUsd)}), B{" "}
@@ -275,7 +275,7 @@ export default function VisualLab() {
             ref={video}
             src={run.url}
             controls
-            className="mt-3 max-h-72 w-full rounded-xl bg-black"
+            className="mt-3 max-h-72 w-full rounded-field bg-black"
             onTimeUpdate={(e) => {
               if (stopAt.current !== null && e.currentTarget.currentTime >= stopAt.current) {
                 e.currentTarget.pause();
@@ -283,7 +283,7 @@ export default function VisualLab() {
               }
             }}
           />
-          <table className="mt-4 w-full text-left text-[13px]">
+          <table className="mt-4 w-full text-left text-ui">
             <thead>
               <tr className="border-b border-line text-subtle">
                 <th className="py-1.5 pr-3">Clip</th>
@@ -312,7 +312,7 @@ export default function VisualLab() {
                           type="button"
                           aria-pressed={run.ratings[i] === v}
                           onClick={() => rate(i, v)}
-                          className={`h-7 w-7 rounded-md border text-xs ${run.ratings[i] === v ? "border-accent bg-accent text-on-accent" : "border-line hover:border-fg/30"}`}
+                          className={`h-7 w-7 rounded-control border text-caption ${run.ratings[i] === v ? "border-accent bg-accent text-on-accent" : "border-line hover:border-fg/30"}`}
                         >
                           {v}
                         </button>
@@ -336,7 +336,7 @@ export default function VisualLab() {
             </button>
           )}
           {revealed && metrics && (
-            <p className="mt-4 text-sm">
+            <p className="mt-4 text-body">
               Top {run.report.k} — note moyenne A {metrics.A.meanAtK.toFixed(2)} → B {metrics.B.meanAtK.toFixed(2)} · précision A{" "}
               {Math.round(metrics.A.precisionAtK * 100)} % → B {Math.round(metrics.B.precisionAtK * 100)} % · nDCG A {metrics.A.ndcgAtK.toFixed(2)} → B{" "}
               {metrics.B.ndcgAtK.toFixed(2)} · clips communs {Math.round(metrics.overlap * 100)} %
@@ -347,8 +347,8 @@ export default function VisualLab() {
 
       {summary.length > 0 && (
         <div className="mt-6">
-          <h3 className="text-sm font-semibold">Synthèse ({reports.filter((r) => r.metrics).length} vidéos notées)</h3>
-          <pre className="mt-2 overflow-x-auto rounded-xl border border-line bg-raised/60 p-3 text-[12px] text-muted">{summaryMarkdown(summary)}</pre>
+          <h3 className="text-body font-semibold">Synthèse ({reports.filter((r) => r.metrics).length} vidéos notées)</h3>
+          <pre className="mt-2 overflow-x-auto rounded-field border border-line bg-raised/60 p-3 text-caption text-muted">{summaryMarkdown(summary)}</pre>
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" onClick={() => copy(summaryMarkdown(summary), "table")} className={button("secondary", "sm")}>
               {copied === "table" ? "Tableau copié" : "Copier le tableau"}

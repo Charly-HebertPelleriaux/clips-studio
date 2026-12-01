@@ -45,19 +45,19 @@ export default function ResumeBanner() {
 
   return (
     <div
-      className="mb-4 flex gap-3 rounded-2xl border border-accent/30 bg-accent/[0.07] px-4 py-3.5 text-left animate-fade-in"
+      className="mb-4 flex gap-3 rounded-card border border-accent/30 bg-accent/[0.07] px-4 py-3.5 text-left animate-fade-in"
       role="status"
     >
-      <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent/15 text-accent">
+      <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-control bg-accent/15 text-accent">
         <IconClock className="h-4 w-4" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-fg">{t.resume.title(projectTitle(pendingResume))}</p>
-        <p className="mt-0.5 text-[13px] leading-relaxed text-muted">
+        <p className="truncate text-body font-semibold text-fg">{t.resume.title(projectTitle(pendingResume))}</p>
+        <p className="mt-0.5 text-ui leading-relaxed text-muted">
           {pendingResumeReason ?? t.errors.fileSelect} · {t.sidebar.clipCount(n)}
         </p>
         {error && (
-          <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-xs text-danger">
+          <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-caption text-danger">
             <IconAlert className="mt-px h-3.5 w-3.5 shrink-0" />
             {error}
           </p>
@@ -69,7 +69,7 @@ export default function ResumeBanner() {
           <button
             type="button"
             onClick={() => setPendingResume(null)}
-            className="rounded text-[13px] font-semibold text-muted underline decoration-line-strong underline-offset-4 hover:text-fg"
+            className="rounded text-ui font-semibold text-muted underline decoration-line-strong underline-offset-4 hover:text-fg"
           >
             {t.common.cancel}
           </button>

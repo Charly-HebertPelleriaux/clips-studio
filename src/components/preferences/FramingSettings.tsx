@@ -65,7 +65,7 @@ export default function FramingSettings() {
                   disabled={isExcluded}
                   onClick={() => s.set("framingPreferred", option)}
                   title={style ? f.choose(name) : hint}
-                  className={`group flex w-full flex-col rounded-xl border p-1 text-left transition-[border-color,background-color,opacity] ${
+                  className={`group flex w-full flex-col rounded-field border p-1 text-left transition-[border-color,background-color,opacity] ${
                     isPreferred
                       ? "border-accent bg-accent/[0.07]"
                       : isExcluded
@@ -73,7 +73,7 @@ export default function FramingSettings() {
                         : "border-line hover:border-line-strong"
                   }`}
                 >
-                  <span className="relative block overflow-hidden rounded-lg">
+                  <span className="relative block overflow-hidden rounded-control">
                     <StyleThumb style={style} />
                     {isExcluded && (
                       <span aria-hidden="true" className="absolute inset-0 grid place-items-center bg-canvas/40">
@@ -81,7 +81,7 @@ export default function FramingSettings() {
                       </span>
                     )}
                   </span>
-                  <span className={`mt-1 line-clamp-2 block min-h-[2.4em] px-0.5 text-center text-[11px] font-semibold leading-tight ${isPreferred ? "text-accent" : isExcluded ? "text-muted line-through" : "text-fg"}`}>
+                  <span className={`mt-1 line-clamp-2 block min-h-[2.4em] px-0.5 text-center text-micro font-semibold leading-tight ${isPreferred ? "text-accent" : isExcluded ? "text-muted line-through" : "text-fg"}`}>
                     {name}
                   </span>
                   <span className="sr-only">{isPreferred ? f.preferred : isExcluded ? f.excluded : ""} {hint}</span>
@@ -108,19 +108,19 @@ export default function FramingSettings() {
           })}
         </div>
         {/* Description de la carte survolée, sinon du style préféré, et son état. */}
-        <p aria-live="polite" className="mt-3 min-h-[2.6em] text-[13px] leading-snug">
+        <p aria-live="polite" className="mt-3 min-h-[2.6em] text-ui leading-snug">
           <span className="font-semibold text-fg">{describedStyle ? f.styles[describedStyle].name : f.auto}</span>
           {describedStyle && excluded.includes(describedStyle) ? (
-            <span className="ml-1.5 rounded bg-raised px-1.5 py-0.5 text-[11px] font-semibold text-muted">{f.excluded}</span>
+            <span className="ml-1.5 rounded bg-raised px-1.5 py-0.5 text-micro font-semibold text-muted">{f.excluded}</span>
           ) : described === preferred ? (
-            <span className="ml-1.5 rounded bg-accent/15 px-1.5 py-0.5 text-[11px] font-semibold text-accent">{f.preferred}</span>
+            <span className="ml-1.5 rounded bg-accent/15 px-1.5 py-0.5 text-micro font-semibold text-accent">{f.preferred}</span>
           ) : null}
           <span className="text-muted"> — {describedStyle ? f.styles[describedStyle].hint : f.autoHint}</span>
         </p>
-        <p className="mt-2 text-[12px] text-subtle">
+        <p className="mt-2 text-caption text-subtle">
           {f.summary(excluded.length)}
         </p>
-        <p className="mt-1 text-[12px] text-subtle">{f.newClips}</p>
+        <p className="mt-1 text-caption text-subtle">{f.newClips}</p>
       </div>
     </Group>
   );

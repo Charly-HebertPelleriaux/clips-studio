@@ -13,7 +13,7 @@ export default function SignInPrompt({ text, reason }: { text: string; reason: s
   if (status === "loading") return null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <p className="text-[13px] text-subtle">{text}</p>
+      <p className="text-ui text-subtle">{text}</p>
       <button type="button" onClick={() => requireAccount(reason)} className={button("secondary", "sm")}>
         {t.common.signIn}
       </button>

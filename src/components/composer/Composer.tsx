@@ -57,18 +57,18 @@ const tx = section("composer");
 /** Classes réutilisées (couleurs issues des jetons du thème). */
 const c = {
   capsule:
-    "border-line-strong bg-surface shadow-[0_1px_0_0_rgb(255_255_255/0.04)_inset,0_24px_60px_-28px_rgb(0_0_0/0.7)]",
+    "border-line bg-surface",
   plus: "border-line-strong text-fg hover:border-fg/30 hover:bg-raised",
-  send: "bg-accent text-on-accent shadow-[0_10px_28px_-12px_var(--color-accent)] hover:bg-accent-hover disabled:pointer-events-none",
+  send: "bg-accent text-on-accent hover:bg-accent-hover disabled:pointer-events-none",
   chip: "border-line bg-raised/60",
   chipIcon: "bg-canvas/60 text-muted",
-  menu: "border-line-strong bg-surface shadow-[var(--shadow-pop)]",
+  menu: "border-line-strong bg-surface shadow-pop",
   menuItem: "hover:bg-raised focus:bg-raised",
   dim: "text-subtle",
   info: "text-muted",
   error: "text-danger",
   rangeInput:
-    "h-6 w-[4.75rem] rounded-md border border-line bg-canvas/60 px-1.5 text-xs tabular-nums text-fg outline-none transition-colors placeholder:text-subtle focus:border-fg/30",
+    "h-6 w-[4.75rem] rounded-control border border-line bg-canvas/60 px-1.5 text-caption tabular-nums text-fg outline-none transition-colors placeholder:text-subtle focus:border-fg/30",
 } as const;
 
 /** Fin laissée vide : jusqu'à la fin de la vidéo (bornée à sa durée au moment de l'analyse). */
@@ -574,13 +574,13 @@ export default function Composer() {
             closeDrives(true);
           }
         }}
-        className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none transition-colors ${c.menuItem}`}
+        className={`flex w-full items-center gap-3 rounded-field px-2.5 py-2 text-left outline-none transition-colors ${c.menuItem}`}
       >
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line bg-raised text-muted">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control border border-line bg-raised text-muted">
           {isLink ? <IconLink className="h-4 w-4" /> : <IconCloud className="h-4 w-4" />}
         </span>
-        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-fg">{label}</span>
-        {sub && <span className={`shrink-0 text-xs ${ready ? c.dim : "text-warning"}`}>{sub}</span>}
+        <span className="min-w-0 flex-1 truncate text-body font-semibold text-fg">{label}</span>
+        {sub && <span className={`shrink-0 text-caption ${ready ? c.dim : "text-warning"}`}>{sub}</span>}
       </button>
     );
   };
@@ -628,14 +628,14 @@ export default function Composer() {
             openDrives(true);
           }
         }}
-        className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none transition-colors ${c.menuItem} ${
+        className={`flex w-full items-center gap-3 rounded-field px-2.5 py-2 text-left outline-none transition-colors ${c.menuItem} ${
           driveOpen ? "bg-raised" : ""
         }`}
       >
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-raised text-muted">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control border border-line bg-raised text-muted">
           <IconCloud className="h-5 w-5" />
         </span>
-        <span className="min-w-0 flex-1 text-sm font-semibold text-fg">{tx.fromCloud}</span>
+        <span className="min-w-0 flex-1 text-body font-semibold text-fg">{tx.fromCloud}</span>
         <IconChevronRight
           className={`h-4 w-4 shrink-0 text-subtle transition-transform duration-200 ${driveOpen ? "max-sm:rotate-90" : ""}`}
         />
@@ -648,7 +648,7 @@ export default function Composer() {
             ref={driveMenu}
             role="menu"
             aria-label={tx.fromCloud}
-            className={`w-full rounded-2xl p-1.5 animate-pop-in sm:w-60 sm:origin-bottom-left sm:border ${c.menu} max-sm:border-0 max-sm:bg-transparent max-sm:p-0 max-sm:shadow-none`}
+            className={`w-full rounded-card p-1.5 animate-pop-in sm:w-60 sm:origin-bottom-left sm:border ${c.menu} max-sm:border-0 max-sm:bg-transparent max-sm:p-0 max-sm:shadow-none`}
           >
             {MENU_PROVIDERS.map((p) => cloudMenuItem(p.id, p.label, p.kind === "link"))}
           </div>
@@ -666,18 +666,18 @@ export default function Composer() {
         onClick();
       }}
       onPointerEnter={(e) => isMouse(e) && driveOpen && closeDrives()}
-      className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none transition-colors ${c.menuItem}`}
+      className={`flex w-full items-center gap-3 rounded-field px-2.5 py-2 text-left outline-none transition-colors ${c.menuItem}`}
     >
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-raised text-muted">{icon}</span>
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control border border-line bg-raised text-muted">{icon}</span>
       <span className="min-w-0">
-        <span className="block text-sm font-semibold text-fg">{label}</span>
+        <span className="block text-body font-semibold text-fg">{label}</span>
       </span>
     </button>
   );
 
   /** Ligne d'état sous le cadre : drive, progression de l'analyse, ou message. */
   const status: ReactNode = cloud ? (
-    <p role="status" className={`flex max-w-md items-center justify-center gap-2 text-center text-[13px] ${c.dim}`}>
+    <p role="status" className={`flex max-w-md items-center justify-center gap-2 text-center text-ui ${c.dim}`}>
       <IconSpinner className="h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 truncate">
         {cloud.phase === "download" && cloud.name ? `${cloudLabel(cloud)} · ${cloudStatus(cloud)}` : cloudLabel(cloud)}
@@ -691,12 +691,12 @@ export default function Composer() {
       </button>
     </p>
   ) : running && progress ? (
-    <p role="status" className={`flex items-center justify-center gap-2 text-[13px] ${c.info}`}>
+    <p role="status" className={`flex items-center justify-center gap-2 text-ui ${c.info}`}>
       <IconSpinner className="h-3.5 w-3.5" />
       {tx.analyzing(progress.done, progress.total)}
     </p>
   ) : hint ? (
-    <p role={hint.kind === "error" ? "alert" : "status"} className={`max-w-md text-center text-[13px] leading-relaxed ${hint.kind === "error" ? c.error : c.info}`}>
+    <p role={hint.kind === "error" ? "alert" : "status"} className={`max-w-md text-center text-ui leading-relaxed ${hint.kind === "error" ? c.error : c.info}`}>
       {hint.text}
     </p>
   ) : null;
@@ -717,12 +717,12 @@ export default function Composer() {
           Pas de « transform » ici : il ferait passer le menu « + » sous le texte qui suit.
           z-20 : le menu et son sous-menu restent au-dessus du reste de la page. */}
       <div
-        className={`relative z-20 w-full rounded-[28px] border text-left transition-[border-color,box-shadow] duration-200 focus-within:border-fg/25 ${c.capsule} ${
+        className={`relative z-20 w-full rounded-panel border text-left transition-[border-color,box-shadow] duration-200 focus-within:border-fg/25 ${c.capsule} ${
           dragOver ? "border-accent" : ""
         }`}
       >
         {dragOver && (
-          <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-[27px] border-2 border-dashed border-accent bg-accent/10 px-4 text-center text-sm font-semibold text-accent backdrop-blur-[1px] animate-fade-in">
+          <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-panel border-2 border-dashed border-accent bg-accent/10 px-4 text-center text-body font-semibold text-accent-[1px] animate-fade-in">
             {tx.dropHere}
           </div>
         )}
@@ -732,13 +732,13 @@ export default function Composer() {
             {files.map((f) => (
               <li
                 key={`${f.name}|${f.size}|${f.lastModified}`}
-                className={`flex max-w-full items-center gap-2.5 rounded-2xl border py-1.5 pl-1.5 pr-1 animate-pop-in ${c.chip}`}
+                className={`flex max-w-full items-center gap-2.5 rounded-card border py-1.5 pl-1.5 pr-1 animate-pop-in ${c.chip}`}
               >
-                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${c.chipIcon}`}>
+                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-field ${c.chipIcon}`}>
                   <IconFilm />
                 </span>
                 <span className="min-w-0">
-                  <span className="block max-w-[13rem] truncate text-sm font-medium text-fg" title={f.name}>
+                  <span className="block max-w-[13rem] truncate text-body font-medium text-fg" title={f.name}>
                     {f.name}
                   </span>
                   {editingRange === fileKey(f) ? (
@@ -757,7 +757,7 @@ export default function Composer() {
                       {(["start", "end"] as const).map((side, i) => (
                         <span key={side} className="contents">
                           {i > 0 && (
-                            <span aria-hidden="true" className={`text-xs ${c.dim}`}>
+                            <span aria-hidden="true" className={`text-caption ${c.dim}`}>
                               –
                             </span>
                           )}
@@ -780,7 +780,7 @@ export default function Composer() {
                       ))}
                     </span>
                   ) : (
-                    <span className={`block text-xs ${c.dim}`}>
+                    <span className={`block text-caption ${c.dim}`}>
                       {formatBytes(f.size)} ·{" "}
                       <button
                         type="button"
@@ -854,7 +854,7 @@ export default function Composer() {
           disabled={running}
           aria-describedby={focusHintId}
           placeholder={focusPlaceholder}
-          className="block max-h-48 min-h-[3.75rem] w-full resize-none bg-transparent px-5 pb-1 pt-4 text-[15px] leading-relaxed text-fg outline-none [field-sizing:content] placeholder:text-subtle disabled:opacity-60"
+          className="block max-h-48 min-h-[3.75rem] w-full resize-none bg-transparent px-5 pb-1 pt-4 text-lead leading-relaxed text-fg outline-none [field-sizing:content] placeholder:text-subtle disabled:opacity-60"
         />
         <p id={focusHintId} className="sr-only">
           {tx.focusHint}
@@ -880,7 +880,7 @@ export default function Composer() {
               <div
                 role="menu"
                 aria-label={tx.add}
-                className={`absolute bottom-full left-0 z-30 mb-2 w-64 origin-bottom-left rounded-2xl border p-1.5 text-left ${
+                className={`absolute bottom-full left-0 z-30 mb-2 w-64 origin-bottom-left rounded-card border p-1.5 text-left ${
                   menu.leaving ? "pointer-events-none animate-pop-out" : "animate-pop-in"
                 } ${c.menu}`}
               >
@@ -897,7 +897,7 @@ export default function Composer() {
 
           <div className="flex min-w-0 items-center gap-1.5">
             {hasFiles && (
-              <span className={`mr-1.5 hidden truncate text-[13px] tabular-nums sm:block ${c.dim}`}>
+              <span className={`mr-1.5 hidden truncate text-ui tabular-nums sm:block ${c.dim}`}>
                 {tx.videoCount(files.length)} · {formatBytes(totalBytes)}
               </span>
             )}
@@ -996,7 +996,7 @@ function SpeakerAsk({ open, onChoose, onCancel }: { open: boolean; onChoose: (s:
       type="button"
       onClick={() => choose(s)}
       aria-pressed={chosen === s}
-      className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold outline-none transition-[background-color,border-color,color,opacity,transform] duration-200 focus-visible:ring-4 focus-visible:ring-accent/25 active:scale-95 ${
+      className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-4 text-body font-semibold outline-none transition-[background-color,border-color,color,opacity,transform] duration-200 focus-visible:ring-4 focus-visible:ring-accent/25 active:scale-95 ${
         chosen === s
           ? "border-accent bg-accent text-on-accent"
           : chosen
@@ -1015,12 +1015,12 @@ function SpeakerAsk({ open, onChoose, onCancel }: { open: boolean; onChoose: (s:
       role="group"
       aria-labelledby={titleId}
       onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), onCancel())}
-      className={`relative z-10 -mt-7 w-[calc(100%-2.5rem)] rounded-b-[22px] border border-t-0 border-line-strong bg-raised px-4 pb-3 pt-10 text-left sm:px-5 ${
+      className={`relative z-10 -mt-7 w-[calc(100%-2.5rem)] rounded-b-panel border border-t-0 border-line-strong bg-raised px-4 pb-3 pt-10 text-left sm:px-5 ${
         leaving ? "pointer-events-none animate-tray-out" : "animate-tray-in"
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
-        <p id={titleId} className="text-[15px] font-medium text-fg">
+        <p id={titleId} className="text-lead font-medium text-fg">
           {tx.speakerTitle}
         </p>
         <div className="flex gap-2">
@@ -1042,8 +1042,8 @@ function VisualConsent() {
   const { preferences, setPreference } = usePreferences();
   if (!visualAllowed(offer) || preferences.visualAnalysis !== "ask") return null;
   return (
-    <div role="group" aria-label={tx.visualConsentTitle} className="mt-3 w-full max-w-md animate-pop-in rounded-2xl border border-line bg-surface/80 px-4 py-3 text-left">
-      <p className="text-[13px] leading-relaxed text-muted">
+    <div role="group" aria-label={tx.visualConsentTitle} className="mt-3 w-full max-w-md animate-pop-in rounded-card border border-line bg-surface/80 px-4 py-3 text-left">
+      <p className="text-ui leading-relaxed text-muted">
         <span className="font-semibold text-fg">{tx.visualConsentTitle} · </span>
         {tx.visualConsentText}{" "}
         <Link href="/aide#analyse-visuelle" className="text-fg underline underline-offset-2 hover:text-accent">

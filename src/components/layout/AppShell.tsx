@@ -58,7 +58,7 @@ function WorkHeader() {
   const { source, clips } = state;
 
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur-md">
+    <header className="sticky top-0 z-20 border-b border-line bg-canvas">
       <div className="flex h-14 items-center gap-3 px-3 sm:px-5">
         <MenuButton />
         {/* Sur téléphone, le logo est dans le menu : on laisse la place aux étapes. */}
@@ -74,7 +74,7 @@ function WorkHeader() {
               const label = (
                 <>
                   <span
-                    className={`grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[11px] font-bold tabular-nums transition-colors ${
+                    className={`grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-micro font-semibold tabular-nums transition-colors ${
                       current ? "bg-accent text-on-accent" : "bg-raised text-muted"
                     }`}
                   >
@@ -83,7 +83,7 @@ function WorkHeader() {
                   <span>{step.label}</span>
                 </>
               );
-              const base = "flex h-8 items-center gap-1.5 rounded-full px-2 text-sm font-semibold transition-colors sm:gap-2 sm:px-2.5";
+              const base = "flex h-8 items-center gap-1.5 rounded-full px-2 text-body font-semibold transition-colors sm:gap-2 sm:px-2.5";
               return (
                 <li key={step.key} className="flex items-center gap-1">
                   {i > 0 && <span aria-hidden="true" className="h-px w-3 bg-line-strong sm:w-5" />}
@@ -118,13 +118,13 @@ function WorkHeader() {
 
         <div className="ml-auto flex min-w-0 items-center gap-3">
           {busy && (
-            <span className="flex items-center gap-1.5 rounded-full bg-accent/12 px-2.5 py-1 text-xs font-semibold text-accent">
+            <span className="flex items-center gap-1.5 rounded-full bg-accent/12 px-2.5 py-1 text-caption font-semibold text-accent">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
               {t.header.exportingBadge}
             </span>
           )}
           {source && (
-            <p className="hidden min-w-0 items-center gap-2 text-sm text-muted xl:flex">
+            <p className="hidden min-w-0 items-center gap-2 text-body text-muted xl:flex">
               <IconFilm className="h-4 w-4 shrink-0 text-subtle" />
               <span className="truncate text-fg" title={source.file.name}>
                 {currentTitle ?? source.file.name}

@@ -103,12 +103,12 @@ export default function EnhanceLab() {
   };
   return (
     <section className="mt-10" data-testid="enhance-lab">
-      <h2 className="font-display text-xl font-bold tracking-tight">Amélioration de la qualité : banc d&apos;essai</h2>
-      <p className="mt-1 text-sm text-muted">Vitesse de la carte graphique de cet appareil (WebGPU). Rien n&apos;est envoyé.</p>
+      <h2 className="font-display text-heading-sm font-semibold tracking-tight">Amélioration de la qualité : banc d&apos;essai</h2>
+      <p className="mt-1 text-body text-muted">Vitesse de la carte graphique de cet appareil (WebGPU). Rien n&apos;est envoyé.</p>
       <button type="button" onClick={start} disabled={state === "busy"} className={button("secondary", "md", "mt-4")}>
         {state === "busy" ? "Mesure en cours…" : "Lancer la mesure"}
       </button>
-      <table className="mt-4 w-full text-left text-[13px]">
+      <table className="mt-4 w-full text-left text-ui">
         <tbody>
           {lines.map((l) => (
             <tr key={l.test} className="border-b border-line align-top">

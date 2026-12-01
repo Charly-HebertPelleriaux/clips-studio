@@ -39,11 +39,11 @@ export default function AccountGate({ route, children }: { route: JourneyRoute; 
     return (
       <main className="grid flex-1 place-items-center px-6 py-20">
         <div className="max-w-sm text-center">
-          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-line bg-surface text-muted">
+          <span className="mx-auto grid h-12 w-12 place-items-center rounded-card border border-line bg-surface text-muted">
             <IconScissors className="h-5 w-5" />
           </span>
-          <h1 className="mt-5 font-display text-xl font-bold tracking-tight">{t.gate.title}</h1>
-          <p className="mt-2 text-[15px] leading-relaxed text-muted">
+          <h1 className="mt-5 font-display text-heading-sm font-semibold tracking-tight">{t.gate.title}</h1>
+          <p className="mt-2 text-lead leading-relaxed text-muted">
             {t.gate.text}
           </p>
           <div className="mt-7 flex flex-wrap justify-center gap-2">

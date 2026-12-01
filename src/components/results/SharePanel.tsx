@@ -77,7 +77,7 @@ export function ShareVideoButton({ ex, className = "" }: { ex: DoneExport; class
 function ShareOutcomeLine({ outcome }: { outcome: ShareOutcome | null }) {
   const failed = outcome && outcome !== "shared" && outcome !== "cancelled";
   return (
-    <p className="mt-1.5 text-[11px] leading-snug text-danger empty:hidden" aria-live="polite">
+    <p className="mt-1.5 text-micro leading-snug text-danger empty:hidden" aria-live="polite">
       {failed && t.share.outcome[outcome]}
     </p>
   );
@@ -112,19 +112,19 @@ function DraftField({
   return (
     <div className="px-3 py-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-subtle">{label}</span>
+        <span className="text-micro font-medium text-subtle">{label}</span>
         <button
           type="button"
           onClick={onCopy}
           disabled={disabled}
           aria-label={t.publish.copyField(label)}
-          className="-my-1 -mr-1.5 inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-muted transition-colors hover:bg-raised hover:text-fg disabled:pointer-events-none disabled:opacity-40"
+          className="-my-1 -mr-1.5 inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-micro font-semibold text-muted transition-colors hover:bg-raised hover:text-fg disabled:pointer-events-none disabled:opacity-40"
         >
           {copied && <IconCheck className="h-3 w-3 text-success" />}
           {copied ? t.publish.copied : t.publish.copy}
         </button>
       </div>
-      <div className="mt-1 select-text break-words text-[13px] leading-snug text-fg">{children}</div>
+      <div className="mt-1 select-text break-words text-ui leading-snug text-fg">{children}</div>
     </div>
   );
 }
@@ -202,7 +202,7 @@ export default function SharePanel({
 
   const app = t.share.apps[platform];
   const unsupported = support && !support.ok ? t.share.unsupported[support.reason] : null;
-  const stepTitle = "text-[13px] font-semibold text-fg";
+  const stepTitle = "text-ui font-semibold text-fg";
 
   return (
     <div className="flex flex-col gap-4">
@@ -220,7 +220,7 @@ export default function SharePanel({
           }}
         />
         {/* Brouillon tel qu'il apparaîtra : titre, puis hashtags. */}
-        <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-raised/30">
+        <div className="divide-y divide-line overflow-hidden rounded-field border border-line bg-raised/30">
           <DraftField
             label={t.publish.fields.title}
             copied={copied === "title"}
@@ -246,7 +246,7 @@ export default function SharePanel({
           {copied === "all" && <IconCheck className="h-3.5 w-3.5 text-success" />}
           {copied === "all" ? t.publish.copiedAll : t.publish.copyAll}
         </button>
-        <p className="text-[11px] leading-snug text-danger empty:hidden" aria-live="polite">
+        <p className="text-micro leading-snug text-danger empty:hidden" aria-live="polite">
           {copyFailed && t.publish.copyFailed}
         </p>
       </section>
@@ -257,7 +257,7 @@ export default function SharePanel({
         </h3>
 
         {((unsupported && !desktop) || env?.inApp) && (
-          <p className="flex items-start gap-1.5 text-[12px] leading-snug text-warning">
+          <p className="flex items-start gap-1.5 text-caption leading-snug text-warning">
             <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>{env?.inApp ? t.share.inApp : unsupported}</span>
           </p>
@@ -265,17 +265,17 @@ export default function SharePanel({
 
         {running ? (
           <div aria-live="polite">
-            <p className="text-[12px] text-muted">{t.share.preparing}</p>
+            <p className="text-caption text-muted">{t.share.preparing}</p>
             <div className="mt-1.5 flex items-center gap-2">
               <ProgressBar className="flex-1" value={ex.progress} />
-              <span className="text-[11px] tabular-nums text-muted">{Math.round(ex.progress * 100)} %</span>
+              <span className="text-micro tabular-nums text-muted">{Math.round(ex.progress * 100)} %</span>
             </div>
             <button type="button" onClick={onCancel} className={button("secondary", "sm", "mt-2 w-full")}>
               {t.results.cancelExport}
             </button>
           </div>
         ) : waiting ? (
-          <p className="text-[12px] text-muted">{t.results.waiting}</p>
+          <p className="text-caption text-muted">{t.results.waiting}</p>
         ) : done && downloaded ? (
           <>
             {shareFirst ? (
@@ -365,7 +365,7 @@ export default function SharePanel({
         ) : (
           <>
             {ex?.status === "error" && (
-              <p role="alert" className="flex items-start gap-1.5 text-[12px] text-danger">
+              <p role="alert" className="flex items-start gap-1.5 text-caption text-danger">
                 <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 {ex.message}
               </p>
@@ -381,7 +381,7 @@ export default function SharePanel({
             >
               {t.share.prepare}
             </button>
-            {exportDisabled && <p className="text-[11px] text-muted">{t.studio.otherExporting}</p>}
+            {exportDisabled && <p className="text-micro text-muted">{t.studio.otherExporting}</p>}
           </>
         )}
       </section>

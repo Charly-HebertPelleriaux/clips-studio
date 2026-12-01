@@ -44,16 +44,16 @@ export default function StudioSearch(props: TranscriptSearchProps) {
             tabIndex={-1}
             aria-hidden="true"
             onClick={close}
-            className="absolute inset-0 cursor-default bg-canvas/60 backdrop-blur-[2px] animate-fade-in"
+            className="absolute inset-0 cursor-default bg-canvas/60-[2px] animate-fade-in"
           />
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="studio-search-title"
-            className="relative flex h-full w-full max-w-md flex-col border-l border-line bg-surface shadow-[var(--shadow-pop)] animate-fade-in"
+            className="relative flex h-full w-full max-w-md flex-col border-l border-line bg-surface shadow-pop animate-fade-in"
           >
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3">
-              <h2 id="studio-search-title" className="flex items-center gap-2 font-display text-base font-bold tracking-tight">
+              <h2 id="studio-search-title" className="flex items-center gap-2 font-display text-lead font-semibold tracking-tight">
                 <IconSearch className="h-4 w-4 text-accent" />
                 {t.search.title}
               </h2>

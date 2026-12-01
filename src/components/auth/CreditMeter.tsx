@@ -17,10 +17,10 @@ export default function CreditMeter({ onNavigate }: { onNavigate?: () => void })
     <Link
       href="/offres"
       onClick={onNavigate}
-      className="mx-3 mb-2 block rounded-xl border border-line px-3 py-2.5 transition-colors hover:bg-raised"
+      className="mx-3 mb-2 block rounded-field border border-line px-3 py-2.5 transition-colors hover:bg-raised"
       title={t.credits.resets(reset)}
     >
-      <span className="flex items-baseline justify-between gap-2 text-[12px]">
+      <span className="flex items-baseline justify-between gap-2 text-caption">
         <span className="font-semibold text-fg">{t.credits.label}</span>
         <span className="tabular-nums text-muted">
           {t.credits.usage(formatMinutes(used), formatMinutes(offer.monthlyMinutes))}
@@ -30,7 +30,7 @@ export default function CreditMeter({ onNavigate }: { onNavigate?: () => void })
         <span className={`block h-full rounded-full ${tone}`} style={{ width: `${Math.max(2, ratio * 100)}%` }} />
       </span>
       {(offer.analysesPerMonth > 0 || offer.aiSearchesPerMonth > 0) && (
-        <span className="mt-1.5 flex justify-end gap-x-2 text-[11px] tabular-nums text-subtle">
+        <span className="mt-1.5 flex justify-end gap-x-2 text-micro tabular-nums text-subtle">
           {offer.analysesPerMonth > 0 && (
             <span>{t.credits.videos(Math.min(offer.analysesUsed, offer.analysesPerMonth), offer.analysesPerMonth)}</span>
           )}

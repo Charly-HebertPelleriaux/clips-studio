@@ -65,11 +65,11 @@ export default function SubtitleTextEditor({
       {panel.mounted && (
         <div
           id={id}
-          className={`mt-2 overflow-hidden rounded-xl border border-line bg-raised/40 ${
+          className={`mt-2 overflow-hidden rounded-field border border-line bg-raised/40 ${
             panel.leaving ? "pointer-events-none animate-fade-out" : "animate-fade-in"
           }`}
         >
-          <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2 text-xs text-subtle">
+          <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2 text-caption text-subtle">
             <span className="min-w-0 truncate tabular-nums">
               {t.subtitles.count(cues.length)}
               {edited > 0 && t.subtitles.edited(edited)}
@@ -86,7 +86,7 @@ export default function SubtitleTextEditor({
             )}
           </div>
           {cues.length === 0 ? (
-            <p className="px-3 py-3 text-[13px] text-subtle">{t.subtitles.noSpeech}</p>
+            <p className="px-3 py-3 text-ui text-subtle">{t.subtitles.noSpeech}</p>
           ) : (
             <ol className="max-h-72 divide-y divide-line overflow-y-auto overscroll-contain">
               {cues.map((cue, i) => (
@@ -136,7 +136,7 @@ function CueRow({
         type="button"
         onClick={onSeek}
         title={t.subtitles.goTo}
-        className={`mt-1 w-11 shrink-0 rounded-md py-1 text-center text-[11px] font-semibold tabular-nums transition-colors hover:bg-raised hover:text-fg ${
+        className={`mt-1 w-11 shrink-0 rounded-control py-1 text-center text-micro font-semibold tabular-nums transition-colors hover:bg-raised hover:text-fg ${
           current ? "text-accent" : "text-subtle"
         }`}
       >
@@ -164,7 +164,7 @@ function CueRow({
             e.currentTarget.blur();
           }
         }}
-        className={`min-h-8 w-full resize-none rounded-lg border bg-transparent px-2 py-1.5 text-[13px] leading-snug text-fg outline-none transition-colors [field-sizing:content] placeholder:text-subtle focus:border-accent focus:bg-raised ${
+        className={`min-h-8 w-full resize-none rounded-control border bg-transparent px-2 py-1.5 text-ui leading-snug text-fg outline-none transition-colors [field-sizing:content] placeholder:text-subtle focus:border-accent focus:bg-raised ${
           changed ? "border-accent/40" : "border-transparent hover:border-line"
         }`}
       />

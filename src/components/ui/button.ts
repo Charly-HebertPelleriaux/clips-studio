@@ -27,9 +27,9 @@ const VARIANTS: Record<ButtonVariant, string> = {
 };
 
 const SIZES: Record<ButtonSize, string> = {
-  sm: "h-8 px-3 text-[13px]",
-  md: "h-9 px-4 text-sm",
-  lg: "h-11 px-5 text-[15px]",
+  sm: "h-8 px-3 text-ui",
+  md: "h-9 px-4 text-body",
+  lg: "h-11 px-5 text-[15px]", // hors échelle : à 16px, « Créer un compte gratuit » déborde des offres à 1024px
 };
 
 export function button(variant: ButtonVariant, size: ButtonSize = "md", extra = ""): string {
@@ -39,8 +39,8 @@ export function button(variant: ButtonVariant, size: ButtonSize = "md", extra = 
 /** Bouton carré ne contenant qu'une icône (fermer, réduire, retirer…). */
 export function iconButton(size: "sm" | "md" = "md", extra = ""): string {
   const dim = size === "sm" ? "h-7 w-7" : "h-9 w-9";
-  return `grid ${dim} shrink-0 place-items-center rounded-lg text-muted transition-[color,background-color,opacity] not-disabled:hover:bg-raised not-disabled:hover:text-fg disabled:opacity-40 ${extra}`.trim();
+  return `grid ${dim} shrink-0 place-items-center rounded-control text-muted transition-[color,background-color,opacity] not-disabled:hover:bg-raised not-disabled:hover:text-fg disabled:opacity-40 ${extra}`.trim();
 }
 
 /** Libellé de champ ou de groupe : petit, discret, sans majuscules. */
-export const fieldLabel = "text-[13px] font-medium text-muted";
+export const fieldLabel = "text-ui font-medium text-muted";

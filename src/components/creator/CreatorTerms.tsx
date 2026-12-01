@@ -37,15 +37,15 @@ export default function CreatorTerms() {
     <SidebarFrame header={header}>
       <main className="flex-1 animate-page-in px-4 pb-20 pt-6 sm:px-8 lg:pt-12">
         <article className="mx-auto w-full max-w-2xl">
-          <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{t.creator.termsTitle}</h1>
-          <p className="mt-2 text-[13px] text-subtle">
+          <h1 className="font-display text-title font-bold tracking-tight">{t.creator.termsTitle}</h1>
+          <p className="mt-2 text-ui text-subtle">
             {termsUpdated[lang]} · {c.termsVersion}
           </p>
           {sections.map((s) => (
             <section key={s.h} className="mt-8">
-              <h2 className="font-display text-lg font-bold tracking-tight">{s.h}</h2>
+              <h2 className="font-display text-heading-sm font-semibold tracking-tight">{s.h}</h2>
               {s.p.map((p) => (
-                <p key={p} className="mt-2 text-[15px] leading-relaxed text-muted">
+                <p key={p} className="mt-2 text-lead leading-relaxed text-muted">
                   {p}
                 </p>
               ))}

@@ -82,12 +82,12 @@ function TightenPanel({
           <p className={fieldLabel}>
             {t.studio.tighten}
             {gained && (
-              <span className="ml-2 text-xs font-normal tabular-nums text-subtle" title={t.studio.tightenLabel}>
+              <span className="ml-2 text-caption font-normal tabular-nums text-subtle" title={t.studio.tightenLabel}>
                 {gained}
               </span>
             )}
           </p>
-          <p className="mt-0.5 text-xs leading-snug text-subtle" aria-live="polite">
+          <p className="mt-0.5 text-caption leading-snug text-subtle" aria-live="polite">
             {status}
           </p>
         </div>
@@ -95,7 +95,7 @@ function TightenPanel({
       </div>
       {retakes.length > 0 && (
         <div className="mt-3">
-          <p className="flex items-baseline justify-between gap-2 text-xs font-medium text-muted">
+          <p className="flex items-baseline justify-between gap-2 text-caption font-medium text-muted">
             {t.studio.retakes}
             <span className="font-normal tabular-nums text-subtle">{t.studio.retakesCount(retakesCut, retakes.length)}</span>
           </p>
@@ -112,14 +112,14 @@ function TightenPanel({
             type="button"
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
-            className="rounded text-xs font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
+            className="rounded text-caption font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
           >
             {t.studio.tightenSettings} {open ? "▴" : "▾"}
           </button>
           {open && (
             <div className="mt-2.5 space-y-3">
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-muted">{t.studio.tightenMode}</p>
+                <p className="text-caption font-medium text-muted">{t.studio.tightenMode}</p>
                 <Segmented
                   label={t.studio.tightenMode}
                   options={(["light", "balanced", "strong"] as const).map((v) => ({ value: v, label: t.studio.tightenModes[v].label }))}
@@ -128,7 +128,7 @@ function TightenPanel({
                 />
               </div>
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-muted">{t.studio.tightenHesitations}</p>
+                <p className="text-caption font-medium text-muted">{t.studio.tightenHesitations}</p>
                 <Segmented
                   label={t.studio.tightenHesitations}
                   options={(["keep", "clear", "all"] as const).map((v) => ({ value: v, label: t.studio.tightenHesitationLevels[v].label }))}
@@ -137,15 +137,15 @@ function TightenPanel({
                 />
               </div>
               <div className="flex items-center justify-between gap-3">
-                <p className="text-[13px] text-fg">{t.studio.tightenBreaths}</p>
+                <p className="text-ui text-fg">{t.studio.tightenBreaths}</p>
                 <Switch checked={settings.breaths} onChange={(on) => change({ breaths: on })} label={t.studio.tightenBreaths} />
               </div>
               <div className="flex items-center justify-between gap-3">
-                <p className="text-[13px] text-fg">{t.studio.tightenExpressive}</p>
+                <p className="text-ui text-fg">{t.studio.tightenExpressive}</p>
                 <Switch checked={settings.expressive} onChange={(on) => change({ expressive: on })} label={t.studio.tightenExpressive} />
               </div>
               <div className="flex items-center justify-between gap-3">
-                <p className="text-[13px] text-fg">{t.studio.tightenRetakes}</p>
+                <p className="text-ui text-fg">{t.studio.tightenRetakes}</p>
                 <Switch checked={settings.retakes !== false} onChange={(on) => change({ retakes: on })} label={t.studio.tightenRetakes} />
               </div>
             </div>
@@ -173,7 +173,7 @@ function RetakeRow({
   const status = applied ? t.studio.retakeCut : videoIssue ? t.studio.retakeVideo : t.studio.retakeToCheck;
   const listenAt = Math.max(clip.start, retake.cut.start - LISTEN_LEAD);
   return (
-    <li className="flex items-center gap-2 rounded-xl bg-raised/60 py-1.5 pl-2.5 pr-1.5">
+    <li className="flex items-center gap-2 rounded-field bg-raised/60 py-1.5 pl-2.5 pr-1.5">
       <button
         type="button"
         onClick={() => onListen?.(listenAt)}
@@ -181,11 +181,11 @@ function RetakeRow({
         title={applied ? t.studio.retakeListenJoin : t.studio.retakeListen}
         className="min-w-0 flex-1 rounded text-left"
       >
-        <span className="block truncate text-[11px] text-subtle">
+        <span className="block truncate text-micro text-subtle">
           <span className="tabular-nums">{at}</span> · {t.studio.retakeKinds[retake.kind]} ·{" "}
           <span className={applied ? "" : "text-fg/80"}>{status}</span>
         </span>
-        <span className={`block truncate text-[13px] ${applied ? "text-subtle line-through decoration-fg/30" : "text-fg"}`}>
+        <span className={`block truncate text-ui ${applied ? "text-subtle line-through decoration-fg/30" : "text-fg"}`}>
           « {retake.removed} »
         </span>
       </button>
@@ -194,7 +194,7 @@ function RetakeRow({
         aria-pressed={applied}
         onClick={() => onChoose(retake.id, !applied)}
         title={applied ? t.studio.retakeKeepTitle : t.studio.retakeCutTitle}
-        className="shrink-0 rounded-full border border-line-strong px-2.5 py-1 text-xs font-semibold text-muted transition-colors hover:border-fg/30 hover:text-fg"
+        className="shrink-0 rounded-full border border-line-strong px-2.5 py-1 text-caption font-semibold text-muted transition-colors hover:border-fg/30 hover:text-fg"
       >
         {applied ? t.studio.retakeKeep : t.studio.retakeApply}
       </button>

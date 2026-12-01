@@ -227,4 +227,4 @@ Icônes au trait, monochromes (`fg` ou `muted`), épaisseur constante — jamais
 | `TOKENS_CLIPS_STUDIO.json` | Jetons au format W3C Design Tokens |
 | `DESIGN_CLIPS_STUDIO.md` | Ce document |
 
-Les noms de jetons de couleur sont ceux de `src/app/globals.css`. Nouveaux par rapport au code actuel : `band`, `shadow-soft`, les rayons nommés, l'échelle `text-*` et la police `editorial`.
+Tous ces jetons sont branchés dans `src/app/globals.css` (couleurs, `shadow-soft`/`shadow-pop`, rayons nommés, échelle `text-*`, police `editorial`).

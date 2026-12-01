@@ -8,7 +8,7 @@ export default function Avatar({
   url,
   initial,
   accent,
-  className = "h-7 w-7 text-xs",
+  className = "h-7 w-7 text-caption",
   ring = false,
 }: {
   url: string | null;
@@ -23,7 +23,7 @@ export default function Avatar({
   return (
     <span
       aria-hidden="true"
-      className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full font-bold uppercase text-on-accent ${className}`}
+      className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold uppercase text-on-accent ${className}`}
       style={{
         background: url ? "var(--raised)" : color,
         boxShadow: ring ? `0 0 0 2px var(--canvas), 0 0 0 4px ${color}` : undefined,

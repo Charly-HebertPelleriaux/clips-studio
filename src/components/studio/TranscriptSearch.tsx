@@ -170,7 +170,7 @@ function KeywordSearch({
               go(active);
             }
           }}
-          className="h-10 w-full rounded-xl border border-line bg-canvas/60 pl-9 pr-9 text-sm text-fg outline-none placeholder:text-subtle focus:border-accent/60 [&::-webkit-search-cancel-button]:hidden"
+          className="h-10 w-full rounded-field border border-line bg-canvas/60 pl-9 pr-9 text-body text-fg outline-none placeholder:text-subtle focus:border-accent/60 [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (
           <button
@@ -184,7 +184,7 @@ function KeywordSearch({
           </button>
         )}
       </div>
-      <p id={statusId} aria-live="polite" className="mt-2 text-xs text-subtle">
+      <p id={statusId} aria-live="polite" className="mt-2 text-caption text-subtle">
         {!query.trim()
           ? null
           : !result.query
@@ -208,7 +208,7 @@ function KeywordSearch({
                 active={i === active}
                 previewOpen={preview === i}
                 content={
-                  <span className="mt-1 block text-[13px] leading-snug text-muted">
+                  <span className="mt-1 block text-ui leading-snug text-muted">
                     {excerpt.more.before && "… "}
                     {excerpt.before && `${excerpt.before} `}
                     <mark className="rounded bg-accent/20 px-0.5 font-semibold text-fg">{excerpt.match}</mark>

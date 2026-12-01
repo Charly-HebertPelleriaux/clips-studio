@@ -406,7 +406,7 @@ export default function ResultsBoard() {
     );
   } else if (analysis.status === "error") {
     status = (
-      <div role="alert" className="flex flex-wrap items-center gap-3 text-[13px] text-danger">
+      <div role="alert" className="flex flex-wrap items-center gap-3 text-ui text-danger">
         <span className="flex items-start gap-2">
           <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
@@ -428,8 +428,8 @@ export default function ResultsBoard() {
     );
   } else if (!signedIn && analysis.status !== "done") {
     status = (
-      <div className="rounded-2xl border border-line bg-surface p-5">
-        <p className="font-display text-base font-bold tracking-tight">{t.results.promoTitle}</p>
+      <div className="rounded-card border border-line bg-surface p-5">
+        <p className="font-display text-lead font-semibold tracking-tight">{t.results.promoTitle}</p>
         <div className="mt-3">
           <SignInPrompt text={t.results.freeAccount} reason={t.results.signInDetect} />
         </div>
@@ -550,15 +550,15 @@ export default function ResultsBoard() {
       <div className="flex shrink-0 flex-col gap-3 [grid-area:head]">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 grow basis-72">
-          <h1 className="font-display text-xl font-bold tracking-tight sm:text-2xl">{t.results.title}</h1>
-          {video && <p className="text-[13px] text-subtle">{video.topic}</p>}
+          <h1 className="font-display text-heading-sm font-semibold tracking-tight sm:text-heading">{t.results.title}</h1>
+          {video && <p className="text-ui text-subtle">{video.topic}</p>}
           {analysis.status === "done" && analysis.focusApplied && analysis.basis !== "sound" && (
-            <p className="truncate text-[13px] text-muted" title={analysis.focusApplied}>
+            <p className="truncate text-ui text-muted" title={analysis.focusApplied}>
               {t.results.focus(analysis.focusApplied)}
             </p>
           )}
           {analysis.status === "done" && analysis.range && (
-            <p className="text-[13px] tabular-nums text-muted">{t.results.range(formatTime(analysis.range.start, false), formatTime(analysis.range.end, false))}</p>
+            <p className="text-ui tabular-nums text-muted">{t.results.range(formatTime(analysis.range.start, false), formatTime(analysis.range.end, false))}</p>
           )}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -595,7 +595,7 @@ export default function ResultsBoard() {
       {status && <div className="shrink-0">{status}</div>}
       {/* Préférences IA changées depuis l'analyse : jamais relancée seule (quota), proposé ici. */}
       {signedIn && hintsChanged && analysis.status === "done" && (
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-muted">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 text-ui text-muted">
           <span className="flex items-center gap-2">
             <IconSparkle className="h-4 w-4 shrink-0 text-muted" />
             {t.results.prefsChanged}
@@ -619,13 +619,13 @@ export default function ResultsBoard() {
           <SignInPrompt text={t.results.accountRequired} reason={t.results.signInEditExport} />
         </div>
       )}
-      {queue.length > 0 && <p className="shrink-0 text-[13px] text-muted">{t.clips.keepTabOpen}</p>}
+      {queue.length > 0 && <p className="shrink-0 text-ui text-muted">{t.clips.keepTabOpen}</p>}
       </div>
 
       {analysis.status === "running" && (
         <ol className={gridClass} style={grid} aria-hidden="true">
           {[0, 1, 2].map((i) => (
-            <li key={i} className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface">
+            <li key={i} className="flex min-h-0 flex-col overflow-hidden rounded-card border border-line bg-surface">
               <div className="h-[60vh] animate-pulse bg-raised/60 sm:h-auto sm:min-h-0 sm:flex-1" />
               <div className="shrink-0 space-y-2 p-3">
                 <div className="h-4 w-3/4 animate-pulse rounded bg-raised" />
@@ -679,16 +679,16 @@ export default function ResultsBoard() {
             tabIndex={-1}
             aria-hidden="true"
             onClick={closeSearch}
-            className="absolute inset-0 cursor-default bg-canvas/60 backdrop-blur-[2px] animate-fade-in"
+            className="absolute inset-0 cursor-default bg-canvas/60-[2px] animate-fade-in"
           />
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="results-search-title"
-            className="relative flex h-full w-full max-w-md flex-col border-l border-line bg-surface shadow-[var(--shadow-pop)] animate-fade-in"
+            className="relative flex h-full w-full max-w-md flex-col border-l border-line bg-surface shadow-pop animate-fade-in"
           >
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3">
-              <h2 id="results-search-title" className="flex items-center gap-2 font-display text-base font-bold tracking-tight">
+              <h2 id="results-search-title" className="flex items-center gap-2 font-display text-lead font-semibold tracking-tight">
                 <IconSearch className="h-4 w-4 text-accent" />
                 {t.search.title}
               </h2>
@@ -746,26 +746,26 @@ function ClipRow({
         aria-current={selected || undefined}
         // Une seule ligne dans l'ordre de tabulation ; les flèches passent aux autres.
         tabIndex={selected ? 0 : -1}
-        className={`grid w-full grid-cols-[1.25rem_minmax(0,1fr)_3.25rem] items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${
+        className={`grid w-full grid-cols-[1.25rem_minmax(0,1fr)_3.25rem] items-center gap-3 rounded-field border px-3 py-2.5 text-left transition-colors ${
           selected ? "border-line-strong bg-raised" : "border-transparent hover:bg-raised/50"
         }`}
       >
-        <span className={`text-[13px] font-semibold tabular-nums ${selected ? "text-fg" : "text-subtle"}`}>{rank}</span>
+        <span className={`text-ui font-semibold tabular-nums ${selected ? "text-fg" : "text-subtle"}`}>{rank}</span>
         <span className="min-w-0">
           <span className="flex items-center gap-1.5">
-            <span className="truncate font-display text-sm font-bold tracking-tight text-fg">{m.title || t.results.clip(rank)}</span>
+            <span className="truncate font-display text-body font-semibold tracking-tight text-fg">{m.title || t.results.clip(rank)}</span>
             {status === "done" ? (
               <span className="shrink-0 text-success"><IconCheck className="h-3.5 w-3.5" /><span className="sr-only">{t.results.rowExported}</span></span>
             ) : status === "waiting" ? (
               <span className="shrink-0 text-muted"><IconClock className="h-3.5 w-3.5" /><span className="sr-only">{t.results.rowWaiting}</span></span>
             ) : typeof status === "number" ? (
-              <span className="flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted">
+              <span className="flex shrink-0 items-center gap-1 text-micro tabular-nums text-muted">
                 <IconSpinner className="h-3 w-3" />
                 {Math.round(status * 100)} %
               </span>
             ) : null}
           </span>
-          <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[11px] tabular-nums text-subtle">
+          <span className="mt-0.5 flex min-w-0 items-center gap-2 text-micro tabular-nums text-subtle">
             {format && <span className="shrink-0 text-muted">{FORMATS[format.id].label}</span>}
             <span className="shrink-0">{formatTime(m.start, false)}</span>
             <span className="shrink-0">{Math.round(length)} s</span>
@@ -773,7 +773,7 @@ function ClipRow({
           </span>
         </span>
         <span className="flex flex-col items-end gap-1" title={t.results.scoreTitle}>
-          <span className={`text-sm font-bold tabular-nums ${text}`}>
+          <span className={`text-body font-semibold tabular-nums ${text}`}>
             {m.score}
             <span className="sr-only"> {t.results.outOf100}</span>
           </span>
@@ -788,7 +788,7 @@ function ClipRow({
 
 function StatusLine({ icon, text }: { icon: ReactNode; text: string }) {
   return (
-    <p className="flex items-center gap-2 text-[13px] text-muted">
+    <p className="flex items-center gap-2 text-ui text-muted">
       {icon}
       {text}
     </p>
@@ -980,12 +980,12 @@ function ClipCard({
   const running = ex?.status === "running";
 
   return (
-    <Root className="group flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-colors hover:border-line-strong animate-fade-in">
+    <Root className="group flex min-h-0 flex-col overflow-hidden rounded-card border border-line bg-surface transition-[border-color,box-shadow] hover:border-line-strong hover:shadow-soft animate-fade-in">
       {/* Zone d'aperçu : prend la hauteur libre ; l'image garde le format du clip, centrée. */}
       {/* isolate : le z-20 du panneau reste dans l'aperçu, sous l'en-tête collant (z-20 aussi). */}
       <div className="relative isolate h-[65vh] bg-canvas/60 sm:h-auto sm:min-h-0 sm:flex-1" style={{ containerType: "size" }}>
         <div
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl bg-black"
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-field bg-band"
           style={{ width: `min(100cqw, calc(100cqh * ${rw} / ${rh}))`, aspectRatio: `${rw} / ${rh}` }}
         >
           {/* Source de l'aperçu : la vidéo d'origine, cachée sous le dessin. */}
@@ -1005,18 +1005,18 @@ function ClipCard({
           />
           <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-label={t.results.previewLabel(rank)} />
           {montage === "running" && (
-            <span className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1.5 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur">
+            <span className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1.5 rounded-full bg-black/70 px-2 py-0.5 text-micro font-semibold text-white">
               <IconSpinner className="h-3 w-3" />
               {t.results.autoMontage}
             </span>
           )}
           <span
             title={t.results.scoreTitle}
-            className={`absolute bottom-2.5 left-2.5 z-10 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${scoreTone(m.score)}`}
+            className={`absolute bottom-2.5 left-2.5 z-10 rounded-full px-2 py-0.5 text-micro font-semibold tabular-nums ${scoreTone(m.score)}`}
           >
             {m.score}/100
           </span>
-          <span className="absolute bottom-2.5 right-2.5 z-10 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white">
+          <span className="absolute bottom-2.5 right-2.5 z-10 rounded-full bg-black/70 px-2 py-0.5 text-micro font-semibold tabular-nums text-white">
             {formatTime(length, false)}
           </span>
           <button
@@ -1026,7 +1026,7 @@ function ClipCard({
             className="absolute inset-0 grid place-items-center bg-black/0 transition-colors hover:bg-black/10 focus-visible:bg-black/10"
           >
             <span
-              className={`grid h-11 w-11 place-items-center rounded-full bg-black/60 text-white backdrop-blur transition-opacity ${
+              className={`grid h-11 w-11 place-items-center rounded-full bg-black/60 text-white transition-opacity ${
                 playing ? "opacity-0 group-hover:opacity-100" : "opacity-100"
               }`}
             >
@@ -1041,12 +1041,12 @@ function ClipCard({
           <div
             role="dialog"
             aria-label={t.share.label(rank)}
-            className={`absolute inset-0 z-20 overflow-y-auto bg-surface/95 p-3 text-xs text-muted backdrop-blur ${
+            className={`absolute inset-0 z-20 overflow-y-auto bg-surface/95 p-3 text-caption text-muted ${
               overlay.leaving ? "pointer-events-none animate-fade-out" : "animate-fade-in"
             }`}
           >
             <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="font-display text-sm font-bold text-fg">
+              <p className="font-display text-body font-semibold text-fg">
                 {t.share.title}
               </p>
               <button ref={panelClose} type="button" onClick={closePanel} className={button("ghost", "sm")}>
@@ -1068,7 +1068,7 @@ function ClipCard({
 
       <div className="flex shrink-0 flex-col gap-1.5 p-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="truncate font-display text-sm font-bold tracking-tight" title={m.title || t.results.clip(rank)}>
+          <h2 className="truncate font-display text-body font-semibold tracking-tight" title={m.title || t.results.clip(rank)}>
             {m.title || t.results.clip(rank)}
           </h2>
           {format && (
@@ -1082,27 +1082,27 @@ function ClipCard({
             type="button"
             aria-expanded={reasonOpen}
             onClick={() => setReasonOpen((o) => !o)}
-            className={`text-left text-xs leading-snug text-muted hover:text-fg ${reasonOpen ? "" : "line-clamp-2"}`}
+            className={`text-left text-caption leading-snug text-muted hover:text-fg ${reasonOpen ? "" : "line-clamp-2"}`}
           >
             {m.reason}
           </button>
         )}
-        {note && <p className="text-[11px] text-warning">{note}</p>}
-        {m.focusMatch === false && <p className="text-[11px] text-subtle">{t.results.offFocus}</p>}
+        {note && <p className="text-micro text-warning">{note}</p>}
+        {m.focusMatch === false && <p className="text-micro text-subtle">{t.results.offFocus}</p>}
 
         {running ? (
           <div className="flex items-center gap-2">
             <ProgressBar className="flex-1" value={ex.progress} />
-            <span className="text-[11px] tabular-nums text-muted">{Math.round(ex.progress * 100)} %</span>
+            <span className="text-micro tabular-nums text-muted">{Math.round(ex.progress * 100)} %</span>
           </div>
         ) : waiting ? (
-          <p className="text-[11px] text-muted">{t.results.waiting}</p>
+          <p className="text-micro text-muted">{t.results.waiting}</p>
         ) : ex?.status === "done" ? (
-          <p className="text-[11px] tabular-nums text-success">
+          <p className="text-micro tabular-nums text-success">
             {t.results.exported(ex.width, ex.height, (ex.bytes / 1_000_000).toFixed(1).replace(".", t.units.decimal))}
           </p>
         ) : ex?.status === "error" ? (
-          <p role="alert" className="line-clamp-2 text-[11px] text-danger" title={ex.message}>
+          <p role="alert" className="line-clamp-2 text-micro text-danger" title={ex.message}>
             {ex.message}
           </p>
         ) : null}
