@@ -39,3 +39,6 @@ bench/upscale/models/
 bench/upscale/sets/
 bench/upscale/cache/
 bench/upscale/gputest/
+
+# Vidéos de reproduction de bugs (trop lourdes pour GitHub)
+public/_repro/
