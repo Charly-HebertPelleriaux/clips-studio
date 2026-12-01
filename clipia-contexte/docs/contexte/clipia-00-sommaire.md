@@ -43,6 +43,7 @@ un seul endroit ; les autres docs y renvoient.
 
 **Stratégie**
 - `clipia-40-concurrence-opusclip.md` — comparaison avec OpusClip et suivi des 16 options.
+- `clipia-42-audit-supoclip.md` — audit du projet open source SupoClip (licence, comparaison, priorités, ce qui a été intégré le 29/11).
 - `clipia-41-ouverture-au-public.md` — démarches et coûts avant l'ouverture (nom, statut, textes légaux…).
 
 ## Le dossier du PC (`C:\Users\charl\Desktop\PROJET\clips-studio`)

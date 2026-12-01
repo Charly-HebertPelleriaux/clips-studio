@@ -14,6 +14,9 @@
  */
 import type { Composition, CompositionSegment, Rect } from "../edit-plan";
 import { camBand, fadesIn, fitAspect, GLIDING, mainRectAt, PEOPLE_CELLS, segmentIndexAt, TRANSITION_SECONDS, type PixelRect } from "./geometry";
+import { punchZoom, zoomRect } from "./punch";
+
+const WHOLE: Rect = { x: 0, y: 0, w: 1, h: 1 };
 
 export { GLIDING };
 
@@ -47,9 +50,9 @@ export function createScratch(W: number, H: number): Scratch | null {
   return ctx ? { canvas, ctx } : null;
 }
 
-/** Fond : le plan entier, agrandi pour couvrir l'écran, flouté et assombri. */
-function drawBackground(ctx: Ctx, W: number, H: number, draw: SourceDraw, srcW: number, srcH: number, scratch: Scratch | null) {
-  const cover = fitAspect({ x: 0, y: 0, w: 1, h: 1 }, W / H, srcW, srcH);
+/** Fond : le plan entier (sans ses bandes noires), agrandi pour couvrir l'écran, flouté et assombri. */
+function drawBackground(ctx: Ctx, W: number, H: number, draw: SourceDraw, srcW: number, srcH: number, scratch: Scratch | null, picture: Rect = WHOLE) {
+  const cover = fitAspect(picture, W / H, srcW, srcH);
   if (!scratch) {
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, W, H);
@@ -87,26 +90,30 @@ interface Layout {
   panels: Panel[];
   /** Fond flouté (carré, image entière). */
   blurred: boolean;
+  /** Partie de la source floutée en fond : l'image utile (sans bandes noires) ; absente : toute l'image. */
+  backdrop?: Rect;
   /** Écran partagé : hauteur du trait entre la webcam et l'écran. */
   line?: number;
   /** Plusieurs personnes : traits fins entre les cases (pixels de l'image finale). */
   dividers?: { x: number; y: number; w: number; h: number }[];
 }
 
-/** Disposition d'un segment à l'instant t sur toute l'image W × H. */
-function layoutOf(seg: CompositionSegment, t: number, W: number, H: number, srcW: number, srcH: number): Layout {
-  const main = mainRectAt(seg, t);
+/** Disposition d'un segment à l'instant t sur toute l'image W × H (`zoom` : temps fort, plein écran seulement). */
+function layoutOf(seg: CompositionSegment, t: number, W: number, H: number, srcW: number, srcH: number, zoom = 1, picture?: Rect): Layout {
+  const main = seg.mode === "full" ? zoomRect(mainRectAt(seg, t), zoom) : mainRectAt(seg, t);
   const role = seg.scene === "camera" ? "cam" : seg.scene === "screen" ? "screen" : "main";
   switch (seg.mode) {
     case "full":
       return { blurred: false, panels: [{ role, x: 0, y: 0, w: W, h: H, src: fitAspect(main, W / H, srcW, srcH) }] };
     case "square": {
       const side = W;
-      return { blurred: true, panels: [{ role, x: 0, y: Math.round((H - side) / 2), w: side, h: side, src: fitAspect(main, 1, srcW, srcH) }] };
+      return { blurred: true, backdrop: picture, panels: [{ role, x: 0, y: Math.round((H - side) / 2), w: side, h: side, src: fitAspect(main, 1, srcW, srcH) }] };
     }
     case "fit": {
-      const h = Math.round((W * srcH) / srcW);
-      return { blurred: true, panels: [{ role, x: 0, y: Math.round((H - h) / 2), w: W, h, src: { left: 0, top: 0, width: srcW, height: srcH } }] };
+      // Image entière, ou l'image utile quand la source porte des bandes noires (seg.main).
+      const src = { left: seg.main.x * srcW, top: seg.main.y * srcH, width: seg.main.w * srcW, height: seg.main.h * srcH };
+      const h = Math.min(H, Math.round((W * src.height) / src.width));
+      return { blurred: true, backdrop: picture ?? seg.main, panels: [{ role, x: 0, y: Math.round((H - h) / 2), w: W, h, src }] };
     }
     case "split":
     case "screen": {
@@ -152,10 +159,13 @@ function layoutOf(seg: CompositionSegment, t: number, W: number, H: number, srcW
 }
 
 function drawLayout(ctx: Ctx, W: number, H: number, draw: SourceDraw, srcW: number, srcH: number, l: Layout, scratch: Scratch | null, blur = l.blurred ? 1 : 0, lineAlpha = 1) {
+  // Défaut du canevas « low » (bilinéaire) : webcam agrandie 2 à 3× pixelisée, jeu réduit crénelé.
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   if (blur > 0) {
     ctx.save();
     ctx.globalAlpha = blur;
-    drawBackground(ctx, W, H, draw, srcW, srcH, scratch);
+    drawBackground(ctx, W, H, draw, srcW, srcH, scratch, l.backdrop);
     ctx.restore();
   }
   for (const p of l.panels) if (p.w >= 1 && p.h >= 1) put(ctx, draw, p.src, p.x, p.y, p.w, p.h);
@@ -346,13 +356,14 @@ export function drawComposition(
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, W, H);
   const change = changeAt(c, t);
+  const zoom = punchZoom(c.punch?.times, t);
   if (change) {
-    const a = layoutOf(c.segments[change.a], t, W, H, srcW, srcH);
-    const b = layoutOf(c.segments[change.b], t, W, H, srcW, srcH);
+    const a = layoutOf(c.segments[change.a], t, W, H, srcW, srcH, zoom, c.picture);
+    const b = layoutOf(c.segments[change.b], t, W, H, srcW, srcH, zoom, c.picture);
     const m = morphLayouts(a, b, ease(Math.max(0, Math.min(1, change.p))), H, srcW, srcH);
-    drawLayout(ctx, W, H, draw, srcW, srcH, m.layout, scratch, m.blur, m.lineAlpha);
+    drawLayout(ctx, W, H, draw, srcW, srcH, { ...m.layout, backdrop: c.picture }, scratch, m.blur, m.lineAlpha);
   } else {
-    drawSegment(ctx, W, H, draw, srcW, srcH, c.segments[i], t, scratch);
+    drawLayout(ctx, W, H, draw, srcW, srcH, layoutOf(c.segments[i], t, W, H, srcW, srcH, zoom, c.picture), scratch);
   }
   return true;
 }

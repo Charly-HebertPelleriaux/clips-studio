@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Anton, Archivo_Black, Bebas_Neue, Bricolage_Grotesque, Inter, Luckiest_Guy, Montserrat, Plus_Jakarta_Sans, Poppins, TikTok_Sans } from "next/font/google";
+import { Anton, Archivo_Black, Bebas_Neue, Bricolage_Grotesque, Inter, Luckiest_Guy, Montserrat, Plus_Jakarta_Sans, Poppins, Source_Serif_4, TikTok_Sans } from "next/font/google";
 import { PRODUCT } from "@/config/product";
 import GlobalInteractions from "@/components/layout/GlobalInteractions";
 import LanguageBoundary from "@/components/layout/LanguageBoundary";
@@ -22,6 +22,15 @@ const jakarta = Plus_Jakarta_Sans({
 const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],
   variable: "--font-bricolage",
+  display: "swap",
+});
+
+/** Accent éditorial (font-editorial) : Source Serif 4 italique, quelques mots du titre de l'accueil. */
+const serif = Source_Serif_4({
+  subsets: ["latin"],
+  weight: "400",
+  style: "italic",
+  variable: "--font-serif",
   display: "swap",
 });
 
@@ -76,7 +85,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     // Le script de <head> pose le thème, les animations et la langue avant le premier affichage :
     // les attributs de <html> peuvent donc différer de la page préparée (suppressHydrationWarning).
-    <html lang="fr" data-theme="dark" className={`${jakarta.variable} ${bricolage.variable} ${captions.variable} ${brandFonts}`} suppressHydrationWarning>
+    <html lang="fr" data-theme="dark" className={`${jakarta.variable} ${bricolage.variable} ${serif.variable} ${captions.variable} ${brandFonts}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: PREFERENCES_BOOT_SCRIPT }} />
       </head>

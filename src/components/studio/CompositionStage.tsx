@@ -128,7 +128,7 @@ export default function CompositionStage({
 
   return (
     <div
-      className="relative mx-auto overflow-hidden rounded-2xl bg-black ring-1 ring-line"
+      className="relative mx-auto overflow-hidden rounded-card bg-band ring-1 ring-line"
       style={{ aspectRatio: "9 / 16", width: "min(100%, calc(62vh * 9 / 16))" }}
       onClick={() => onTogglePlay?.()}
     >
@@ -190,13 +190,13 @@ export default function CompositionStage({
           rel="noreferrer"
           onClick={(e) => e.stopPropagation()}
           title={ui.broll.credit(brollShown.choice?.author ?? "Pixabay")}
-          className="absolute right-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm hover:bg-black/85"
+          className="absolute right-2 top-2 rounded-control bg-black/70 px-1.5 py-0.5 text-micro font-semibold text-white hover:bg-black/85"
         >
           {ui.broll.badge}
         </a>
       )}
       {seg && (
-        <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
+        <span className="pointer-events-none absolute left-2 top-2 rounded-control bg-black/70 px-1.5 py-0.5 text-micro font-semibold text-white">
           9:16 · {MODE_LABELS[seg.mode].label}
         </span>
       )}

@@ -44,7 +44,7 @@ const WHERE_TONE: Record<Where, string> = {
 /** Où se passe une étape : un point de couleur et quelques mots. */
 function WhereTag({ where }: { where: Where }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[12px] font-medium text-muted">
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-caption font-medium text-muted">
       <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${WHERE_TONE[where]}`} />
       {t.transparency.where[where]}
     </span>
@@ -94,8 +94,8 @@ export default function Transparency() {
         <div className="mx-auto w-full max-w-5xl">
           {/* ---------- En-tête ---------- */}
           <div className="max-w-2xl">
-            <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{tt.title}</h1>
-            <p className="mt-3 text-[15px] leading-relaxed text-muted">{content.intro}</p>
+            <h1 className="font-display text-title font-bold tracking-tight">{tt.title}</h1>
+            <p className="mt-3 text-lead leading-relaxed text-muted">{content.intro}</p>
           </div>
 
           {/* Sommaire, version téléphone et tablette : une ligne de liens. */}
@@ -103,7 +103,7 @@ export default function Transparency() {
             <ul className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
               {content.sections.map((s) => (
                 <li key={s.id} className="shrink-0">
-                  <a href={`#${s.id}`} className="block rounded-full border border-line px-3 py-1.5 text-[13px] text-muted transition-colors hover:border-line-strong hover:text-fg">
+                  <a href={`#${s.id}`} className="block rounded-full border border-line px-3 py-1.5 text-ui text-muted transition-colors hover:border-line-strong hover:text-fg">
                     {s.title}
                   </a>
                 </li>
@@ -115,14 +115,14 @@ export default function Transparency() {
             {/* ---------- Sommaire (ordinateur) ---------- */}
             <nav aria-label={tt.contents} className="hidden lg:block">
               <div className="sticky top-8">
-                <p className="px-3 pb-2 text-xs font-medium text-subtle">{tt.onThisPage}</p>
+                <p className="px-3 pb-2 text-caption font-medium text-subtle">{tt.onThisPage}</p>
                 <ul className="space-y-px border-l border-line">
                   {content.sections.map((s) => (
                     <li key={s.id}>
                       <a
                         href={`#${s.id}`}
                         aria-current={active === s.id ? "location" : undefined}
-                        className={`-ml-px block border-l-2 py-1.5 pl-3 text-[13px] transition-colors ${
+                        className={`-ml-px block border-l-2 py-1.5 pl-3 text-ui transition-colors ${
                           active === s.id ? "border-accent font-semibold text-fg" : "border-transparent text-muted hover:text-fg"
                         }`}
                       >
@@ -138,12 +138,12 @@ export default function Transparency() {
             <div className="min-w-0 space-y-16">
               {content.sections.map((s, si) => (
                 <section key={s.id} id={s.id} aria-labelledby={`${s.id}-title`} className="scroll-mt-8">
-                  <p className="text-xs font-semibold tabular-nums text-accent">{String(si + 1).padStart(2, "0")}</p>
-                  <h2 id={`${s.id}-title`} className="mt-1 font-display text-2xl font-bold tracking-tight">
+                  <p className="text-caption font-semibold tabular-nums text-accent">{String(si + 1).padStart(2, "0")}</p>
+                  <h2 id={`${s.id}-title`} className="mt-1 font-display text-heading font-semibold tracking-tight">
                     {s.title}
                   </h2>
-                  <p className="mt-1.5 max-w-2xl text-[15px] leading-relaxed text-muted">{s.intro}</p>
-                  <div className="mt-6 space-y-5 text-[15px] leading-relaxed text-muted">
+                  <p className="mt-1.5 max-w-2xl text-lead leading-relaxed text-muted">{s.intro}</p>
+                  <div className="mt-6 space-y-5 text-lead leading-relaxed text-muted">
                     {s.blocks.map((b, i) => (
                       <Block key={i} block={b} />
                     ))}
@@ -151,7 +151,7 @@ export default function Transparency() {
                 </section>
               ))}
 
-              <footer className="border-t border-line pt-6 text-[13px] text-subtle">
+              <footer className="border-t border-line pt-6 text-ui text-subtle">
                 <p>{tt.updated(content.updated)}</p>
                 <a href="#" className="mt-2 inline-block font-semibold text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg">
                   {tt.backToTop}
@@ -168,10 +168,10 @@ export default function Transparency() {
 function Block({ block }: { block: TBlock }) {
   if ("p" in block) return <p className="max-w-2xl">{rich(block.p)}</p>;
 
-  if ("h" in block) return <h3 className="mt-9 mb-2 font-display text-base font-bold tracking-tight text-fg">{block.h}</h3>;
+  if ("h" in block) return <h3 className="mt-9 mb-2 font-display text-lead font-semibold tracking-tight text-fg">{block.h}</h3>;
 
   if ("note" in block)
-    return <p className="max-w-2xl border-l-2 border-accent pl-4 text-[15px] text-fg/90">{rich(block.note)}</p>;
+    return <p className="max-w-2xl border-l-2 border-accent pl-4 text-lead text-fg/90">{rich(block.note)}</p>;
 
   if ("list" in block)
     return (
@@ -191,8 +191,8 @@ function Block({ block }: { block: TBlock }) {
         {block.split.map((col, i) => (
           <div key={col.title} className={`py-5 md:px-5 ${i > 0 ? "border-t border-line md:border-l md:border-t-0" : "md:pl-0"}`}>
             <WhereTag where={col.where} />
-            <p className="mt-2 font-display text-[15px] font-bold tracking-tight text-fg">{col.title}</p>
-            <ul className="mt-2 space-y-1.5 text-[14px] leading-snug">
+            <p className="mt-2 font-display text-lead font-semibold tracking-tight text-fg">{col.title}</p>
+            <ul className="mt-2 space-y-1.5 text-body leading-snug">
               {col.items.map((item) => (
                 <li key={item}>{item}</li>
               ))}
@@ -209,12 +209,12 @@ function Block({ block }: { block: TBlock }) {
           <li key={step.title} className="relative flex gap-4 pb-7 last:pb-0">
             {/* Fil qui relie les étapes. */}
             {i < block.steps.length - 1 && <span aria-hidden="true" className="absolute left-[13px] top-8 bottom-1 w-px bg-line" />}
-            <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line-strong bg-canvas text-[12px] font-bold tabular-nums text-fg">
+            <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line-strong bg-canvas text-caption font-semibold tabular-nums text-fg">
               {i + 1}
             </span>
             <div className="min-w-0 pt-0.5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <h3 className="font-display text-[15px] font-bold tracking-tight text-fg">{step.title}</h3>
+                <h3 className="font-display text-lead font-semibold tracking-tight text-fg">{step.title}</h3>
                 <WhereTag where={step.where} />
               </div>
               <p className="mt-1">{rich(step.text)}</p>
@@ -245,14 +245,14 @@ function Block({ block }: { block: TBlock }) {
       <ul className="max-w-2xl space-y-2.5">
         {CRITERIA.map((c) => (
           <li key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 sm:grid-cols-[200px_minmax(0,1fr)_10rem]">
-            <span className="text-[14px] text-fg">{c.label}</span>
+            <span className="text-body text-fg">{c.label}</span>
             <span aria-hidden="true" className="col-span-2 row-start-2 block h-1.5 overflow-hidden rounded-full bg-raised sm:col-span-1 sm:row-start-auto">
               <span
                 className={`block h-full rounded-full ${c.source === "mesure" ? "bg-success" : "bg-accent"}`}
                 style={{ width: `${(c.weight / max) * 100}%` }}
               />
             </span>
-            <span className="text-right text-[13px] tabular-nums text-subtle">
+            <span className="text-right text-ui tabular-nums text-subtle">
               {t.transparency.weight(c.weight)} · {c.source === "mesure" ? t.transparency.measured : t.transparency.estimated}
             </span>
           </li>

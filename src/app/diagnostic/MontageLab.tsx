@@ -174,13 +174,13 @@ export default function MontageLab() {
 
   return (
     <section className="mt-12 border-t border-line pt-8" aria-labelledby="montage-lab">
-      <h2 id="montage-lab" className="font-display text-xl font-bold tracking-tight">
+      <h2 id="montage-lab" className="font-display text-heading-sm font-semibold tracking-tight">
         Montage automatique : banc d&apos;essai
       </h2>
-      <p className="mt-1 text-sm text-muted">
+      <p className="mt-1 text-body text-muted">
         Compare, sur le même passage, le montage choisi et chaque composition possible, avec leurs mesures.
       </p>
-      <div className="mt-4 flex flex-wrap items-end gap-3 text-[13px]">
+      <div className="mt-4 flex flex-wrap items-end gap-3 text-ui">
         <label className="flex flex-col gap-1">
           Vidéo
           <input
@@ -188,7 +188,7 @@ export default function MontageLab() {
             accept="video/*"
             data-testid="montage-file"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="text-xs"
+            className="text-caption"
           />
         </label>
         <label className="flex flex-col gap-1">
@@ -198,7 +198,7 @@ export default function MontageLab() {
             value={range.start}
             min={0}
             onChange={(e) => setRange((r) => ({ ...r, start: Number(e.target.value) }))}
-            className="h-9 w-24 rounded-lg border border-line bg-raised/60 px-2"
+            className="h-9 w-24 rounded-control border border-line bg-raised/60 px-2"
           />
         </label>
         <label className="flex flex-col gap-1">
@@ -208,15 +208,15 @@ export default function MontageLab() {
             value={range.end}
             min={1}
             onChange={(e) => setRange((r) => ({ ...r, end: Number(e.target.value) }))}
-            className="h-9 w-24 rounded-lg border border-line bg-raised/60 px-2"
+            className="h-9 w-24 rounded-control border border-line bg-raised/60 px-2"
           />
         </label>
-        <label className="flex items-center gap-1.5 text-xs text-muted">
+        <label className="flex items-center gap-1.5 text-caption text-muted">
           Sensibilité
           <select
             value={sensitivity}
             onChange={(e) => setSensitivity(e.target.value as SceneSensitivity)}
-            className="h-8 rounded-lg border border-line bg-raised/60 px-2 text-xs text-fg"
+            className="h-8 rounded-control border border-line bg-raised/60 px-2 text-caption text-fg"
             data-testid="montage-sensitivity"
           >
             <option value="low">Faible</option>
@@ -233,21 +233,21 @@ export default function MontageLab() {
           </button>
         )}
         {DEV && (
-          <label className="flex items-center gap-1.5 text-xs text-muted">
+          <label className="flex items-center gap-1.5 text-caption text-muted">
             <input type="checkbox" checked={overlays} onChange={(e) => setOverlays(e.target.checked)} data-testid="montage-overlays" />
             Accroche et sous-titres de test
           </label>
         )}
       </div>
       {status && (
-        <p className="mt-3 text-[13px] text-muted" data-testid="montage-status">
+        <p className="mt-3 text-ui text-muted" data-testid="montage-status">
           {status}
         </p>
       )}
 
       {exported && (
         <div className="mt-3 flex items-start gap-3">
-          <video src={exported.url} controls playsInline data-testid="montage-export" className="h-80 rounded-lg bg-black" />
+          <video src={exported.url} controls playsInline data-testid="montage-export" className="h-80 rounded-control bg-black" />
           <a href={exported.url} download={exported.name} className={button("secondary", "sm")}>
             Télécharger
           </a>
@@ -270,7 +270,7 @@ export default function MontageLab() {
 
       {result && (
         <div className="mt-5 space-y-4" data-testid="montage-result">
-          <p className="text-[13px]">
+          <p className="text-ui">
             <strong>{KIND_LABELS[result.kind]}</strong>
             {result.traits?.cam && (
               <span className="text-muted" data-testid="montage-cam">
@@ -286,7 +286,7 @@ export default function MontageLab() {
             </span>
           </p>
           {result.composition.structure && (
-            <div data-testid="montage-structure" className="space-y-1 text-xs tabular-nums text-muted">
+            <div data-testid="montage-structure" className="space-y-1 text-caption tabular-nums text-muted">
               <p className="font-semibold text-fg">
                 Découpage : {result.composition.structure.shots.length} plans · {scenesOf(result.composition.structure).length} scènes (
                 {result.detection?.fps.toFixed(2)} i/s)
@@ -312,7 +312,7 @@ export default function MontageLab() {
               )}
             </div>
           )}
-          <ol className="space-y-0.5 text-xs tabular-nums text-muted">
+          <ol className="space-y-0.5 text-caption tabular-nums text-muted">
             {result.composition.segments.map((s, i) => (
               <li key={i}>
                 {formatTime(s.start, false)} – {formatTime(s.end, false)} · <span className="text-fg">{MODE_LABELS[s.mode].label}</span> ·{" "}
@@ -350,7 +350,7 @@ export default function MontageLab() {
               aria-label="Instant comparé"
               className="flex-1"
             />
-            <span className="w-14 text-right text-xs tabular-nums text-muted">{formatTime(t, false)}</span>
+            <span className="w-14 text-right text-caption tabular-nums text-muted">{formatTime(t, false)}</span>
           </div>
 
           <div className="grid grid-cols-5 gap-2">
@@ -362,15 +362,15 @@ export default function MontageLab() {
                   }}
                   width={W}
                   height={H}
-                  className={`w-full rounded-lg bg-black ${i === 0 ? "ring-2 ring-accent" : "ring-1 ring-line"}`}
+                  className={`w-full rounded-control bg-black ${i === 0 ? "ring-2 ring-accent" : "ring-1 ring-line"}`}
                 />
-                <figcaption className="text-center text-[11px] text-muted">{label}</figcaption>
+                <figcaption className="text-center text-micro text-muted">{label}</figcaption>
               </figure>
             ))}
           </div>
 
           {step && (
-            <table className="w-full text-left text-xs tabular-nums">
+            <table className="w-full text-left text-caption tabular-nums">
               <thead className="text-subtle">
                 <tr>
                   <th className="py-1 font-medium">Composition à {formatTime(step.t, false)}</th>
@@ -400,7 +400,7 @@ export default function MontageLab() {
               </tbody>
             </table>
           )}
-          <p className="text-[11px] text-subtle">
+          <p className="text-micro text-subtle">
             Mesures objectives (0 à 1) ; la note les pondère selon des hypothèses éditoriales réglables (MONTAGE.weights),
             sans prétendre prédire l&apos;algorithme de TikTok.
           </p>

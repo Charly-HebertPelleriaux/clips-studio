@@ -89,7 +89,7 @@ export default function SubtitlesPanel({
 
   let body;
   if (!available) {
-    body = <p className="text-[13px] text-subtle">{t.subtitles.unavailable}</p>;
+    body = <p className="text-ui text-subtle">{t.subtitles.unavailable}</p>;
   } else if (account !== "signed-in") {
     body = (
       <SignInPrompt
@@ -98,9 +98,9 @@ export default function SubtitlesPanel({
       />
     );
   } else if (!hasAudio) {
-    body = <p className="text-[13px] text-subtle">{t.moments.noAudio}</p>;
+    body = <p className="text-ui text-subtle">{t.moments.noAudio}</p>;
   } else if (state.status === "loading") {
-    body = <p className="text-[13px] text-subtle">{t.common.loading}</p>;
+    body = <p className="text-ui text-subtle">{t.common.loading}</p>;
   } else if (state.status === "running") {
     const p = state.progress;
     const pct = Math.round((p.step === "audio" ? p.progress * 0.3 : 0.3 + p.progress * 0.7) * 100);
@@ -112,7 +112,7 @@ export default function SubtitlesPanel({
           : t.moments.transcribing;
     body = (
       <div aria-live="polite">
-        <div className="flex items-center justify-between gap-3 text-[13px] text-muted">
+        <div className="flex items-center justify-between gap-3 text-ui text-muted">
           <span>{label}</span>
           <span className="tabular-nums text-subtle">{pct} %</span>
         </div>
@@ -137,13 +137,13 @@ export default function SubtitlesPanel({
           onChange={choose}
         />
         {!animated && lockedHint && (
-          <p role="status" className="mt-2 text-xs text-muted">
+          <p role="status" className="mt-2 text-caption text-muted">
             {karaokeLockedMessage()} <OffersLink />
           </p>
         )}
         {clip.subtitles?.style === "karaoke" && (
           <div className="mt-3">
-            <p id="karaoke-color" className="mb-1.5 text-xs font-medium text-muted">
+            <p id="karaoke-color" className="mb-1.5 text-caption font-medium text-muted">
               {t.subtitles.highlight}
             </p>
             <KaraokeColorPicker value={highlight} onChange={chooseColor} labelledBy="karaoke-color" />
@@ -168,7 +168,7 @@ export default function SubtitlesPanel({
               void _place;
               onChange({ subtitles: rest });
             }}
-            className="mt-2 rounded text-xs font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
+            className="mt-2 rounded text-caption font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
           >
             {t.studio.replaceAuto}
           </button>
@@ -179,7 +179,7 @@ export default function SubtitlesPanel({
     body = (
       <>
         {state.status === "error" && (
-          <p role="alert" className="mt-2 flex items-start gap-2 text-[13px] text-danger">
+          <p role="alert" className="mt-2 flex items-start gap-2 text-ui text-danger">
             <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
               {state.message}

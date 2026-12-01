@@ -192,11 +192,11 @@ export default function Timeline({ clip, time, onSeek, tab, onTab, selectedBroll
     rows.push({
       id: "text",
       h: "h-6",
-      icon: <span className="font-display text-[13px] font-bold">T</span>,
+      icon: <span className="font-display text-ui font-semibold">T</span>,
       label: ui.studio.textTab,
       body: (
         <span
-          className={`absolute inset-y-0 left-0 flex items-center overflow-hidden rounded-[4px] border-l-2 border-accent px-2 text-[11px] font-semibold text-fg transition-colors ${
+          className={`absolute inset-y-0 left-0 flex items-center overflow-hidden rounded-[4px] border-l-2 border-accent px-2 text-micro font-semibold text-fg transition-colors ${
             on("text") ? "bg-accent/30" : "bg-accent/15"
           }`}
           style={{ width: `${(hookEnd / length) * 100}%` }}
@@ -211,7 +211,7 @@ export default function Timeline({ clip, time, onSeek, tab, onTab, selectedBroll
     rows.push({
       id: "captions",
       h: "h-6",
-      icon: <span className="text-[10px] font-bold tracking-tight">CC</span>,
+      icon: <span className="text-[10px] font-semibold tracking-tight">CC</span>,
       label: ui.studio.captionsTab,
       body: cues.map((c, i) => {
         const live = time >= c.start && time < c.end;
@@ -384,8 +384,8 @@ export default function Timeline({ clip, time, onSeek, tab, onTab, selectedBroll
 
   const playhead = `${clamp(at / length, 0, 1) * 100}%`;
   const toolButton =
-    "grid h-7 min-w-7 place-items-center rounded-md px-1.5 text-muted transition-colors hover:bg-raised hover:text-fg disabled:pointer-events-none disabled:opacity-35";
-  const kbd = "rounded border border-line-strong bg-raised px-1.5 py-px font-sans text-[11px] font-semibold text-fg";
+    "grid h-7 min-w-7 place-items-center rounded-control px-1.5 text-muted transition-colors hover:bg-raised hover:text-fg disabled:pointer-events-none disabled:opacity-35";
+  const kbd = "rounded border border-line-strong bg-raised px-1.5 py-px font-sans text-micro font-semibold text-fg";
   const keyRows: [string[], string][] = [
     [[formatShortcut("playPause", mac)], ui.timeline.keyRows.play],
     [["←", "→"], ui.timeline.keyRows.seek],
@@ -398,7 +398,7 @@ export default function Timeline({ clip, time, onSeek, tab, onTab, selectedBroll
   ];
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-surface text-fg">
+    <div className="overflow-hidden rounded-card border border-line bg-surface text-fg">
       <div className="flex items-center gap-3 border-b border-line px-3 py-2">
         <div className="flex min-w-0 items-center gap-3">{controls}</div>
         <div className="ml-auto flex items-center gap-0.5">
@@ -409,7 +409,7 @@ export default function Timeline({ clip, time, onSeek, tab, onTab, selectedBroll
             aria-label={ui.timeline.zoomOut}
             title={withShortcut(ui.timeline.zoomOut, "zoomOut", mac)}
             aria-keyshortcuts="-"
-            className={`${toolButton} text-base`}
+            className={`${toolButton} text-lead`}
           >
             −
           </button>
@@ -419,7 +419,7 @@ export default function Timeline({ clip, time, onSeek, tab, onTab, selectedBroll
             disabled={zoom <= 1}
             title={ui.timeline.fit}
             aria-label={`${ui.timeline.zoom} ${Math.round(zoom * 100)} %, ${ui.timeline.fit}`}
-            className={`${toolButton} w-12 text-[12px] font-semibold tabular-nums disabled:opacity-60`}
+            className={`${toolButton} w-12 text-caption font-semibold tabular-nums disabled:opacity-60`}
           >
             {Math.round(zoom * 100)} %
           </button>
@@ -430,7 +430,7 @@ export default function Timeline({ clip, time, onSeek, tab, onTab, selectedBroll
             aria-label={ui.timeline.zoomIn}
             title={withShortcut(ui.timeline.zoomIn, "zoomIn", mac)}
             aria-keyshortcuts="+"
-            className={`${toolButton} text-base`}
+            className={`${toolButton} text-lead`}
           >
             +
           </button>
@@ -451,7 +451,7 @@ export default function Timeline({ clip, time, onSeek, tab, onTab, selectedBroll
 
       {keysPresence.mounted && (
         <KeysDialog leaving={keysPresence.leaving} onClose={() => setKeysOpen(false)}>
-          <dl className="grid gap-x-6 gap-y-2 text-[12px] sm:grid-cols-2">
+          <dl className="grid gap-x-6 gap-y-2 text-caption sm:grid-cols-2">
             {keyRows.map(([keys, label]) => (
               <div key={label} className="flex items-center gap-3">
                 <dt className="flex w-28 shrink-0 flex-wrap gap-1">
@@ -585,19 +585,19 @@ function KeysDialog({ leaving, onClose, children }: { leaving: boolean; onClose:
         aria-label={ui.common.close}
         tabIndex={-1}
         onClick={onClose}
-        className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${leaving ? "animate-fade-out" : "animate-fade-in"}`}
+        className={`absolute inset-0 bg-black/60-[2px] ${leaving ? "animate-fade-out" : "animate-fade-in"}`}
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`relative flex max-h-[min(85dvh,680px)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line bg-surface text-left text-fg shadow-[var(--shadow-pop)] ${
+        className={`relative flex max-h-[min(85dvh,680px)] w-full max-w-xl flex-col overflow-hidden rounded-panel border border-line bg-surface text-left text-fg shadow-pop ${
           leaving ? "animate-pop-out" : "animate-pop-in"
         }`}
       >
         <div className="flex items-center gap-3 border-b border-line px-5 py-4 pr-12">
           <IconKeyboard className="h-4 w-4 text-muted" />
-          <h2 id={titleId} className="font-display text-base font-bold leading-snug tracking-tight">
+          <h2 id={titleId} className="font-display text-lead font-semibold leading-snug tracking-tight">
             {ui.timeline.shortcuts}
           </h2>
           <button ref={close} type="button" aria-label={ui.common.close} onClick={onClose} className={iconButton("sm", "absolute right-3 top-3")}>

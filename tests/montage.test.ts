@@ -262,8 +262,9 @@ test("détails mesurés : contours et textes, même immobiles", async () => {
 /**
  * Live synthétique en 160 × 90 : jeu qui bouge partout (bruit aléatoire), webcam fixe avec un
  * liseré blanc, de la colonne 4 à 49 et de la ligne 54 à 87, personne qui se déplace dedans.
+ * `stillSky` : autour de la webcam (colonnes 0 à 79), décor de jeu immobile (ciel uni).
  */
-async function syntheticLive(border = true) {
+async function syntheticLive(border = true, stillSky = false) {
   const { EdgeAccumulator } = await import("../src/lib/montage/observe");
   const W = 160;
   const H = 90;
@@ -283,7 +284,7 @@ async function syntheticLive(border = true) {
         const onBorder = inCam && (x === cam.c0 || x === cam.c1 || y === cam.r0 || y === cam.r1);
         const head = Math.hypot(x - px, (y - py) * 1.2) < 7;
         const shoulders = y > py + 9 && Math.abs(x - px) < 14 - (py + 9 - y) * -0.5;
-        lum[y * W + x] = !inCam ? rand() : onBorder && border ? 1 : head || shoulders ? 0.3 : 0.6;
+        lum[y * W + x] = !inCam ? (stillSky && x < 80 ? 0.85 : rand()) : onBorder && border ? 1 : head || shoulders ? 0.3 : 0.6;
       }
     acc.add(lum);
     obs.push({ t: i / 3, faces: [face((px + 0.5) / W, (py + 0.5) / H, 0.16)], motion: motionIn(0, 1), diff: 0.05 });
@@ -300,9 +301,9 @@ test("contours stables : ce qui bouge s'annule, les bords fixes restent", async 
   assert.ok(camBorder > 0.3, `bord de la webcam : ${camBorder.toFixed(3)}`);
 });
 
-for (const border of [true, false]) {
-  test(`webcam ${border ? "avec" : "sans"} liseré : on retrouve ses vrais bords, même si la personne bouge`, async () => {
-    const { edges, obs, cam } = await syntheticLive(border);
+for (const [border, stillSky] of [[true, false], [false, false], [true, true], [false, true]]) {
+  test(`webcam ${border ? "avec" : "sans"} liseré${stillSky ? ", ciel immobile autour" : ""} : on retrouve ses vrais bords, même si la personne bouge`, async () => {
+    const { edges, obs, cam } = await syntheticLive(border, stillSky);
     const found = findWebcam(obs, 1280, 720, edges)!;
     assert.ok(found, "webcam trouvée");
     // À 3 % près (le liseré et une petite marge sont retirés), jamais au-delà des bords : pas de jeu dans le cadre.
@@ -321,6 +322,40 @@ for (const border of [true, false]) {
     }
   });
 }
+
+test("webcam vérifiée par l'IA : cadre à 2 % près calé sur les vrais bords, réponse absurde écartée", async () => {
+  const { snapWebcam } = await import("../src/lib/montage/analyze");
+  const { boxToRect, rectToBox, verifyWebcam } = await import("../src/lib/montage/webcam-ai");
+  const { edges, obs, cam } = await syntheticLive(false, true);
+  // Réponse de Gemini en millièmes ; illisible ou vide : null.
+  assert.deepEqual(rectToBox(boxToRect([200, 100, 600, 400])!), [200, 100, 600, 400]);
+  assert.equal(boxToRect([500, 100, 400, 300]), null);
+  assert.equal(boxToRect("[0,0,1,1]"), null);
+
+  // IA un peu à côté (débord sur le ciel à droite, trop basse en haut) : chaque côté revient au vrai bord.
+  const ai = { x: cam.x + 0.012, y: cam.y + 0.025, w: cam.w + 0.012, h: cam.h - 0.035 };
+  const snapped = snapWebcam(ai, edges, 1280, 720);
+  for (const [a, b] of [
+    [snapped.x, cam.x],
+    [snapped.y, cam.y],
+    [snapped.x + snapped.w, cam.x + cam.w],
+    [snapped.y + snapped.h, cam.y + cam.h],
+  ])
+    assert.ok(Math.abs(a - b) < 0.016, `${a.toFixed(3)} au lieu de ${b.toFixed(3)}`); // liseré retiré : 0,8 % de la largeur
+  assert.ok(snapped.x + snapped.w <= cam.x + cam.w, "rien du ciel dans le cadre");
+
+  const traits = analyze(obs, 1280, 720, undefined, edges);
+  assert.ok(traits.cam, "webcam repérée sur l'appareil");
+  const file = new File([new Uint8Array(4)], "live.mp4");
+  const frameAt = async () => "/9j/x";
+  const good = await verifyWebcam(file, traits, edges, { frameAt, request: async () => ai });
+  assert.ok(good && Math.abs(good.x + good.w - (cam.x + cam.w)) < 0.02, JSON.stringify(good));
+  // Cadre qui ne contient pas le streamer, ou pas de webcam selon l'IA : on garde celle de l'appareil.
+  assert.equal(await verifyWebcam(file, traits, edges, { frameAt, request: async () => ({ x: 0.6, y: 0.1, w: 0.3, h: 0.3 }) }), null);
+  assert.equal(await verifyWebcam(file, traits, edges, { frameAt, request: async () => null }), null);
+  // Panne : pas d'erreur, la webcam trouvée sur l'appareil reste.
+  assert.equal(await verifyWebcam(file, traits, edges, { frameAt, request: async () => { throw new Error("502"); } }), null);
+});
 
 test("webcam sans bords nets : cadre serré qui couvre toutes les positions du visage", () => {
   const obs = observe(15, (t) => ({ faces: [face(0.12 + 0.03 * Math.sin(t), 0.8, 0.15)] }));

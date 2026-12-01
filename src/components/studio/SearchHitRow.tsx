@@ -16,7 +16,7 @@ import { locateHit, type SearchHit } from "@/lib/transcript-search";
 
 export function Note({ text, spinner = false, children }: { text: string; spinner?: boolean; children?: ReactNode }) {
   return (
-    <p className="flex items-start gap-2 text-[13px] text-muted" aria-live="polite">
+    <p className="flex items-start gap-2 text-ui text-muted" aria-live="polite">
       {spinner && <IconSpinner className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />}
       <span>
         {text}
@@ -106,15 +106,15 @@ export function HitRow({
   return (
     <li
       data-hit={index}
-      className={`rounded-xl border p-2.5 transition-colors ${active ? "border-accent/50 bg-accent/[0.05]" : "border-line bg-raised/30"}`}
+      className={`rounded-field border p-2.5 transition-colors ${active ? "border-accent/50 bg-accent/[0.05]" : "border-line bg-raised/30"}`}
     >
       <button
         type="button"
         onClick={() => onGo(index)}
         title={inCurrent ? t.search.goInClip : t.search.goTitle}
-        className="block w-full rounded-md text-left outline-none ring-accent focus-visible:ring-2"
+        className="block w-full rounded-control text-left outline-none ring-accent focus-visible:ring-2"
       >
-        <span className="flex flex-wrap items-baseline gap-x-2 text-xs tabular-nums text-subtle">
+        <span className="flex flex-wrap items-baseline gap-x-2 text-caption tabular-nums text-subtle">
           <span className="font-semibold text-fg">
             {hit.end === null ? formatTime(hit.start) : t.search.range(formatTime(hit.start), formatTime(hit.end))}
           </span>
@@ -126,7 +126,7 @@ export function HitRow({
       {previewOpen && url && <PassagePreview url={url} from={hit.start} to={hit.end ?? hit.start} onPlay={onPreviewPlay} />}
 
       <div className="mt-2 flex flex-wrap gap-1.5">
-        <button type="button" onClick={() => onGo(index)} className={button(previewOpen ? "ghost" : "secondary", "sm", "h-7 px-2.5 text-xs")}>
+        <button type="button" onClick={() => onGo(index)} className={button(previewOpen ? "ghost" : "secondary", "sm", "h-7 px-2.5 text-caption")}>
           {previewOpen ? <IconClose className="h-3 w-3" /> : <IconPlayFill className="h-3 w-3" />}
           {previewOpen ? t.search.hidePreview : t.search.go}
         </button>
@@ -137,7 +137,7 @@ export function HitRow({
               onClosePreview();
               onOpenClip(place.clipId, place.resume);
             }}
-            className={button("ghost", "sm", "h-7 px-2.5 text-xs")}
+            className={button("ghost", "sm", "h-7 px-2.5 text-caption")}
           >
             <IconPencil className="h-3 w-3" />
             {t.search.openClip(place.number)}
@@ -153,7 +153,7 @@ export function HitRow({
               onClosePreview();
               onCreateClip(room, hit.start);
             }}
-            className={button("ghost", "sm", "h-7 px-2.5 text-xs")}
+            className={button("ghost", "sm", "h-7 px-2.5 text-caption")}
           >
             <IconPlus className="h-3 w-3" />
             {t.search.create}
@@ -215,7 +215,7 @@ function PassagePreview({ url, from, to, onPlay }: { url: string; from: number; 
       controls
       playsInline
       preload="metadata"
-      className="mt-2 aspect-video w-full rounded-lg bg-black object-contain"
+      className="mt-2 aspect-video w-full rounded-control bg-band object-contain"
     />
   );
 }

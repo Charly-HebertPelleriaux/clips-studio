@@ -13,7 +13,7 @@ const tx = section("composer");
 
 /** Étiquette de l'offre qui débloque un choix verrouillé. */
 const planTag = (plan: "pro" | "ultra") => (
-  <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] font-semibold text-muted">
+  <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-micro font-semibold text-muted">
     {t.offers.planName(plan, plan)}
   </span>
 );
@@ -67,7 +67,7 @@ export default function ReasoningButton({ disabled = false }: { disabled?: boole
     };
   }, [open]);
 
-  const item = "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm outline-none transition-colors";
+  const item = "flex w-full items-center gap-3 rounded-field px-3 py-2 text-left text-body outline-none transition-colors";
   const name = tx.reasoningLevels[current];
   return (
     <div ref={root} className="relative">
@@ -80,7 +80,7 @@ export default function ReasoningButton({ disabled = false }: { disabled?: boole
         title={tx.reasoning}
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex h-9 items-center gap-1 rounded-full px-2.5 text-sm font-medium text-muted transition-colors hover:bg-raised hover:text-fg aria-expanded:bg-raised aria-expanded:text-fg disabled:opacity-40"
+        className="inline-flex h-9 items-center gap-1 rounded-full px-2.5 text-body font-medium text-muted transition-colors hover:bg-raised hover:text-fg aria-expanded:bg-raised aria-expanded:text-fg disabled:opacity-40"
       >
         {name}
         <IconChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
@@ -90,7 +90,7 @@ export default function ReasoningButton({ disabled = false }: { disabled?: boole
         <div
           role="menu"
           aria-label={tx.reasoning}
-          className={`absolute bottom-full right-0 z-50 mb-2 w-60 origin-bottom-right rounded-2xl border border-line-strong bg-surface p-1.5 text-left shadow-[var(--shadow-pop)] ${
+          className={`absolute bottom-full right-0 z-50 mb-2 w-60 origin-bottom-right rounded-card border border-line-strong bg-surface p-1.5 text-left shadow-pop ${
             presence.leaving ? "pointer-events-none animate-pop-out" : "animate-pop-in"
           }`}
         >

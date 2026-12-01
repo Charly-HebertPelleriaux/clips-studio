@@ -96,3 +96,25 @@ test("transcription : un envoi refusé arrête l'extraction et son erreur est ra
     globalThis.fetch = original;
   }
 });
+
+test("contexte de la tranche suivante : fin de la parole d'avant le chevauchement, sans passage suspect", async () => {
+  const { chunkPrompt } = await import("../src/lib/ai/transcript");
+  const prev = {
+    start: 0,
+    end: 602,
+    language: "fr",
+    words: [
+      { word: " Bonjour", start: 590, end: 590.5 },
+      { word: " Lucie.", start: 591, end: 591.5 },
+      { word: " Merci.", start: 595, end: 595.4 },
+      { word: " Ensuite", start: 600.5, end: 601 },
+    ],
+    segments: [
+      { start: 589, end: 592, noSpeech: 0.1, text: "Bonjour Lucie." },
+      { start: 594, end: 596, noSpeech: 0.95, text: "Merci." },
+      { start: 600, end: 602, noSpeech: 0.1, text: "Ensuite" },
+    ],
+  };
+  assert.equal(chunkPrompt(prev, 600), "Bonjour Lucie.", "silence et chevauchement exclus");
+  assert.equal(chunkPrompt(prev, 600, 8), "Lucie.", "les mots les plus récents d'abord, coupés au mot");
+});

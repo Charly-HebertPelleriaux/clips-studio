@@ -237,7 +237,7 @@ export default function SmartSearch({
               setQuery(e.target.value);
               if (status.kind === "error") setStatus({ kind: "idle" });
             }}
-            className="h-10 w-full rounded-xl border border-line bg-canvas/60 pl-9 pr-9 text-sm text-fg outline-none placeholder:text-subtle focus:border-accent/60 disabled:opacity-60"
+            className="h-10 w-full rounded-field border border-line bg-canvas/60 pl-9 pr-9 text-body text-fg outline-none placeholder:text-subtle focus:border-accent/60 disabled:opacity-60"
           />
           {query && !running && (
             <button
@@ -262,7 +262,7 @@ export default function SmartSearch({
                   setQuery(ex);
                   inputRef.current?.focus();
                 }}
-                className="rounded-full border border-line px-2.5 py-1 text-[12px] text-muted transition-colors hover:border-line-strong hover:text-fg"
+                className="rounded-full border border-line px-2.5 py-1 text-caption text-muted transition-colors hover:border-line-strong hover:text-fg"
               >
                 {ex}
               </button>
@@ -286,7 +286,7 @@ export default function SmartSearch({
             </button>
           )}
         </div>
-        <p id={costId} className="mt-2 text-[11px] leading-snug text-subtle">
+        <p id={costId} className="mt-2 text-micro leading-snug text-subtle">
           {blocked && !isKnown ? (
             <>
               {blocked}{" "}
@@ -303,7 +303,7 @@ export default function SmartSearch({
       <div className="mt-3" aria-live="polite">
         {running && <Note text={t.smartSearch.running} spinner />}
         {status.kind === "error" && (
-          <p role="alert" className="flex items-start gap-2 text-[13px] text-danger">
+          <p role="alert" className="flex items-start gap-2 text-ui text-danger">
             <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
               {status.message}
@@ -320,14 +320,14 @@ export default function SmartSearch({
         )}
         {shown && !running && (
           <div className="space-y-1">
-            <p className="text-xs text-subtle">
+            <p className="text-caption text-subtle">
               <span className="text-muted">{t.smartSearch.query(shown.query)}</span>
               {" · "}
               {hits.length ? t.smartSearch.count(hits.length) : t.smartSearch.none}
             </p>
-            {shown.fromCache && <p className="text-[11px] text-subtle">{t.smartSearch.fromCache}</p>}
+            {shown.fromCache && <p className="text-micro text-subtle">{t.smartSearch.fromCache}</p>}
             {unverified && (
-              <p className="flex items-start gap-1.5 rounded-lg border border-warning/30 bg-warning/[0.06] px-2.5 py-1.5 text-[12px] leading-snug text-warning">
+              <p className="flex items-start gap-1.5 rounded-control border border-warning/30 bg-warning/[0.06] px-2.5 py-1.5 text-caption leading-snug text-warning">
                 <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 {t.smartSearch.speakerUnverified}
               </p>
@@ -361,9 +361,9 @@ export default function SmartSearch({
                       </span>
                     ))}
                   </span>
-                  {hit.text && <span className="mt-1 line-clamp-3 block text-[13px] leading-snug text-fg">{hit.text}</span>}
+                  {hit.text && <span className="mt-1 line-clamp-3 block text-ui leading-snug text-fg">{hit.text}</span>}
                   {hit.why && (
-                    <span className="mt-1 block text-[12px] leading-snug text-subtle">
+                    <span className="mt-1 block text-caption leading-snug text-subtle">
                       <span className="font-semibold">{t.smartSearch.why}</span> {hit.why}
                     </span>
                   )}

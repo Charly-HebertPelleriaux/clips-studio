@@ -48,6 +48,10 @@ est dans Git.
 - Volume harmonisé (activé par défaut). Partage depuis un téléphone.
 - Sons reconnus (YAMNet) et réactions visibles (Face Landmarker).
 
+## 29 novembre
+- **Audit de SupoClip** (projet concurrent, licence non commerciale : idées seulement, `clipia-42-audit-supoclip.md`). Intégré : bornes des clips (réponse à la question finale, annonce retirée ou complétée, contexte d'ouverture, durée imposée sur des fins de phrase, passages en grande partie déjà montrés écartés) et bandes noires incrustées (moteur de montage 20). Anciennes versions dans `archives/avant-audit-supoclip-2026-11-29/`.
+- **Partie de la vidéo à analyser** (accueil : « Toute la vidéo » → début / fin) : seules les minutes de la partie sont transcrites et décomptées ; aucun changement des fonctions serveur.
+
 ## 26 novembre
 - **Viser 10 clips en Pro/Ultra** : une vidéo de 11 min en Ultra ne donnait que 3 clips. Consigne de `analyze` : « propose N passages », moins seulement si la vidéo n'a plus de passage qui tienne seul (avant : « au plus N, moins s'il n'y a pas assez de bons »). Filtre `keepRelevant` assoupli (au-delà des 3 premiers : 40/100 et 45 points du meilleur, avant 50 et 30). Tests au vert ; fonction `analyze` à redéployer ; non vérifié sur une vraie vidéo. Anciennes versions : `archives/avant-nombre-clips-2026-11-26/`.
 - **Partage sur ordinateur en un clic** : « Télécharger et ouvrir TikTok / Instagram / YouTube » télécharge la vidéo, copie le texte et ouvre la page d'envoi (avant : la page s'ouvrait sans rien). Publication directe par les API des réseaux écartée pour l'instant. Types au vert ; non vérifié dans le navigateur. Ancienne version : `archives/avant-partage-ordinateur-2026-11-26/`.

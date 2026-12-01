@@ -32,7 +32,7 @@
  */
 import { isCamMode, isPeopleMode, MONTAGE_ENGINE, PEOPLE_MODES, type Composition, type CompositionMode, type CompositionSegment, type Rect } from "../edit-plan";
 import type { FaceBox } from "../ai/faces";
-import { cellsIn, type LiveScene, type Moment, type Traits } from "./analyze";
+import { cellsIn, percentile, type LiveScene, type Moment, type Traits } from "./analyze";
 import { DEFAULT_FRAMING, modeAllowed, modePreferred, type FramingPrefs } from "./framing";
 import { CAM_FACE_BOTTOM_DEFAULT, camShareOf, clampRect, headIn, insideAspect, largestWindow, PEOPLE_CELLS, personRect, rectAround, seatPeople, splitScreenRect } from "./geometry";
 import { activeSpeaker, planPerson, trackPersons } from "./people";
@@ -647,8 +647,12 @@ function medianRect(rects: Rect[]): Rect {
   return clampRect({ x: med(rects.map((r) => r.x)), y: med(rects.map((r) => r.y)), w: med(rects.map((r) => r.w)), h: med(rects.map((r) => r.h)) });
 }
 
-/** Bas du visage du streamer dans la zone montrée en haut (0 à 1), au plus bas : l'accroche va dessous. */
+/**
+ * Bas du visage du streamer dans la zone montrée en haut (0 à 1) : l'accroche va dessous. Pas le
+ * plus bas de tout le clip (une image penché ou un faux repérage la pousserait sous la jonction) :
+ * le bas atteint 90 % du temps.
+ */
 function faceBottom(camView: Rect, moments: Moment[]): number {
   const bottoms = moments.filter((m) => m.subject && !m.subjectHeld).map((m) => (m.subject!.cy + m.subject!.h / 2 - camView.y) / camView.h);
-  return bottoms.length ? Math.min(1, Math.max(0, Math.max(...bottoms))) : CAM_FACE_BOTTOM_DEFAULT;
+  return bottoms.length ? Math.min(1, Math.max(0, percentile(bottoms, 0.9))) : CAM_FACE_BOTTOM_DEFAULT;
 }

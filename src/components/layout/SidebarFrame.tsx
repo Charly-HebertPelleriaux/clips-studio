@@ -104,11 +104,11 @@ export default function SidebarFrame({
               type="button"
               aria-label={t.sidebar.closeMenu}
               onClick={() => setMobileOpen(false)}
-              className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${drawer.leaving ? "animate-fade-out" : "animate-fade-in"}`}
+              className={`absolute inset-0 bg-black/60-[2px] ${drawer.leaving ? "animate-fade-out" : "animate-fade-in"}`}
             />
             <aside
               ref={drawerRef}
-              className={`absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r border-line bg-surface shadow-[var(--shadow-pop)] ${
+              className={`absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r border-line bg-surface shadow-pop ${
                 drawer.leaving ? "animate-slide-out" : "animate-slide-in"
               }`}
             >

@@ -157,9 +157,10 @@ function segmentFrame(clip: Clip, seg: CompositionSegment | null, t: number, usu
 
   // Plein écran, carré flouté, image entière : un seul panneau.
   // shortcut: image entière (fit) supposée en 16:9 (la taille de la source n'est pas dans le clip), à mesurer si des sources verticales passent en « fit ».
-  const panelH = seg.mode === "square" ? aspect : seg.mode === "fit" ? aspect * (9 / 16) : 1;
+  // Image ajustée : seg.main (toute l'image, ou l'image utile sans les bandes noires).
+  const panelH = seg.mode === "square" ? aspect : seg.mode === "fit" ? Math.min(1, aspect * (9 / 16) * (seg.main.h / seg.main.w)) : 1;
   const panel = { x: 0, y: (1 - panelH) / 2, w: 1, h: panelH };
-  const src = seg.mode === "fit" ? { x: 0, y: 0, w: 1, h: 1 } : mainRectAt(seg, t);
+  const src = seg.mode === "fit" ? seg.main : mainRectAt(seg, t);
   const faces = (seg.persons ?? [])
     .map((p) => {
       const r = through(head(p), src, panel);

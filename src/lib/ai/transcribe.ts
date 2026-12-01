@@ -10,8 +10,9 @@ import { LoudnessMeter, teeSinks, type Loudness } from "../video/loudness";
 import { createSoundCollector } from "../audio/sound-classifier";
 import type { SoundTrack } from "../audio/sound-events";
 import { aiConfigured, functionHeaders, functionUrl, sessionExpiredMessage } from "./config";
-import { detectLanguage, mergeChunks, type ChunkResult, type Transcript } from "./transcript";
+import { chunkPrompt, detectLanguage, mergeChunks, type ChunkResult, type Transcript } from "./transcript";
 import { t } from "../../i18n";
+import type { AnalysisRange } from "./focus";
 
 export class TranscriptionError extends Error {}
 
@@ -38,6 +39,8 @@ interface ChunkMeta {
   /** Durée de la vidéo et de la tranche : le serveur vérifie l'offre et les crédits restants. */
   videoSeconds: number;
   chunkSeconds: number;
+  /** Fin de la tranche précédente (contexte pour Whisper) ; vide pour la première. */
+  prompt?: string;
 }
 
 async function sendChunk(
@@ -51,6 +54,7 @@ async function sendChunk(
   body.append("file", blob, name);
   body.append("videoSeconds", String(Math.round(meta.videoSeconds)));
   body.append("chunkSeconds", String(Math.round(meta.chunkSeconds)));
+  if (meta.prompt) body.append("prompt", meta.prompt);
   let res: Response;
   try {
     res = await fetch(functionUrl("transcribe"), { method: "POST", headers: await functionHeaders(), body, signal });
@@ -107,12 +111,12 @@ async function sendChunk(
  */
 export async function measureAudio(
   file: File,
-  options: { onProgress?: (p: number) => void; signal?: AbortSignal; sounds?: boolean } = {},
+  options: { onProgress?: (p: number) => void; signal?: AbortSignal; sounds?: boolean; range?: AnalysisRange | null } = {},
 ): Promise<{ loudness: Loudness; sounds: SoundTrack | null }> {
   const meter = new LoudnessMeter();
   const collector = options.sounds === false ? null : createSoundCollector();
   try {
-    await extractAudioChunks(file, { signal: options.signal, meter: teeSinks(meter, collector), onProgress: options.onProgress });
+    await extractAudioChunks(file, { signal: options.signal, meter: teeSinks(meter, collector), onProgress: options.onProgress, range: options.range });
   } catch (error) {
     collector?.cancel();
     throw error;
@@ -124,7 +128,7 @@ export async function measureAudio(
 /** Volume sonore seul (voir measureAudio). */
 export async function measureLoudness(
   file: File,
-  options: { onProgress?: (p: number) => void; signal?: AbortSignal } = {},
+  options: { onProgress?: (p: number) => void; signal?: AbortSignal; range?: AnalysisRange | null } = {},
 ): Promise<Loudness> {
   return (await measureAudio(file, { ...options, sounds: false })).loudness;
 }
@@ -136,6 +140,8 @@ export async function transcribeFile(
     signal?: AbortSignal;
     /** Extraction du son (remplaçable dans les tests). */
     extract?: typeof extractAudioChunks;
+    /** Partie de la vidéo à transcrire (absente : toute la vidéo) ; seules ses minutes sont décomptées. */
+    range?: AnalysisRange | null;
   } = {},
 ): Promise<Transcript> {
   const { onProgress, signal } = options;
@@ -175,7 +181,9 @@ export async function transcribeFile(
       if (failure) return;
       try {
         const id = idOf(chunk);
-        const meta = { videoSeconds: info.duration, chunkSeconds: chunk.end - chunk.start };
+        const prev = results[chunk.index - 1];
+        const prompt = prev ? chunkPrompt(prev, chunk.start) : "";
+        const meta = { videoSeconds: info.duration, chunkSeconds: chunk.end - chunk.start, prompt };
         const r = doneChunks.get(id) ?? (await sendChunk(chunk.blob, `tranche-${chunk.index}.${chunk.extension}`, meta, signal));
         doneChunks.set(id, r);
         results[chunk.index] = { start: chunk.start, end: chunk.end, ...r };
@@ -195,6 +203,7 @@ export async function transcribeFile(
       meter: teeSinks(meter, collector),
       onProgress: (progress) => onProgress?.({ step: "audio", progress }),
       onChunk: enqueue,
+      range: options.range,
     });
   } catch (error) {
     // Extraction arrêtée par un envoi en échec : c'est l'erreur de l'envoi qui compte.
@@ -225,6 +234,7 @@ export async function transcribeFile(
     words: mergeChunks(results),
     loudness: meter.envelope(),
     ...(sounds ? { sounds } : {}),
+    ...(options.range ? { range: options.range } : {}),
     model: "whisper-large-v3-turbo",
     createdAt: Date.now(),
   };

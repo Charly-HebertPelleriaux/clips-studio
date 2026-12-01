@@ -24,3 +24,12 @@ test("durée invalide : aucune tranche", () => {
   assert.deepEqual(planAudioChunks(0), []);
   assert.deepEqual(planAudioChunks(Number.NaN), []);
 });
+
+test("partie à analyser : tranches de son de la partie seulement", () => {
+  const plans = planAudioChunks(5400, 600, 2, 3600);
+  assert.equal(plans[0].start, 3600);
+  assert.equal(plans[plans.length - 1].end, 5400);
+  assert.equal(plans.length, 3);
+  assert.deepEqual(plans.map((p) => p.index), [0, 1, 2]);
+  assert.deepEqual(planAudioChunks(100, 600, 2, 100), [], "partie vide");
+});

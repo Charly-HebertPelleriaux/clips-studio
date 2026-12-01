@@ -67,7 +67,7 @@ export default function PreviewStage({
   return (
     <div
       ref={stageRef}
-      className="relative mx-auto overflow-hidden rounded-2xl bg-black ring-1 ring-line"
+      className="relative mx-auto overflow-hidden rounded-card bg-band ring-1 ring-line"
       style={{
         aspectRatio: `${info.width} / ${info.height}`,
         width: `min(100%, calc(62vh * ${info.width / info.height}))`,
@@ -147,7 +147,7 @@ export default function PreviewStage({
             onCommit={(place) => onPlace(target, place)}
           />
         ))}
-        <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
+        <span className="pointer-events-none absolute left-2 top-2 rounded-control bg-black/70 px-1.5 py-0.5 text-micro font-semibold text-white">
           {aspect}
         </span>
       </div>

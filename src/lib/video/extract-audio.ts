@@ -35,15 +35,19 @@ export const AUDIO_OVERLAP_SECONDS = 2;
 /** Une dernière tranche plus courte que ceci est rattachée à la précédente. */
 const MIN_LAST_CHUNK_SECONDS = 30;
 
-/** Découpe une durée en tranches qui se chevauchent légèrement (logique pure, testée). */
+/**
+ * Découpe [from, duration] en tranches qui se chevauchent légèrement (logique pure, testée) ;
+ * `from` : début de la partie à analyser (0 : toute la vidéo).
+ */
 export function planAudioChunks(
   duration: number,
   chunkSeconds = AUDIO_CHUNK_SECONDS,
   overlapSeconds = AUDIO_OVERLAP_SECONDS,
+  from = 0,
 ): AudioChunkPlan[] {
-  if (!(duration > 0) || !(chunkSeconds > 0)) return [];
+  if (!(duration > from) || !(chunkSeconds > 0)) return [];
   const plans: AudioChunkPlan[] = [];
-  for (let start = 0; start < duration; start += chunkSeconds) {
+  for (let start = from; start < duration; start += chunkSeconds) {
     const remaining = duration - start;
     if (plans.length > 0 && remaining < MIN_LAST_CHUNK_SECONDS) {
       plans[plans.length - 1].end = duration;
@@ -64,7 +68,9 @@ export interface ExtractAudioOptions {
    * si disponible, reconnaissance des sons (lib/audio/sound-classifier.ts).
    */
   meter?: SampleSink;
-  /** Appelé dès qu'une tranche est prête (avec la durée de la vidéo et le nombre de tranches). */
+  /** Partie de la vidéo à extraire (absente : toute la vidéo). */
+  range?: { start: number; end: number } | null;
+  /** Appelé dès qu'une tranche est prête (avec la durée extraite et le nombre de tranches). */
   onChunk?: (chunk: AudioChunk, info: { duration: number; count: number }) => void;
 }
 
@@ -89,7 +95,9 @@ export async function extractAudioChunks(file: File, options: ExtractAudioOption
       registerAacEncoder();
     }
 
-    const plans = planAudioChunks(duration, options.chunkSeconds, options.overlapSeconds);
+    const from = options.range ? Math.min(Math.max(0, options.range.start), duration) : 0;
+    const to = options.range ? Math.min(Math.max(from, options.range.end), duration) : duration;
+    const plans = planAudioChunks(to, options.chunkSeconds, options.overlapSeconds, from);
     const chunks: AudioChunk[] = [];
 
     for (const plan of plans) {
@@ -144,7 +152,7 @@ export async function extractAudioChunks(file: File, options: ExtractAudioOption
       const mimeType = useOpus ? "audio/webm" : "audio/mp4";
       const chunk: AudioChunk = { ...plan, blob: new Blob([buffer], { type: mimeType }), mimeType, extension: useOpus ? "webm" : "m4a" };
       chunks.push(chunk);
-      onChunk?.(chunk, { duration, count: plans.length });
+      onChunk?.(chunk, { duration: to - from, count: plans.length });
     }
     onProgress?.(1);
     return chunks;

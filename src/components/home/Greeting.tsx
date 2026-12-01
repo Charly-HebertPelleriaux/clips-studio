@@ -36,8 +36,8 @@ export default function Greeting() {
       >
         {greeting && (
           <>
-            <span className="font-display text-base font-semibold text-fg">{greeting.title}</span>
-            <span className="text-sm text-muted">{greeting.subtitle}</span>
+            <span className="font-display text-lead font-semibold text-fg">{greeting.title}</span>
+            <span className="text-body text-muted">{greeting.subtitle}</span>
           </>
         )}
       </p>

@@ -87,6 +87,8 @@ export interface Preferences {
    * activé par défaut : seulement si l'utilisateur le choisit (accueil ou Paramètres › Montage).
    */
   brollAuto: boolean;
+  /** Nouveaux clips : « Améliorer la qualité de l'image » activé d'emblée (lib/enhance, à l'export). */
+  enhanceAuto: boolean;
   /** Nouveaux clips : accroche affichée (sinon proposée dans le studio, sans être affichée). */
   hookEnabled: boolean;
   /** Nouveaux clips : durée d'affichage de l'accroche. */
@@ -126,6 +128,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   analysisLevel: DEFAULT_LEVEL,
   visualAnalysis: "ask",
   brollAuto: false,
+  enhanceAuto: false,
   hookEnabled: true,
   hookDuration: "full",
   framingPreferred: "auto",
@@ -149,6 +152,7 @@ export const EDITING_KEYS = [
   "karaokeColor",
   "visualAnalysis",
   "brollAuto",
+  "enhanceAuto",
   "hookEnabled",
   "hookDuration",
   "framingPreferred",
@@ -178,6 +182,7 @@ function editingValue<K extends EditingKey>(key: K, v: unknown): EditingPreferen
       case "removeSilences":
       case "normalizeAudio":
       case "brollAuto":
+      case "enhanceAuto":
       case "hookEnabled":
       case "hookEmojis":
       case "learnFromResults":

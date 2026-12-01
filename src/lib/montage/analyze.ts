@@ -100,6 +100,14 @@ export const ANALYSIS = {
    * plus loin, jusqu'au vrai bord ou au bord de l'image.
    */
   camEdgeStillOutside: 0.35,
+  /**
+   * Sauf si ce bord se prolonge, droit, au-delà du visage (au moins à cette part de sa netteté) :
+   * c'est le vrai bord de l'incrustation devant un décor de jeu immobile (ciel) ; un contour de
+   * tête, courbe, ne se prolonge pas.
+   */
+  camEdgeStraight: 0.4,
+  /** Cadre de l'IA calé sur un bord net à moins de cette distance (part de la largeur). */
+  camSnapReach: 0.03,
   /** Taille maximale d'une webcam (fraction de l'image) : les grosses webcams « face cam » vont jusque-là. */
   camMaxSize: 0.8,
   /** Marge rentrée depuis les bords trouvés (fraction de la largeur) : cache le liseré. */
@@ -223,7 +231,7 @@ export interface EdgeMap {
   std?: ArrayLike<number>;
 }
 
-const percentile = (values: number[], p: number) => {
+export const percentile = (values: number[], p: number) => {
   if (!values.length) return 0;
   const s = [...values].sort((a, b) => a - b);
   return s[Math.min(s.length - 1, Math.max(0, Math.round((s.length - 1) * p)))];
@@ -412,6 +420,21 @@ function webcamFromEdges(
       }
     return n ? sum / n : Infinity;
   };
+  // Netteté moyenne du bord i le long de [from, to] (lignes si vertical, sinon colonnes).
+  const along = (vertical: boolean, i: number, from: number, to: number) => {
+    const lo = Math.max(0, from);
+    const hi = Math.min((vertical ? e.h : e.w) - 1, to);
+    let sum = 0;
+    for (let j = lo; j <= hi; j++) sum += vertical ? e.gx[j * e.w + i] : e.gy[i * e.w + j];
+    return hi >= lo ? sum / (hi - lo + 1) : 0;
+  };
+  // Le bord se prolonge-t-il au-delà du visage (d'un côté ou de l'autre, sur une demi-bande) ?
+  const straight = (vertical: boolean, i: number) => {
+    const [b0, b1] = vertical ? [band.r0, band.r1] : [band.c0, band.c1];
+    const half = Math.max(1, Math.round((b1 - b0 + 1) / 2));
+    const inBand = along(vertical, i, b0, b1);
+    return inBand > 0 && Math.max(along(vertical, i, b0 - half, b0 - 1), along(vertical, i, b1 + 1, b1 + half)) >= inBand * a.camEdgeStraight;
+  };
   // Pour chaque côté : le bord net le plus fort (bord entre i et i + 1) ; sinon le bord de
   // l'image, s'il est à portée (webcam collée au bord). Résultat : premier ou dernier pixel de la webcam.
   // Un bord dont l'extérieur est aussi immobile que l'intérieur d'une webcam est un contour de la
@@ -424,7 +447,7 @@ function webcamFromEdges(
         : strongestEdge(e, false, from, far, band.c0, band.c1);
       if (i === null) break;
       const outside = first ? stillness(vertical, far, i) : stillness(vertical, i + 1, far);
-      if (!(busy > 0 && outside < busy * a.camEdgeStillOutside)) return first ? i + 1 : i;
+      if (!(busy > 0 && outside < busy * a.camEdgeStillOutside) || straight(vertical, i)) return first ? i + 1 : i;
       from = first ? i - 1 : i + 2;
       if (first ? from < far : from > far) break;
     }
@@ -450,6 +473,37 @@ function webcamFromEdges(
   if (w <= 0 || hh <= 0 || hh > a.camMaxSize || w > a.camMaxSize || ratio < 0.5 || ratio > 2.4) return null;
   if (x > face.x0 + sx || x + w < face.x1 - sx || y > face.y0 + sy || y + hh < face.y1 - sy) return null;
   return clampRect({ x, y, w, h: hh });
+}
+
+/**
+ * Cadre de webcam donné par l'IA (précis à 1 ou 2 % près), calé sur les bords nets mesurés ici :
+ * chaque côté va au bord le plus net à moins de `camSnapReach` (part de la largeur) du côté de
+ * l'IA ; sans bord net, il reste où l'IA l'a mis. Puis rentré comme un bord trouvé (liseré).
+ */
+export function snapWebcam(ai: Rect, e: EdgeMap | undefined, srcW: number, srcH: number): Rect {
+  const a = ANALYSIS;
+  const inset = a.camEdgeInset;
+  if (!e) return clampRect({ x: ai.x + inset, y: ai.y + inset * (srcW / srcH), w: ai.w - 2 * inset, h: ai.h - 2 * inset * (srcW / srcH) });
+  const reachX = Math.max(1, Math.round(a.camSnapReach * e.w));
+  const reachY = Math.max(1, Math.round(((a.camSnapReach * srcW) / srcH) * e.h));
+  // Le long de chaque côté, sans les coins (un pseudo ou un logo y est souvent collé).
+  const rows = [Math.round((ai.y + ai.h * 0.15) * e.h), Math.round((ai.y + ai.h * 0.85) * e.h)];
+  const cols = [Math.round((ai.x + ai.w * 0.15) * e.w), Math.round((ai.x + ai.w * 0.85) * e.w)];
+  // Bord entre i et i + 1, ramené en fraction (`after` : premier pixel au-delà du bord).
+  const near = (vertical: boolean, at: number) => {
+    const n = vertical ? e.w : e.h;
+    const reach = vertical ? reachX : reachY;
+    const c = Math.round(at * n);
+    const [b0, b1] = vertical ? rows : cols;
+    const i = strongestEdge(e, vertical, c - reach, c + reach, b0, b1);
+    return i === null ? at : (i + 1) / n;
+  };
+  const x0 = near(true, ai.x);
+  const x1 = near(true, ai.x + ai.w);
+  const y0 = near(false, ai.y);
+  const y1 = near(false, ai.y + ai.h);
+  const insetY = inset * (srcW / srcH);
+  return clampRect({ x: x0 + inset, y: y0 + insetY, w: x1 - x0 - 2 * inset, h: y1 - y0 - 2 * insetY });
 }
 
 /** Zone occupée par l'incrustation (plus large que le cadre serré) : son mouvement n'est pas l'action du jeu. */
@@ -562,6 +616,8 @@ export interface AnalyzeExtras {
    * que chaque plan reçoive son propre cadrage.
    */
   exactShots?: boolean;
+  /** Webcam de référence vérifiée par l'IA (montage/webcam-ai.ts) : remplace celle trouvée ici. */
+  webcam?: Rect;
 }
 
 const insideRect = (f: { cx: number; cy: number }, r: Rect) => f.cx >= r.x && f.cx <= r.x + r.w && f.cy >= r.y && f.cy <= r.y + r.h;
@@ -644,7 +700,7 @@ export function analyze(
 
   // ---------- Étape 1.2 : ce que montre chaque plan ----------
   // Webcam de tout l'extrait (référence), puis visages « de webcam » et « gros visages ».
-  let refCam = landscape ? findWebcam(observations, srcW, srcH, edges) : null;
+  let refCam = landscape ? (extras.webcam ?? findWebcam(observations, srcW, srcH, edges)) : null;
   const candidate = (f: FaceBox) => f.score >= a.camCandidateScore && f.h >= a.camMinFaceHeight;
   const faceHeightIn = (cam: Rect, from: number, to: number) => {
     const zone = camZone(cam);

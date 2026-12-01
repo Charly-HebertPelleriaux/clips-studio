@@ -39,17 +39,17 @@ export default function Segmented<T extends string>({
       aria-label={label}
       onKeyDown={onRadioGroupKeyDown}
       className={`grid ${
-        compact ? `gap-1 border border-line bg-raised/50 p-1 ${wraps ? "rounded-[14px]" : "rounded-full"}` : "gap-2"
+        compact ? `gap-1 border border-line bg-raised/50 p-1 ${wraps ? "rounded-card" : "rounded-full"}` : "gap-2"
       }`}
       style={{ gridTemplateColumns: `repeat(${columns ?? options.length}, minmax(0, 1fr))` }}
     >
       {options.map((o, i) => {
         const selected = o.value === value;
         const shape = compact
-          ? `h-7 text-[13px] font-semibold ${wraps ? "rounded-[10px]" : "rounded-full"} ${
+          ? `h-7 text-ui font-semibold ${wraps ? "rounded-field" : "rounded-full"} ${
               selected ? "bg-fg text-canvas shadow-sm" : "text-muted hover:bg-fg/5 hover:text-fg"
             }`
-          : `rounded-xl border px-2 py-2.5 ${
+          : `rounded-field border px-2 py-2.5 ${
               selected
                 ? "border-accent/70 bg-accent/10 text-fg"
                 : "border-line text-muted hover:border-line-strong hover:text-fg"
@@ -65,9 +65,9 @@ export default function Segmented<T extends string>({
             onClick={() => onChange(o.value)}
             className={`text-center transition-colors disabled:opacity-50 ${shape}`}
           >
-            <span className={compact ? "" : "block font-display text-sm font-bold"}>{o.label}</span>
+            <span className={compact ? "" : "block font-display text-body font-semibold"}>{o.label}</span>
             {o.hint && (
-              <span className={`mt-0.5 block text-[11px] leading-tight ${selected ? "text-muted" : "text-subtle"}`}>
+              <span className={`mt-0.5 block text-micro leading-tight ${selected ? "text-muted" : "text-subtle"}`}>
                 {o.hint}
               </span>
             )}

@@ -34,10 +34,10 @@ export default function Home() {
         <section className="flex flex-1 flex-col items-center justify-center px-4 py-10 [--decalage-titre:calc(0.081_*_clamp(2rem,min(4.6vw,6.4vh),3.75rem))] sm:shrink-0 sm:px-8 sm:py-[clamp(16px,4vh,64px)]">
           <div className="w-full max-w-[720px] text-center">
             <Greeting />
-            <h1 className="text-balance font-display text-[clamp(2rem,min(4.6vw,6.4vh),3.75rem)] font-extrabold leading-[1.02] tracking-[-0.04em]">
+            <h1 className="text-balance font-display text-[clamp(2rem,min(4.6vw,6.4vh),3.75rem)] font-bold leading-[1.02] tracking-[-0.04em]">
               {t.home.titleLine1}
               <br />
-              <span className="text-accent">{t.home.titleLine2}</span>
+              {t.home.titleLine2} <span className="font-editorial font-normal italic tracking-[-0.02em]">{t.home.titleAccent}</span>
             </h1>
 
             <div id="importer" className="mt-[clamp(20px,4.5vh,44px)] scroll-mt-6">
@@ -47,7 +47,7 @@ export default function Home() {
               {open && (
                 <Link
                   href="/studio"
-                  className="mb-3 inline-flex max-w-full items-center gap-1.5 rounded-full border border-line-strong px-3.5 py-1.5 text-[13px] font-semibold text-fg transition-colors hover:border-accent/60 hover:text-accent"
+                  className="mb-3 inline-flex max-w-full items-center gap-1.5 rounded-full border border-line-strong px-3.5 py-1.5 text-ui font-semibold text-fg transition-colors hover:border-accent/60 hover:text-accent"
                 >
                   <span className="truncate">{t.home.resume(open)}</span>
                   {state.clips.length > 0 && <span className="shrink-0 font-normal text-muted">· {t.sidebar.clipCount(state.clips.length)}</span>}
@@ -57,7 +57,7 @@ export default function Home() {
               <Composer />
             </div>
 
-            <ul className="mt-[clamp(14px,2.6vh,24px)] flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-[13px] text-muted">
+            <ul className="mt-[clamp(14px,2.6vh,24px)] flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-ui text-muted">
               {t.home.promises.map((p) => (
                 <li key={p} className="flex items-center gap-1.5">
                   <IconCheck className="h-3.5 w-3.5 shrink-0 text-accent" />

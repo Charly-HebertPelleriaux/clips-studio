@@ -57,6 +57,9 @@ test("transcriptions enregistrées : « Thank you » en boucle retiré, vraie pa
   const real = words("Merci à tous d'être là, aujourd'hui on teste le nouveau Discord qui consomme dix fois moins".split(" "));
   assert.equal(dropHallucinatedWords(real), real, "vraie parole intacte (même avec « Merci »)");
   assert.equal(hasSpeech(real), true);
+  // Quelques mots épars sur une longue vidéo (jeu sans commentaire) : sélection au son.
+  assert.equal(hasSpeech(real, 600), false, "15 mots en 10 min");
+  assert.equal(hasSpeech(real, 120), true, "15 mots en 2 min");
 });
 
 test("sans parole : le moment fort arrive au début du clip, avec un peu d'élan", () => {

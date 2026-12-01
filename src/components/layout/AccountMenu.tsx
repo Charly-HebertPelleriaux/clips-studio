@@ -252,7 +252,7 @@ export default function AccountMenu({
       aria-expanded={open}
       aria-label={`${t.menu.open} (${name})`}
       title={name}
-      className="grid h-9 w-9 place-items-center rounded-lg transition-colors hover:bg-raised"
+      className="grid h-9 w-9 place-items-center rounded-control transition-colors hover:bg-raised"
     >
       {avatar}
     </button>
@@ -265,13 +265,13 @@ export default function AccountMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`${t.menu.open} (${name})`}
-        className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-raised ${open ? "bg-raised" : ""}`}
+        className={`flex w-full items-center gap-2.5 rounded-control px-2 py-2 text-left transition-colors hover:bg-raised ${open ? "bg-raised" : ""}`}
       >
         {avatar}
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-medium text-fg">{name}</span>
+          <span className="block truncate text-ui font-medium text-fg">{name}</span>
           {detail && (
-            <span className={`block truncate text-[11px] ${historySync === "error" && signedIn ? "text-warning" : "text-subtle"}`}>
+            <span className={`block truncate text-micro ${historySync === "error" && signedIn ? "text-warning" : "text-subtle"}`}>
               {detail}
             </span>
           )}
@@ -289,8 +289,8 @@ export default function AccountMenu({
       aria-label={t.menu.language}
       className={
         placement?.flyout === "side"
-          ? "absolute left-full top-0 ml-1 rounded-xl border border-line bg-surface p-1 shadow-[var(--shadow-pop)] animate-pop-in"
-          : "mx-1 mb-1 rounded-lg bg-raised/50 p-1 animate-fade-in"
+          ? "absolute left-full top-0 ml-1 rounded-field border border-line bg-surface p-1 shadow-pop animate-pop-in"
+          : "mx-1 mb-1 rounded-control bg-raised/50 p-1 animate-fade-in"
       }
       style={placement?.flyout === "side" ? { width: FLYOUT_WIDTH } : undefined}
     >
@@ -304,13 +304,13 @@ export default function AccountMenu({
           lang={l.code}
           tabIndex={-1}
           onClick={() => chooseLanguage(l.code)}
-          className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] text-fg outline-none transition-colors hover:bg-raised focus-visible:bg-raised aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          className="flex h-9 w-full items-center gap-2.5 rounded-control px-2.5 text-left text-ui text-fg outline-none transition-colors hover:bg-raised focus-visible:bg-raised aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
         >
           <span className="flex-1">{l.label}</span>
           {language === l.code && <IconCheck className="h-4 w-4 text-accent" />}
         </button>
       ))}
-      {languageLocked && <p className="px-2.5 pb-1.5 pt-1 text-[11px] leading-snug text-subtle">{t.menu.languageLocked}</p>}
+      {languageLocked && <p className="px-2.5 pb-1.5 pt-1 text-micro leading-snug text-subtle">{t.menu.languageLocked}</p>}
     </div>
   );
 
@@ -327,12 +327,12 @@ export default function AccountMenu({
             aria-label={t.menu.open}
             onKeyDown={onMenuKey}
             style={{ left: placement.left, bottom: placement.bottom, width: placement.width }}
-            className={`fixed z-50 rounded-xl border border-line bg-surface p-1 text-fg shadow-[var(--shadow-pop)] ${
+            className={`fixed z-50 rounded-field border border-line bg-surface p-1 text-fg shadow-pop ${
               placement.from === "below" ? "origin-bottom" : "origin-bottom-left"
             } ${presence.leaving ? "pointer-events-none animate-pop-out" : "animate-pop-in"}`}
           >
             {signedIn && (
-              <p className="truncate px-2.5 pb-1.5 pt-2 text-xs text-subtle" title={user.email}>
+              <p className="truncate px-2.5 pb-1.5 pt-2 text-caption text-subtle" title={user.email}>
                 {user.email}
               </p>
             )}
@@ -357,7 +357,7 @@ export default function AccountMenu({
                 tabIndex={-1}
                 onClick={() => (languagesOpen ? setLanguagesOpen(false) : openLanguages(false))}
                 onMouseEnter={() => placement.flyout === "side" && setLanguagesOpen(true)}
-                className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] text-fg outline-none transition-colors hover:bg-raised focus-visible:bg-raised ${
+                className={`flex h-9 w-full items-center gap-2.5 rounded-control px-2.5 text-left text-ui text-fg outline-none transition-colors hover:bg-raised focus-visible:bg-raised ${
                   languagesOpen ? "bg-raised" : ""
                 }`}
               >
@@ -365,7 +365,7 @@ export default function AccountMenu({
                   <IconGlobe />
                 </span>
                 <span className="flex-1">{t.menu.language}</span>
-                <span className="text-[12px] text-subtle">{currentLanguage}</span>
+                <span className="text-caption text-subtle">{currentLanguage}</span>
                 <IconChevronRight
                   className={`h-3.5 w-3.5 text-subtle transition-transform ${
                     placement.flyout === "inline" && languagesOpen ? "rotate-90" : ""
@@ -459,7 +459,7 @@ function MenuItem({
       aria-disabled={disabled || undefined}
       onClick={() => !disabled && onSelect()}
       onMouseEnter={onHover}
-      className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] text-fg outline-none transition-colors hover:bg-raised focus-visible:bg-raised aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+      className="flex h-9 w-full items-center gap-2.5 rounded-control px-2.5 text-left text-ui text-fg outline-none transition-colors hover:bg-raised focus-visible:bg-raised aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
     >
       <span className="text-muted">{icon}</span>
       <span className="flex-1">{children}</span>

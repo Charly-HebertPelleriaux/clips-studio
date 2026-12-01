@@ -76,6 +76,7 @@ const fr: TransparencyContent = {
                 "Le son compressé, pour la transcription",
                 "Le texte transcrit, pour repérer les moments forts",
                 "Quelques images réduites, seulement si vous activez l'analyse approfondie",
+                "Avec l'analyse approfondie, des recherches Google faites par Gemini à partir du texte (sujet, émission, noms cités), pour relire les passages et identifier les intervenants",
               ],
             },
             {
@@ -166,7 +167,7 @@ const fr: TransparencyContent = {
             },
             {
               term: "Décidé par un modèle d'IA",
-              text: "La transcription (Whisper). Le choix des passages, leurs notes par critère, les accroches et les textes de publication (Gemini). La description des images si vous activez l'analyse approfondie, et les réponses de la recherche IA.",
+              text: "La transcription (Whisper). Le choix des passages, leurs notes par critère, les accroches et les textes de publication (Gemini). La description des images, la relecture des passages et l'identification des intervenants si vous activez l'analyse approfondie, et les réponses de la recherche IA.",
               where: "ai",
             },
             {
@@ -420,7 +421,7 @@ const fr: TransparencyContent = {
             },
             {
               term: "Analyse approfondie",
-              text: "Chaque image envoyée est facturée : leur nombre est plafonné à chaque analyse, avec un budget fixé à l'avance.",
+              text: "Chaque image envoyée est facturée, comme chaque recherche Google de la relecture (une seule par analyse) : le nombre d'images est plafonné, avec un budget fixé à l'avance.",
               where: "ai",
             },
             {
@@ -486,6 +487,7 @@ const en: TransparencyContent = {
                 "The compressed audio, for transcription",
                 "The transcript text, to find the highlights",
                 "A few reduced images, only if you turn on deep analysis",
+                "With deep analysis, Google searches run by Gemini from the text (topic, show, names mentioned), to review the passages and identify the speakers",
               ],
             },
             {
@@ -570,7 +572,7 @@ const en: TransparencyContent = {
             },
             {
               term: "Decided by an AI model",
-              text: "Transcription (Whisper). Choosing passages, their scores per criterion, hooks and publishing texts (Gemini). Describing images if you turn on deep analysis, and the answers of the AI search.",
+              text: "Transcription (Whisper). Choosing passages, their scores per criterion, hooks and publishing texts (Gemini). Describing images, reviewing the passages and identifying the speakers if you turn on deep analysis, and the answers of the AI search.",
               where: "ai",
             },
             {
@@ -812,7 +814,7 @@ const en: TransparencyContent = {
               text: "Billed by how much text the AI reads and writes: a long video costs more to analyse. Hence a number of videos and searches per month, and a maximum length per video.",
               where: "ai",
             },
-            { term: "Deep analysis", text: "Each image sent is billed: their number is capped for each analysis, with a budget set in advance.", where: "ai" },
+            { term: "Deep analysis", text: "Each image sent is billed, as is each Google search of the review (one review per analysis): the number of images is capped, with a budget set in advance.", where: "ai" },
             {
               term: "Automatic B-roll",
               text: "The Pixabay video library is free; only choosing the parts to illustrate is billed (a short text read by the AI, under one cent per video). Hence a limit of 100 clips per day per account.",

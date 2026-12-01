@@ -22,11 +22,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { framingOf } from "@/lib/preferences";
 import { useEditingPreferences } from "@/state/useEditingPreferences";
-import { button } from "@/components/ui/button";
+import { button, fieldLabel } from "@/components/ui/button";
+import Switch from "@/components/ui/Switch";
 import { IconAlert, IconChevronRight, IconSparkle, IconSpinner } from "@/components/ui/icons";
 import { isCamMode, isPeopleMode, PEOPLE_MODES, type Clip, type Composition, type CompositionMode, type SceneSensitivity, type SceneStructure, type StructureShot } from "@/lib/edit-plan";
 import { perPercent } from "@/lib/async";
 import { autoMontage } from "@/lib/montage/engine";
+import { keepPunch, punchTimes } from "@/lib/montage/punch";
 import { modesIn, moveSegmentBoundary, segmentIndexAt, withRangeMode } from "@/lib/montage/geometry";
 import { MODE_LABELS } from "@/lib/montage/labels";
 import {
@@ -171,7 +173,7 @@ export default function MontagePanel({
         onProgress: perPercent((progress) => setStatus({ kind: "running", progress })),
       });
       if (ctrl.signal.aborted) return;
-      if (current.current === id) onChange({ composition: r.composition, aspect: "9:16" });
+      if (current.current === id) onChange({ composition: keepPunch(r.composition, c), aspect: "9:16" });
       setStatus({ kind: "idle" });
     } catch (e) {
       if (ctrl.signal.aborted) return setStatus({ kind: "idle" });
@@ -201,6 +203,17 @@ export default function MontagePanel({
     if (c) onChange({ composition: withRangeMode(c, start, end, mode, info.width, info.height) });
   };
 
+  // Zoom sur les temps forts : instants recalculés quand les bornes du clip changent.
+  const spoken = transcript.status === "done" ? transcript.transcript : null;
+  const punchFor = (on: boolean) =>
+    on && spoken ? { start: clip.start, end: clip.end, times: punchTimes(spoken.loudness, spoken.words, clip.start, clip.end) } : undefined;
+  const punch = c?.punch;
+  useEffect(() => {
+    if (c && punch && spoken && (punch.start !== clip.start || punch.end !== clip.end)) onChange({ composition: { ...c, punch: punchFor(true) } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clip.start, clip.end, punch, spoken]);
+  const canPunch = Boolean(c?.segments.some((s) => s.mode === "full") && spoken?.loudness);
+
   const running = status.kind === "running";
   // Pas encore de montage : le montage automatique de l'extrait est en cours (useAutoMontage).
   const waiting = clip.composition === undefined && Boolean(state.source) && !running;
@@ -229,7 +242,7 @@ export default function MontagePanel({
 
   /** Petit bouton du panneau : même forme que les boutons du site (pilule, bordure), en plus petit. */
   const chip =
-    "inline-flex h-7 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line-strong bg-raised/40 px-3 text-[12px] font-medium text-fg " +
+    "inline-flex h-7 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line-strong bg-raised/40 px-3 text-caption font-medium text-fg " +
     "transition-[background-color,border-color,transform,opacity] hover:border-fg/30 hover:bg-raised active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40";
 
   /** Le plan ouvert : ses quatre cadrages possibles, et la correction de sa coupure (repliée). */
@@ -245,9 +258,9 @@ export default function MontagePanel({
     const at = mid(s.start, s.end);
     const sceneStart = Boolean(s.scene);
     return (
-      <div className="rounded-xl border border-line p-2.5">
+      <div className="rounded-field border border-line p-2.5">
         <div className="flex items-center gap-2">
-          <p className="min-w-0 flex-1 truncate text-[12px]">
+          <p className="min-w-0 flex-1 truncate text-caption">
             <span className="font-semibold text-fg">
               {t.splitter.sceneN(sc.index + 1)} · {name}
             </span>
@@ -280,7 +293,7 @@ export default function MontagePanel({
                 aria-label={off ? `${label} — ${why}` : label}
                 title={off ? `${label} — ${why}` : `${label} — ${MODE_LABELS[mode].hint}`}
                 onClick={() => !on && !off && setFraming(s.start, s.end, mode)}
-                className={`group flex flex-col items-center gap-1.5 rounded-lg px-0.5 pb-1.5 pt-1 transition-colors disabled:opacity-35 ${
+                className={`group flex flex-col items-center gap-1.5 rounded-control px-0.5 pb-1.5 pt-1 transition-colors disabled:opacity-35 ${
                   off ? "cursor-not-allowed opacity-35" : on ? "bg-accent/[0.10]" : "enabled:hover:bg-raised"
                 }`}
               >
@@ -291,9 +304,9 @@ export default function MontagePanel({
                   srcW={info.width}
                   srcH={info.height}
                   width={OPTION}
-                  className={`rounded-md ${on ? "ring-2 ring-accent" : "ring-1 ring-line"}`}
+                  className={`rounded-control ${on ? "ring-2 ring-accent" : "ring-1 ring-line"}`}
                 />
-                <span className={`text-center text-[11px] leading-tight ${on ? "font-semibold text-accent" : off ? "text-subtle" : "text-muted group-enabled:group-hover:text-fg"}`}>{label}</span>
+                <span className={`text-center text-micro leading-tight ${on ? "font-semibold text-accent" : off ? "text-subtle" : "text-muted group-enabled:group-hover:text-fg"}`}>{label}</span>
               </button>
             );
           })}
@@ -307,7 +320,7 @@ export default function MontagePanel({
 
         {k > 0 && (
           <div className="mt-2">
-            <div className="flex items-center gap-2 text-[12px]">
+            <div className="flex items-center gap-2 text-caption">
               {unsure(s, k) && (
                 <span className="inline-flex items-center gap-1 text-warning" title={t.splitter.unsure}>
                   <IconAlert className="h-3.5 w-3.5" />
@@ -325,7 +338,7 @@ export default function MontagePanel({
               </button>
             </div>
             {fixing && (
-              <div className="mt-1.5 space-y-1.5 rounded-xl bg-raised/50 p-1.5">
+              <div className="mt-1.5 space-y-1.5 rounded-field bg-raised/50 p-1.5">
                 {/* Les trois corrections sur une seule ligne, de même largeur. */}
                 <div className="grid grid-cols-3 gap-1.5">
                   <button type="button" disabled={running} className={chip} title={t.splitter.startEarlier} aria-label={t.splitter.startEarlier} onClick={() => moveStart(k, s.start - frame)}>
@@ -365,15 +378,15 @@ export default function MontagePanel({
   return (
     <div>
       <div className="mb-2 flex items-center gap-2">
-        <p className="text-[13px] font-medium text-muted">{t.studio.montage}</p>
+        <p className="text-ui font-medium text-muted">{t.studio.montage}</p>
         {c && structure && (
-          <label className="ml-auto flex items-center gap-1.5 text-[12px] text-subtle">
+          <label className="ml-auto flex items-center gap-1.5 text-caption text-subtle">
             {t.splitter.sensitivity}
             <select
               value={sensitivity}
               disabled={running}
               onChange={(e) => reanalyze(e.target.value as SceneSensitivity)}
-              className="h-7 rounded-lg border border-line bg-raised/60 px-1.5 text-[12px] text-fg outline-none focus:border-accent"
+              className="h-7 rounded-control border border-line bg-raised/60 px-1.5 text-caption text-fg outline-none focus:border-accent"
             >
               {(["low", "balanced", "high"] as const).map((v) => (
                 <option key={v} value={v} title={t.splitter.sensitivities[v].hint}>
@@ -389,19 +402,19 @@ export default function MontagePanel({
       {c && structure && openScene >= 0 && detail(scenes[openScene])}
 
       {waiting && (
-        <p className="mt-2 flex items-center gap-2 text-xs text-muted" aria-live="polite">
+        <p className="mt-2 flex items-center gap-2 text-caption text-muted" aria-live="polite">
           <IconSpinner className="h-3.5 w-3.5 text-accent" />
           {t.studio.montageRunning}
         </p>
       )}
       {running && (
-        <p className="mt-2 flex items-center gap-2 text-xs tabular-nums text-muted" aria-live="polite">
+        <p className="mt-2 flex items-center gap-2 text-caption tabular-nums text-muted" aria-live="polite">
           <IconSpinner className="h-3.5 w-3.5 text-accent" />
           {t.studio.imageAnalysis(Math.round((status.kind === "running" ? status.progress : 0) * 100))}
         </p>
       )}
       {status.kind === "error" && (
-        <p role="alert" className="mt-2 flex items-start gap-2 text-xs text-danger">
+        <p role="alert" className="mt-2 flex items-start gap-2 text-caption text-danger">
           <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           {status.message}
         </p>
@@ -417,9 +430,9 @@ export default function MontagePanel({
             e.preventDefault();
             setPending(null);
           }}
-          className="mt-2 rounded-xl border border-warning/50 bg-warning/[0.07] p-2.5"
+          className="mt-2 rounded-field border border-warning/50 bg-warning/[0.07] p-2.5"
         >
-          <p className="text-[12px] leading-snug text-fg">{t.splitter.confirmText}</p>
+          <p className="text-caption leading-snug text-fg">{t.splitter.confirmText}</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <button type="button" className={button("primary", "sm")} onClick={() => void run(pending.sensitivity)}>
               {t.splitter.confirmYes}
@@ -428,6 +441,13 @@ export default function MontagePanel({
               {t.splitter.confirmNo}
             </button>
           </div>
+        </div>
+      )}
+
+      {c && canPunch && (
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <p className={fieldLabel}>{t.studio.punch}</p>
+          <Switch checked={Boolean(punch)} onChange={(on) => onChange({ composition: { ...c, punch: punchFor(on) } })} label={t.studio.punchLabel} />
         </div>
       )}
 

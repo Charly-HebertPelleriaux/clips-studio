@@ -105,7 +105,34 @@ test("deux passages qui se chevauchent : chacun peut devenir un extrait", async 
   }
 });
 
+test("passage déjà montré en grande partie par de meilleurs passages : écarté, pas raccourci", async () => {
+  const { separateMoments } = await import("../src/lib/journey");
+  const out = separateMoments(
+    [
+      { start: 0, end: 30, score: 90 },
+      { start: 15, end: 45, score: 80 }, // moitié commune : écarté (avant : raccourci à 30–45)
+      { start: 40, end: 70, score: 75 }, // 0 s commune avec ce qui est gardé : gardé
+      { start: 24, end: 46, score: 70 }, // 6 s avec le 1er, 6 s avec le 3e : plus de la moitié, écarté
+    ],
+    10,
+  );
+  assert.deepEqual(out.map((m) => [m.start, m.end]), [[0, 30], [40, 70]]);
+});
+
 // ---------- Durée imposée : 15 à 45 s ----------
+
+test("durée des clips : trop court → jusqu'à la fin de phrase ; trop long → pas sur une question", async () => {
+  const { fitClipBounds } = await import("../src/lib/journey");
+  const short = [
+    { text: "mot", start: 24.5, end: 25 },
+    { text: "suite", start: 25.1, end: 25.6 },
+    { text: "fin.", start: 27, end: 27.5 },
+  ];
+  assert.equal(fitClipBounds({ start: 10, end: 18 }, 600, short).end, 27.75, "fin de phrase après 15 s");
+  // 80 s de parole : une question à 39 s, une affirmation à 29 s.
+  const words = Array.from({ length: 80 }, (_, i) => ({ text: i === 39 ? "vraiment ?" : i === 29 ? "fin." : "mot", start: 100 + i, end: 100.8 + i }));
+  assert.equal(fitClipBounds({ start: 100, end: 180 }, 600, words).end, 129.9, "coupé après « fin. », pas sur la question");
+});
 
 test("durée des clips : trop long → coupé à la dernière fin de phrase avant 45 s", async () => {
   const { fitClipBounds } = await import("../src/lib/journey");
@@ -114,7 +141,8 @@ test("durée des clips : trop long → coupé à la dernière fin de phrase avan
   const r = fitClipBounds({ start: 100, end: 180 }, 600, words);
   assert.equal(r.start, 100);
   assert.ok(r.end - r.start <= 45 && r.end - r.start >= 15, JSON.stringify(r));
-  assert.equal(r.end, 139.8 + 0.25, "après le point de la 4e phrase");
+  // Mot suivant à 140 s : la marge s'arrête au milieu du silence (avant : 140,05, dans le mot suivant).
+  assert.equal(r.end, 139.9, "après le point de la 4e phrase");
   // Sans transcription : 45 s pile.
   assert.deepEqual(fitClipBounds({ start: 10, end: 100 }, 600), { start: 10, end: 55 });
 });

@@ -74,7 +74,7 @@ export function PreferencesDialog({ leaving, onClose }: { leaving: boolean; onCl
         aria-label={t.common.close}
         tabIndex={-1}
         onClick={onClose}
-        className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${leaving ? "animate-fade-out" : "animate-fade-in"}`}
+        className={`absolute inset-0 bg-black/60-[2px] ${leaving ? "animate-fade-out" : "animate-fade-in"}`}
       />
       <div
         ref={dialog}
@@ -82,7 +82,7 @@ export function PreferencesDialog({ leaving, onClose }: { leaving: boolean; onCl
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`relative flex max-h-[min(88dvh,760px)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-surface text-left text-fg shadow-[var(--shadow-pop)] outline-none ${
+        className={`relative flex max-h-[min(88dvh,760px)] w-full max-w-2xl flex-col overflow-hidden rounded-panel border border-line bg-surface text-left text-fg shadow-pop outline-none ${
           leaving ? "animate-pop-out" : "animate-pop-in"
         }`}
       >
@@ -90,7 +90,7 @@ export function PreferencesDialog({ leaving, onClose }: { leaving: boolean; onCl
           <button type="button" aria-label={t.common.close} onClick={onClose} className={iconButton("sm", "absolute right-3 top-3")}>
             <IconClose className="h-3.5 w-3.5" />
           </button>
-          <h2 id={titleId} className="flex items-center gap-2 pr-8 font-display text-lg font-bold tracking-tight">
+          <h2 id={titleId} className="flex items-center gap-2 pr-8 font-display text-heading-sm font-semibold tracking-tight">
             <IconSliders className="h-[18px] w-[18px] text-muted" />
             {p.title}
           </h2>
@@ -105,7 +105,7 @@ export function PreferencesDialog({ leaving, onClose }: { leaving: boolean; onCl
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setSection(id)}
-                  className={`border-b-2 pb-2.5 text-sm font-semibold transition-colors ${
+                  className={`border-b-2 pb-2.5 text-body font-semibold transition-colors ${
                     selected ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg"
                   }`}
                 >
@@ -122,7 +122,7 @@ export function PreferencesDialog({ leaving, onClose }: { leaving: boolean; onCl
           </ScopeProvider>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line px-5 py-3 text-[12px] leading-snug text-subtle">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line px-5 py-3 text-caption leading-snug text-subtle">
           <span>{status === "signed-in" ? p.savedAccount : p.savedBrowser} {p.futureOnly}</span>
         </div>
       </div>
@@ -141,7 +141,7 @@ export default function PreferencesButton({ className = "" }: { className?: stri
         onClick={() => setOpen(true)}
         title={t.prefs.buttonTitle}
         aria-haspopup="dialog"
-        className={`relative inline-flex h-10 items-center gap-1.5 rounded-full border border-line-strong pl-3 pr-4 text-sm font-semibold text-fg transition-[background-color,border-color,transform] hover:border-fg/30 hover:bg-raised active:scale-95 max-sm:w-10 max-sm:justify-center max-sm:px-0 ${className}`}
+        className={`relative inline-flex h-10 items-center gap-1.5 rounded-full border border-line-strong pl-3 pr-4 text-body font-semibold text-fg transition-[background-color,border-color,transform] hover:border-fg/30 hover:bg-raised active:scale-95 max-sm:w-10 max-sm:justify-center max-sm:px-0 ${className}`}
       >
         <IconSliders className="h-[18px] w-[18px]" />
         {/* Téléphone : icône seule, pour laisser la place à « Réflexion » et au micro. */}

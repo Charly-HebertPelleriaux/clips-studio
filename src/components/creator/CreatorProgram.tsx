@@ -78,7 +78,7 @@ export default function CreatorProgram() {
 
   if (returning || (!data && !error)) {
     return (
-      <p className="flex items-center gap-2 py-6 text-sm text-muted">
+      <p className="flex items-center gap-2 py-6 text-body text-muted">
         <IconSpinner className="h-4 w-4" />
         {returning ? t.creator.returning : t.common.loading}
       </p>
@@ -87,7 +87,7 @@ export default function CreatorProgram() {
   if (error || !data) {
     return (
       <div className="py-6">
-        <p role="alert" className="flex items-center gap-2 text-sm text-danger">
+        <p role="alert" className="flex items-center gap-2 text-body text-danger">
           <IconAlert className="h-4 w-4" />
           {error}
         </p>
@@ -101,13 +101,13 @@ export default function CreatorProgram() {
   if (!data.creator) {
     return (
       <div className="py-5">
-        <p className="max-w-xl text-[14px] leading-relaxed text-muted">{t.creator.intro}</p>
+        <p className="max-w-xl text-body leading-relaxed text-muted">{t.creator.intro}</p>
         <HowItWorks conditions={data.conditions} />
         {data.eligible ? (
           <CreateCode conditions={data.conditions} onCreated={load} />
         ) : (
-          <div className="mt-6 rounded-2xl border border-dashed border-line-strong p-5">
-            <p className="text-sm font-medium text-fg">{t.creator.ultraOnly}</p>
+          <div className="mt-6 rounded-card border border-dashed border-line-strong p-5">
+            <p className="text-body font-medium text-fg">{t.creator.ultraOnly}</p>
             <Link href="/offres" className={button("primary", "sm", "mt-3")}>
               {t.common.seeOffers}
             </Link>
@@ -133,16 +133,16 @@ function HowItWorks({ conditions: c }: { conditions: ProgramConditions }) {
   });
   return (
     <div className="mt-6">
-      <h3 className="text-[13px] font-semibold text-subtle">{t.creator.how}</h3>
+      <h3 className="text-ui font-semibold text-subtle">{t.creator.how}</h3>
       <ol className="mt-3 space-y-3">
         {steps.map((s, i) => (
-          <li key={s} className="flex gap-3 text-[14px] leading-relaxed">
-            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold text-fg tabular-nums">{i + 1}</span>
+          <li key={s} className="flex gap-3 text-body leading-relaxed">
+            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-raised text-caption font-semibold text-fg tabular-nums">{i + 1}</span>
             <span className="text-muted">{s}</span>
           </li>
         ))}
       </ol>
-      <p className="mt-4 text-[13px] leading-relaxed text-subtle">
+      <p className="mt-4 text-ui leading-relaxed text-subtle">
         {t.creator.notGuaranteed}{" "}
         <Link href={TERMS_HREF} className="underline underline-offset-2 hover:text-fg">
           {t.creator.readTerms}
@@ -203,10 +203,10 @@ function CreateCode({ conditions, onCreated }: { conditions: ProgramConditions; 
 
   const tone = state === "libre" ? "text-success" : "text-danger";
   return (
-    <form onSubmit={submit} className="mt-7 rounded-2xl border border-line bg-surface p-5">
-      <h3 className="font-display text-base font-bold tracking-tight">{c.createTitle}</h3>
-      <p className="mt-1 text-[13px] leading-relaxed text-muted">{c.createHint}</p>
-      <label htmlFor="creator-code" className="mt-4 block text-xs font-medium text-muted">
+    <form onSubmit={submit} className="mt-7 rounded-card border border-line bg-surface p-5">
+      <h3 className="font-display text-lead font-semibold tracking-tight">{c.createTitle}</h3>
+      <p className="mt-1 text-ui leading-relaxed text-muted">{c.createHint}</p>
+      <label htmlFor="creator-code" className="mt-4 block text-caption font-medium text-muted">
         {c.codeLabel}
       </label>
       <input
@@ -219,9 +219,9 @@ function CreateCode({ conditions, onCreated }: { conditions: ProgramConditions; 
         value={raw}
         onChange={(e) => setRaw(e.target.value)}
         aria-describedby="creator-code-state"
-        className="mt-1.5 h-11 w-full max-w-xs rounded-xl border border-line-strong bg-canvas px-3.5 font-display text-base font-bold uppercase tracking-wider text-fg focus:border-accent focus:outline-none"
+        className="mt-1.5 h-11 w-full max-w-xs rounded-field border border-line-strong bg-canvas px-3.5 font-display text-lead font-semibold uppercase tracking-wider text-fg focus:border-accent focus:outline-none"
       />
-      <p id="creator-code-state" aria-live="polite" className="mt-2 min-h-5 text-xs">
+      <p id="creator-code-state" aria-live="polite" className="mt-2 min-h-5 text-caption">
         {code && code !== raw.trim().toUpperCase() && <span className="mr-2 text-subtle">{code}</span>}
         {checking ? (
           <span className="text-subtle">{c.checking}</span>
@@ -229,7 +229,7 @@ function CreateCode({ conditions, onCreated }: { conditions: ProgramConditions; 
           state && <span className={tone}>{c.availability[state] ?? state}</span>
         )}
       </p>
-      <label className="mt-3 flex items-start gap-2.5 text-[13px] leading-relaxed text-muted">
+      <label className="mt-3 flex items-start gap-2.5 text-ui leading-relaxed text-muted">
         <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-accent" />
         <span>
           {c.accept}{" "}
@@ -240,7 +240,7 @@ function CreateCode({ conditions, onCreated }: { conditions: ProgramConditions; 
         </span>
       </label>
       {failure && (
-        <p role="alert" className="mt-3 flex items-start gap-1.5 text-xs text-danger">
+        <p role="alert" className="mt-3 flex items-start gap-1.5 text-caption text-danger">
           <IconAlert className="mt-px h-3.5 w-3.5 shrink-0" />
           {failure}
         </p>
@@ -293,22 +293,22 @@ function Dashboard({ creator: k, conditions, onChange }: { creator: CreatorState
   return (
     <div className="py-5">
       {/* Le code */}
-      <section className="rounded-2xl border border-line bg-surface p-5">
+      <section className="rounded-card border border-line bg-surface p-5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="text-[13px] text-muted">{c.yourCode}</p>
+          <p className="text-ui text-muted">{c.yourCode}</p>
           <span
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+            className={`rounded-full px-2.5 py-0.5 text-micro font-semibold ${
               k.codeStatus === "active" ? "bg-success/12 text-success" : "bg-warning/15 text-warning"
             }`}
           >
             {c.status[k.codeStatus] ?? k.codeStatus}
           </span>
         </div>
-        <p className="mt-1 select-all break-all font-display text-3xl font-extrabold tracking-wider">{k.code}</p>
-        <p className="mt-1 text-[13px] text-muted">
+        <p className="mt-1 select-all break-all font-display text-title font-bold tracking-wider">{k.code}</p>
+        <p className="mt-1 text-ui text-muted">
           {c.terms(formatPercent(conditions.discountBps), formatPercent(conditions.commissionBps), conditions.commissionMonths)}
         </p>
-        {c.statusHint[k.codeStatus] && <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-warning">{c.statusHint[k.codeStatus]}</p>}
+        {c.statusHint[k.codeStatus] && <p className="mt-2 max-w-xl text-ui leading-relaxed text-warning">{c.statusHint[k.codeStatus]}</p>}
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" onClick={() => void copy("code")} className={button("secondary", "sm")}>
             {copied === "code" ? <IconCheck className="h-3.5 w-3.5 text-success" /> : null}
@@ -319,7 +319,7 @@ function Dashboard({ creator: k, conditions, onChange }: { creator: CreatorState
             {copied === "link" ? c.copied : c.copyLink}
           </button>
         </div>
-        <p className="mt-2 text-[12px] text-subtle">{c.shareHint}</p>
+        <p className="mt-2 text-caption text-subtle">{c.shareHint}</p>
       </section>
 
       {/* Les chiffres */}
@@ -329,18 +329,18 @@ function Dashboard({ creator: k, conditions, onChange }: { creator: CreatorState
         <Stat label={c.earned} value={formatEuros(k.totals.earned)} hint={`${c.customers(k.customers)} · ${c.sales(k.sales)}`} />
       </dl>
       {k.totals.validated > 0 && !k.account.payoutsEnabled && (
-        <p className="mt-2 text-[13px] text-subtle">{c.validatedWaiting(formatEuros(k.totals.validated))}</p>
+        <p className="mt-2 text-ui text-subtle">{c.validatedWaiting(formatEuros(k.totals.validated))}</p>
       )}
 
       {/* Versements */}
       <section className="mt-8">
-        <h3 className="text-[13px] font-semibold text-subtle">{c.payouts}</h3>
+        <h3 className="text-ui font-semibold text-subtle">{c.payouts}</h3>
         <div className="mt-2 flex flex-col gap-3 border-t border-line pt-4 @lg:flex-row @lg:items-center @lg:justify-between @lg:gap-8">
           <div className="min-w-0">
-            <p className="text-sm font-medium text-fg">
+            <p className="text-body font-medium text-fg">
               {!k.account.connected ? c.setup : k.account.payoutsEnabled ? c.ready : c.verifying}
             </p>
-            <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-muted">
+            <p className="mt-1 max-w-xl text-ui leading-relaxed text-muted">
               {!k.account.connected
                 ? c.setupHint
                 : k.account.payoutsEnabled
@@ -349,7 +349,7 @@ function Dashboard({ creator: k, conditions, onChange }: { creator: CreatorState
                     : c.readyHint(formatEuros(conditions.payoutMinCents))
                   : c.verifyingHint}
             </p>
-            {k.totals.paid > 0 && <p className="mt-1 text-[13px] text-subtle">{c.paidTotal(formatEuros(k.totals.paid))}</p>}
+            {k.totals.paid > 0 && <p className="mt-1 text-ui text-subtle">{c.paidTotal(formatEuros(k.totals.paid))}</p>}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             {!k.account.connected || !k.account.payoutsEnabled ? (
@@ -372,7 +372,7 @@ function Dashboard({ creator: k, conditions, onChange }: { creator: CreatorState
           </div>
         </div>
         {message && (
-          <p role={message.tone === "danger" ? "alert" : "status"} className={`mt-3 text-[13px] ${message.tone === "danger" ? "text-danger" : "text-success"}`}>
+          <p role={message.tone === "danger" ? "alert" : "status"} className={`mt-3 text-ui ${message.tone === "danger" ? "text-danger" : "text-success"}`}>
             {message.text}
           </p>
         )}
@@ -404,8 +404,8 @@ function Dashboard({ creator: k, conditions, onChange }: { creator: CreatorState
         ))}
       </History>
 
-      <details className="group mt-8 rounded-2xl border border-line px-5 py-4">
-        <summary className="cursor-pointer list-none text-sm font-medium text-fg marker:hidden">{c.how}</summary>
+      <details className="group mt-8 rounded-card border border-line px-5 py-4">
+        <summary className="cursor-pointer list-none text-body font-medium text-fg marker:hidden">{c.how}</summary>
         <HowItWorks conditions={conditions} />
       </details>
     </div>
@@ -414,10 +414,10 @@ function Dashboard({ creator: k, conditions, onChange }: { creator: CreatorState
 
 function Stat({ label, value, hint, strong = false }: { label: string; value: string; hint?: string; strong?: boolean }) {
   return (
-    <div className={`rounded-2xl border p-4 ${strong ? "border-accent/50 bg-surface" : "border-line bg-surface"}`}>
-      <dt className="text-[13px] text-muted">{label}</dt>
-      <dd className="mt-1 font-display text-2xl font-extrabold tabular-nums tracking-tight">{value}</dd>
-      {hint && <dd className="mt-1 text-[12px] leading-snug text-subtle">{hint}</dd>}
+    <div className={`rounded-card border p-4 ${strong ? "border-accent/50 bg-surface" : "border-line bg-surface"}`}>
+      <dt className="text-ui text-muted">{label}</dt>
+      <dd className="mt-1 font-display text-heading font-semibold tabular-nums tracking-tight">{value}</dd>
+      {hint && <dd className="mt-1 text-caption leading-snug text-subtle">{hint}</dd>}
     </div>
   );
 }
@@ -425,9 +425,9 @@ function Stat({ label, value, hint, strong = false }: { label: string; value: st
 function History({ title, empty, children }: { title: string; empty: string; children: ReactNode[] }) {
   return (
     <section className="mt-8">
-      <h3 className="text-[13px] font-semibold text-subtle">{title}</h3>
+      <h3 className="text-ui font-semibold text-subtle">{title}</h3>
       {children.length === 0 ? (
-        <p className="mt-2 border-t border-line pt-4 text-[13px] text-muted">{empty}</p>
+        <p className="mt-2 border-t border-line pt-4 text-ui text-muted">{empty}</p>
       ) : (
         <ul className="mt-2 max-h-80 divide-y divide-line overflow-y-auto border-t border-line">{children}</ul>
       )}
@@ -437,7 +437,7 @@ function History({ title, empty, children }: { title: string; empty: string; chi
 
 function HistoryRow({ date, label, amount, status, muted }: { date: string; label: string; amount: string; status: string; muted: boolean }) {
   return (
-    <li className={`flex items-center gap-3 py-2.5 text-[13px] ${muted ? "opacity-60" : ""}`}>
+    <li className={`flex items-center gap-3 py-2.5 text-ui ${muted ? "opacity-60" : ""}`}>
       <span className="w-24 shrink-0 tabular-nums text-subtle">{date}</span>
       <span className="min-w-0 flex-1 truncate text-fg">{label}</span>
       <span className="shrink-0 text-subtle">{status}</span>

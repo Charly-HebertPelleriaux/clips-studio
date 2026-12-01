@@ -4,7 +4,7 @@
  * Onglet « Exportation » du studio (remplace la liste des extraits et l'ancienne page Exporter) :
  * le clip ouvert s'exporte en un clic, en MP4 1080 × 1920, et se télécharge tout seul.
  * L'export continue si l'on change de page (il vit dans l'état partagé du projet).
- * Avant le bouton : « Améliorer la qualité » (EnhancePanel), désactivé par défaut. La voix se
+ * Avant le bouton (et après l'export) : « Améliorer la qualité » (EnhancePanel), réglage par défaut dans les Préférences. La voix se
  * règle dans l'onglet Son.
  * Une fois exporté : le partage s'ouvre en fenêtre (SharePanel, mode « déjà téléchargé ») — texte de
  * publication par réseau, puis le réseau (menu de partage du téléphone, ou sa page d'envoi sur
@@ -72,35 +72,41 @@ function ExportPanel({ clip, moment }: { clip: Clip; moment?: Moment }) {
   useShortcuts({ exportClip: () => (canExport ? run() : false) });
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4" aria-labelledby="export-title">
+    <section className="rounded-card border border-line bg-surface p-4" aria-labelledby="export-title">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 id="export-title" className="font-display text-base font-bold tracking-tight">
+        <h2 id="export-title" className="font-display text-lead font-semibold tracking-tight">
           {t.studio.exportTitle}
         </h2>
-        <span className="text-xs tabular-nums text-subtle">
+        <span className="text-caption tabular-nums text-subtle">
           9:16 · 1080 × 1920 · {formatTime(outputDuration(clip), false)}
         </span>
       </div>
+
+      {/* Avant comme après l'export : le changer invalide l'export (state/project.tsx › updateActive). */}
+      {!running && (
+        <div>
+        </div>
+      )}
 
       {running ? (
         <div className="mt-3" aria-live="polite">
           <div className="flex items-center gap-2">
             <ProgressBar className="flex-1" value={ex.progress} />
-            <span className="text-xs tabular-nums text-muted">{Math.round(ex.progress * 100)} %</span>
+            <span className="text-caption tabular-nums text-muted">{Math.round(ex.progress * 100)} %</span>
           </div>
-          <p className="mt-2 text-[13px] text-muted">{t.clips.keepTabOpen}</p>
+          <p className="mt-2 text-ui text-muted">{t.clips.keepTabOpen}</p>
           <button type="button" onClick={() => cancelExport(clip.id)} className={button("secondary", "md", "mt-3 w-full")}>
             {t.results.cancelExport}
           </button>
         </div>
       ) : ex?.status === "done" ? (
-        <div className="mt-3 animate-fade-in">
-          <p className="flex items-center gap-2 text-[13px] text-success">
+        <div className="animate-fade-in">
+          <p className="flex items-center gap-2 text-ui text-success">
             <IconCheck className="h-4 w-4" />
             {t.studio.exportedDownloaded((ex.bytes / 1_000_000).toFixed(1).replace(".", t.units.decimal))}
           </p>
           {ex.warnings.map((w) => (
-            <p key={w} className="mt-1 text-xs text-warning">
+            <p key={w} className="mt-1 text-caption text-warning">
               {w}
             </p>
           ))}
@@ -127,13 +133,13 @@ function ExportPanel({ clip, moment }: { clip: Clip; moment?: Moment }) {
         <div className="mt-3">
           <EnhancePanel clip={clip} disabled={blocked} />
           {ex?.status === "error" && (
-            <p role="alert" className="mb-3 flex items-start gap-2 text-[13px] text-danger">
+            <p role="alert" className="mb-3 flex items-start gap-2 text-ui text-danger">
               <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               {ex.message}
             </p>
           )}
           {caps?.lowMemory && (
-            <p className="mb-3 flex items-start gap-2 text-[13px] text-warning">
+            <p className="mb-3 flex items-start gap-2 text-ui text-warning">
               <IconAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               {t.studio.lowMemory(caps.memoryGb)}
             </p>
@@ -149,7 +155,7 @@ function ExportPanel({ clip, moment }: { clip: Clip; moment?: Moment }) {
             <IconDownload />
             {ex?.status === "error" ? t.studio.retryExport : t.studio.exportClip}
           </button>
-          {busy && <p className="mt-2 text-xs text-muted">{t.studio.otherExporting}</p>}
+          {busy && <p className="mt-2 text-caption text-muted">{t.studio.otherExporting}</p>}
         </div>
       )}
 

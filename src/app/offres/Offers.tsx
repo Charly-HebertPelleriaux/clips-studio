@@ -199,7 +199,7 @@ export default function Offers() {
         <div className="mx-auto w-full max-w-5xl">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
             <div className="max-w-xl">
-              <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{t.offers.title}</h1>
+              <h1 className="font-display text-title font-bold tracking-tight sm:text-hero">{t.offers.title}</h1>
             </div>
             <div className="flex items-center gap-3">
               <div className="w-56">
@@ -213,14 +213,14 @@ export default function Offers() {
                   onChange={setBilling}
                 />
               </div>
-              <span className="rounded-full bg-success/12 px-2.5 py-1 text-[12px] font-semibold text-success">
+              <span className="rounded-full bg-success/12 px-2.5 py-1 text-caption font-semibold text-success">
                 {t.offers.yearlySave}
               </span>
             </div>
           </div>
 
           {payment && (
-            <p role="status" className={`mt-6 flex items-center gap-2 text-sm ${payment === "cancelled" ? "text-muted" : "text-success"}`}>
+            <p role="status" className={`mt-6 flex items-center gap-2 text-body ${payment === "cancelled" ? "text-muted" : "text-success"}`}>
               {payment === "waiting" ? <IconSpinner className="h-4 w-4" /> : payment === "done" ? <IconCheck className="h-4 w-4" /> : null}
               {payment === "waiting"
                 ? t.checkout.success
@@ -231,7 +231,7 @@ export default function Offers() {
           )}
 
           {failed && (
-            <p role="alert" className="mt-6 text-sm text-danger">
+            <p role="alert" className="mt-6 text-body text-danger">
               {t.offers.unavailable}
             </p>
           )}
@@ -248,36 +248,36 @@ export default function Offers() {
                 <section
                   key={p.id}
                   aria-labelledby={`plan-${p.id}`}
-                  className={`relative flex flex-col rounded-2xl border p-5 sm:p-6 ${
+                  className={`relative flex flex-col rounded-panel border p-6 xl:p-8 ${
                     isPro
-                      ? "border-accent/70 bg-surface ring-1 ring-accent/20"
+                      ? "border-accent bg-surface shadow-soft"
                       : isUltra
-                        ? "border-fg/25 bg-linear-to-b from-raised/80 to-surface"
+                        ? "border-line-strong bg-surface"
                         : "border-line bg-surface"
                   }`}
                 >
                   <div className="flex min-h-7 items-center justify-between gap-2">
-                    <h2 id={`plan-${p.id}`} className="font-display text-xl font-bold tracking-tight">
+                    <h2 id={`plan-${p.id}`} className="font-display text-heading font-semibold tracking-tight">
                       {name(p)}
                     </h2>
                     {current ? (
-                      <span className="rounded-full bg-raised px-2.5 py-0.5 text-[11px] font-semibold text-muted">
+                      <span className="rounded-full bg-raised px-2.5 py-0.5 text-micro font-semibold text-muted">
                         {t.offers.yourPlan}
                       </span>
                     ) : isPro ? (
-                      <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-on-accent">
+                      <span className="rounded-full bg-accent/10 px-2.5 py-0.5 text-micro font-semibold text-accent">
                         {t.offers.recommended}
                       </span>
                     ) : null}
                   </div>
 
                   <p className="mt-4 flex items-baseline gap-1.5">
-                    <span className="font-display text-4xl font-extrabold tracking-tight tabular-nums">
+                    <span className="font-display text-title font-bold tracking-tight tabular-nums">
                       {t.offers.euros(euros(monthly))}
                     </span>
-                    {!free && <span className="text-sm text-muted">{t.offers.perMonth}</span>}
+                    {!free && <span className="text-body text-muted">{t.offers.perMonth}</span>}
                   </p>
-                  <p className="mt-1 h-5 text-[13px] text-subtle">
+                  <p className="mt-1 h-5 text-ui text-subtle">
                     {free
                       ? t.offers.freePrice
                       : billing === "yearly"
@@ -316,11 +316,11 @@ export default function Offers() {
 
                   <div className="mt-5 border-t border-line pt-5">
                     {previous && (
-                      <p className="mb-3 text-[13px] font-semibold text-fg">{t.offers.everythingIn(name(previous))}</p>
+                      <p className="mb-3 text-ui font-semibold text-fg">{t.offers.everythingIn(name(previous))}</p>
                     )}
                     <ul className="space-y-2.5">
                       {highlights(p, previous).map((line) => (
-                        <li key={line} className="flex items-start gap-2.5 text-[14px] leading-snug">
+                        <li key={line} className="flex items-start gap-2.5 text-body leading-snug">
                           <IconCheck className={`mt-0.5 h-4 w-4 shrink-0 ${isUltra ? "text-fg" : "text-success"}`} />
                           <span>{line}</span>
                         </li>
@@ -332,9 +332,9 @@ export default function Offers() {
             })}
           </div>
 
-          <h2 className="mt-12 font-display text-xl font-bold tracking-tight">{t.offers.compare}</h2>
-          <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
-            <table className="w-full min-w-[560px] border-collapse text-[13px]">
+          <h2 className="mt-12 font-display text-heading-sm font-semibold tracking-tight">{t.offers.compare}</h2>
+          <div className="mt-4 overflow-x-auto rounded-card border border-line">
+            <table className="w-full min-w-[560px] border-collapse text-ui">
               <thead>
                 <tr className="border-b border-line">
                   <th scope="col" className="w-[40%] px-4 py-3 text-left font-medium text-subtle">
@@ -344,7 +344,7 @@ export default function Offers() {
                     <th
                       key={p.id}
                       scope="col"
-                      className={`px-3 py-3 text-center font-display text-sm font-bold ${p.id === "ultra" ? "bg-raised/60" : ""}`}
+                      className={`px-3 py-3 text-center font-display text-body font-semibold ${p.id === "ultra" ? "bg-raised/60" : ""}`}
                     >
                       {name(p)}
                     </th>
@@ -358,7 +358,7 @@ export default function Offers() {
                       <th
                         scope="colgroup"
                         colSpan={plans.length + 1}
-                        className="bg-raised/30 px-4 pb-2 pt-4 text-left font-display text-[13px] font-bold text-fg"
+                        className="bg-raised/30 px-4 pb-2 pt-4 text-left font-display text-ui font-semibold text-fg"
                       >
                         {g.title}
                       </th>
@@ -381,7 +381,7 @@ export default function Offers() {
             </table>
           </div>
 
-          <ul className="mt-5 space-y-1.5 text-[13px] leading-relaxed text-subtle">
+          <ul className="mt-5 space-y-1.5 text-ui leading-relaxed text-subtle">
             {t.offers.footnotes.map((line) => (
               <li key={line}>{line}</li>
             ))}

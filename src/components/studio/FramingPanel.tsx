@@ -49,7 +49,7 @@ export default function FramingPanel({
       <p className={`mb-2 ${fieldLabel}`}>Cadrage</p>
       <div className="space-y-1">
         {canMoveX && (
-          <label className="flex items-center gap-3 text-[13px] text-subtle">
+          <label className="flex items-center gap-3 text-ui text-subtle">
             <span className="w-12">Gauche</span>
             <input
               type="range"
@@ -65,7 +65,7 @@ export default function FramingPanel({
           </label>
         )}
         {canMoveY && (
-          <label className="flex items-center gap-3 text-[13px] text-subtle">
+          <label className="flex items-center gap-3 text-ui text-subtle">
             <span className="w-12">Haut</span>
             <input
               type="range"
@@ -82,7 +82,7 @@ export default function FramingPanel({
         )}
       </div>
       {!canMoveX && !canMoveY && (
-        <p className="text-[13px] text-subtle">Déjà au bon format.</p>
+        <p className="text-ui text-subtle">Déjà au bon format.</p>
       )}
       {(canMoveX || canMoveY) && (
         <>
@@ -93,7 +93,7 @@ export default function FramingPanel({
                 return (
                   <li
                     key={k.t}
-                    className={`flex h-7 items-center rounded-full border pl-2.5 text-xs tabular-nums transition-colors ${
+                    className={`flex h-7 items-center rounded-full border pl-2.5 text-caption tabular-nums transition-colors ${
                       here ? "border-accent/70 bg-accent/10 text-fg" : "border-line text-muted"
                     }`}
                   >

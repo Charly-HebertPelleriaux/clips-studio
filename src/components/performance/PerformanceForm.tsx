@@ -184,17 +184,17 @@ export default function PerformanceForm({
           onChange={set(name)}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : options.hint ? `${id}-hint` : undefined}
-          className={`mt-1 h-10 w-full rounded-xl border bg-canvas px-3 text-sm tabular-nums text-fg placeholder:text-subtle focus:outline-none ${
+          className={`mt-1 h-10 w-full rounded-field border bg-canvas px-3 text-body tabular-nums text-fg placeholder:text-subtle focus:outline-none ${
             error ? "border-danger" : "border-line-strong focus:border-accent"
           }`}
         />
         {error ? (
-          <p id={`${id}-error`} className="mt-1 text-[11px] text-danger">
+          <p id={`${id}-error`} className="mt-1 text-micro text-danger">
             {error}
           </p>
         ) : (
           options.hint && (
-            <p id={`${id}-hint`} className="mt-1 text-[11px] leading-snug text-subtle">
+            <p id={`${id}-hint`} className="mt-1 text-micro leading-snug text-subtle">
               {options.hint}
             </p>
           )
@@ -211,7 +211,7 @@ export default function PerformanceForm({
         aria-label={t.common.close}
         tabIndex={-1}
         onClick={onClose}
-        className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${leaving ? "animate-fade-out" : "animate-fade-in"}`}
+        className={`absolute inset-0 bg-black/60-[2px] ${leaving ? "animate-fade-out" : "animate-fade-in"}`}
       />
       <div
         ref={dialog}
@@ -219,17 +219,17 @@ export default function PerformanceForm({
         aria-modal="true"
         aria-labelledby="perf-title"
         tabIndex={-1}
-        className={`relative max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-line bg-surface p-5 text-fg shadow-[var(--shadow-pop)] outline-none ${
+        className={`relative max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-panel border border-line bg-surface p-5 text-fg shadow-pop outline-none ${
           leaving ? "animate-pop-out" : "animate-pop-in"
         }`}
       >
         <button type="button" aria-label={t.common.close} onClick={onClose} className={iconButton("sm", "absolute right-3 top-3")}>
           <IconClose className="h-3.5 w-3.5" />
         </button>
-        <h2 id="perf-title" className="pr-8 font-display text-lg font-bold tracking-tight">
+        <h2 id="perf-title" className="pr-8 font-display text-heading-sm font-semibold tracking-tight">
           {existing ? tp.form.editTitle : tp.form.title}
         </h2>
-        <p className="mt-0.5 truncate text-[13px] text-muted" title={s.label}>
+        <p className="mt-0.5 truncate text-ui text-muted" title={s.label}>
           {s.label}
           <span className="text-subtle"> · {s.projectTitle}</span>
         </p>
@@ -242,7 +242,7 @@ export default function PerformanceForm({
               value={form.platform}
               onChange={choosePlatform}
             />
-            <p className="mt-1.5 text-[11px] leading-snug text-subtle">{tp.where[form.platform]}</p>
+            <p className="mt-1.5 text-micro leading-snug text-subtle">{tp.where[form.platform]}</p>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -251,8 +251,8 @@ export default function PerformanceForm({
             {field("measuredOn", tp.form.measuredOn, { type: "date", required: true, hint: tp.form.measuredHint(ADVISED_AGE_DAYS) })}
           </div>
 
-          <details open={showMore} onToggle={(e) => setMoreOpen(e.currentTarget.open)} className="group rounded-xl border border-line">
-            <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 text-[13px] font-medium text-muted hover:text-fg [&::-webkit-details-marker]:hidden">
+          <details open={showMore} onToggle={(e) => setMoreOpen(e.currentTarget.open)} className="group rounded-field border border-line">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 text-ui font-medium text-muted hover:text-fg [&::-webkit-details-marker]:hidden">
               {tp.form.more}
               <IconChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
             </summary>
@@ -267,7 +267,7 @@ export default function PerformanceForm({
           </details>
 
           {check.warnings.length > 0 && (
-            <ul className="space-y-1 rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-fg" aria-live="polite">
+            <ul className="space-y-1 rounded-field border border-warning/40 bg-warning/10 p-3 text-caption text-fg" aria-live="polite">
               {check.warnings.map((w) => (
                 <li key={w} className="flex items-start gap-1.5">
                   <IconAlert className="mt-px h-3.5 w-3.5 shrink-0 text-warning" />
@@ -277,13 +277,13 @@ export default function PerformanceForm({
             </ul>
           )}
           {failure && (
-            <p role="alert" className="flex items-start gap-1.5 text-xs text-danger">
+            <p role="alert" className="flex items-start gap-1.5 text-caption text-danger">
               <IconAlert className="mt-px h-3.5 w-3.5 shrink-0" />
               {failure}
             </p>
           )}
           {touched && !check.values && !failure && (
-            <p role="alert" className="text-xs text-danger">
+            <p role="alert" className="text-caption text-danger">
               {tp.form.fixErrors}
             </p>
           )}

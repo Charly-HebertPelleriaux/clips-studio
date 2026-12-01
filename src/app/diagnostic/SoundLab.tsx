@@ -193,12 +193,12 @@ export default function SoundLab() {
 
   return (
     <section className="mt-10" data-testid="sound-lab">
-      <h2 className="font-display text-xl font-bold tracking-tight">Reconnaissance des sons : banc d&apos;essai</h2>
-      <p className="mt-1 text-sm text-muted">
+      <h2 className="font-display text-heading-sm font-semibold tracking-tight">Reconnaissance des sons : banc d&apos;essai</h2>
+      <p className="mt-1 text-body text-muted">
         Rires, applaudissements, acclamations, musique… reconnus dans ce navigateur (modèle YAMNet). Mesure le surcoût réel et
         l&apos;effet sur la sélection des moments. Rien n&apos;est envoyé.
       </p>
-      <label className="mt-3 flex items-center gap-2 text-sm text-muted">
+      <label className="mt-3 flex items-center gap-2 text-body text-muted">
         <input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} />
         Comparer avec l&apos;extraction seule (deux passes de référence : plus long, plus précis)
       </label>
@@ -222,7 +222,7 @@ export default function SoundLab() {
           />
         </label>
       </div>
-      {state === "busy" && <p className="mt-3 text-sm text-muted">Mesure en cours… (plusieurs passes sur le son de la vidéo)</p>}
+      {state === "busy" && <p className="mt-3 text-body text-muted">Mesure en cours… (plusieurs passes sur le son de la vidéo)</p>}
       {lines.length > 0 && (
         <>
           <button
@@ -233,7 +233,7 @@ export default function SoundLab() {
           >
             {copied ? "Rapport copié" : "Copier le rapport"}
           </button>
-          <table className="mt-4 w-full text-left text-[13px]" data-testid="sound-lab-results">
+          <table className="mt-4 w-full text-left text-ui" data-testid="sound-lab-results">
             <tbody>
               {lines.map((l, i) => (
                 <tr key={`${l.test}-${i}`} className="border-b border-line align-top">

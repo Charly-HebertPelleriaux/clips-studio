@@ -21,7 +21,7 @@ import { describeSounds, soundSignal, type SoundSignal, type SoundTrack } from "
 import type { TranscriptWord } from "./transcript";
 import { describeReactions, reactionSignal, reinforce, type ReactionSignal, type ReactionTrack } from "./reactions";
 import { section, t } from "../../i18n";
-import { bare, sentenceEnds } from "./sentences";
+import { bare, DANGLING, padEnd, padStart, sentenceEnds } from "./sentences";
 
 // ---------- Bibliothèque de formats ----------
 
@@ -62,6 +62,8 @@ export const AI_PENALTIES = {
   incomprehensible: { label: "Difficile à comprendre", points: 15 },
   missing_context: { label: "Nécessite un contexte absent du clip", points: 12 },
   repetitive: { label: "Répète la même idée", points: 8 },
+  // Passage écarté (moments.ts) sauf s'il répond à la consigne ; les points ne servent qu'alors.
+  promotional: { label: "Passage publicitaire", points: 15 },
 } as const;
 export type AiPenaltyId = keyof typeof AI_PENALTIES;
 
@@ -107,6 +109,39 @@ const CONNECTIVES = new Set([
   "donc", "alors", "et", "mais", "puis", "ensuite", "sinon", "bref", "parce", "pourtant", "or",
   "so", "and", "but", "then", "because", "anyway", "also",
 ]);
+/** Mots d'une phrase qui ne dit rien (« Bon, alors, voilà. », « So, um, okay. »). */
+const LEAD_IN = new Set([
+  ...FILLERS, "bon", "alors", "donc", "voila", "ok", "okay", "bref", "enfin", "ouais", "oui", "eh", "et", "puis", "en", "fait",
+  "so", "well", "right", "yeah", "alright", "anyway", "now", "and", "like", "you", "know", "i", "mean",
+]);
+/**
+ * Formules d'émission (accueil, appel à s'abonner, remerciements, au revoir, test du micro), sur
+ * le texte comparable (`bare`). Liste anglaise reprise de ShortsFlow (MIT), complétée en français.
+ */
+const BOILERPLATE = new RegExp(
+  "\\b(" +
+    [
+      "abonnez vous", "abonne toi", "vous abonner", "t abonner", "activez la cloche", "(laissez|lachez|mettez) (un|moi un) (like|pouce|commentaire)",
+      "merci (beaucoup |a tous |a vous )?(d avoir|de m avoir|pour) (regarde|ecoute|suivi|votre attention)",
+      "bienvenue (dans|sur|a tous)", "salut (a tous|tout le monde)", "bonjour (a tous|a toutes|tout le monde)",
+      "a (la semaine prochaine|la prochaine|tres vite|bientot)", "c est tout pour (aujourd hui|cette video)",
+      "on se retrouve (dans|la semaine)", "lien (dans la|en) (description|bio)", "code promo", "un deux un deux", "vous m entendez", "test test",
+      "welcome (back )?to", "thanks? (you )?(so much )?for (watching|listening|joining)", "subscribe", "hit the bell",
+      "see you (next|soon)", "until next time", "stay tuned", "link in the (description|bio)", "can you hear me", "sound check", "mic check",
+    ].join("|") +
+    ")\\b",
+  "g",
+);
+/** Nombre de formules d'émission dans un texte. */
+export const boilerplateHits = (text: string) => bare(text).match(BOILERPLATE)?.length ?? 0;
+
+/** Phrase vide en ouverture ou en fin de clip : remplissage seul ou formule d'émission. */
+function emptySentence(ws: readonly TranscriptWord[]): boolean {
+  const text = ws.map((w) => w.text).join(" ");
+  const tokens = bare(text).split(" ").filter(Boolean);
+  return (tokens.length <= 6 && tokens.every((t) => LEAD_IN.has(t))) || boilerplateHits(text) > 0;
+}
+
 const QUESTION_WORDS = new Set([
   "pourquoi", "comment", "combien", "quoi", "quel", "quelle", "quels", "quelles", "qui",
   "why", "how", "what", "who", "which",
@@ -130,6 +165,8 @@ export interface Measures {
   cleanEnd: boolean;
   /** Commence par un mot de liaison (« donc », « et »…). */
   contextOpener: boolean;
+  /** Formules d'émission (« abonnez-vous », « bienvenue dans »…) dans le passage. */
+  boilerplate: number;
   /** Volume de la voix (null si non mesuré). */
   loudness: LoudnessStats | null;
   /** Sons reconnus dans le passage (null : reconnaissance des sons indisponible pour cette vidéo). */
@@ -189,6 +226,7 @@ export function measure(
     cleanStart: i0 === 0 || ends[i0 - 1],
     cleanEnd: ends[i1],
     contextOpener: CONNECTIVES.has(first),
+    boilerplate: boilerplateHits(slice.map((w) => w.text).join(" ")),
     loudness: loudnessStats(loudness, start, end),
     ...(sounds ? { sounds: soundSignal(sounds, words, start, end, loudness) } : {}),
     ...(reactions ? { reactions: reactionSignal(reactions, words, start, end, sounds, loudness) } : {}),
@@ -212,6 +250,7 @@ export function measuredPenalties(m: Measures): Penalty[] {
   if (!m.cleanStart) p.push({ label: "Commence en pleine phrase", points: 8, source: "mesure" });
   if (!m.cleanEnd) p.push({ label: "Finit en pleine phrase", points: 8, source: "mesure" });
   if (m.contextOpener) p.push({ label: "Commence par un mot de liaison", points: 5, source: "mesure" });
+  if (m.boilerplate) p.push({ label: "Formule d'accueil ou de fin", points: 8, source: "mesure" });
   if (m.repetitionRatio > 0.12) p.push({ label: "Répétitions", points: 6, source: "mesure" });
   if (m.silenceRatio > 0.3) p.push({ label: "Longs silences", points: 5, source: "mesure" });
   return p;
@@ -299,8 +338,8 @@ export function preselect(
       }
     }
     if (best === null) continue;
-    const start = Math.max(0, words[s].start - 0.15);
-    const end = words[best].end + 0.25;
+    const start = padStart(words, s);
+    const end = padEnd(words, best);
     const m = measure(words, ends, start, end, loudness, sounds, reactions);
     if (m) pool.push({ id: "", start, end, interest: interestScore(m), measures: m });
   }
@@ -331,8 +370,57 @@ export function preselect(
 // ---------- Construction du clip ----------
 
 /**
+ * Mots qui rattachent une phrase à celle d'avant (« Mais… », « Parce que… ») : seule, elle suppose
+ * ce qui précède. « Alors », « donc » et « so » ouvrent souvent une vraie idée : pas dans la liste.
+ */
+const LEANS_BACK = new Set(["et", "mais", "puis", "ensuite", "parce", "car", "pourtant", "sinon", "and", "but", "because", "then", "also", "plus"]);
+/** Renvoi explicite à ce qui précède (texte comparable, `bare`). */
+const BACK_REFERENCE = /^((donc|alors|so|and) )?(c est (pour ca|pourquoi)|comme (je|on) (disais|l ai dit|a dit|disait)|that s why|which is why|as i said|like i said)\b/;
+/**
+ * Phrase qui annonce la suite sans la dire (« Et vous savez quoi ? », « Je vais vous montrer. »,
+ * « Le problème, c'est… ») : un clip qui finit dessus coupe avant la réponse.
+ */
+const TEASER =
+  /^((et|mais|and|but) )?((vous savez|tu sais|devinez|you know|guess) (quoi|ce qui|what)|(vous allez|tu vas|on va|you re going to|you ll) (voir|see)|(je vais|laissez moi) (vous|te) (dire|montrer|expliquer|raconter)( (un truc|quelque chose|un secret|ca|ceci|pourquoi|comment))?|let me (tell|show) you( (something|this|why|how))?|(le|mon|ton|the) (probleme|secret|truc|problem|thing|question) (c est|is)|(here s|voici) (ce|what|how|why|comment|pourquoi)|(numero|number|etape|step) [a-z0-9]+|(mais|et|but|and) (alors|la|then))$/;
+/** La réponse à une question (ou la suite annoncée) est prise si elle suit de près et reste courte. */
+const ANSWER_GAP = 1.2;
+const ANSWER_SECONDS = 7;
+/** Phrase d'avant prise pour le contexte : proche (silence court) et brève, deux au plus. */
+const CONTEXT_GAP = 1;
+const CONTEXT_SECONDS = 9;
+/** Ouverture si courte (en mots) qu'elle répond à la question juste avant (« Un melon. »). */
+const REPLY_WORDS = 6;
+const REPLY_GAP = 2;
+
+const asks = (w: TranscriptWord) => /\?["»”)]*$/.test(w.text.trim());
+/** Mots comparables d'une phrase, sans les hésitations du début. */
+function sentenceTokens(ws: readonly TranscriptWord[]): string[] {
+  const tokens = bare(ws.map((w) => w.text).join(" ")).split(" ").filter(Boolean);
+  while (tokens.length && FILLERS.has(tokens[0])) tokens.shift();
+  return tokens;
+}
+const leansBack = (ws: readonly TranscriptWord[]) => {
+  const tokens = sentenceTokens(ws);
+  return tokens.length > 0 && (LEANS_BACK.has(tokens[0]) || BACK_REFERENCE.test(tokens.slice(0, 6).join(" ")));
+};
+/** Phrase qui annonce la suite : liste ci-dessus, ou très courte et en suspens (« Et là… »). */
+function teases(ws: readonly TranscriptWord[]): boolean {
+  const tokens = sentenceTokens(ws);
+  const last = ws[ws.length - 1].text.trim();
+  return tokens.length > 0 && tokens.length <= 10 && (TEASER.test(tokens.join(" ")) || /:$/.test(last) || (tokens.length <= 3 && /(…|\.\.\.)["»”)]*$/.test(last)));
+}
+
+/**
  * Bornes sur des phrases entières : un début en pleine phrase recule au début de la phrase
  * (4 s au plus), une fin en pleine phrase avance jusqu'à sa fin (5 s au plus, sans dépasser `maxLength`).
+ * Puis, comme ShortsFlow (MIT) : une phrase vide en ouverture ou en fin (« Bon, alors, voilà. »,
+ * « Abonnez-vous ! ») et une dernière phrase abandonnée (« … parce que ») sont retirées, deux au plus
+ * de chaque côté, si le clip garde 60 % de sa durée et au moins `minLength` secondes.
+ * Enfin, règles d'un monteur (idées observées dans SupoClip, aucun code repris), sans dépasser `cap` :
+ * - fin sur une question, ou sur une phrase qui annonce la suite : la réponse courte qui suit est
+ *   prise ; sans réponse prise, une annonce est retirée (une question reste : elle peut accrocher) ;
+ * - ouverture qui répond à la question d'avant (≤ 6 mots), ou qui s'y rattache (« Mais… »,
+ *   « C'est pour ça que… ») : la phrase d'avant est prise, si elle est proche, brève et autonome.
  */
 export function tidyBounds(
   words: TranscriptWord[],
@@ -340,6 +428,8 @@ export function tidyBounds(
   start: number,
   end: number,
   maxLength: number,
+  minLength = 0,
+  cap = maxLength,
 ): { start: number; end: number } {
   const range = wordRange(words, start, end);
   if (!range) return { start, end };
@@ -354,7 +444,132 @@ export function tidyBounds(
     while (j < words.length - 1 && !ends[j] && words[j + 1].end - words[i1].end <= 5) j++;
     if (ends[j] && words[j].end - words[i0].start <= maxLength) i1 = j;
   }
-  return { start: Math.max(0, words[i0].start - 0.15), end: words[i1].end + 0.25 };
+  const floor = Math.max(minLength, 0.6 * (words[i1].end - words[i0].start));
+  for (let k = 0; k < 2 && (i0 === 0 || ends[i0 - 1]); k++) {
+    let e = i0;
+    while (e < i1 && !ends[e]) e++;
+    if (e >= i1 || !emptySentence(words.slice(i0, e + 1)) || words[i1].end - words[e + 1].start < floor) break;
+    i0 = e + 1;
+  }
+  for (let k = 0; k < 2 && ends[i1]; k++) {
+    let s = i1;
+    while (s > i0 && !ends[s - 1]) s--;
+    if (s <= i0 || words[s - 1].end - words[i0].start < floor) break;
+    const last = words.slice(s, i1 + 1);
+    if (!emptySentence(last) && !DANGLING.has(bare(words[i1].text))) break;
+    i1 = s - 1;
+  }
+
+  // Fin : la réponse à la question, ou la suite annoncée.
+  if (ends[i1]) {
+    let s = i1;
+    while (s > i0 && !ends[s - 1]) s--;
+    const lastSentence = words.slice(s, i1 + 1);
+    const question = asks(words[i1]);
+    const teaser = !question && teases(lastSentence);
+    if (question || teaser) {
+      let a = i1 + 1;
+      while (a < words.length - 1 && !ends[a]) a++;
+      const answered =
+        a < words.length &&
+        ends[a] &&
+        words[i1 + 1].start - words[i1].end <= ANSWER_GAP &&
+        words[a].end - words[i1].end <= ANSWER_SECONDS &&
+        // Une autre question à la suite : on continue de questionner, ce n'est pas une réponse.
+        !asks(words[a]) &&
+        words[a].end - words[i0].start <= cap;
+      if (answered) i1 = a;
+      else if (teaser && s > i0 && words[s - 1].end - words[i0].start >= floor) i1 = s - 1;
+    }
+  }
+
+  // Ouverture : la question à laquelle elle répond, ou la phrase à laquelle elle se rattache.
+  const opening = i0;
+  const sentenceBefore = (i: number): number => {
+    let p = i - 1;
+    while (p > 0 && !ends[p - 1]) p--;
+    return p;
+  };
+  const firstSentence = (i: number) => {
+    let e = i;
+    while (e < i1 && !ends[e]) e++;
+    return words.slice(i, e + 1);
+  };
+  const canTake = (p: number, gap: number) =>
+    words[i0].start - words[p].start <= CONTEXT_SECONDS &&
+    words[i0].start - words[i0 - 1].end <= gap &&
+    words[i1].end - words[p].start <= cap &&
+    !emptySentence(words.slice(p, i0));
+  if (i0 > 0 && ends[i0 - 1] && asks(words[i0 - 1]) && sentenceTokens(firstSentence(i0)).length <= REPLY_WORDS) {
+    const p = sentenceBefore(i0);
+    if (canTake(p, REPLY_GAP)) i0 = p;
+  }
+  for (let k = 0; k < 2 && i0 > 0 && ends[i0 - 1] && leansBack(firstSentence(i0)); k++) {
+    const p = sentenceBefore(i0);
+    if (!canTake(p, CONTEXT_GAP)) break;
+    i0 = p;
+  }
+  // Le contexte trouvé dépend lui-même de ce qui précède : le passage reste tel qu'il était.
+  if (i0 !== opening && leansBack(firstSentence(i0))) i0 = opening;
+  return { start: padStart(words, i0), end: padEnd(words, i1) };
+}
+
+// ---------- Doublons ----------
+
+const STOPWORDS = new Set(
+  (
+    "les des une est pas que qui dans pour par sur avec mais donc alors ont sont tout tous cette ces son ses leur nous vous ils elles " +
+    "elle lui moi toi mes tes nos vos aux du de la le un et ou il on je tu ce ca cest fait faire etre avoir bien tres plus comme aussi " +
+    "voila quoi bon ben bah euh ouais oui non meme encore deja quand comment pourquoi parce juste vraiment enfin " +
+    "the and for are but not you all any can had her was one our out has have this that with they from what which their will would " +
+    "there been about just like really actually basically know mean yeah okay well gonna thing things get got"
+  ).split(" "),
+);
+
+/** Mots porteurs de sens d'un passage, comptés. */
+function contentWords(words: TranscriptWord[], start: number, end: number): Map<string, number> {
+  const out = new Map<string, number>();
+  const range = wordRange(words, start, end);
+  if (!range) return out;
+  for (let i = range[0]; i <= range[1]; i++)
+    for (const t of bare(words[i].text).split(" "))
+      if (t.length > 2 && !STOPWORDS.has(t)) out.set(t, (out.get(t) ?? 0) + 1);
+  return out;
+}
+
+function cosine(a: Map<string, number>, b: Map<string, number>): number {
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (const [k, v] of a) {
+    na += v * v;
+    dot += v * (b.get(k) ?? 0);
+  }
+  for (const v of b.values()) nb += v * v;
+  return na && nb ? dot / Math.sqrt(na * nb) : 0;
+}
+
+/** Vocabulaire commun au-delà duquel deux passages disent la même chose (seuil de ShortsFlow, MIT). */
+export const DUPLICATE_SIMILARITY = 0.6;
+
+/**
+ * Passages qui redisent ce qu'un passage mieux classé dit déjà (même vocabulaire) : écartés. Les
+ * tranches d'une vidéo longue sont analysées séparément ; un intervenant qui revient trois fois
+ * sur la même idée donnait trois clips presque identiques. Ordre : `priority`, puis la note.
+ */
+export function distinctMoments<T extends { start: number; end: number; score: number }>(
+  list: T[],
+  words: TranscriptWord[],
+  priority?: (m: T) => number,
+): T[] {
+  const ranked = [...list].sort((a, b) => (priority ? priority(b) - priority(a) : 0) || b.score - a.score);
+  const kept: { m: T; bag: Map<string, number> }[] = [];
+  for (const m of ranked) {
+    const bag = contentWords(words, m.start, m.end);
+    if (kept.some((k) => cosine(bag, k.bag) >= DUPLICATE_SIMILARITY)) continue;
+    kept.push({ m, bag });
+  }
+  return kept.map((k) => k.m);
 }
 
 /** Comparaison sans casse, accents, ponctuation ni apostrophes. */

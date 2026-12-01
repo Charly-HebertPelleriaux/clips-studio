@@ -7,7 +7,8 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { aiConfigured } from "@/lib/ai/config";
-import { analysisFocus, analysisSpeaker, focusPriority } from "@/lib/ai/focus";
+import { analysisFocus, analysisRange, analysisSpeaker, cleanRange, focusPriority, rangeCovers, sameRange, type AnalysisRange } from "@/lib/ai/focus";
+import type { TranscriptWord } from "@/lib/ai/transcript";
 import { candidatePayload, findMoments, momentCount, reactionPlan, type Moment, type VideoInsight } from "@/lib/ai/moments";
 import { rankWithVisual, validVisual, type VisualTrack } from "@/lib/ai/visual";
 import { runVisualAnalysis, soundCandidates, VisualError, type VisualStatus } from "@/lib/ai/visual-analysis";
@@ -58,6 +59,8 @@ export type AnalysisState =
       visual?: VisualStatus;
       /** Indications des Préférences › IA utilisées (aiHintsKey ; absente : aucune). */
       hints?: string;
+      /** Partie de la vidéo analysée (absente : toute la vidéo). */
+      range?: AnalysisRange;
     }
   | { status: "error"; message: string; offer: boolean };
 
@@ -79,6 +82,8 @@ interface SavedMoments {
   visual?: VisualStatus;
   /** Indications des Préférences › IA envoyées (aiHintsKey ; absente : aucune, analyse comme avant). */
   hints?: string;
+  /** Partie de la vidéo analysée (absente : toute la vidéo) : une autre partie demande une nouvelle analyse. */
+  range?: AnalysisRange;
 }
 
 /** Modèles de cette analyse : bouton « Réflexion », ramené selon l'offre et l'accord pour les images. */
@@ -138,6 +143,13 @@ function cleaned(t: Transcript): Transcript {
   return words === t.words ? t : { ...t, words };
 }
 
+/** Mots de la partie analysée (toute la vidéo : tous). */
+const wordsIn = (words: TranscriptWord[], range: AnalysisRange | null) =>
+  range ? words.filter((w) => w.end > range.start && w.start < range.end) : words;
+/** Passages choisis au son, gardés dans la partie analysée. */
+const momentsIn = (moments: Moment[], range: AnalysisRange | null) =>
+  range ? moments.filter((m) => m.start >= range.start - 1 && m.end <= range.end + 1) : moments;
+
 const message = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
 export function TranscriptProvider({ children }: { children: ReactNode }) {
@@ -157,6 +169,12 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
   const key = source ? transcriptKey(source.file, source.info.duration) : null;
   /** Consigne donnée à l'import de cette vidéo (vide : aucune). */
   const focus = analysisFocus(source?.file);
+  /** Partie choisie à l'import (null : toute la vidéo ; undefined : vidéo rouverte, rien de choisi). */
+  const imported = analysisRange(source?.file);
+  const wanted = imported === undefined ? undefined : cleanRange(imported, source?.info.duration ?? 0);
+  const rangeId = wanted === undefined ? "?" : wanted ? `${wanted.start}-${wanted.end}` : "";
+  /** Partie de la vidéo transcrite et analysée pour la vidéo ouverte (null : toute la vidéo). */
+  const rangeRef = useRef<AnalysisRange | null>(null);
   /** Vidéo dont les résultats enregistrés ont été cherchés. */
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const hasAudio = Boolean(source?.info.hasAudio);
@@ -186,11 +204,16 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     const duration = source?.info.duration ?? 0;
     Promise.all([loadTranscript(key), loadValue<SavedMoments>(`${key}|moments`)]).then(([raw, stored]) => {
       if (cancelled) return;
-      // Résultats déjà enregistrés : réutilisés sans consigne (comme avant) ou avec la même consigne.
-      // Une nouvelle consigne demande une nouvelle analyse (la transcription, elle, est réutilisée).
-      const saved = stored && (!focus || stored.focus === focus) ? stored : null;
-      const t = raw ? cleaned(raw) : null;
-      if (t && raw && t !== raw) void saveTranscript(key, t);
+      // Résultats déjà enregistrés : réutilisés pour une vidéo rouverte, ou importée avec la même
+      // consigne (aucune = aucune). Sinon nouvelle analyse (la transcription, elle, est réutilisée).
+      const saved =
+        stored && (focus === undefined || (stored.focus ?? "") === focus) && (wanted === undefined || sameRange(stored.range, wanted)) ? stored : null;
+      // Transcription gardée : reprise si elle couvre la partie demandée (une transcription de toute
+      // la vidéo sert pour n'importe quelle partie, sans nouveau décompte).
+      const usable = raw && (wanted === undefined || rangeCovers(raw.range, wanted)) ? raw : null;
+      rangeRef.current = wanted !== undefined ? wanted : (saved?.range ?? usable?.range ?? null);
+      const t = usable ? cleaned(usable) : null;
+      if (t && usable && t !== usable) void saveTranscript(key, t);
       setState(t ? done(t) : { status: "idle" });
       if (saved?.moments.length) {
         // Analyses enregistrées (y compris avec une autre durée de clip) : passages ramenés à
@@ -200,7 +223,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         // Ancienne analyse sans aucun passage (vidéo sans parole, ou trop courte) : passages
         // choisis au son, sans nouvel appel à l'IA ; sinon l'analyse pourra être relancée.
         const length = clipSecondsOf(editingRef.current);
-        const moments = fitMoments(localMoments(t, duration, length), duration, t.words, length);
+        const moments = fitMoments(momentsIn(localMoments(t, duration, length), rangeRef.current), duration, t.words, length);
         if (moments.length) {
           const fixed: SavedMoments = { moments, createdAt: Date.now(), video: null, basis: "sound" };
           void saveValue(`${key}|moments`, fixed);
@@ -215,7 +238,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     // La durée fait partie de la clé : on ne relit qu'au changement de vidéo (ou de consigne,
     // quand la même vidéo est réimportée avec une autre demande).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, focus]);
+  }, [key, focus, rangeId]);
 
   /** Lance la transcription (ou rejoint celle en cours) ; renvoie null si annulée ou en échec. */
   const transcribe = useCallback((): Promise<Transcript | null> => {
@@ -233,7 +256,9 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     let last = "";
     let stepName = "";
     let stepStart = 0;
-    const videoSeconds = source.info.duration;
+    const range = rangeRef.current;
+    // Seule la partie choisie est transcrite et décomptée.
+    const videoSeconds = range ? range.end - range.start : source.info.duration;
     // Crédits du mois et durée maximale de l'offre : vérifiés avant d'extraire le son.
     const job = refreshOffer()
       .then((offer) => {
@@ -242,6 +267,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
       })
       .then(() => transcribeFile(source.file, {
       signal: ctrl.signal,
+      range,
       onProgress: (progress) => {
         const mark = `${progress.step}:${Math.floor(progress.progress * 100)}:${"chunk" in progress ? progress.chunk : 0}`;
         if (ctrl.signal.aborted || mark === last) return;
@@ -319,7 +345,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         if (!transcript.sounds && (await soundFilesPresent())) {
           if (ctrl.signal.aborted) return;
           try {
-            const measured = await measureAudio(source.file, { signal: ctrl.signal });
+            const measured = await measureAudio(source.file, { signal: ctrl.signal, range: transcript.range ?? null });
             if (ctrl.signal.aborted) return;
             if (measured.sounds || !transcript.loudness) {
               transcript = {
@@ -336,18 +362,22 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
           }
         }
         const duration = source.info.duration;
+        // Partie analysée : ses mots seulement ; nombre de clips et durée des clips selon sa longueur.
+        const range = rangeRef.current;
+        const span = range ? range.end - range.start : duration;
+        const words = wordsIn(transcript.words, range);
         // Durée des clips choisie (Préférences › IA, obligatoire ; 15–45 s par défaut). Vidéo plus
         // courte que la durée demandée : clips aussi longs que la vidéo le permet.
         const length = clipSecondsOf(editingRef.current);
-        const fitted = fitLength(length, duration);
+        const fitted = fitLength(length, span);
         // Réactions visibles (sourire, rire, surprise…) sur les passages candidats seulement :
         // une seule fois par vidéo (gardées avec la transcription), dans le navigateur, gratuit.
         // Une piste abîmée est refaite ; en cas d'échec ou sans les fichiers, l'analyse continue comme avant.
         if (transcript.reactions && !validReactions(transcript.reactions)) transcript = { ...transcript, reactions: undefined };
-        if (!transcript.reactions && hasSpeech(transcript.words) && (await reactionFilesPresent())) {
+        if (!transcript.reactions && hasSpeech(words, span) && (await reactionFilesPresent())) {
           if (ctrl.signal.aborted) return;
           try {
-            const plan = reactionPlan(transcript.words, fitted, duration, transcript.loudness, transcript.sounds);
+            const plan = reactionPlan(words, fitted, span, transcript.loudness, transcript.sounds);
             if (plan.total > 0) {
               const reactions = await detectReactions(source.file, plan, { signal: ctrl.signal });
               if (ctrl.signal.aborted) return;
@@ -389,7 +419,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
             const run = await runVisualAnalysis({
               file: source.file,
               candidates,
-              words: transcript.words,
+              words,
               duration,
               language: transcript.language,
               tier: visualTier(offer),
@@ -414,17 +444,18 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         };
         // Sans parole exploitable (jeu sans commentaire, musique…), l'IA du texte n'a rien à lire :
         // pas d'appel (ni de crédit consommé), on passe directement à la sélection au son.
-        if (hasSpeech(transcript.words)) {
+        if (hasSpeech(words, span)) {
           // Mêmes candidats que ceux que l'analyse éditoriale recevra (calcul identique, local).
           await seeCandidates(
-            candidatePayload(transcript.words, fitted, momentCount(duration, fitted), transcript.loudness, transcript.sounds, transcript.reactions),
+            candidatePayload(words, fitted, momentCount(span, fitted), transcript.loudness, transcript.sounds, transcript.reactions),
           );
           if (ctrl.signal.aborted) return;
           // Préférences › IA « Noter selon vos résultats » : grille standard si l'étude n'a rien de prouvé.
           const weights = editingRef.current.learnFromResults ? await learnedWeights() : null;
           if (ctrl.signal.aborted) return;
-          ({ moments, video, focus: focusApplied } = await findMoments(transcript.words, {
-            duration,
+          ({ moments, video, focus: focusApplied } = await findMoments(words, {
+            duration: span,
+            ...(range ? { offset: range.start } : {}),
             language: transcript.language,
             length: fitted,
             loudness: transcript.loudness,
@@ -434,6 +465,8 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
             focus,
             speaker: analysisSpeaker(source.file),
             deep: models.text === "flash",
+            // Interrupteur « Analyse approfondie » (même accord que l'analyse visuelle) : relecture avec recherche web.
+            review: wanted !== "no",
             ...(Object.keys(hints).length ? { hints } : {}),
             ...(visual ? { visual } : {}),
             ...(weights ? { weights } : {}),
@@ -444,19 +477,19 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
           // Transcription enregistrée avant la mesure du volume : on le mesure maintenant (local, gratuit).
           let measured = transcript;
           if (!transcript.loudness) {
-            const loudness = await measureLoudness(source.file, { signal: ctrl.signal });
+            const loudness = await measureLoudness(source.file, { signal: ctrl.signal, range: transcript.range ?? null });
             if (ctrl.signal.aborted) return;
             measured = { ...transcript, loudness };
             await saveTranscript(key, measured);
             setState(done(measured));
           }
-          moments = localMoments(measured, duration, length);
+          moments = momentsIn(localMoments(measured, duration, length), range);
           basis = "sound";
           // Vidéo sans parole (jeu sans commentaire, sport, live muet) : l'analyse visuelle examine
           // deux fois plus de passages choisis au son, puis garde les meilleurs (le son reste la base).
           if (wanted === "yes" && !visualStatus) {
-            const count = momentCount(duration);
-            const wider = soundMoments(measured.loudness, duration, fitted, count * 2, measured.sounds);
+            const count = momentCount(span);
+            const wider = momentsIn(soundMoments(measured.loudness, duration, fitted, count * 2, measured.sounds), range);
             await seeCandidates(soundCandidates(wider));
             if (ctrl.signal.aborted) return;
             if (visual && wider.length) moments = rankWithVisual(wider, visual, count);
@@ -473,6 +506,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
           ...(focus ? { focus, focusApplied } : {}),
           ...(visualStatus ? { visual: visualStatus } : {}),
           ...(basis === "speech" && hintsKey ? { hints: hintsKey } : {}),
+          ...(range ? { range } : {}),
         };
         await saveValue(`${key}|moments`, saved);
         setAnalysis({ status: "done", ...saved });

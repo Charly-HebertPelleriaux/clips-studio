@@ -86,10 +86,10 @@ export default function CreatorAdmin() {
   );
 
   let body: ReactNode;
-  if (denied) body = <p className="mt-8 text-sm text-muted">{a.denied}</p>;
+  if (denied) body = <p className="mt-8 text-body text-muted">{a.denied}</p>;
   else if (!data)
     body = (
-      <p className="mt-8 flex items-center gap-2 text-sm text-muted">
+      <p className="mt-8 flex items-center gap-2 text-body text-muted">
         <IconSpinner className="h-4 w-4" />
         {a.loading}
       </p>
@@ -107,24 +107,24 @@ export default function CreatorAdmin() {
             [a.totals.available, formatEuros(totals.available ?? 0)],
             [a.totals.paid, formatEuros(totals.paid ?? 0)],
           ].map(([k, v]) => (
-            <div key={k} className="rounded-xl border border-line bg-surface p-3">
-              <dt className="text-[12px] text-muted">{k}</dt>
-              <dd className="mt-0.5 font-display text-lg font-bold tabular-nums">{v}</dd>
+            <div key={k} className="rounded-field border border-line bg-surface p-3">
+              <dt className="text-caption text-muted">{k}</dt>
+              <dd className="mt-0.5 font-display text-heading-sm font-semibold tabular-nums">{v}</dd>
             </div>
           ))}
         </dl>
 
         <div className="mt-6 flex flex-wrap items-end gap-3">
-          <label className="flex min-w-64 flex-1 flex-col text-[13px] text-muted">
+          <label className="flex min-w-64 flex-1 flex-col text-ui text-muted">
             {a.reason}
-            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className="mt-1 h-9 rounded-lg border border-line-strong bg-canvas px-3 text-sm text-fg focus:border-accent focus:outline-none" />
+            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className="mt-1 h-9 rounded-control border border-line-strong bg-canvas px-3 text-body text-fg focus:border-accent focus:outline-none" />
           </label>
           <button type="button" disabled={busy} onClick={() => void load()} className={button("secondary", "sm")}>
             {a.refresh}
           </button>
         </div>
         {flash && (
-          <p role={flash.ok ? "status" : "alert"} className={`mt-3 flex items-center gap-1.5 text-sm ${flash.ok ? "text-success" : "text-danger"}`}>
+          <p role={flash.ok ? "status" : "alert"} className={`mt-3 flex items-center gap-1.5 text-body ${flash.ok ? "text-success" : "text-danger"}`}>
             {!flash.ok && <IconAlert className="h-4 w-4" />}
             {flash.text}
           </p>
@@ -134,22 +134,22 @@ export default function CreatorAdmin() {
         <Block title={a.settings}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {NUMBER_FIELDS.map((f) => (
-              <label key={f} className="flex flex-col text-[13px] text-muted">
+              <label key={f} className="flex flex-col text-ui text-muted">
                 {a.fields[f]}
                 <input
                   type="number"
                   value={form[f] ?? ""}
                   onChange={(e) => setForm({ ...form, [f]: e.target.value === "" ? "" : Number(e.target.value) })}
-                  className="mt-1 h-9 rounded-lg border border-line-strong bg-canvas px-3 text-sm tabular-nums text-fg focus:border-accent focus:outline-none"
+                  className="mt-1 h-9 rounded-control border border-line-strong bg-canvas px-3 text-body tabular-nums text-fg focus:border-accent focus:outline-none"
                 />
               </label>
             ))}
-            <label className="flex flex-col text-[13px] text-muted">
+            <label className="flex flex-col text-ui text-muted">
               {a.fields.terms_version}
-              <input value={form.terms_version ?? ""} onChange={(e) => setForm({ ...form, terms_version: e.target.value })} className="mt-1 h-9 rounded-lg border border-line-strong bg-canvas px-3 text-sm text-fg focus:border-accent focus:outline-none" />
+              <input value={form.terms_version ?? ""} onChange={(e) => setForm({ ...form, terms_version: e.target.value })} className="mt-1 h-9 rounded-control border border-line-strong bg-canvas px-3 text-body text-fg focus:border-accent focus:outline-none" />
             </label>
           </div>
-          <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-[13px]">
+          <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-ui">
             {TOGGLES.map((f) => (
               <label key={f} className="flex items-center gap-2">
                 <input type="checkbox" checked={Boolean(form[f])} onChange={(e) => setForm({ ...form, [f]: e.target.checked })} className="accent-accent" />
@@ -174,7 +174,7 @@ export default function CreatorAdmin() {
               </label>
             ))}
           </div>
-          <p className="mt-2 text-[12px] text-subtle">{a.termsWarning}</p>
+          <p className="mt-2 text-caption text-subtle">{a.termsWarning}</p>
           <button
             type="button"
             disabled={busy}
@@ -271,11 +271,11 @@ export default function CreatorAdmin() {
         <Block title={a.reserved}>
           <div className="flex flex-wrap items-center gap-2">
             {data.reserved.map((code: string) => (
-              <button key={code} type="button" disabled={busy} title={a.act.remove} onClick={() => void act(() => adminReservedCode(code, false))} className="rounded-full border border-line px-2.5 py-1 text-[12px] text-muted hover:border-danger hover:text-danger">
+              <button key={code} type="button" disabled={busy} title={a.act.remove} onClick={() => void act(() => adminReservedCode(code, false))} className="rounded-full border border-line px-2.5 py-1 text-caption text-muted hover:border-danger hover:text-danger">
                 {code} ×
               </button>
             ))}
-            <input value={reserve} onChange={(e) => setReserve(e.target.value)} maxLength={16} className="h-8 w-40 rounded-lg border border-line-strong bg-canvas px-2.5 text-sm uppercase text-fg focus:border-accent focus:outline-none" />
+            <input value={reserve} onChange={(e) => setReserve(e.target.value)} maxLength={16} className="h-8 w-40 rounded-control border border-line-strong bg-canvas px-2.5 text-body uppercase text-fg focus:border-accent focus:outline-none" />
             <button type="button" disabled={busy || !reserve.trim()} onClick={() => void act(async () => { await adminReservedCode(reserve, true); setReserve(""); })} className={button("secondary", "sm")}>
               {a.reservedAdd}
             </button>
@@ -300,8 +300,8 @@ export default function CreatorAdmin() {
     <SidebarFrame header={header}>
       <main className="flex-1 animate-page-in px-4 pb-20 pt-6 sm:px-8 lg:pt-12">
         <div className="mx-auto w-full max-w-6xl">
-          <p className="text-[13px] font-semibold text-accent">{a.title}</p>
-          <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight">{a.program}</h1>
+          <p className="text-ui font-semibold text-accent">{a.title}</p>
+          <h1 className="mt-1 font-display text-title font-bold tracking-tight">{a.program}</h1>
           {body}
         </div>
       </main>
@@ -312,17 +312,17 @@ export default function CreatorAdmin() {
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-10">
-      <h2 className="mb-3 font-display text-lg font-bold tracking-tight">{title}</h2>
+      <h2 className="mb-3 font-display text-heading-sm font-semibold tracking-tight">{title}</h2>
       {children}
     </section>
   );
 }
 
 function Table({ cols, rows }: { cols: string[]; rows: ReactNode[][] }) {
-  if (rows.length === 0) return <p className="text-[13px] text-muted">{t.admin.none}</p>;
+  if (rows.length === 0) return <p className="text-ui text-muted">{t.admin.none}</p>;
   return (
-    <div className="max-h-[28rem] overflow-auto rounded-xl border border-line">
-      <table className="w-full border-collapse text-[13px]">
+    <div className="max-h-[28rem] overflow-auto rounded-field border border-line">
+      <table className="w-full border-collapse text-ui">
         <thead className="sticky top-0 bg-surface">
           <tr className="border-b border-line">
             {cols.map((c) => (

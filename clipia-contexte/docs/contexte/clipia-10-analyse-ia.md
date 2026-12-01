@@ -14,6 +14,20 @@ Complété par `clipia-11-analyse-visuelle.md` (images, Pro/Ultra) et `clipia-12
 7. **Note et mise en forme** dans l'application, puis durée imposée (15–45 s) et séparation sans chevauchement (`fitMoments`, `lib/journey.ts`). Appliqué aussi aux analyses déjà gardées, sans nouvel appel.
 8. Résultat gardé dans le navigateur (IndexedDB) : rouvrir la vidéo ne coûte rien. Effaçable dans Paramètres › Compte.
 
+## Partie de la vidéo à analyser (29/11)
+- **Interface** : sur l'accueil, sous le nom de chaque vidéo ajoutée, « Toute la vidéo » ouvre deux champs Début / Fin (12:30, 1:05:00 ; fin vide = fin de la vidéo, durée lue à l'ouverture). Saisie illisible ou début après la fin : message, rien n'est lancé. Résultats : « Partie analysée : 1:00:00 – 1:30:00 ».
+- **Coût** : seules les tranches de son de la partie sont extraites et transcrites (`range` dans `extractAudioChunks` / `transcribeFile`) ; la durée annoncée au serveur est celle de la partie (offre et minutes vérifiées sur elle). Une transcription déjà faite de toute la vidéo sert pour n'importe quelle partie, sans nouveau décompte.
+- **Analyse** : mots de la partie seulement ; nombre et durée des clips selon sa longueur ; `findMoments` envoie la partie comme une vidéo qui commence à 0 (`offset`) et remet les instants reçus à leur place. **Aucun changement des fonctions serveur.**
+- **Enregistrement** (`lib/ai/focus.ts`, `state/transcript.tsx`) : partie retenue pour chaque fichier importé ; gardée avec la transcription et les moments (même clé qu'avant). Une autre partie demande une nouvelle analyse ; une vidéo rouverte reprend la dernière. Au moins 30 s ; une partie qui couvre toute la vidéo = toute la vidéo. Tests : `tests/focus.test.ts`, `tests/audio.test.ts`.
+
+## Bornes : règles d'un monteur (29/11)
+Après le recalage sur des phrases entières (`tidyBounds`, `lib/ai/editorial.ts`), sans dépasser la durée maximale choisie. Idées observées dans SupoClip, aucun code repris (`clipia-42-audit-supoclip.md`).
+- **Fin sur une question** : la réponse est prise si elle commence ≤ 1,2 s après et dure ≤ 7 s (pas si c'est une autre question) ; sinon la question reste la fin.
+- **Fin sur une annonce** (« Et vous savez quoi ? », « Je vais vous dire un truc. », « Le problème, c'est… », « Et là… ») : la suite est prise si elle est courte ; sinon l'annonce est retirée (si le clip garde 60 % de sa durée).
+- **Ouverture qui dépend d'avant** : réponse de 6 mots au plus à une question (≤ 2 s avant) → la question est prise ; « Mais… », « Parce que… », « C'est pour ça que… » → la phrase d'avant est prise si elle suit de près (≤ 1 s), est brève (≤ 9 s) et tient seule (deux au plus). « Alors » et « donc » ne comptent pas (ils ouvrent souvent une vraie idée).
+- **Durée imposée** (`fitClipBounds`, `lib/journey.ts`) : un clip trop court va jusqu'à la fin de phrase suivante (avant : fin du mot en cours) ; un clip trop long n'est plus recoupé sur une question quand une autre fin de phrase tient.
+- **Chevauchements** (`separateMoments`) : un passage dont plus d'un tiers est déjà dans un passage mieux classé (ou plus de la moitié au total) est écarté au lieu d'être raccourci (le morceau gardait la note du passage entier).
+
 ## Nombre de clips
 - Demandé : 1 par tranche de 1 min, entre 3 et 10 (`momentCount`), plafonné par l'offre côté serveur (Gratuit 3, Pro et Ultra 10).
 - Consigne : viser le nombre demandé, moins seulement si la vidéo n'a plus de passage qui tienne seul. Côté appli, au-delà des 3 premiers, écartés sous 40/100 ou à plus de 45 points du meilleur. Passages envoyés avec minSeconds 15 / maxSeconds 45.

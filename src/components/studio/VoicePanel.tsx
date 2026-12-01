@@ -76,7 +76,7 @@ function VoicePanel({ clip, disabled }: { clip: Clip; disabled: boolean }) {
         <Switch checked={enabled} onChange={toggle} disabled={disabled} label={t.voice.label} />
       </div>
       {enabled && (
-        <div className="mt-1.5 space-y-1 text-xs leading-snug text-subtle" aria-live="polite">
+        <div className="mt-1.5 space-y-1 text-caption leading-snug text-subtle" aria-live="polite">
           {!report && status === "busy" && <p>{t.voice.analysing}</p>}
           {!report && status === "error" && <p className="text-warning">{t.voice.analysisFailed}</p>}
           {!report && status === "no-audio" && <p>{t.voice.noAudio}</p>}
@@ -84,7 +84,7 @@ function VoicePanel({ clip, disabled }: { clip: Clip; disabled: boolean }) {
           {report && verdict === "clean" && <p>{t.voice.clean}</p>}
           {report && verdict !== "clean" && verdict !== "no-speech" && (
             <>
-              {kinds.length > 0 && <p className="text-[13px] text-fg">{t.voice.found(kinds.join(", "))}</p>}
+              {kinds.length > 0 && <p className="text-ui text-fg">{t.voice.found(kinds.join(", "))}</p>}
               {report.reduction >= 1 && <p>{t.voice.result(decibels(report.reduction))}</p>}
               {verdict === "very-noisy" && (
                 <p className="flex items-start gap-1.5 text-warning">
@@ -98,7 +98,7 @@ function VoicePanel({ clip, disabled }: { clip: Clip; disabled: boolean }) {
             type="button"
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
-            className="rounded text-xs font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
+            className="rounded text-caption font-semibold text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
           >
             {t.voice.settings} {open ? "▴" : "▾"}
           </button>
@@ -247,7 +247,7 @@ function Listen({ clip, file, strength }: { clip: Clip; file: File; strength: Vo
           aria-label={t.voice.position}
           className="h-1 flex-1 cursor-pointer accent-accent disabled:cursor-default disabled:opacity-50"
         />
-        <span className="w-10 text-right text-[11px] tabular-nums text-subtle">{formatTime(position, false)}</span>
+        <span className="w-10 text-right text-micro tabular-nums text-subtle">{formatTime(position, false)}</span>
       </div>
       {status === "busy" && <p>{t.voice.preparing}</p>}
       {status === "error" && <p className="text-warning">{t.voice.listenFailed}</p>}

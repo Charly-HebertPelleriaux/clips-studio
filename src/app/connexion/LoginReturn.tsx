@@ -29,7 +29,7 @@ export default function LoginReturn() {
   if (linkError && status !== "signed-in") {
     body = (
       <>
-        <p className="flex items-center justify-center gap-2 text-sm font-semibold text-danger">
+        <p className="flex items-center justify-center gap-2 text-body font-semibold text-danger">
           <IconAlert className="h-4 w-4" /> {linkError}
         </p>
         <button type="button" onClick={() => requireAccount()} className={button("primary", "md", "mt-5")}>
@@ -40,10 +40,10 @@ export default function LoginReturn() {
   } else if (status === "signed-in") {
     body = (
       <>
-        <p className="flex items-center justify-center gap-2 text-sm font-semibold text-fg">
+        <p className="flex items-center justify-center gap-2 text-body font-semibold text-fg">
           <IconCheck className="h-4 w-4 text-success" /> {t.login.signedIn(user?.email ?? "")}
         </p>
-        <p className="mt-2 text-[13px] text-muted">
+        <p className="mt-2 text-ui text-muted">
           {t.login.backToTab}
         </p>
         <Link href="/" className={button("primary", "md", "mt-5")}>
@@ -53,14 +53,14 @@ export default function LoginReturn() {
     );
   } else if (status === "loading") {
     body = (
-      <p className="flex items-center justify-center gap-2 text-sm text-muted">
+      <p className="flex items-center justify-center gap-2 text-body text-muted">
         <IconSpinner className="h-4 w-4" /> {t.login.signingIn}
       </p>
     );
   } else {
     body = (
       <>
-        <p className="text-sm text-muted">{t.login.linkFailed}</p>
+        <p className="text-body text-muted">{t.login.linkFailed}</p>
         <button type="button" onClick={() => requireAccount()} className={button("primary", "md", "mt-5")}>
           {t.login.newLink}
         </button>

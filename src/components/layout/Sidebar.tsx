@@ -135,9 +135,9 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
           type="button"
           onClick={newProject}
           disabled={busy}
-          className="group flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium text-fg transition-colors hover:bg-raised disabled:opacity-50"
+          className="group flex h-9 w-full items-center gap-2.5 rounded-control px-2.5 text-body font-medium text-fg transition-colors hover:bg-raised disabled:opacity-50"
         >
-          <span className="grid h-5 w-5 place-items-center rounded-md border border-line-strong text-muted transition-colors group-hover:border-accent group-hover:bg-accent group-hover:text-on-accent">
+          <span className="grid h-5 w-5 place-items-center rounded-control border border-line-strong text-muted transition-colors group-hover:border-accent group-hover:bg-accent group-hover:text-on-accent">
             <IconPlus className="h-3.5 w-3.5" />
           </span>
           {t.sidebar.newProject}
@@ -147,7 +147,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
             href={performanceHref()}
             onClick={onClose}
             aria-current={pathname === "/performances" ? "page" : undefined}
-            className={`group mt-px flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium text-fg transition-colors hover:bg-raised ${
+            className={`group mt-px flex h-9 w-full items-center gap-2.5 rounded-control px-2.5 text-body font-medium text-fg transition-colors hover:bg-raised ${
               pathname === "/performances" ? "bg-raised" : ""
             }`}
           >
@@ -162,7 +162,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
       <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-2.5 pb-4">
         {session.length > 0 && (
           <section className="mb-4" aria-labelledby="session-title">
-            <h3 id="session-title" className="px-2.5 pb-1 text-xs font-medium text-subtle">
+            <h3 id="session-title" className="px-2.5 pb-1 text-caption font-medium text-subtle">
               {t.sidebar.session}
             </h3>
             <ul className="space-y-px">
@@ -196,26 +196,26 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                         disabled={busy && !active}
                         aria-current={active ? "true" : undefined}
                         title={name !== v.file.name ? t.sidebar.fileTitle(v.file.name) : undefined}
-                        className={`w-full rounded-lg py-1.5 pl-2.5 pr-16 text-left transition-colors disabled:opacity-50 ${
+                        className={`w-full rounded-control py-1.5 pl-2.5 pr-16 text-left transition-colors disabled:opacity-50 ${
                           active ? "bg-raised" : "hover:bg-raised/60"
                         }`}
                       >
                         <span className="flex items-center gap-2">
                           {active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
-                          <span className="block truncate text-sm text-fg">{name}</span>
+                          <span className="block truncate text-body text-fg">{name}</span>
                         </span>
-                        <span className="block truncate text-xs tabular-nums text-subtle">
+                        <span className="block truncate text-caption tabular-nums text-subtle">
                           {formatTime(v.info.duration, false)} · {v.info.width}×{v.info.height}
                           {!v.info.hasAudio && t.sidebar.noAudio}
                         </span>
                       </button>
                     ) : (
-                      <div className="rounded-lg py-1.5 pl-2.5 pr-9" title={v.message}>
+                      <div className="rounded-control py-1.5 pl-2.5 pr-9" title={v.message}>
                         <span className="flex items-center gap-1.5">
                           <IconAlert className="h-3.5 w-3.5 shrink-0 text-danger" />
-                          <span className="block truncate text-sm text-muted">{v.file.name}</span>
+                          <span className="block truncate text-body text-muted">{v.file.name}</span>
                         </span>
-                        <span className="block text-xs leading-snug text-danger">{v.message}</span>
+                        <span className="block text-caption leading-snug text-danger">{v.message}</span>
                       </div>
                     )}
                     {v.status === "ok" && renameButton("import", v.id, name, active ? "right-1 top-1.5" : "right-8 top-1.5")}
@@ -239,35 +239,35 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
           </section>
         )}
         {account === "signed-out" ? (
-          <div className="mx-1 rounded-xl border border-dashed border-line px-3 py-3.5">
-            <p className="text-[13px] text-muted">{t.sidebar.keepProjects}</p>
+          <div className="mx-1 rounded-field border border-dashed border-line px-3 py-3.5">
+            <p className="text-ui text-muted">{t.sidebar.keepProjects}</p>
             {accountsAvailable && (
               <div className="mt-2.5 flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => requireAccount()}
-                  className="h-8 rounded-full bg-fg px-3.5 text-xs font-semibold text-canvas transition-opacity hover:opacity-90"
+                  className="h-8 rounded-full bg-fg px-3.5 text-caption font-semibold text-canvas transition-opacity hover:opacity-90"
                 >
                   {t.common.signIn}
                 </button>
-                <Link href="/offres" onClick={onClose} className="text-xs text-muted underline-offset-2 hover:text-fg hover:underline">
+                <Link href="/offres" onClick={onClose} className="text-caption text-muted underline-offset-2 hover:text-fg hover:underline">
                   {t.common.seeOffers}
                 </Link>
               </div>
             )}
           </div>
         ) : history.length === 0 && historySync === "loading" ? (
-          <p className="px-2.5 text-xs text-subtle">{t.sidebar.loadingProjects}</p>
+          <p className="px-2.5 text-caption text-subtle">{t.sidebar.loadingProjects}</p>
         ) : history.length === 0 ? (
           account === "signed-in" && session.length === 0 && (
-            <div className="mx-1 rounded-xl border border-dashed border-line px-3 py-4">
-              <p className="text-[13px] text-subtle">{t.sidebar.noProjects}</p>
+            <div className="mx-1 rounded-field border border-dashed border-line px-3 py-4">
+              <p className="text-ui text-subtle">{t.sidebar.noProjects}</p>
             </div>
           )
         ) : (
           groups.map((g) => (
             <section key={g.label} className="mb-4">
-              <h3 className="px-2.5 pb-1 text-xs font-medium text-subtle">{g.label}</h3>
+              <h3 className="px-2.5 pb-1 text-caption font-medium text-subtle">{g.label}</h3>
               <ul className="space-y-px">
                 {g.items.map((p) => {
                   const active = state.source !== null && state.projectId === p.id;
@@ -298,15 +298,15 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                         disabled={(busy && !active) || opening !== null}
                         aria-busy={opening === p.id}
                         aria-current={active ? "true" : undefined}
-                        className={`w-full rounded-lg py-1.5 pl-2.5 text-left transition-colors disabled:opacity-50 ${
+                        className={`w-full rounded-control py-1.5 pl-2.5 text-left transition-colors disabled:opacity-50 ${
                           p.exportedCount > 0 ? "pr-[5.75rem]" : "pr-16"
                         } ${active ? "bg-raised" : "hover:bg-raised/60"}`}
                       >
                         <span className="flex items-center gap-2">
                           {active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
-                          <span className="block truncate text-sm text-fg">{name}</span>
+                          <span className="block truncate text-body text-fg">{name}</span>
                         </span>
-                        <span className="block truncate text-xs text-subtle">
+                        <span className="block truncate text-caption text-subtle">
                           {t.sidebar.clipCount(p.clips.length)} · {formatTime(p.duration, false)}
                           {p.exportedCount > 0 && ` · ${t.sidebar.exportedCount(p.exportedCount)}`}
                           {opening === p.id && t.sidebar.opening}
@@ -346,7 +346,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                         // Confirmation : le focus va sur « Annuler » (Entrée ne supprime pas par
                         // mégarde) ; Échap annule et rend le focus au projet.
                         <div
-                          className="absolute inset-y-0 right-0 flex items-center gap-1 rounded-lg bg-surface pl-2 pr-1 animate-fade-in"
+                          className="absolute inset-y-0 right-0 flex items-center gap-1 rounded-control bg-surface pl-2 pr-1 animate-fade-in"
                           onKeyDown={(e) => {
                             if (e.key !== "Escape") return;
                             e.preventDefault();
@@ -359,7 +359,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                               deleteFromHistory(p.id);
                               setConfirmId(null);
                             }}
-                            className="h-7 rounded-md bg-danger/15 px-2 text-xs font-semibold text-danger hover:bg-danger/25"
+                            className="h-7 rounded-control bg-danger/15 px-2 text-caption font-semibold text-danger hover:bg-danger/25"
                           >
                             {t.sidebar.remove}
                           </button>
@@ -367,7 +367,7 @@ export default function Sidebar({ variant, collapsed = false, onToggleCollapse, 
                             type="button"
                             autoFocus
                             onClick={(e) => cancelRemove(p.id, e.detail === 0)}
-                            className="h-7 rounded-md px-2 text-xs text-muted hover:text-fg"
+                            className="h-7 rounded-control px-2 text-caption text-muted hover:text-fg"
                           >
                             {t.common.cancel}
                           </button>
@@ -433,7 +433,7 @@ function RenameInput({
         }
       }}
       onBlur={(e) => finish(e.currentTarget.value)}
-      className="my-px block h-11 w-full rounded-lg border border-accent bg-canvas px-2.5 text-sm text-fg outline-none"
+      className="my-px block h-11 w-full rounded-control border border-accent bg-canvas px-2.5 text-body text-fg outline-none"
     />
   );
 }

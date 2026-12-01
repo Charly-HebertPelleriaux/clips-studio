@@ -146,8 +146,8 @@ export default function ReactionLab() {
 
   return (
     <section className="mt-10" data-testid="reaction-lab">
-      <h2 className="font-display text-xl font-bold tracking-tight">Réactions visibles : banc d&apos;essai</h2>
-      <p className="mt-1 text-sm text-muted">
+      <h2 className="font-display text-heading-sm font-semibold tracking-tight">Réactions visibles : banc d&apos;essai</h2>
+      <p className="mt-1 text-body text-muted">
         Sourires, rires, surprises, bouches ouvertes, mouvements soudains repérés dans ce navigateur (MediaPipe). Ce sont des
         indices visuels, pas des émotions certaines ; personne n&apos;est identifié. Rien n&apos;est envoyé.
       </p>
@@ -171,7 +171,7 @@ export default function ReactionLab() {
           />
         </label>
       </div>
-      {state === "busy" && <p className="mt-3 text-sm text-muted">Analyse en cours… (30 s au plus)</p>}
+      {state === "busy" && <p className="mt-3 text-body text-muted">Analyse en cours… (30 s au plus)</p>}
       {lines.length > 0 && (
         <>
           <button
@@ -182,7 +182,7 @@ export default function ReactionLab() {
           >
             {copied ? "Rapport copié" : "Copier le rapport"}
           </button>
-          <table className="mt-4 w-full text-left text-[13px]" data-testid="reaction-lab-results">
+          <table className="mt-4 w-full text-left text-ui" data-testid="reaction-lab-results">
             <tbody>
               {lines.map((l, i) => (
                 <tr key={`${l.test}-${i}`} className="border-b border-line align-top">

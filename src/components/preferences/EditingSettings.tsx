@@ -9,6 +9,7 @@
  * - silences et intensité, volume : lib/journey.ts › clipFromMoment, puis useAutoTighten ;
  * - sous-titres et couleur du karaoké : clipFromMoment (style limité à l'offre) ;
  * - accroche affichée et durée : clipFromMoment (`hookPrefs`) ;
+ * - qualité de l'image : clip.enhance activé (useMomentClips), traité à l'export ;
  * - B-Roll : clip marqué « à illustrer », puis useAutoBroll (Pro, Ultra) ;
  * - analyse approfondie (analyse visuelle) : plus ici, dans le bouton « Réflexion » du cadre de saisie ;
  * - onglet IA (durée, rythme, formats favoris, ton et émojis de l'accroche) : lus par l'analyse des
@@ -60,6 +61,9 @@ export default function EditingSettings({ section }: { section: PrefsSection }) 
       </Group>
       <Group id="prefs-illustrations" title={t.prefs.groups.illustrations}>
         <BrollSetting />
+      </Group>
+      <Group id="prefs-image" title={t.prefs.groups.image}>
+        <EnhanceSetting />
       </Group>
     </>
   );
@@ -190,6 +194,16 @@ function HookSetting() {
   );
 }
 
+/** Amélioration de la qualité de l'image, activée d'emblée sur les nouveaux clips. */
+function EnhanceSetting() {
+  const s = useEditingScope();
+  return (
+    <Row compact label={t.enhance.label}>
+      <Switch label={t.enhance.label} checked={s.get("enhanceAuto")} onChange={(on) => s.set("enhanceAuto", on)} />
+    </Row>
+  );
+}
+
 /** B-Roll automatiques (Pro, Ultra) : jamais activés par défaut. */
 function BrollSetting() {
   const s = useEditingScope();
@@ -259,7 +273,7 @@ function AiSettings() {
                   aria-pressed={on}
                   title={t.formats[id].hint}
                   onClick={() => toggleFormat(id)}
-                  className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[13px] font-medium transition-colors ${
+                  className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-ui font-medium transition-colors ${
                     on ? "border-accent bg-accent/[0.12] text-accent" : "border-line-strong text-muted hover:border-fg/30 hover:text-fg"
                   }`}
                 >

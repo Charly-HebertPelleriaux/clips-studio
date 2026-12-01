@@ -48,12 +48,12 @@ function LevelPanel({ clip, onChange }: { clip: Clip; onChange: (patch: Partial<
         <p className={fieldLabel}>
           {t.studio.level}
           {gain && (
-            <span className="ml-2 text-xs font-normal tabular-nums text-subtle" title={t.studio.levelGainTitle(String(TARGET_LUFS))}>
+            <span className="ml-2 text-caption font-normal tabular-nums text-subtle" title={t.studio.levelGainTitle(String(TARGET_LUFS))}>
               {gain}
             </span>
           )}
         </p>
-        <p className="mt-0.5 text-xs leading-snug text-subtle" aria-live="polite">
+        <p className="mt-0.5 text-caption leading-snug text-subtle" aria-live="polite">
           {status}
         </p>
       </div>

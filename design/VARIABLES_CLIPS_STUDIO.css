@@ -1,0 +1,158 @@
+/*
+ * Clips Studio — variables CSS (sans Tailwind).
+ * Deux thèmes : « Salle de montage » (sombre, défaut) et « Papier » (clair).
+ * Mêmes noms de jetons que src/app/globals.css.
+ */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Accent : l'orange de marque, seule couleur vive du système */
+  --accent: #ff5a36;
+  --accent-hover: #ff6f4f;
+  --on-accent: #1a0c06;
+
+  /* Surfaces : graphite chaud, du plus profond au plus proche */
+  --canvas: #151317;
+  --surface: #1c191f;
+  --raised: #26222a;
+  --band: #0d0c0e;
+
+  /* Traits */
+  --line: rgb(255 244 236 / 0.08);
+  --line-strong: rgb(255 244 236 / 0.15);
+
+  /* Encre */
+  --fg: #f4f2ef;
+  --muted: #aba6b0;
+  --subtle: #938d99;
+
+  /* États */
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+
+  /* Pistes de la timeline */
+  --track-video: #5a2a1f;
+  --track-text: #b0431f;
+  --track-caption: #6e5426;
+  --track-broll: #4a3a52;
+
+  /* Élévation */
+  --shadow-soft: 0 4px 20px 0 rgb(0 0 0 / 0.25);
+  --shadow-pop: 0 16px 48px -12px rgb(0 0 0 / 0.6);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --accent: #c93512;
+  --accent-hover: #b02e0f;
+  --on-accent: #ffffff;
+
+  /* Papier chaud : parchemin → papier → pierre */
+  --canvas: #f8f8f6;
+  --surface: #ffffff;
+  --raised: #efeeeb;
+  --band: #121212;
+
+  --line: rgb(18 18 18 / 0.09);
+  --line-strong: rgb(18 18 18 / 0.18);
+
+  /* Encre chaude, jamais de noir pur */
+  --fg: #121212;
+  --muted: #5c5a54;
+  --subtle: #69675f;
+
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #dc2626;
+
+  --track-video: #e9d3cc;
+  --track-text: #c93512;
+  --track-caption: #e6dcc6;
+  --track-broll: #ddd3e3;
+
+  --shadow-soft: 0 4px 20px 0 rgb(18 18 18 / 0.04);
+  --shadow-pop: 0 16px 48px -16px rgb(20 20 30 / 0.28);
+}
+
+/* Contraste renforcé */
+[data-contrast="more"]:not([data-theme="light"]),
+[data-contrast="more"] [data-theme="dark"] {
+  --line: rgb(255 255 255 / 0.16);
+  --line-strong: rgb(255 255 255 / 0.3);
+  --muted: #c8c8d0;
+  --subtle: #aeaeb7;
+}
+
+[data-contrast="more"][data-theme="light"],
+[data-contrast="more"] [data-theme="light"] {
+  --line: rgb(18 18 18 / 0.2);
+  --line-strong: rgb(18 18 18 / 0.36);
+  --muted: #3a3935;
+  --subtle: #4d4b46;
+}
+
+:root {
+  /* Polices */
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-editorial: "Source Serif 4", Charter, Georgia, ui-serif, serif;
+  --font-captions: "TikTok Sans", "Plus Jakarta Sans", system-ui, sans-serif;
+
+  /* Échelle typographique */
+  --text-micro: 11px;
+  --text-caption: 12px;
+  --text-ui: 13px;
+  --text-body: 14px;
+  --text-lead: 16px;
+  --text-heading-sm: 20px;
+  --text-heading: 24px;
+  --text-title: 30px;
+  --text-hero: 44px;
+
+  --leading-tight: 1.15;
+  --leading-heading: 1.25;
+  --leading-body: 1.5;
+  --leading-reading: 1.63;
+
+  /* Graisses */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-brand: 800;
+
+  /* Espacements (base 4, rythme 8) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-16: 64px;
+  --space-20: 80px;
+
+  /* Rayons */
+  --radius-control: 8px;
+  --radius-field: 12px;
+  --radius-card: 16px;
+  --radius-panel: 24px;
+  --radius-pill: 999px;
+
+  /* Mise en page */
+  --page-max-width: 1200px;
+  --reading-max-width: 680px;
+  --card-padding: 24px;
+  --section-gap: 64px;
+
+  /* Mouvement */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-soft: cubic-bezier(0.4, 0, 1, 1);
+  --duration-hover: 150ms;
+  --duration-enter: 200ms;
+  --duration-exit: 140ms;
+}

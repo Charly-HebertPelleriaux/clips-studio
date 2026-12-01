@@ -208,7 +208,7 @@ export default function OverlayHandle({
           {live && (
             <span
               role="status"
-              className={`pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white ${
+              className={`pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-control bg-black/80 px-1.5 py-0.5 text-micro font-semibold tabular-nums text-white ${
                 // Sous-titres en haut de l'image : l'étiquette passe en dessous.
                 live.box.y < 40 / Math.max(scale, 1e-3) ? "-bottom-7" : "-top-7"
               }`}

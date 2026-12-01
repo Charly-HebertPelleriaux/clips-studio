@@ -354,7 +354,7 @@ export default function Settings() {
         <div className="mx-auto w-full max-w-5xl md:grid md:grid-cols-[15rem_minmax(0,1fr)] md:gap-12 lg:gap-16">
           {/* ---------- Sommaire (téléphone : la liste des parties) ---------- */}
           <div className={`${tab !== null ? "hidden md:block" : ""} md:sticky md:top-12 md:self-start`}>
-            <h1 className="font-display text-3xl font-extrabold tracking-tight">{t.settings.title}</h1>
+            <h1 className="font-display text-title font-bold tracking-tight">{t.settings.title}</h1>
 
             <div role="search" className="relative mt-5">
               <label htmlFor="settings-search" className="sr-only">
@@ -377,7 +377,7 @@ export default function Settings() {
                   }
                 }}
                 placeholder={t.settings.searchPlaceholder}
-                className="h-10 w-full appearance-none rounded-xl border border-line bg-surface pl-9 pr-9 text-sm text-fg outline-none transition-colors placeholder:text-subtle hover:border-line-strong focus:border-accent [&::-webkit-search-cancel-button]:hidden"
+                className="h-10 w-full appearance-none rounded-field border border-line bg-surface pl-9 pr-9 text-body text-fg outline-none transition-colors placeholder:text-subtle hover:border-line-strong focus:border-accent [&::-webkit-search-cancel-button]:hidden"
               />
               {query && (
                 <button
@@ -399,7 +399,7 @@ export default function Settings() {
               aria-label={t.settings.title}
               aria-orientation="vertical"
               onKeyDown={onTabKey}
-              className={`${searching ? "hidden md:flex" : "flex"} mt-5 flex-col overflow-hidden rounded-2xl border border-line bg-surface md:mt-4 md:gap-0.5 md:overflow-visible md:rounded-none md:border-0 md:bg-transparent`}
+              className={`${searching ? "hidden md:flex" : "flex"} mt-5 flex-col overflow-hidden rounded-card border border-line bg-surface md:mt-4 md:gap-0.5 md:overflow-visible md:rounded-none md:border-0 md:bg-transparent`}
             >
               {sections.map((x, i) => {
                 const selected = current === x.id;
@@ -416,7 +416,7 @@ export default function Settings() {
                     aria-controls="settings-panel"
                     tabIndex={selected ? 0 : -1}
                     onClick={() => choose(x.id)}
-                    className={`group flex h-[52px] items-center gap-3 border-b border-line px-4 text-left text-[15px] font-medium text-fg transition-colors last:border-b-0 hover:bg-raised/60 md:h-auto md:min-h-9 md:rounded-lg md:py-2 md:border-0 md:px-2.5 md:text-sm ${
+                    className={`group flex h-[52px] items-center gap-3 border-b border-line px-4 text-left text-lead font-medium text-fg transition-colors last:border-b-0 hover:bg-raised/60 md:h-auto md:min-h-9 md:rounded-control md:py-2 md:border-0 md:px-2.5 md:text-body ${
                       selected && !searching ? "md:bg-raised md:text-fg" : "md:text-muted md:hover:text-fg"
                     }`}
                   >
@@ -442,7 +442,7 @@ export default function Settings() {
           >
             {searching ? (
               <div key="search" className="animate-fade-in">
-                <p className="text-[13px] text-subtle md:pt-2">{found.length ? t.settings.results(found.length) : t.settings.noResults(query.trim())}</p>
+                <p className="text-ui text-subtle md:pt-2">{found.length ? t.settings.results(found.length) : t.settings.noResults(query.trim())}</p>
                 {SECTIONS.map((sec) => {
                   const list = found.filter((x) => x.section === sec.id);
                   if (!list.length) return null;
@@ -461,11 +461,11 @@ export default function Settings() {
                   <IconChevronRight className="h-4 w-4 rotate-180" />
                   {t.settings.title}
                 </button>
-                <h2 ref={panelTitle} tabIndex={-1} className="font-display text-2xl font-bold tracking-tight outline-none md:pt-1">
+                <h2 ref={panelTitle} tabIndex={-1} className="font-display text-heading font-semibold tracking-tight outline-none md:pt-1">
                   {titleOf(current)}
                 </h2>
                 {sectionItems.length === 0 ? (
-                  <p className="mt-8 flex items-center gap-2 text-sm text-muted">
+                  <p className="mt-8 flex items-center gap-2 text-body text-muted">
                     <IconSpinner className="h-4 w-4" />
                     {t.common.loading}
                   </p>
@@ -577,12 +577,12 @@ function ThemeSetting() {
               aria-checked={selected}
               tabIndex={radioTabIndex(selected, i, themes.some((x) => x.value === preferences.theme))}
               onClick={() => setPreference("theme", o.value)}
-              className={`group rounded-xl border p-1.5 text-left transition-colors ${
+              className={`group rounded-field border p-1.5 text-left transition-colors ${
                 selected ? "border-accent" : "border-line hover:border-line-strong"
               }`}
             >
               <ThemePreview kind={o.value} />
-              <span className={`mt-2 flex items-center gap-1.5 px-1 pb-0.5 text-[13px] font-medium ${selected ? "text-fg" : "text-muted"}`}>
+              <span className={`mt-2 flex items-center gap-1.5 px-1 pb-0.5 text-ui font-medium ${selected ? "text-fg" : "text-muted"}`}>
                 {o.icon}
                 {o.label}
                 {selected && <IconCheck className="ml-auto h-3.5 w-3.5 text-accent" />}
@@ -612,7 +612,7 @@ function ThemePreview({ kind }: { kind: ThemePreference }) {
     </span>
   );
   return (
-    <span aria-hidden="true" className="relative block aspect-[16/10] overflow-hidden rounded-lg border border-line">
+    <span aria-hidden="true" className="relative block aspect-[16/10] overflow-hidden rounded-control border border-line">
       {kind === "light" ? (
         pane(light)
       ) : kind === "dark" ? (
@@ -754,9 +754,9 @@ function SignedOutCard() {
   const a = t.settings.account;
   return (
     <div className="py-5">
-      <div className="rounded-2xl border border-dashed border-line-strong p-5">
-        <p className="font-display text-base font-bold tracking-tight">{a.signedOutTitle}</p>
-        <p className="mt-1 text-[13px] leading-relaxed text-muted">{a.signedOutText}</p>
+      <div className="rounded-card border border-dashed border-line-strong p-5">
+        <p className="font-display text-lead font-semibold tracking-tight">{a.signedOutTitle}</p>
+        <p className="mt-1 text-ui leading-relaxed text-muted">{a.signedOutText}</p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {available && (
             <button type="button" onClick={() => requireAccount()} className={button("inverse", "sm")}>
@@ -777,7 +777,7 @@ function EmailRow() {
   const a = t.settings.account;
   return (
     <Row label={a.email}>
-      <span className="block max-w-[260px] truncate text-sm text-muted" title={user?.email}>
+      <span className="block max-w-[260px] truncate text-body text-muted" title={user?.email}>
         {user?.email}
       </span>
     </Row>
@@ -834,7 +834,7 @@ function PlanRow() {
   const p = t.settings.plan;
   if (!offer) {
     return (
-      <p className="flex items-center gap-2 py-5 text-sm text-muted">
+      <p className="flex items-center gap-2 py-5 text-body text-muted">
         <IconSpinner className="h-4 w-4" />
         {p.loading}
       </p>
@@ -844,10 +844,10 @@ function PlanRow() {
   return (
     <div className="flex flex-col gap-4 py-5 @lg:flex-row @lg:items-center @lg:justify-between">
       <div className="min-w-0">
-        <p className="text-[13px] text-muted">{p.current}</p>
-        <p className="mt-0.5 font-display text-2xl font-extrabold tracking-tight">{t.offers.planName(offer.plan, offer.planName)}</p>
-        {offer.developer && <p className="mt-1 text-[13px] text-subtle">{p.developer}</p>}
-        {isTopPlan(offer) && !offer.developer && <p className="mt-1 text-[13px] text-subtle">{t.offers.topPlan}</p>}
+        <p className="text-ui text-muted">{p.current}</p>
+        <p className="mt-0.5 font-display text-heading font-semibold tracking-tight">{t.offers.planName(offer.plan, offer.planName)}</p>
+        {offer.developer && <p className="mt-1 text-ui text-subtle">{p.developer}</p>}
+        {isTopPlan(offer) && !offer.developer && <p className="mt-1 text-ui text-subtle">{t.offers.topPlan}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
         {!isTopPlan(offer) && (
@@ -887,7 +887,7 @@ function UsageMeters() {
           const value = m.text ?? `${count(used)} / ${count(m.total)}`;
           return (
             <li key={m.label}>
-              <p className="flex items-baseline justify-between gap-3 text-sm">
+              <p className="flex items-baseline justify-between gap-3 text-body">
                 <span className="font-medium text-fg">{m.label}</span>
                 <span className="tabular-nums text-muted">{value}</span>
               </p>
@@ -906,7 +906,7 @@ function UsageMeters() {
           );
         })}
       </ul>
-      <p className="mt-5 text-[13px] text-subtle">{p.resets(reset)}</p>
+      <p className="mt-5 text-ui text-subtle">{p.resets(reset)}</p>
     </div>
   );
 }
@@ -943,10 +943,10 @@ function LimitRows() {
   return (
     <>
       <Row label={p.maxVideo}>
-        <span className="text-sm tabular-nums text-muted">{formatMinutes(offer.maxVideoMinutes)}</span>
+        <span className="text-body tabular-nums text-muted">{formatMinutes(offer.maxVideoMinutes)}</span>
       </Row>
       <Row label={p.clipsPerVideo}>
-        <span className="text-sm tabular-nums text-muted">{offer.momentsPerAnalysis.toLocaleString(uiLocale())}</span>
+        <span className="text-body tabular-nums text-muted">{offer.momentsPerAnalysis.toLocaleString(uiLocale())}</span>
       </Row>
     </>
   );
